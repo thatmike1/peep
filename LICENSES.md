@@ -4,9 +4,28 @@ Checked 23 December 2026. This is a dependency inventory. It grants no license f
 
 ## What comes with a read
 
-[read.js](read.js) and its local modules use Bun APIs and built-in `fs` and `os` modules. The CLI imports no npm dependency. The source files include no runtime, browser binary, document converter, word table or comparison tool.
+[read.js](read.js) needs Bun and the supplied `src/` directory. No npm install is needed. Bun supplies `fs`, `os`, `net` and `dns/promises`. The [fetcher](src/get.js) uses a [local proxy](src/gate.js) for HTTP requests and browser visits. [Site matching](src/site.js) uses the bundled suffix rules offline, including private domains.
 
-| Separately supplied component | When it runs | License evidence |
+### Bundled code and data
+
+**[tldts 7.4.19](https://registry.npmjs.org/tldts/7.4.19)** includes [tldts-core](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/packages/tldts-core/package.json). Copyright © 2017 Thomas Parisot, 2018 Rémi Berson. Keep the [MIT copyright and permission notice](src/vendor/tldts.LICENSE) with [the bundle](src/vendor/tldts.js). The notice matches the [upstream license](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/LICENSE) byte for byte.
+
+The [npm archive](https://registry.npmjs.org/tldts/-/tldts-7.4.19.tgz) passed the registry’s SHA-512 integrity check. Compared with `dist/index.esm.min.js`, the local file adds a notice and omits the final source-map comment. The executable bytes match.
+
+The [upstream build](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/packages/tldts-utils/src/update.ts) compiles the **[Public Suffix List](https://publicsuffix.org/list/)** into the bundle. The list is under MPL 2.0. The reader uses only the compiled copy. These two files come with it so the source and its terms are available offline:
+
+| File | Upstream | Local copy |
+| --- | --- | --- |
+| [public_suffix_list.dat](src/vendor/public_suffix_list.dat) | [Revision `52b71b3c`, 17 October 2026](https://raw.githubusercontent.com/publicsuffix/list/52b71b3c4576ff77450cc7ebcfc7f34a916af3f9/public_suffix_list.dat) | Unmodified, with its original header. SHA-256 `3d92f70d719426d7e82dc4aee181058d0ad570d2559f0ea3ece8e731a25e5f33`. |
+| [MPL-2.0.txt](src/vendor/MPL-2.0.txt) | [`LICENSE` at the same revision](https://raw.githubusercontent.com/publicsuffix/list/52b71b3c4576ff77450cc7ebcfc7f34a916af3f9/LICENSE), SHA-256 `66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172` | One trailing space removed from line 38, otherwise identical. SHA-256 `3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04`. |
+
+All 10,857 decoded entries in the bundle, including alternate encodings, matched this list revision. A separate offline check resolved a sample name for each of the list’s 10,398 rules through the bundle and found no mismatch.
+
+This arrangement treats the compiled list as executable form under MPL §§3.1–3.4. That is a reading of the license, not legal advice. Keep both files and the tldts notice with any copy of the reader. When tldts is updated, replace the list with the revision compiled into the new bundle and update this section. See [Mozilla’s guidance, Q8–Q10](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+
+### Supplied separately
+
+| Component | When it runs | License evidence |
 | --- | --- | --- |
 | [Bun](https://github.com/oven-sh/bun/blob/main/LICENSE.md) | Required. Checked with 1.5.0. | Bun itself is MIT. Its license file identifies additional terms for linked components, including LGPL-2 for JavaScriptCore and WebKit. |
 | [Google Chrome](https://www.google.com/chrome/terms/) or [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) | Optional headless rendering via [the browser launcher](src/keeper.js). | Chrome binaries have Google’s terms. Chromium’s source license is BSD 3-Clause, with separate third-party components. |

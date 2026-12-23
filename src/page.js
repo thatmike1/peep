@@ -1,9 +1,13 @@
 import { unprinted } from './lex.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−' };
-export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+\d?));?/gi, (m, d, x, n) => {
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
+['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
+// aacute, Scaron, uring: a letter and its mark
+const MARK = { grave: '\u0300', acute: '\u0301', circ: '\u0302', tilde: '\u0303', macr: '\u0304', breve: '\u0306', dot: '\u0307', uml: '\u0308', ring: '\u030a', dblac: '\u030b', caron: '\u030c', cedil: '\u0327', ogon: '\u0328' };
+const marked = n => { const m = /^([A-Za-z])(grave|acute|circ|tilde|macr|breve|dot|uml|ring|dblac|caron|cedil|ogon)$/.exec(n); const c = m && (m[1] + MARK[m[2]]).normalize('NFC'); return c?.length === 1 ? c : null; };
+export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+\d{0,2}));?/gi, (m, d, x, n) => {
   if (d || x) { const c = d ? +d : parseInt(x, 16); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }
-  return NAMED[n] ?? NAMED[n.toLowerCase()] ?? m;
+  return NAMED[n] ?? marked(n) ?? NAMED[n.toLowerCase()] ?? m;
 }) : s;
 const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr', 'faceplate-number', 'faceplate-timeago', 'img', 'input']);
@@ -43,7 +47,11 @@ export function fromHtml(html) {
     if (kind === 'summary' && boxes.at(-1)?.tag === 'details') { push({ kind, text }); boxes.at(-1).label = text.slice(0, 200); return; }
     // a whole document inside one <pre> (an rfc) is really many paragraphs
     if (kind === 'pre' && text.length > 1500 && /\n\s*\n/.test(text) && !codeLike(text)) {
-      for (const part of unprinted(text).split(/\n\s*\n/)) if (/\S/.test(part)) push({ kind: 'pre', prose: true, text: part.replace(/^\n+|\s+$/g, '') });
+      // in a manual page an option stands on its own line and what it does is set further in
+      let term = null; const deep = l => /^\s*/.exec(l.replace(/\t/g, '        '))[0].length;
+      for (const part of unprinted(text).split(/\n\s*\n/)) { if (!/\S/.test(part)) continue; const t = part.replace(/^\s*\n|\s+$/g, ''), L = t.split('\n'), at = deep(L[0]);
+        if (/^\s*--?[\p{L}\d]/u.test(L[0]) && L[0].trim().length < 90 && (!L[1] || deep(L[1]) > at)) { term = { name: L[0].trim(), at }; push({ kind: 'dt', text: term.name }); if (L[1]) push({ kind: 'pre', prose: true, text: L.slice(1).join('\n'), label: term.name }); continue; }
+        if (term && at <= term.at) term = null; push({ kind: 'pre', prose: true, text: t, ...(term ? { label: term.name } : {}) }); }
       return;
     }
     // the first line of a list item is the item, also when the page wraps it in a paragraph
@@ -54,13 +62,13 @@ export function fromHtml(html) {
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
-    const carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); } };
-    const shown = []; for (const c of row) { carry(); shown.push(c.text); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
+    const once = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(''); } };
+    const shown = []; for (const c of row) { carry(); shown.push(c.text); once.push(c.text, ...Array(c.span - 1).fill('')); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
     carry();
     if (!cells.some(Boolean)) return;
     const wide = cells.length > 1 && new Set(cells).size === 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
-    const text = (wide ? [cells[0]] : isHead || t.down.length ? cells : shown).join(' | ').replace(/^(?: ?\| )+|(?: \| ?)+$/g, '');
+        const text = (wide ? [cells[0]] : isHead ? once : t.down.length ? cells : shown).join(' | ').replace(isHead && !once[0] ? /(?: \| ?)+$/g : /^(?: ?\| )+|(?: \| ?)+$/g, '');
     push({ kind: 'tr', text, cells, table: t.id, head: isHead, group: wide && th.every(Boolean), link: linkChars / (dense(text) || 1) }); linkChars = 0; };
   const n = html.length;
   while (i < n) {
@@ -146,6 +154,8 @@ export function fromHtml(html) {
     else if (ask && left-- > 0 && !b.label) b.label = ask;
   }
   nameTerms(blocks);
+  // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"
+  let entry = ''; for (const b of blocks) { if (b.kind === 'h') entry = ''; const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || ''); if (s) entry = s[0]; if (entry && !b.label) b.label = entry; }
   return { title, desc, blocks, scripts, nojs: tidy(nojs) };
 }
 // "--compressed", "28" or "Maximum length of a string" on a line of its own, with its explanation in the lines below
@@ -201,8 +211,8 @@ const clean = s => decode(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(
 function walk(v, name, out, d) {
   if (d > 9 || v == null || typeof v !== 'object' || out.length > 4000) return;
   if (Array.isArray(v)) {
-    const objs = v.filter(x => x && typeof x === 'object' && !Array.isArray(x));
-    if (objs.length > 1 && objs.length === v.length) {
+    const objs = v.filter(x => x && typeof x === 'object' && !Array.isArray(x)); if (objs.some(o => o['@type'] === 'ListItem')) return;
+    if (objs.length > 1 && objs.length === v.length && !objs.every(o => o['@type'] === 'Question' || (o.question && o.answer))) {
       const rows = objs.map(o => flat(o)), keys = Object.keys(rows[0]).filter(k => rows.filter(r => k in r).length > rows.length * .6);
       if (keys.length) { out.push({ kind: 'data', name, rows: rows.map(r => Object.fromEntries(keys.filter(k => k in r).map(k => [k, clean(r[k])]))), keys }); }
     }
@@ -217,7 +227,7 @@ function walk(v, name, out, d) {
 }
 
 export function fromPlain(text) {
-  const blocks = []; let head = [];
+  const blocks = []; let head = [], colon = '';
   text = text.replace(/\r/g, '');
   // markdown keeps its headings, code and bullets
   if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} )/m.test(text)) return fromMarkdown(text);
@@ -225,6 +235,8 @@ export function fromPlain(text) {
   for (const chunk of text.split(/\n\s*\n|\f/)) {
     const t = chunk.replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim();
     if (!t) continue;
+    if (colon && t.length < 160 && !/:$/.test(t)) { blocks.push({ kind: 'p', text: t, label: colon, path: head.map(h => h.text), main: true }); colon = ''; continue; }
+    colon = t.length < 60 && /\p{L}:$/u.test(t) ? t : ''; if (colon) { blocks.push({ kind: 'dt', text: t, path: head.map(h => h.text), main: true }); continue; }
     if (t.length < 80 && /^(\d+(\.\d+)*\.?\s+)?(\d{3}\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) {
       // numbered headings nest: 10.4.5 sits under 10.4
       const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t), level = num ? num[1].split('.').length : 1; if (!num) head = [];
@@ -241,7 +253,7 @@ const WALL = /verify (?:that )?you(?:'| a|’)re (?:a )?human|are you a (?:robot
 const WALL_TITLE = /^\W*(?:client challenge|just a moment|attention required|access denied|robot check|security (?:check|verification)|bot (?:check|verification)|human verification|pardon our interruption|ddos-guard|one moment|verifying)/i;
 const WALL_CODE = /challenge-platform|cf-chl|_Incapsula_|px-captcha|captcha-delivery|awsWafCookie|awswaf\.com|\/_fs-ch-/;
 export function refusal(page, doc) {
-  if (page.error) return /^(?:is|needs|timed|sends|keeps) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
+  if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
   const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
   if (page.type !== 'html') return doc.blocks.length ? '' : 'sent an empty file';
   const text = doc.title + ' ' + doc.blocks.slice(0, 60).map(b => b.text).join(' ');
@@ -254,7 +266,9 @@ export const wantsLogin = (page, doc, asked) => page.type === 'html' && doc.size
 export function shell(page, doc) {
   if (page.type !== 'html' || doc.size >= 2500) return 0; const scripts = (page.body.match(/<script\b(?![^>]*json)/gi) || []).length; if (!scripts) return 0;
   const empty = /<(?:div|main|app-root)[^>]*(?:id=["']?(?:root|app|__next|__nuxt|main|application|react\w*)["']?)?[^>]*>\s*<\/(?:div|main|app-root)>/i.test(page.body);
-  return doc.size < 200 || (doc.size < 1200 && (/javascript/i.test(doc.nojs) || /\b(?:loading|načítá)/i.test(doc.blocks.map(b => b.text).join(' ').slice(0, 400)) || empty)) ? 2 : 1;
+  // "This domain is for use in documentation examples.": short, and finished
+  const said = doc.blocks.some(b => !b.edge && b.text.length > 60 && /[.!]$/.test(b.text) && !/javascript|loading|načítá|please wait/i.test(b.text));
+  return (doc.size < 200 && !said) || (doc.size < 1200 && (/javascript/i.test(doc.nojs) || /\b(?:loading|načítá)/i.test(doc.blocks.map(b => b.text).join(' ').slice(0, 400)) || empty)) ? 2 : 1;
 }
 
 function fromMarkdown(text) {

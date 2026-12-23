@@ -34,9 +34,22 @@ The reader ranks text, including headings, table labels, descriptions and some e
 
 ## Fetching and local state
 
-The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout and rejects a declared content length above 60 MB. A successful but sparse JavaScript page may need an installed Chrome or Chromium. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
+The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
 
-Reading uses no external search, model API or hosted reader. The fetcher checks redirects against the requested site. The muted browser uses a separate context and filters off-site requests. A site can include sibling subdomains. [The site check](src/get.js) uses hostname rules and a list of shared hosts, so it cannot guarantee isolation between every pair of tenants. Use trusted public URLs. Pages that depend on third-party scripts can be incomplete.
+Reading uses no external search, model API or hosted reader. The direct request and each browser visit go through a [small proxy](src/gate.js) on your machine that only connects to the requested page’s site. A redirect to another site is reported with exit 2 and not followed. The muted browser gives each visit a separate context and skips images, media and fonts. Pages that depend on scripts or data from another site can be incomplete.
+
+### What counts as the same site
+
+[The site check](src/site.js) uses a bundled copy of the [Public Suffix List](https://publicsuffix.org/list/). The comparison runs offline.
+
+* **Listed domains**. A site is the registered domain and its subdomains. `docs.example.com` and `www.example.com` are one site. `north.k12.ca.us` and `south.k12.ca.us` are two, as are `one.eu.org` and `two.eu.org`.
+* **Other names and IP addresses**. `localhost`, `printer.lan` or `192.168.1.5` match only themselves. A custom port must match too.
+* **Ports and encryption**. A page can move between the standard web ports, 80 and 443, or stay on the port you gave. It cannot move from HTTPS to HTTP.
+* **Your network**. A name under a listed domain is refused if it resolves to a private address. This also blocks intranet pages on a company domain and names under `home.arpa`. An IP address or unlisted name that you enter yourself can reach your network.
+
+The check compares names, not owners. It cannot separate accounts that share a hostname, such as `example.com/alice` and `example.com/bob`, or accounts on subdomains of a host missing from the list. A subdomain run by another company still counts as the same site. The list is a snapshot from 17 October 2026 and changes only when the bundle is updated. Use URLs you trust.
+
+### Controls and helpers
 
 * **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy expires.
 * **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Cached refusals such as HTTP 403 and 429 still stand. Some other errors are never saved. Expiry stops reuse and does not erase the files.

@@ -1,10 +1,10 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
 import { index, weigh, shortlist, matcher, find } from './rank.js';
-import { gather, describe, content } from './evidence.js';
+import { gather, describe, content, sections } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
-import { stem, WORD } from './lex.js';
+import { stem, WORD, KINDS } from './lex.js';
 
 const RANK = { full: 2, partial: 1, none: 0 };
 // how near a runner-up has to come to be printed as well: at most `gap` behind the best passage, no more than `more` of them, and only while
@@ -13,32 +13,58 @@ const CLOSE = { gap: .3, room: 1300, more: 3 }, total = e => [...e.lines.values(
 const worth = e => e.score + (e.state === 'full' ? .4 : 0);
 const better = (a, b) => !b || ((a.state !== 'none') - (b.state !== 'none') || worth(a) - worth(b)) > 0 ? a : b;
 
-function solve(ix, part, room, last) {
+// every passage worth a look for one part of the question
+function tryAll(ix, part, room) {
+  part.tried = []; if (!part.gone.length) for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(ev); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
+  return part;
+}
+// two things asked in one breath are usually answered in one place: march and september in the same table, a setting and its
+// default under the same name. so the passages are chosen together, not one by one
+function settle(ix, parts, before) {
+  const { B } = ix, close = (e, f, twin, topic) => { const [a, b] = [B[e.at], B[f.at]]; return (twin ? a.table && a.table === b.table ? .45 : a.list && a.list === b.list ? .3 : 0 : 0) + (topic || twin ? (a.label && a.label === b.label ? .35 : 0) + (a.under === b.under ? .2 : 0) : 0); };
+  const now = parts.map(p => p.tried.reduce((x, e) => better(e, x), null));
+  for (let round = 0; round < 2; round++) parts.forEach((p, k) => { const topic = p.terms.some(t => t.topic), pull = e => Math.max(0, ...now.map((f, j) => !f || j === k || f.state === 'none' ? 0 : close(e, f, p.kind && p.kind === parts[j].kind, topic || parts[j].terms.some(t => t.topic))), before && topic ? close(e, before, false, true) : 0);
+    let top = null; for (const e of p.tried) { e.pull = pull(e); if (!top || ((e.state !== 'none') - (top.state !== 'none') || worth(e) + e.pull - worth(top) - top.pull) > 0) top = e; } now[k] = top; });
+  return parts.map((p, k) => result(ix, p, now[k]));
+}
+function result(ix, part, best) {
   if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
-  let best = null; const tried = [], { B } = ix;
-  for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) {
-    // "and what is its default" is answered where the first half was
-    if (last && part.terms.some(t => t.topic)) ev.score += (last.label && B[i].label === last.label ? .35 : 0) + (last.under === B[i].under ? .2 : 0);
-    tried.push(ev); best = better(ev, best); } }
-  part.tried = tried;
+  if (!best) return { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
+  const { B } = ix, near = e => e.score + (e.pull || 0);
   // when other passages come close, the best one is a guess: print them too, as far as they are short
-  const also = []; if (best && best.state !== 'none' && !best.cell) { let left = CLOSE.room - total(best); const seen = new Set(best.lines.keys());
-    for (const e of tried.sort((a, b) => b.score - a.score)) { if (e === best || also.length >= CLOSE.more || e.score < best.score - CLOSE.gap) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
-  if (best) best.also = also;
-  return best ? { part, ...best, ev: best } : { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
+  const also = []; if (best.state !== 'none' && !best.cell) { let left = CLOSE.room - total(best); const seen = new Set(best.lines.keys());
+    for (const e of part.tried.sort((a, b) => near(b) - near(a))) { if (e === best || also.length >= CLOSE.more || near(e) < near(best) - CLOSE.gap) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
+  best.also = also; return { part, ...best, ev: best };
+}
+// "the bronze and silver plans": a passage about one of them is half an answer, and each may stand in a place of its own
+function solve(ix, group, room, before) {
+  for (const p of group) tryAll(ix, p, room);
+  const found = settle(ix, group, before); if (!group.some(p => p.each)) return found;
+  return found.flatMap(f => {
+    const p = f.part; if (!p.each) return [f]; const value = p.kind && p.strict;
+    for (const x of p.each) tryAll(ix, x, room);
+    const sure = value && !f.cell ? settle(ix, p.each, before) : null; if (sure?.every(x => x.state === 'full' && x.cell)) return sure;
+    if (f.state === 'full' && (!value || ix.B.some(b => b.low.includes(p.phrase)) || p.each.every(x => gather(ix, x, f.at, room)?.state === 'full'))) return [f];
+    const apart = settle(ix, p.each, before), n = apart.filter(x => x.state === 'full').length;
+    return n === apart.length || (n && value) || (n && f.state === 'none' && apart.every(x => x.state !== 'none')) ? apart : [f];
+  });
 }
 
 // a comparison needs a table or sentence with both sides, or a description of each
 function compare(ix, [p, q], room) {
   const { B } = ix; if (p.gone.length || q.gone.length) return [p, q].map(x => ({ part: x, state: 'none', gaps: x.gone.map(t => t.word), gone: x.gone.length > 0 }));
   // "of Kiwi": a side described for some other product says nothing here
-  const about = (x, i) => x.terms.filter(t => t.about).every(t => [B[i].text, B[i].label || '', ...B[i].path, ix.title].some(s => find(t, ix.wordSet(s), s.toLowerCase()) > .6));
-  const on = x => { const m = matcher(ix, x); x.match = m; x.own = null; return B.map((b, i) => i).filter(i => { const text = [B[i].text, B[i].label || '', B[i].path.at(-1) || ''].join('\n'); return about(x, i) && x.side.every(t => find(t, ix.wordSet(text), text.toLowerCase())); }); };
-  const tops = [p, q].map(x => on(x).slice(0, 800).map(i => describe(ix, x, i, room)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 8));
-  const heads = B.filter(b => b.kind === 'tr' && [p, q].every(x => b.cells.some(c => c.length < 80 && x.side.every(t => find(t, ix.wordSet(c), c.toLowerCase())))));
-  const h = heads[0]; let table = null;
-  const at = h ? [B.indexOf(h)] : [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase()))));
-  if (at.every(i => i >= 0) && (h || B[at[0]].table === B[at[1]].table)) {
+  const about = (x, i) => x.terms.filter(t => t.about).every(t => [B[i].text, B[i].label || '', ...B[i].path, ix.title].some(s => find(t, ix.wordSet(s), s.toLowerCase(), s) > .6));
+  const on = x => { const m = matcher(ix, x); x.match = m; x.own = null; return B.map((b, i) => i).filter(i => { const text = [B[i].text, B[i].label || '', B[i].path.at(-1) || ''].join('\n'); return about(x, i) && x.side.every(t => find(t, ix.wordSet(text), text.toLowerCase(), text)); }); };
+  const tops = [p, q].map(x => on(x).slice(0, 800).map(i => describe(ix, x, i, room)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 24)), few = tops.map(t => t.slice(0, 8));
+  const heads = B.filter(b => b.kind === 'tr' && [p, q].every(x => b.cells.some(c => c.length < 80 && x.side.every(t => find(t, ix.wordSet(c), c.toLowerCase(), c)))));
+  // "the difference in price": the table about prices, not the one about colours
+  const dims = p.terms.filter(t => t.dim), hit = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) >= .7, meets = (text, value = text) => dims.every(t => hit(t, text) || (t.kind && KINDS[t.kind](value))), tableOf = b => B.filter(x => x.table === b.table);
+  const onTopic = b => { if (!dims.length) return true; const rows = tableOf(b); return meets([...rows.filter(x => x.head || x === rows[0]).map(x => x.text), ...(heads.includes(b) ? rows.map(x => x.cells[0]) : []), b.path.at(-1) || ''].join('\n'), rows.map(x => x.text).join('\n')); };
+  const h = heads.find(onTopic); let table = null;
+  const pairs = h ? [] : [...new Set(B.filter(b => b.kind === 'tr').map(b => b.table))].map(id => [p, q].map(x => B.findIndex(b => b.table === id && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))))).filter(c => c.every(i => i >= 0));
+  const at = h ? [B.indexOf(h)] : pairs.find(c => onTopic(B[c[0]])) || [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))));
+  if (at.every(i => i >= 0) && (h || B[at[0]].table === B[at[1]].table) && onTopic(B[at[0]])) {
     const id = B[at[0]].table, rows = B.map((b, i) => i).filter(i => B[i].table === id), keep = h ? rows : rows.filter(i => B[i].head || at.includes(i) || i === rows[0]), lines = new Map(); let left = Math.max(room, 2200), cut = '';
     for (const i of keep) { left -= B[i].text.length + 1; if (left < 0) { cut = `${keep.length - keep.indexOf(i)} more rows`; break; } lines.set(i, B[i].text); }
     table = { at: at[0], lines, side: new Set(), cut, path: B[at[0]].path, gaps: [], usual: [], state: cut ? 'partial' : 'full', score: 1.5 };
@@ -48,11 +74,15 @@ function compare(ix, [p, q], room) {
   // the best pair talks about the same thing: what one does with a collision, what the other does with it
   let pair = null; const words = new Map(), w = e => { let s = words.get(e); if (!s) words.set(e, s = content([...e.lines.values()].join(' '))); return s; };
   const names = new Set([...p.side, ...q.side].map(t => t.key));
-  for (const a of tops[0]) for (const b of tops[1]) { let n = 0; for (const s of w(a)) if (w(b).has(s) && !names.has(s)) n++; const v = a.score + b.score + Math.min(.4, n * .08) + (a.at === b.at ? .3 : 0); if (!pair || v > pair.v) pair = { a, b, v }; }
+  for (const a of few[0]) for (const b of few[1]) { let n = 0; for (const s of w(a)) if (w(b).has(s) && !names.has(s)) n++; const same = a.at !== b.at && n > 2 && n >= (Math.min(w(a).size, w(b).size) - 2) * .8; /* word for word the same about both is no difference */ const v = a.score + b.score + (same ? -.5 : Math.min(.4, n * .08)) + (a.at === b.at ? (a.contrast ? .3 : -.2) : 0); if (!pair || v > pair.v) pair = { a, b, v }; }
+  // sides told apart only in other respects leave the question open
+  const lacks = dims.length && pair && !meets([...pair.a.lines.values(), ...pair.b.lines.values(), pair.a.path.at(-1) || '', pair.b.path.at(-1) || ''].join('\n')) ? dims.map(t => t.word) : [];
+  // what sets two things apart is said in the same words about both, so the pair that shares most is printed as well
+  if (pair && !dims.length) { let twin = null; for (const a of tops[0]) for (const b of tops[1]) { if ([pair.a.at, pair.b.at].some(i => i === a.at || i === b.at) || a.at === b.at || a.score < .5 || b.score < .5) continue; let n = 0; for (const s of w(a)) if (w(b).has(s) && !names.has(s)) n++; const v = n + a.score + b.score; if (n > 2 && n < (Math.min(w(a).size, w(b).size) - 2) * .8 && total(a) + total(b) < 900 && (!twin || v > twin.v)) twin = { a, b, v }; } if (twin) { pair.a.also = [twin.a]; pair.b.also = [twin.b]; } }
   return [p, q].map((x, k) => { const e = pair ? [pair.a, pair.b][k] : tops[k][0]; if (!e) return { part: x, state: 'none', gaps: [x.sideName] };
     // the opening paragraph of a section says what the thing is; keep it when it is short
-    const first = B[e.at].under + 1; if (x.side.every(t => find(t, ix.wordSet(e.path.at(-1) || ''), (e.path.at(-1) || '').toLowerCase())) && first < e.at && B[first].kind === 'p' && !B[first].table && B[first].text.length < 480 && B[first].text.length > 60) e.lines.set(first, B[first].text);
-    return { part: x, ...e, ev: e }; });
+    const first = B[e.at].under + 1; if (x.side.every(t => find(t, ix.wordSet(e.path.at(-1) || ''), (e.path.at(-1) || '').toLowerCase(), e.path.at(-1) || '')) && first < e.at && B[first].kind === 'p' && !B[first].table && B[first].text.length < 480 && B[first].text.length > 60) e.lines.set(first, B[first].text);
+    return { part: x, ...e, ev: e, ...(lacks.length ? { state: 'partial', gaps: lacks } : {}) }; });
 }
 
 // "which quotes are listed": when the page keeps a plain list in its data and nothing in its text, give the list
@@ -88,9 +118,9 @@ export function answer(doc, question, { more } = {}) {
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
   let ix, found;
   const run = () => {
-    ix = index(doc); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase()) > .6;
-    const parts = parseQuestion(question).map(p => { weigh(ix, p, lang); return p; }); found = [];
-    for (let k = 0; k < parts.length; k++) if (parts[k].side) { const own = p => p.side.map(t => p.terms.find(x => x.key === t.key)), [a, b] = [own(parts[k]), own(parts[k + 1])]; Object.assign(parts[k], { side: a, other: b }); Object.assign(parts[k + 1], { side: b, other: a }); found.push(...compare(ix, [parts[k], parts[k + 1]], room)); k++; } else { const prev = found.at(-1)?.ev; found.push(solve(ix, parts[k], room, prev && ix.B[prev.at])); }
+    ix = index(doc); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) > .6;
+    const parts = parseQuestion(question); for (const p of parts) for (const x of [p, ...(p.each || [])]) weigh(ix, x, lang); found = [];
+    for (let k = 0; k < parts.length; k++) if (parts[k].side) { const own = p => p.side.map(t => p.terms.find(x => x.key === t.key)), [a, b] = [own(parts[k]), own(parts[k + 1])]; Object.assign(parts[k], { side: a, other: b }); Object.assign(parts[k + 1], { side: b, other: a }); found.push(...compare(ix, [parts[k], parts[k + 1]], room)); k++; } else { let z = k; while (parts[z + 1] && !parts[z + 1].side) z++; found.push(...solve(ix, parts.slice(k, z + 1), room, found.at(-1)?.ev)); k = z; }
     return parts;
   };
   let parts = run();
@@ -102,8 +132,10 @@ export function answer(doc, question, { more } = {}) {
   return write(doc, ix, found, more, room);
 }
 
+// a long title is cut between words, and says so
+const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); return s.slice(0, s.lastIndexOf(' ') > 40 ? s.lastIndexOf(' ') : 90).replace(/[\s,;:|–—-]+$/, '') + ' …'; };
 function write(doc, ix, found, more, room) {
-  const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = (doc.title || '').slice(0, 90);
+  const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
   const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}`) })) };
   if (!hits.length) {
     const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
@@ -115,9 +147,11 @@ function write(doc, ix, found, more, room) {
   for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }
   // --more reads on around each passage, inside its section
   if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && used < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && (B[j].under === B[f.ev.at].under) && B[j].kind !== 'h' && used + B[j].text.length < 3600) { if (!lines.has(j)) { lines.set(j, (B[j].kind === 'li' ? '- ' : '') + B[j].text); used += B[j].text.length; } if (j > z) z = j; else a = j; go = true; } } }
+  // a cut that saves less than two lines is not worth making
+  for (const j of [...lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = []; while (a > B[j].under && !lines.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || lines.has(a))) for (const g of gap) lines.set(g, (B[g].kind === 'li' ? '- ' : '') + B[g].text); }
   let text = title, place = null, prev = -2;
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
-    const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !title.startsWith(h)).slice(-2).join(' > ');
+    const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !(doc.title || '').startsWith(h)).slice(-2).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
     place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + lines.get(j);
   }

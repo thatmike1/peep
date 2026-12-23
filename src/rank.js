@@ -5,7 +5,7 @@ import { WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.j
 const CZ = /[ěřůčžš]|\b(?:jak|kde|kdo|kolik|jsou|který|která|podle|jako|nebo)\b/gi, EN = /\b(?:the|of|and|is|what|which|how|with|for|does)\b/gi;
 export const langOf = t => { const c = (t.match(CZ) || []).length, e = (t.match(EN) || []).length; return c > e ? 'cs' : e ? 'en' : ''; };
 // --delete is not --delete-before
-export const hasId = (low, id) => { let i = low.indexOf(id); while (i >= 0) { const a = low[i - 1], z = low[i + id.length]; if (!(a && /[\p{L}\p{N}_-]/u.test(a) && /[\p{L}\p{N}]/u.test(id[0])) && !(a === '-' && id[0] === '-') && !(z && /[\p{L}\p{N}_]/u.test(z)) && !(id[0] === '-' && z === '-' && /[\p{L}\p{N}]/u.test(low[i + id.length + 1] || ''))) return true; i = low.indexOf(id, i + 1); } return false; };
+export const hasId = (low, id) => { let i = low.indexOf(id); while (i >= 0) { const a = low[i - 1], z = low[i + id.length]; if (!(a === '.' && /\d/.test(id[0]) && /\d/.test(low[i - 2] || '')) && !(a && /[\p{L}\p{N}_-]/u.test(a) && /[\p{L}\p{N}]/u.test(id[0])) && !(a === '-' && id[0] === '-') && !(z && /[\p{L}\p{N}_]/u.test(z)) && !(id[0] === '-' && z === '-' && /[\p{L}\p{N}]/u.test(low[i + id.length + 1] || ''))) return true; i = low.indexOf(id, i + 1); } return false; };
 
 // which words sit in which block, built once per page and shared by every part of the question
 export function index(doc) {
@@ -24,26 +24,35 @@ export function index(doc) {
     cache.set(text, r); return r;
   };
   for (const b of B) { b.set = wordSet(b.text); b.low = b.text.toLowerCase(); for (const s of b.set) stems.get(s).df++; }
+  const short = new Map(); for (const b of B) if (b.kind !== 'pre') for (const m of b.text.matchAll(/((?:\p{L}+[ -]){2,5})\((\p{Lu}{2,5})s?\)/gu)) { const ws = m[1].match(WORD).slice(-m[2].length); if (ws.length === m[2].length && ws.every((w, i) => w[0].toUpperCase() === m[2][i])) short.set(stem(m[2]), ws.map(stem)); }
   // the heading a block sits under, and how far below it
   let head = -1; B.forEach((b, i) => { if (b.kind === 'h') head = i; b.under = head; });
   doc.lang = langOf(B.filter(b => !b.edge).slice(0, 400).map(b => b.text).join(' ').slice(0, 20000));
-  return { B, stems, inner: inner1, wordSet, title: doc.title || '', lang: doc.lang, model: hasModel() };
+  return { B, stems, inner: inner1, wordSet, title: doc.title || '', lang: doc.lang, model: hasModel(), site: doc.site || '', short };
 }
 
 // every word on the page that can stand for the term, with how close it is
 export function weigh(ix, part, lang) {
   const { B, stems, model } = ix, foreign = !!ix.lang && !!lang && ix.lang !== lang, slavic = ix.lang === 'cs';
+  // "vstupenka neplatí" on a page that only says for what it is valid
+  if (slavic) for (const t of part.terms) if (/^ne\p{L}{4,}$/u.test(t.key) && !t.name && !stems.has(t.key) && [...stems.keys()].some(s => s.length > 3 && sameFamily(t.key.slice(2), s, true))) { t.key = t.key.slice(2); part.neg = true; }
   for (const t of part.terms) {
+    // String.isEmpty: the page about String calls it isEmpty
+    if (t.id && t.strict && !t.cased && /^[\p{L}_$][\w$]*(?:(?:\.|::|#)[\p{L}_$][\w$]*)+$/u.test(t.word) && !B.some(b => hasId(b.low, t.key))) { const [, own, last] = /^(.*?)(?:\.|::|#)([^.:#]+)$/.exec(t.key); if (last.length > 2 && [ix.title, ...B.filter(b => b.kind === 'h').slice(0, 3).map(b => b.text)].some(x => hasId(x.toLowerCase(), own.split(/[.:#]+/).at(-1))) && B.some(b => hasId(b.low, last))) t.key = last; }
     // SSO on the question, Single Sign-On on the page
     if (t.id && !t.strict && t.word.length > 2 && !B.some(b => hasId(b.low, t.key))) { const re = new RegExp('\\b' + [...t.word].map(c => c + '[\\p{L}]*').join('[ -](?:of |and |the )?') + '\\b', 'u'); const hit = B.map(b => re.exec(b.text)?.[0]).find(Boolean); if (hit) t.alias = hit.toLowerCase(); }
     t.near = new Map(); let df = 0; const add = (s, c) => { if (c > (t.near.get(s) || 0)) t.near.set(s, c); df = Math.max(df, stems.get(s).df * c); };
-    if (t.id || t.qty || t.lit) { for (const b of B) if (find(t, b.set, b.low)) df++; }
+    // TEXT on a page that writes both TEXT and text
+    if (t.id && !t.strict && !t.cased && /^\p{Lu}{3,}$/u.test(t.word) && !new RegExp(`\\p{Lu}{2,} ${t.word}\\b|\\b${t.word} \\p{Lu}{2,}`, 'u').test(part.text) && B.filter(b => hasCaps(b.text, t.word)).length > 2) t.caps = true;
+    if (t.id || t.qty || t.lit) { for (const b of B) if (find(t, b.set, b.low, b.text)) df++; }
     if (!t.qty && !t.lit && (!t.id || !t.strict)) {
       const syn = synonyms(t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
       t.imp = tv ? Math.min(1.25, .45 + tv.w / 20) : 1;
       for (const [s, info] of stems) {
         if (s === t.key) { add(s, 1); continue; }
         if (t.num || s.length < 3) continue;
+        // unsupported answers "not supported", and never "supported"
+        if (s.length > t.key.length && s.endsWith(t.key) && /^(?:un|in|im|non|dis)$/.test(s.slice(0, -t.key.length))) { if (part.neg) add(s, 1); continue; }
         if (syn.has(s) && !(t.name && !foreign && t.id !== true)) { add(s, .8); continue; }
         if (!(closed(t.key) && !foreign)) { const f = sameFamily(t.key, s, slavic); if (f) { add(s, f); continue; } }
         // identifiers shorten words: abbrev, param, max
@@ -54,16 +63,31 @@ export function weigh(ix, part, lang) {
         if (c > (t.name ? .55 : .42)) add(s, foreign ? Math.min(.92, .28 + c) : c >= .66 && !t.key.startsWith(s) && !s.startsWith(t.key) ? .8 : Math.min(.69, .5 + (c - .42) * .8));
       }
     }
+    // the page has the very word: its distant relatives only blur how rare it is
+    if (!foreign && !t.id && stems.has(t.key) && t.near.get(t.key) === 1) { for (const [s, c] of t.near) if (c < .55) t.near.delete(s); df = Math.max(stems.get(t.key).df, ...[...t.near].map(([s, c]) => c >= .7 ? stems.get(s).df * c : 0)); }
+    // a page that has the name only in its title is still about it
+    if (!df && (t.name || t.id) && find(t, ix.wordSet(ix.title), ix.title.toLowerCase(), ix.title)) df = 1;
+    // the product a whole page is about is not repeated in every paragraph
+    if ((t.name || (t.id && /^\p{Lu}\p{L}+$/u.test(t.word))) && !t.num && !t.qty) { const body = B.filter(b => !b.edge && b.text.length > 60 && b.kind !== 'pre'), n = body.filter(b => find(t, b.set, b.low, b.text) >= .9).length; t.wide = (n > 2 && n > body.length * .2) || (!!n && ix.site === t.key); }
     t.df = df; t.idf = Math.log(1 + (B.length + 1) / (df + .5)) / Math.log(2 + 2 * B.length);
     t.weight = t.w * (t.id ? 1.5 : t.qty ? 1.4 : t.imp || 1) * (.35 + t.idf);
   }
+  // "certificate authority (CA)": from then on the page says CA
+  for (const [ac, ws] of ix.short) { const own = ws.map(w => part.terms.find(t => !t.id && t.key === w)); if (own.every(Boolean)) for (const t of own) t.near.set(ac, .9); }
   part.foreign = foreign;
   part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || part.terms.reduce((a, t) => a + t.weight, 0) || 1;
   // names, code and figures that are nowhere on the page: whatever the page says, it is not about them
   part.gone = part.terms.filter(t => !t.soft && !t.byKind && (t.strict || t.qty || t.lit || t.num || t.name || t.id) && !t.df && !(foreign && t.name && !model));
   return part;
 }
-export function find(t, set, low) {
+const hasCaps = (raw, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w}(?:s|['’]s)?(?![\\p{L}\\p{N}_])`, 'u').test(raw);
+export function find(t, set, low, raw = low) {
+  if (t.caps && !hasCaps(raw, t.word)) return t.alias && low.includes(t.alias) ? 1 : near(t, set, low) * .5;
+  // -p is not -P
+  if (t.cased) return hasId(raw, t.word) ? 1 : 0;
+  const m = near(t, set, low); return m < .9 && (t.unit?.test(raw) || t.bound?.test(low)) ? .9 : m;
+}
+function near(t, set, low) {
   if (t.qty) { const flat = low.replace(/(\d)[\s\u00a0\u202f]+(?=[\p{L}%])/gu, '$1'); let i = flat.indexOf(t.key); while (i >= 0) { if (!/[\d.,]/.test(flat[i - 1] || ' ') && !/[\p{L}\p{N}]/u.test(flat[i + t.key.length] || ' ')) return 1; i = flat.indexOf(t.key, i + 1); } return 0; }
   if (t.lit) return ['\'', '"', '‘', '“', '`'].some((q, i) => low.includes(q + t.key + ['\'', '"', '’', '”', '`'][i])) || low.split(/[\s|]+/).includes(t.key) ? 1 : 0;
   if (t.id && (hasId(low, t.key) || (t.alias && low.includes(t.alias)))) return 1;
@@ -72,8 +96,10 @@ export function find(t, set, low) {
   let m = 0; if (t.near.size < set.size) { for (const [s, c] of t.near) if (c > m && set.has(s)) m = c; } else for (const s of set) { const c = t.near.get(s); if (c > m) m = c; }
   return m;
 }
-export const matcher = (ix, part) => text => { const set = ix.wordSet(text), low = text.toLowerCase(); return part.terms.map(t => find(t, set, low)); };
-export const isKind = (part, text) => !part.kind || (part.paid && !KINDS.currency(text) ? false : part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text));
+export const matcher = (ix, part) => text => { const set = ix.wordSet(text), low = text.toLowerCase(); return part.terms.map(t => find(t, set, low, text)); };
+// "what multipliers for children under 17": 17 came with the question and is not the answer
+const fresh = (part, text) => part.nums ? text.replace(part.nums, ' ') : text;
+export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.paid && !KINDS.currency(text) ? false : part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text));
 // "what does the volume filter do": is the thing beside the name, and are the words in the same order
 export function phrase(part, text) { if (!part.pairs.length) return 0; const w = (text.match(WORD) || []).map(stem); let n = 0; for (const [a, b] of part.pairs) for (let i = 0; i < w.length - 1; i++) if (w[i] === a && (w[i + 1] === b || w[i + 2] === b)) { n++; break; } return n / part.pairs.length; }
 
@@ -81,24 +107,32 @@ export function phrase(part, text) { if (!part.pairs.length) return 0; const w =
 // and with "can" or "maximum" also "columns ... (up to 32". "in three different ways" counts ways, not heads
 export function tied(part, text) {
   const w = text.match(/[\p{L}\p{N}.,'’]+|[:=|()]/gu) || [], asked = part.terms.some(t => t.want) ? part.terms.filter(t => t.want) : part.terms.filter(t => !t.soft && !t.light), is = x => { const s = stem((x || '').replace(/[.,]+$/, '')); return asked.some(t => (t.near.get(s) || 0) >= .75); };
-  for (let i = 0; i < w.length; i++) if (KINDS.number(w[i]) && KINDS.number(w.slice(Math.max(0, i - 2), i + 3).join(' '))) {
+  // "as much as twice the size of the file"
+  if (part.count && /\b(?:twice|double|half|triple|\d+ times|dvojnásob\p{L}*|polovin\p{L}*)\b/iu.test(text) && w.some(is)) return true;
+  // a default is told by the word default, or by the way it is set
+  if (part.terms.some(t => t.key === 'default') && /\b(?:defaults?|výchozí\p{L}*)\b(?:[^\p{L}\p{N}]+[\p{L}]+){0,4}[^\p{L}\p{N}]+\d|\d\p{L}*\W+(?:\p{L}+\W+)?(?:by )?default|\w=\d/iu.test(text)) return true;
+  for (let i = 0; i < w.length; i++) if (KINDS.number(fresh(part, w[i])) && KINDS.number(w.slice(Math.max(0, i - 2), i + 3).join(' '))) {
     for (let j = i + 1; j <= i + 4 && w[j] && !/^[:=|()]$/.test(w[j]); j++) if (is(w[j])) return true;
     const noun = (w[i + 1] || '').length > 3 && /\p{Ll}s$/u.test(w[i + 1]) || /\p{Ll}{3,}s$/u.test(w[i + 2] || '') && /^\p{Ll}+$/u.test(w[i + 1] || '');
-    if (!noun && [i - 1, i - 2, i - 3].some(j => is(w[j]))) return true;
+    if (!noun && [1, 2, 3].some(d => is(w[i - d]) && w.slice(i - d + 1, i).every(x => /^(?:[:=|(,]|is|are|was|were|of|at|to|up|by|be|about|approximately|equals?|maximum|max|limit|limited|je|jsou|až|činí)$/i.test(x)))) return true;
     if (part.most && /^(?:to|most|than|maximum|max|limit|of|is|maximálně|nejvýše)$/i.test(w[i - 1] || '') && w.slice(Math.max(0, i - 12), i).some(is)) return true;
   }
   return false;
 }
 
 // the name an entry goes by: "max_connections (integer)", "--delete", "fs.mkdir(path)"
-export const entry = text => text.toLowerCase().replace(/^[^\p{L}\p{N}-]+/u, '').split(/[\s,=:([]/)[0];
+export const entry = (text, cased) => (cased ? text : text.toLowerCase()).replace(/^[^\p{L}\p{N}-]+/u, '').split(/[\s,=:([]/)[0];
 // a first, cheap pass over all blocks. the judge in evidence.js only looks at the best of these.
-export function shortlist(ix, part, size = 28) {
+export function shortlist(ix, part, size = 48) {
   const { B } = ix, { terms } = part, match = matcher(ix, part), memo = new Map(), m = text => { let r = memo.get(text); if (!r) memo.set(text, r = match(text)); return r; };
-  const title = m(ix.title), own = B.map(b => terms.map(t => find(t, b.set, b.low))), none = terms.map(() => 0);
+  const title = m(ix.title), own = B.map(b => terms.map(t => find(t, b.set, b.low, b.text))), none = terms.map(() => 0);
   part.own = own; part.inTitle = title; part.match = m;
+  // "which algorithm limits traffic": when the page calls something in that very context an algorithm, the word counts after all
+  terms.forEach((t, k) => { if (t.opt !== 'sort') return; const rest = terms.map((x, j) => j).filter(j => j !== k && !terms[j].soft && !terms[j].light && !terms[j].opt && title[j] < .8), all = rest.reduce((a, j) => a + terms[j].weight, 0); if (rest.length > 1 && B.some((b, i) => b.kind !== 'h' && b.text.length < 900 && own[i][k] >= .8 && rest.reduce((a, j) => a + (own[i][j] >= .7 ? terms[j].weight : 0), 0) >= all * .6)) t.opt = ''; });
   // things the question names that have an entry of their own on this page
-  part.entries = new Set(terms.filter(t => t.id && t.strict && !t.soft && B.some(b => (b.kind === 'dt' || b.kind === 'h') && !b.edge && entry(b.text) === t.key)).map(t => t.key));
+  // "rmtree" on a page whose entries are called shutil.rmtree(path)
+  for (const t of terms) if (!t.id && (!t.soft || t.topic) && !t.num && t.word.length > 3 && B.some(b => (b.kind === 'dt' || b.kind === 'h') && b.text.length < 260 && new RegExp(`(?:^|[\\s.:])${t.word.replace(/[^\p{L}\p{N}_]/gu, '')}(?:<[^(]*>)?\\(`).test(b.text))) t.member = t.word.toLowerCase();
+  part.entries = new Set(terms.filter(t => t.id && t.strict && !t.soft && B.some(b => (b.kind === 'dt' || b.kind === 'h') && !b.edge && entry(b.text, t.cased) === (t.cased ? t.word : t.key))).map(t => t.key));
   const scored = [];
   B.forEach((b, i) => {
     if (b.head || (b.kind === 'h' && !(part.kind && /\d/.test(b.text) && isKind(part, b.text)))) return;
@@ -113,6 +147,8 @@ export function shortlist(ix, part, size = 28) {
     const over = B[i - 1]; if (over && (over.kind === 'h' || over.kind === 'dt' || over.asks) && terms.some((t, k) => !t.soft && Math.max(near[k], label[k]) >= .8)) s *= 1.15;
     if (terms.some(t => t.id && t.strict) && b.kind !== 'tr') { const w = entry(b.text); if (terms.some(t => t.id && t.strict && t.key === w)) s *= 1.3; }
     if (part.kind) s *= isKind(part, b.text) || inside ? 1.3 : part.strict ? .7 : .9;
+    // a row that goes by the very name asked about
+    if (b.cells) { const w = (b.cells.find(Boolean) || '').match(WORD) || [], mine = w.filter(x => !/^(?:the|and|for|with|of|to|in|on|an?)$/i.test(x)); if (mine.length && mine.length < 7 && mine.every(x => m(x).some((h, k) => h >= .8 && !terms[k].soft))) s *= 1.35; }
     if (b.edge) s *= .7; if (b.link > .8) s *= b.text.length < 200 ? .7 : .4; if (b.kind === 'pre' && !b.prose && !part.how) s *= .85;
     s /= 1 + .06 * Math.max(0, Math.log(b.text.length / 900));
     b.quick = s; scored.push([s, i]);

@@ -13,6 +13,7 @@ const REPLY = {
   '/404': () => new Response('<title>Gone</title>', { status: 404, headers: { 'content-type': 'text/html' } }),
   '/challenge': () => new Response('<title>Just a moment...</title><div id="root"></div><script>1</script><script src=/x.js></script>', { headers: { 'content-type': 'text/html' } }),
   '/login': () => new Response('<title>Members</title><h1>Sign in</h1><form><input name=u><input type=password></form><script src=/x.js></script><script>1</script>', { headers: { 'content-type': 'text/html' } }),
+  '/short': () => new Response('<title>Parked</title><p>This name is kept for examples in printed manuals. Please do not build on it.</p><script src=/x.js></script>', { headers: { 'content-type': 'text/html' } }),
   '/shell': () => new Response('<title>App</title><div id="root"></div><noscript>You need to enable JavaScript to run this app.</noscript><script src=/x.js></script><script>1</script>', { headers: { 'content-type': 'text/html' } }),
 };
 let server, base;
@@ -56,13 +57,14 @@ describe('refusals', () => {
     const t = performance.now(), r = await read([base + '/shell', 'What is the storage limit?'], { PATH: '/nowhere', WEB_READER_CHROME: '' });
     expect(r.exit, r.out).toBe(2); expect(r.out).toContain('JavaScript'); expect(performance.now() - t).toBeLessThan(3000);
   });
+  test('a short page that says what it has to say is a page, even with a script in it', async () => { const r = await read([base + '/short', 'What is the phone number of the owner?'], { PATH: '/nowhere', WEB_READER_CHROME: '' }); expect(r.exit, r.out).toBe(1); });
   test('a browser that dies at once does not hold the call up', async () => { const t = performance.now(), r = await read([base + '/shell', 'What is the storage limit?']); expect(r.exit, r.out).toBe(2); expect(performance.now() - t).toBeLessThan(3000); });
 });
 
 describe('command line', () => {
   test('usage errors are 64, help fits a screen', async () => {
     for (const a of [[], [base], ['ftp://a.b', 'what is it'], [base, 'what is it', '--jsn']]) expect((await read(a)).exit).toBe(64);
-    const h = await read(['--help']); expect(h.exit).toBe(0); expect(h.out.split('\n').length).toBeLessThan(26);
+    const h = await read(['--help']); expect(h.exit).toBe(0); const rows = h.out.trimEnd().split('\n').reduce((a, l) => a + Math.max(1, Math.ceil([...l].length / 80)), 0); expect(rows, 'rows on an 80 by 24 terminal').toBeLessThan(24); for (const w of ['read <address>', 'NOT FOUND', 'NO PAGE', '64', '--more', '--fresh', '--stop']) expect(h.out).toContain(w);
   });
   test('a question may name a flag, quoted or not', async () => { const r = await read([`${base}/p/terms`, 'What does the --teleport flag do?']); expect(r.exit, r.out).toBe(1); });
   test('--more prints more and keeps the answer', async () => { const a = await read([`${base}/p/licence`, 'Which Python version does quickhttp need?']), b = await read([`${base}/p/licence`, 'Which Python version does quickhttp need?', '--more']); expect(a.out).toContain('Python 3.11'); expect(b.out).toContain('Python 3.11'); expect(b.out.length).toBeGreaterThanOrEqual(a.out.length); });

@@ -1,9 +1,9 @@
 // builds the passage around a block that would answer one part of the question, then judges that passage:
 // full (says it), partial (says some of it), or none. only the text that will be printed is judged.
-import { sentences, NEG, WORD, stem, KINDS, rivals } from './lex.js';
+import { sentences, NEG, WORD, stem, KINDS, rivals, MOST, LEAST } from './lex.js';
 import { isKind, tied, phrase, entry } from './rank.js';
 
-const BACK = /^(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they)|in (?:this|that|such) case|then|here|for (?:this|that)|the (?:latter|former|same)|also|to (?:this|do this|do so)|toto|ta|ten|to|tyto|tím|tato|v tom)\b/i;
+const BACK = /^(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they)|in (?:this|that|such) case|then|here|for (?:this|that)|the (?:latter|former|same|default|maximum|minimum|limit)|also|to (?:this|do this|do so)|toto|ta|ten|to|tyto|tím|tato|v tom)\b/i;
 const INNER = /\b(?:it|them|they|this|these|those)\b/i;
 const ON = /^(?:however|but|except|unless|only|although|though|yet|note|otherwise|this|these|it|instead|in (?:this|that) case|if not|exceptions?|warning|caution|important|ale|avšak|pouze|kromě|výjimk\p{L}*)\b/iu;
 const LIMITS = /^(?:however|but|except|unless|only|note|exceptions?|warning|caution|important|this (?:does|only|is not|applies)|applies|does not|not )\b/i;
@@ -60,9 +60,13 @@ export function gather(ix, part, i, room) {
   const put = (j, text = row(B[j]), side = true) => { if (!ev.lines.has(j)) { ev.lines.set(j, text); if (side) ev.side.add(j); } };
   // a term or an accordion question stands for the text after it
   if (b.kind === 'dt' || b.asks) { let j = i + 1; while (B[j]?.kind === 'dt' && b.kind === 'dt') j++; if (same(j) && B[j].label?.includes(b.text)) { const e = gather(ix, part, j, room); return e; } if (b.kind === 'dt') return null; }
-  const near = part.match(b.path.at(-1) || ''), up = part.match(b.path.slice(0, -1).join('\n')), label = part.match(b.label || ''), title = part.inTitle;
+  const near = part.match(b.path.at(-1) || ''), up = part.match(b.path.slice(0, -1).join('\n')), label = part.match(b.label || '');
+  // a row does not repeat what the whole page is about
+  const said = part.match(b.text), title = b.cells || b.text.length < 110 || /^(?:phone|email)$/.test(part.kind) ? part.inTitle.map((x, k) => { const t = part.terms[k]; return !t.name && !t.id && !t.want && !t.verb && !t.opt && !t.byKind && !t.unit && said[k] < .55 && !KINDS.bytes('1 ' + t.word) && t.df > 9 && t.df > B.length * .03 ? Math.max(x, b.cells ? .8 : .75) : x; }) : part.inTitle;
   const ctx = part.terms.map((_, k) => Math.max(near[k] * .9, up[k] * .75, label[k] * .95, title[k] * .75));
 
+  // "the last field": the whole run of them, in order
+  if (part.nth && b.kind !== 'tr' && b.under >= 0) { let left = 1200; for (let j = b.under + 1; B[j] && B[j].kind !== 'h'; j++) { left -= B[j].text.length; if (left < 0) { ev.cut = 'more lines'; break; } put(j, row(B[j]), j !== i); } if (ev.lines.has(i)) return judge(ix, part, ev, { near, up, label, title }); ev.lines.clear(); ev.side.clear(); ev.cut = ''; }
   if (b.kind === 'tr') {
     let a = i, z = i; while (B[a - 1]?.table === b.table) a--; while (B[z + 1]?.table === b.table) z++;
     let h = a; while (h < z && B[h].head) h++;
@@ -97,7 +101,7 @@ export function gather(ix, part, i, room) {
   // an entry opens with what the thing is: a remark further down does not stand without it
   if (b.label && b.kind !== 'tr') { const j = [...ev.lines.keys()].filter(j => j < i).sort((x, y) => y - x).find(j => B[j].kind === 'dt'); if (j !== undefined && j + 1 < i && B[j + 1].label === b.label && !ev.lines.has(j + 1)) { const S = sentences(B[j + 1].text); let t = S[0]; for (let k = 1; k < S.length && t.length + S[k].length < 420; k++) t += ' ' + S[k]; if (t.length < 700) put(j + 1, B[j + 1].text.length <= t.length + 2 ? row(B[j + 1]) : t + ' …'); } }
   // a small table of facts about one thing ("Syntax", "Default") is explained in the paragraph below it
-  if (b.kind === 'tr' && !ev.heads?.length && !part.kind) { let a = i, z = i; while (B[a - 1]?.table === b.table) a--; while (B[z + 1]?.table === b.table) z++; if (z - a < 6) { for (let j = a; j <= z; j++) put(j); for (let j = z + 1, n = 0; n < 2 && B[j]?.kind === 'p' && B[j].under === b.under && B[j].text.length > 40 && size(ev) + B[j].text.length < room; j++, n++) put(j); } }
+  if (b.kind === 'tr' && !ev.heads?.length && !part.kind) { let a = i, z = i; while (B[a - 1]?.table === b.table) a--; while (B[z + 1]?.table === b.table) z++; if (z - a < 6) { for (let j = a; j <= z; j++) put(j); for (let j = z + 1, n = 0; n < 3 && B[j]?.kind === 'p' && B[j].under === b.under && B[j].text.length > 40 && size(ev) + B[j].text.length < room; j++, n++) put(j); } }
   // what is still open may stand right next to it: the plan above its price, the sentence after the list
   const body = () => [...ev.lines.keys()].map(j => ev.lines.get(j)).join('\n');
   if (b.kind !== 'tr') for (let n = 0; n < 3; n++) {
@@ -112,6 +116,13 @@ export function gather(ix, part, i, room) {
   for (const j of [...ev.lines.keys()]) { const t = B[j], n = B[j + 1]; if (t.kind !== 'pre' && t.kind !== 'tr' && t.kind !== 'dt' && !t.asks && same(j + 1) && !ev.lines.has(j + 1) && t.text.length > 25 && !/[.!?…)"”\d]$/.test(t.text) && (n.kind === 'pre' && !n.prose)) { let z = j + 1; const c = code(part, n, 1300); if (size(ev) + c.text.length < room + 900) { put(z, c.text); if (c.cut) ev.cut ||= c.cut; } } }
   const last = Math.max(...ev.lines.keys()); if (same(last + 1) && LIMITS.test(B[last + 1].text) && B[last + 1].text.length < 320 && b.kind !== 'tr') put(last + 1);
   return judge(ix, part, ev, { near, up, label, title });
+}
+// "which challenge types are there": the sections "HTTP challenge", "DNS challenge", "TLS-ALPN challenge" are the list
+export function sections(ix, part) {
+  if (!part.lists || part.nth || part.kind) return null; const { B } = ix, asked = part.terms.map((t, k) => k).filter(k => part.terms[k].want && !part.terms[k].name), groups = new Map(); if (!asked.length) return null;
+  B.forEach((b, i) => { if ((b.kind !== 'h' && b.kind !== 'dt') || b.edge || b.text.length > 70) return; const last = (b.text.match(WORD) || []), h = part.match(last.at(-1) || ''); if (last.length < 2 || last.length > 6 || /[_.]\p{L}|\p{Ll}\p{Lu}/u.test(b.text) || !asked.some(k => h[k] >= .85)) return; const key = b.kind + '|' + (b.level || 0) + '|' + b.path.join('|'); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(i); });
+  let top = null; for (const g of groups.values()) { const names = new Set(g.map(i => B[i].text)); if (names.size < 2 || names.size > 14) continue; const here = part.match([...g.map(i => B[i].text), ...B[g[0]].path, ix.title].join('\n')), open = part.terms.filter((t, k) => !t.soft && !t.light && !t.opt && !(t.verb && /^(?:support|exist|availabl|list|offer|us|us|includ|provid)$/.test(t.key)) && here[k] < .55 && !asked.includes(k)); if (open.length) continue; if (!top || names.size > top.lines.size) top = { at: g[0], lines: new Map(g.map(i => [i, B[i].text])), side: new Set(), cut: '', path: B[g[0]].path, state: 'full', gaps: [], usual: [], covered: 1, anchor: 1, score: names.size > 2 ? 3.1 : 2.75 }; }
+  return top;
 }
 // the figure stands in the heading itself ("$9.99 / month"): the heading and the lines right under it
 function headline(ix, part, i, room) {
@@ -145,78 +156,151 @@ function naming(part, text, title) {
 const PLAIN = /^(?:The|A|An|It|I|He|She|They|We|You|And|But|This|That|In|On|At|If|When|What|Who|How|So|No|Yes|Then|There|Oh|Well|Of|For|Its|My|His|Her)$/;
 const properNear = (part, text) => { const w = text.match(/[\p{L}\p{N}'’]+|[.!?]/gu) || []; for (let i = 0; i < w.length; i++) { if (!/^\p{Lu}\p{Ll}+/u.test(w[i]) || PLAIN.test(w[i].replace(/['’].*/, '')) || part.match(w[i + 1] || '').some((h, k) => h >= .8 && !part.terms[k].name) || part.match(w[i]).some(h => h > .5)) continue; for (let j = Math.max(0, i - 3); j <= Math.min(w.length - 1, i + 3); j++) if (j !== i && part.match(w[j]).some((h, k) => h >= .8 && !part.terms[k].soft && !part.terms[k].name)) return true; } return false; };
 
+// is the figure said about this name: in the same sentence, or in one that goes on from it without a subject of its own
+const BARE = /^(?:The|A|An|In|On|At|If|When|For|With|Each|Every|All|Any|Both|You|We|There|To|By|From|Up|Per|No|Only|Its?|This|These|Those|They|He|She|His|Her|Their)$/;
+function belongs(ix, part, k, text) {
+  const S = text.split('\n').flatMap(l => sentences(l)), has = S.map(s => part.match(s)[k] >= .7), first = has.indexOf(true); if (first < 0) return true;
+  return S.some((s, i) => { if (!isKind(part, s)) return false; if (has[i]) return true; if (i < first) return false;
+    const w = s.replace(/^[-…\s]+/, '').match(WORD) || [], own = w.find(x => !BARE.test(x)) || ''; if (BACK.test(s) || !/^\p{Lu}/u.test(own) || part.match(own).some(h => h >= .7)) return true;
+    return ix.stems.has(stem(own)) && ix.B.some(b => new RegExp(`(?<![\\p{L}])${own.toLowerCase()}(?![\\p{L}])`, 'u').test(b.text)) || /s$/.test(own); });
+}
 // "Refresh tokens are credentials used to ...": the sentence is about the thing itself
 const defines = (part, text) => { const m = /^\W*(?:(?:the|an?)\s+)?([^.,;:]{2,60}?)\s+(?:is|are|means|refers? to|stands for|je|jsou)\b/iu.exec(text); return !!m && (m[1].match(WORD) || []).every(w => part.match(w).some(h => h >= .7)); };
 
+// "pinched by the Hatter"
+const AGENT = /(\p{L}+(?:ed|en|wn|ne|lt|pt|nt|de|t|n))\s+(?:\p{L}+ )?by\s+(?:the |an? )?\p{Lu}\p{L}+/u;
+// somebody: two capitalised words together, a title or a role with a name, or a pronoun of a person
+const NAMED = /\p{Lu}[\p{L}.'’-]*\s+(?:(?:de|van|von|der|la)\s+)?\p{Lu}\p{Ll}+|\b(?:by|the|said|sir|mr|mrs|dr)\s+\p{Lu}\p{Ll}+|(?<!\p{L})(?:he|she|they|we|I|members?|team|people|anyone|everyone|users?|students?|citizens?|customers?|developers?|patients?|editors?|authors?)(?!\p{L})/u;
+const WHY = /\b(?:why|reasons?|rationale|motivation|background|proč|důvod\p{L}*)\b/iu;
+// "1600 columns": a written figure right before the thing that is counted
+const counted = (part, text) => [...text.matchAll(/(?<![\p{L}\d.,])(\d[\d,. ]*)\s+(\p{L}+)/gu)].some(m => isKind(part, m[1]) && part.match(m[2]).some((h, k) => h >= .8 && part.terms[k].want));
+// things that happen to something: that it was bought in 2019 does not say when it was founded
+const EVENTS = ['found establish start incorporat creat launch open set', 'publish releas launch issu introduc', 'born', 'die death', 'acquir buy purchas sold', 'updat modify revis edit chang', 'clos end stop discontinu retir remov', 'announc'].map(g => new Set(g.split(' ')));
+const otherEvent = (key, set) => { const mine = EVENTS.filter(g => g.has(key)); return mine.length > 0 && !mine.some(g => [...g].some(x => set.has(x))) && EVENTS.some(g => !mine.includes(g) && [...g].some(x => set.has(x))); };
+// "the default is null": says it in so many words
+const states = (part, text) => part.terms.some((t, k) => t.want && !t.soft && sentences(text).some(s => { const w = s.match(/[\p{L}\p{N}'’_-]+|[:=]/gu) || []; return w.some((x, i) => (/^(?:is|are|je|jsou)$/.test(x) || (i < 5 && /^[=:]$/.test(x))) && [1, 2].some(d => part.match(w[i - d] || '')[k] >= .7) && part.match(s).filter((h, j) => h >= .55 && !part.terms[j].soft).length >= part.terms.filter(t => !t.soft).length * .6); }));
 export function judge(ix, part, ev, { near, up, label, title }) {
-  const { B } = ix, b = B[ev.at], { terms, total } = part, main = ev.lines.get(ev.at), rest = [...ev.side].map(j => ev.lines.get(j)).join('\n'), over = b.kind !== 'h' && /\d/.test(b.path.at(-1) || '') && part.kind && part.kind !== 'number' && isKind(part, b.path.at(-1)) ? b.path.at(-1) : '';
-  const m = part.match(main), r = part.match(rest), all = (over ? over + '\n' : '') + main + '\n' + rest;
+  const { B } = ix, b = B[ev.at], { terms, total } = part, main = ev.lines.get(ev.at), rest = [...ev.side].map(j => ev.lines.get(j)).join('\n'), headed0 = (b.path.at(-1) || '').replace(/^\s*§?\s*\d+(?:\.\d+)*\.?\s+/, ''), over = b.kind !== 'h' && /\d/.test(headed0) && part.kind && part.kind !== 'number' && isKind(part, headed0) ? headed0 : '';
+  const m = part.match(main), agent = part.who && AGENT.test(main) && sentences(main).some(s => { const g = AGENT.exec(s); return g && terms.some((t, k) => t.verb && !t.soft && part.match(g[1])[k] >= .7); });
+  if (part.who && !agent && /\bby (?:the )?\p{Lu}\p{L}+/u.test(main)) terms.forEach((t, k) => { if (t.verb && /^(?:writ|author|creat|mak|build|design|develop|compos|invent|found)$/.test(t.key)) m[k] = Math.max(m[k], .85); });
+  const r = part.match(rest), all = (over ? over + '\n' : '') + main + '\n' + rest;
   // "group or family": finding one is finding both
   terms.forEach((t, k) => { const o = t.or ? terms.findIndex(x => x.key === t.or) : -1; if (o >= 0) for (const a of [m, r, label, near]) a[k] = a[o] = Math.max(a[k], a[o]); });
   // text that only asks is not an answer
-  const asks = (main.match(/\?/g) || []).length; if (asks && asks > (main.match(/[.!?|](?:\s|$|\p{Lu})/gu) || []).length * .5) return Object.assign(ev, { state: 'none', score: 0, gaps: [], covered: 0, anchor: 0, usual: [] });
-  let kindOk = isKind(part, all), tie = 0; const things = terms.map((t, k) => k).filter(k => !terms[k].soft && !terms[k].byKind && !terms[k].name && !terms[k].light);
+  // a story that quotes a question still tells something
+  const told0 = main.replace(/[“"„][^”"“]*(?:[”"“]|$)/gu, ' ').length > 60 ? main.replace(/\?(?=[”"“])/gu, '.') : main, asks = (told0.match(/(?<=[\p{L}\p{N})])\?(?=["”’)]?(?:\s|$|\|))/gu) || []).length; if (asks && asks > (main.match(/[.!?|](?:\s|$|\p{Lu})/gu) || []).length * .5) return Object.assign(ev, { state: 'none', score: 0, gaps: [], covered: 0, anchor: 0, usual: [] });
+  const measured = text => { if (!text) return false; const h = part.match(text); return terms.some((t, k) => (t.want || t.byKind || t.implied) && h[k] >= .7); };
+  let kindOk = isKind(part, all), tie = 0; const things = terms.map((t, k) => k).filter(k => !terms[k].soft && !terms[k].byKind && !terms[k].name && !terms[k].light && !terms[k].opt);
   if (part.kind) {
     if (b.cells) {
       // the unit may stand in the column head: "Price ($)" over a bare 10
       const heads = ev.heads || []; if (!kindOk) kindOk = b.cells.some((c, x) => /\d/.test(c) && heads.some(h => { const u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(h.cells[x] || ''); const v = u?.[1] || u?.[2]; return v && (isKind(part, c + ' ' + v) || isKind(part, v + c)); }));
+      // "Age" over a bare 45
+      if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x])) || (x === 1 && b.cells.length === 2 && measured(b.cells[0]))));
       tie = kindOk ? 1 : 0;
     } else for (const s of all.split('\n').flatMap(l => sentences(l))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
+    // "when can I delete it": once something else has happened
+    if (part.when && !kindOk && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(main)) kindOk = true, tie = 1;
+    if (part.kind === 'reason') { tie = kindOk ? 1 : 0; if (!kindOk && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) kindOk = true, tie = 1; }
     if (part.strict && kindOk && !tie) kindOk = false;
   }
-  const cov = terms.map((t, k) => { const c = Math.max(m[k], r[k] * .95, label[k] * .95, near[k] * .9, up[k] * .75, title[k] * .75); return t.byKind && part.kind && kindOk && !b.data ? Math.max(c, .9) : c; });
+  const cov = terms.map((t, k) => { const c = t.wide ? Math.max(.75, m[k], r[k] * .95, label[k] * .95, near[k] * .9) : Math.max(m[k], r[k] * .95, label[k] * .95, near[k] * .9, up[k] * .75, title[k] * .75); return t.byKind && part.kind && kindOk && !b.data && !(b.kind === 'pre' && !b.prose && part.kind === 'number') ? Math.max(c, .9) : c; });
   terms.forEach((t, k) => { if (t.or) { const o = terms.findIndex(x => x.key === t.or); if (o >= 0) cov[k] = Math.max(cov[k], cov[o]); } });
   const hard = terms.map((t, k) => k).filter(k => !terms[k].soft);
-  const local = k => Math.max(m[k], r[k], label[k], near[k]) >= .55 || (terms[k].byKind && kindOk && !!part.kind);
-  const covered = hard.reduce((a, k) => a + terms[k].weight * Math.min(1, cov[k] * 1.1), 0) / total;
-  const fresh = hard.filter(k => title[k] < .8), fw = fresh.reduce((a, k) => a + terms[k].weight, 0);
+  const mine = terms.filter(t => t.member), under = t => [b.label || '', ...b.path.slice(-3)].some(x => new RegExp(`(?:^|[\\s.:])${t.member}(?:<[^(]*>)?\\(`, 'i').test(x));
+  const local = k => Math.max(m[k], r[k], label[k], near[k]) >= .55 || (terms[k].member && under(terms[k])) || (terms[k].byKind && kindOk && !!part.kind);
+  // not every word of a question is a condition. where on the page it stands, that the page "gives" it, how it is measured and
+  // which sort of thing it is ("which command") may go unsaid, the last only when the rest of the question is there
+  const firm = hard.filter(k => !terms[k].opt && title[k] < .8), rest3 = firm.filter(k => cov[k] >= .7).length, settled = k => cov[k] < .55 && !!terms[k].opt && (terms[k].opt !== 'sort' || (rest3 >= 2 && rest3 === firm.length));
+  // when all that is left is what the whole page is about, the smaller words are the question
+  const kept = hard.filter(k => !settled(k)), needed = kept.some(k => title[k] < .8) || !hard.some(k => settled(k)) ? kept : hard, whole = needed.reduce((a, k) => a + terms[k].weight, 0) || 1;
+  const covered = needed.reduce((a, k) => a + terms[k].weight * Math.min(1, cov[k] * 1.1), 0) / Math.min(total, whole);
+  const fresh = needed.filter(k => title[k] < .8 && !terms[k].wide), fw = fresh.reduce((a, k) => a + terms[k].weight, 0);
   const anchor = fresh.length ? fresh.reduce((a, k) => a + (local(k) ? terms[k].weight : 0), 0) / fw : hard.some(local) || !hard.length ? 1 : 0;
-  let missing = hard.filter(k => cov[k] < .55 && !terms[k].light && terms[k].weight > total * .08);
+  let missing = needed.filter(k => cov[k] < .55 && !terms[k].light && terms[k].weight > total * .08);
   // "which licence is it released under": the verb adds nothing once the licence itself is there
-  if ((part.strict && kindOk && tie >= .7) || part.lists) missing = missing.filter(k => { if (!terms[k].verb || terms[k].weight >= total * .5) return true; cov[k] = Math.max(cov[k], .85); return false; });
-  const wants = hard.filter(k => terms[k].want && !terms[k].light), wantOk = !wants.length || wants.some(k => local(k) || up[k] >= .55);
-  const says = !part.neg || NEG.test(all) || NEG.test(b.label || '') || NEG.test(b.path.at(-1) || '') || hard.some(k => terms[k].key.length > 3 && new RegExp('\\b(?:un|non-?|in|dis|not )' + terms[k].key.replace(/[^\p{L}\p{N}]/gu, ''), 'iu').test(all));
+  if ((part.strict && kindOk && tie >= .7 && part.kind !== 'reason') || part.lists) missing = missing.filter(k => { if (!terms[k].verb || terms[k].weight >= total * .5 || (!b.cells && otherEvent(terms[k].key, ix.wordSet(main)))) return true; cov[k] = Math.max(cov[k], .85); return false; });
+  const wants = needed.filter(k => terms[k].want && !terms[k].light), wantOk = !wants.length || wants.some(k => local(k) || up[k] >= .55);
+  // the "not" has to be said about the thing asked for, not about something else in the same paragraph
+  const about = needed.filter(k => title[k] < .8 && !terms[k].topic), denies = t => { if (!t) return false; const un = hard.some(k => terms[k].key.length > 3 && new RegExp('(?<!\\p{L})(?:un|non-?|in|dis|not )' + terms[k].key.replace(/[^\p{L}\p{N}]/gu, ''), 'iu').test(t)); if (un) return true; if (!NEG.test(t)) return false; const h = part.match(t); return !about.length || about.some(k => h[k] >= .55 && !(terms[k].name && about.length > 1)); };
+  const intro = [...ev.side].filter(j => B[j].kind !== 'h' && (/:$/.test(B[j].text) || B[j].head || B[j].kind === 'dt' || B[j].asks)).some(j => denies(B[j].text));
+  const says = !part.neg || (part.unset && /\b(?:defaults?|omit\p{L}*|otherwise|unspecified|unset)\b/iu.test(main)) || intro || sentences(main).some(denies) || denies(b.label) || denies(b.path.at(-1)) || (b.text.length < 200 && [...ev.side].some(j => !B[j].cells && sentences(ev.lines.get(j)).some(denies)));
   // a word that is only loosely related can point at a passage but not vouch for it
-  const weak = hard.filter(k => cov[k] >= .55 && cov[k] < .7 && !terms[k].light && terms[k].weight > total * .08), shaky = weak.reduce((a, k) => a + terms[k].weight, 0) > total * .3 || (!part.foreign && weak.some(k => terms[k].want));
+  const weak = hard.filter(k => cov[k] >= .55 && cov[k] < .7 && (part.foreign || up[k] < .85) && !terms[k].light && terms[k].weight > total * .08), shaky = weak.reduce((a, k) => a + terms[k].weight, 0) > total * .3 || (!part.foreign && weak.some(k => terms[k].want));
   // the page speaks of the yearly price, the question of the monthly one
   const words = new Set([...ix.wordSet(main), ...ix.wordSet(b.label || ''), ...ix.wordSet(b.path.at(-1) || '')]), clash = b.cells ? [] : terms.map((t, k) => k).filter(k => { const r = Math.max(m[k], label[k], near[k]) < .7 && rivals(terms[k].key); return r && [...words].some(s => r.has(s)); });
-  const gaps = missing.map(k => terms[k].word); for (const k of clash) if (!missing.includes(k)) gaps.push(terms[k].word); if (shaky) gaps.push(...weak.map(k => terms[k].word)); if (!says) gaps.push('“not”');
+  const gaps = missing.map(k => terms[k].word);
+  // the figure has to stand with what it is about: in its sentence, or in the name, heading or line that sentence goes on from
+  const loose = part.kind && part.strict && kindOk && !b.cells && part.kind !== 'reason' ? stray() : [];
+  function stray() {
+    const L = [...ev.lines.keys()].sort((x, y) => x - y).flatMap(j => B[j].kind === 'pre' ? [ev.lines.get(j)] : sentences(ev.lines.get(j))), hits = L.map(l => part.match(l)), ks = needed.filter(k => !terms[k].byKind && !terms[k].light && !terms[k].opt && !terms[k].verb && title[k] < .7 && label[k] < .7 && near[k] < .7 && up[k] < .7);
+    let best = null; const lead = [...ev.side].filter(j => j < ev.at && (b.list && B[j].kind === 'p' || B[j].text.length < 60 && !/[.!?]$/.test(B[j].text))).map(j => B[j].text), intro = lead.map(x => part.match(x)), some = part.count && L.some(l => isKind(part, l) && tied(part, l)); L.forEach((l, i) => { if (!isKind(part, l) || (some && !tied(part, l))) return; const open = ks.filter(k => hits[i][k] < .55 && !intro.some(h => h[k] >= .55) && !(BACK.test(l.replace(/^[-…\s]+/, '')) && (hits[i - 1]?.[k] || 0) >= .55) && !(l.length < 60 && Math.max(hits[i - 1]?.[k] || 0, hits[i + 1]?.[k] || 0) >= .55)); if (part.cap && !hits[i].some((h, k) => terms[k].bound && h >= .7) && !MOST.test(l) && !MOST.test((b.label || '') + ' ' + (b.path.at(-1) || '')) && !lead.some(x => MOST.test(x))) open.push(-1); if (part.least && !hits[i].some((h, k) => terms[k].bound && h >= .7) && !LEAST.test(l) && !LEAST.test((b.label || '') + ' ' + (b.path.at(-1) || '')) && !lead.some(x => LEAST.test(x))) open.push(-2); if (!best || open.length < best.length) best = open; });
+    return best || [];
+  }
+  for (const k of loose) gaps.push(k === -2 ? 'a minimum' : k < 0 ? 'a maximum' : terms[k].word);
+  // "Saturn allows 75 MB. Jupiter has a new logo.": the figure belongs to somebody else
+  const alien = part.kind && part.strict && kindOk && !b.cells && part.kind !== 'reason' ? hard.filter(k => (terms[k].name || terms[k].strict) && !terms[k].num && !terms[k].topic && cov[k] >= .7 && title[k] < .7 && label[k] < .7 && near[k] < .7 && up[k] < .7 && !belongs(ix, part, k, [...ev.lines.keys()].sort((x, y) => x - y).map(j => ev.lines.get(j)).join('\n'))) : []; for (const k of clash) if (!missing.includes(k)) gaps.push(terms[k].word); if (shaky) gaps.push(...weak.map(k => terms[k].word)); if (!says) gaps.push('“not”');
   if (part.kind && !kindOk) gaps.push(KIND_NAME[part.kind] || 'the figure');
-  const heading = b.path.at(-1) || '', exact = Math.max(naming(part, (b.label || '').split(' > ').at(-1), title), naming(part, b.label || '', title), naming(part, heading, title) * (ev.at - b.under < 3 ? 1.15 : .5), b.cells ? naming(part, b.cells.find(Boolean) || '', title) : 0);
+  const headed = b.cells && ev.heads?.length ? part.match(ev.heads.map(h => h.text).join(' | ')) : terms.map(() => 0);
+  const heading = b.path.at(-1) || '', exact = Math.max(naming(part, (b.label || '').split(' > ').at(-1), title), naming(part, b.label || '', title), naming(part, heading, title) * (ev.at - b.under < 3 ? 1.15 : .5), b.cells ? naming(part, b.cells.find(Boolean) || '', title.map((x, k) => x >= .7 || near[k] >= .7 || headed[k] >= .7 ? 1 : x)) : 0);
   // the row is named in the question and so is the column: that one cell is the answer
-  let cell = 0; if (b.cells && ev.heads?.length) { const hh = part.match(ev.heads.map(h => h.text).join(' | ')), left = terms.map((t, k) => k).filter(k => !terms[k].soft && hh[k] < .7 && title[k] < .8), name = b.cells.find(Boolean) || '', nh = part.match(name), nw = (name.match(WORD) || []).map(stem).filter(s => s.length > 1);
-    if (hard.some(k => hh[k] >= .7) && left.length && left.every(k => nh[k] >= .7)) cell = nw.filter(s => part.match(s).some(h => h >= .7)).length / (nw.length || 1); }
+  let cell = 0; if (b.cells && ev.heads?.length) { const hh = headed; let left = terms.map((t, k) => k).filter(k => !terms[k].soft && hh[k] < .7 && title[k] < .7); const name = b.cells.find(Boolean) || '', nh = part.match(name), nw = (name.match(WORD) || []).map(stem).filter(s => s.length > 1 && !/^(?:the|and|for|with|of|to|in|on|an)$/.test(s));
+    left = left.filter(k => !terms[k].opt && !terms[k].byKind);
+    if (hard.some(k => hh[k] >= .7) && left.some(k => nh[k] >= .7) && left.every(k => nh[k] >= .7 || m[k] >= .7)) cell = nw.filter(s => part.match(s).some(h => h >= .7)).length / (nw.length || 1); }
   let state = 'none';
   if (!missing.length && !clash.length && !shaky && wantOk && says && covered >= .66 && anchor >= .55 && (kindOk || !part.strict)) state = 'full';
   else if (wantOk && covered >= (part.strict ? .6 : .66) && anchor >= .5 && (kindOk || !part.strict || (!missing.length && covered > .85)) && hard.some(k => m[k] > .55)) state = 'partial';
   // a figure the page gives under exactly this name, with the question adding something the page doesn't say
-  else if (part.strict && kindOk && tie === 1 && covered >= .42 && hard.some(k => (terms[k].want || terms[k].byKind) && Math.max(m[k], label[k]) >= .8)) state = 'partial';
+  else if (part.strict && kindOk && tie === 1 && covered >= .42 && hard.some(k => (terms[k].want || terms[k].byKind) && !terms[k].name && !terms[k].id && title[k] < .8 && Math.max(m[k], label[k]) >= .8)) state = 'partial';
+  // naming only what the whole page is about is no beginning of an answer
+  if (state === 'partial' && needed.some(k => terms[k].wide) && !needed.some(k => !terms[k].wide && !terms[k].byKind && cov[k] >= .55)) state = 'none';
   // a passage that never names the person, product or function asked about is about another one
   if (state === 'partial' && missing.some(k => terms[k].name || terms[k].strict || terms[k].num)) state = 'none';
+  if (state === 'full' && loose.length && loose.reduce((a, k) => a + (k < 0 ? total : terms[k].weight), 0) > total * .2) state = 'partial';
+  // a page with an entry for connect() says what it has to say about connect there
+  const other = mine.some(under) ? [] : terms.filter(t => t.member && !t.soft && !under(t) && !new RegExp(`(?<![\\p{L}\\p{N}_])${t.member}(?![\\p{L}\\p{N}_])`, 'iu').test(main)); if (state === 'full' && other.length) state = 'partial', gaps.push(...other.map(t => t.word));
+  // words picked from sentences that have nothing to do with each other are not an answer
+  if (state === 'full' && !b.cells && b.kind !== 'pre' && !part.lists && !part.how && ![...ev.lines.keys()].some(j => B[j].list || B[j].head || B[j].cells)) {
+    const open = needed.filter(k => !terms[k].byKind && !terms[k].light && !terms[k].wide && Math.max(title[k], label[k], near[k], up[k]) < .7), L = [...ev.lines.keys()].sort((x, y) => x - y).flatMap(j => sentences(ev.lines.get(j))).map(l => part.match(l)), w = open.reduce((a, k) => a + terms[k].weight, 0);
+    if (open.length > 1 && L.length > 3 && !L.some((h, i) => open.reduce((a, k) => a + (Math.max(h[k], L[i + 1]?.[k] || 0, L[i + 2]?.[k] || 0) >= .55 ? terms[k].weight : 0), 0) >= w * .65)) state = 'partial', gaps.push('it in one place');
+  }
+  // "who founded it" wants somebody
+  if (state === 'full' && part.who && !agent && !b.cells && !NAMED.test(main.replace(new RegExp(terms.filter(t => t.name || t.id).map(t => t.word.replace(/[^\p{L}\p{N}]/gu, '.')).join('|') || '$^', 'giu'), ' '))) state = 'partial', gaps.push('who');
+  // "when is it used" wants an occasion, not a mention
+  if (state === 'full' && part.when && !kindOk) state = 'partial', gaps.push('when');
+  if (alien.length) state = 'none';
+  // a line that ends in a colon announces an answer and does not give it
+  const lastLine = ev.lines.get(Math.max(...ev.lines.keys())); if (state === 'full' && /:$/.test(lastLine) && !b.cells && !part.nth && size(ev) < 400) state = 'partial', gaps.push('what follows');
   // so does a menu
   if (b.link > .8 && main.length > 300 && !b.cells) state = 'none';
   // a list of sources mentions everything and says nothing
   const cited = b.path.some(p => SOURCES.test(p)) || /^↑/.test(main); if (cited && state === 'partial') state = 'none';
-  if (TEASER.test(main) && main.length < 260 && !isKind(part, main) && state === 'full' && !part.how) state = 'partial', gaps.push('the explanation itself');
+  const told = sentences(main).some(s => { if (TEASER.test(s)) return false; const h = part.match(s); return needed.reduce((a, k) => a + (h[k] >= .7 ? terms[k].weight : 0), 0) >= whole * .6; });
+  if (!told && TEASER.test(main) && main.length < 260 && !isKind(part, main) && state === 'full' && !part.how) state = 'partial', gaps.push('the explanation itself');
   if (state === 'full' && ev.cut) state = 'partial';
   // stray strings from a page's scripts may answer, they never count as a near miss
   if (state === 'partial' && b.data) state = 'none';
   const S = sentences(main), tight = Math.max(...S.map(s => { if (S.length > 1 && TEASER.test(s)) return 0; const h = part.match(s); return hard.reduce((a, k) => a + h[k] * terms[k].weight, 0); })) / total;
-  const wordy = b.kind === 'pre' && !b.prose && !part.how, heavy = size(ev);
+  const wordy = (b.kind === 'pre' && !b.prose || (!b.cells || main.length > 500) && noise(main)) && !part.how, heavy = size(ev);
   let score = { full: 1, partial: .4, none: 0 }[state] + covered * .5 + anchor * .15 + tight * .4 + (part.kind && kindOk ? .2 + tie * .15 + (tied(part, all) ? .12 : 0) : 0) + terms.reduce((a, t, k) => a + (t.implied && Math.max(m[k], label[k], near[k]) > .7 ? .25 : 0), 0)
-    - (b.edge ? .25 : 0) - (b.hidden ? .03 : 0) - (b.data ? .15 : 0) - (wordy ? .2 : 0) - (b.link > .8 ? (main.length < 120 ? .15 : .6) : 0) - (TEASER.test(main) ? .1 : 0) - heavy / 6000
-    + (part.neg && NEG.test(main) ? .1 : 0) + (part.how && [...ev.lines.keys()].some(j => B[j].kind === 'pre') ? .12 : 0) + (part.define && defines(part, main) ? .4 : 0) + (main.length < 20 && ev.side.size === 0 ? -.2 : 0);
-  const lead = ['h', 'dt', 'summary'].includes(B[ev.at - 1]?.kind) || B[ev.at - 1]?.asks, inMain = hard.reduce((a, k) => a + terms[k].weight * Math.max(m[k], label[k], near[k] * .9), 0) / total, free = part.kind === 'money' && !/\d/.test(all) && !terms.some(t => t.key === 'fre');
-  score += (lead ? .05 + exact * (part.does ? .5 : .15) : 0) + (part.lists && /(?:[^,;]{2,60}[,;]){2,}[^,;]{2,60}/.test(main) && /\b(?:one of|either|following|includ\p{L}*|supports?|supported|such as|are)\b|:/iu.test(main) ? .25 : 0) + inMain * .2 + phrase(part, main) * .25 + terms.reduce((a, t, k) => a + (t.sort && Math.max(near[k], up[k]) >= .7 ? .15 : 0), 0) - (free ? .2 : 0) - (/^(?:figure|fig\.|table|obr\.|tab\.)\s*\d/i.test(main) ? .5 : 0)
+    - (b.edge ? .25 : 0) - (b.hidden ? .03 : 0) - (b.data ? .15 : 0) - (wordy ? b.kind === 'pre' ? .2 : 1.3 : 0) - (b.link > .8 ? (main.length < 120 ? .15 : .6) : 0) - (TEASER.test(main) ? .1 : 0) + (part.table && b.cells ? .45 : 0) + (part.must && /\b(?:must|required?|requires|have to|has to|needs? to|mandatory|musí|nutné|nutno)\b/iu.test(main) ? .3 : 0) - heavy / 6000
+    + (part.neg && NEG.test(main) ? .1 : 0) + (part.how && [...ev.lines.keys()].some(j => B[j].kind === 'pre') ? .12 : 0) + (part.define && (defines(part, main) || (/\bthe\b.*\b(?:of|when|if|for|in)\b/i.test(part.text) && states(part, main))) ? .4 : 0) + (part.cap && kindOk && !loose.length ? .3 : 0) + (agent ? .4 : 0) + (part.count && kindOk && !b.cells && counted(part, main) ? .7 : 0) + (main.length < 20 && ev.side.size === 0 ? -.2 : 0);
+  const lead = ['h', 'dt', 'summary'].includes(B[ev.at - 1]?.kind) || B[ev.at - 1]?.asks, inMain = hard.reduce((a, k) => a + terms[k].weight * Math.max(m[k], label[k] * (/\(.*\)/.test(b.label || '') && !terms[k].member ? .6 : 1), near[k] * .9), 0) / total, free = part.kind === 'money' && !/\d/.test(all) && !terms.some(t => t.key === 'fre');
+  // a command is something to type
+  if (part.code) score += [...ev.lines.keys()].some(j => B[j].kind === 'pre' && !B[j].prose) ? .5 : 0;
+  score += (lead ? .05 + exact * (part.does ? .5 : .15) : 0) + (part.lists && /(?:[^,;]{2,60}[,;]){2,}[^,;]{2,60}/.test(main) && /\b(?:one of|either|following|includ\p{L}*|supports?|supported|such as|are)\b|:/iu.test(main) ? /\bone of\b|\beither\b|following|:\s*["“‘'`]?[\p{L}\d.-]+["”’'`]?(?:\s\([^)]*\))?,/iu.test(main) ? .55 : .25 : 0) + inMain * .2 + phrase(part, main) * .25 + terms.reduce((a, t, k) => a + (t.sort && Math.max(near[k], up[k]) >= .7 ? .15 : 0), 0) - (free ? .2 : 0) - (/^(?:figure|fig\.|table|obr\.|tab\.)\s*\d/i.test(main) ? .5 : 0)
     + terms.reduce((a, t, k) => a + (t.topic && cov[k] >= .7 ? .3 : 0), 0) / (terms.filter(t => t.topic).length || 1)
     + (main.replace(/^[-…\s]+/, '').split(/\s+/).slice(0, 2).some(w => { const h = part.match(w); return terms.some((t, k) => (t.lit || (t.id && t.strict)) && h[k] === 1); }) ? (part.does ? .5 : .3) : 0);
   // what a page says about max_connections stands under max_connections, not under the setting next to it
+  if (mine.length) score += mine.some(under) ? .6 : b.label || /\(/.test(b.path.slice(-3).join(' ')) ? -.4 : 0;
   if (part.entries?.size) { const at = [b.label || '', ...b.path.slice(-2)].flatMap(x => x.split(/ > |, /)).map(entry); if (at.some(x => part.entries.has(x))) score += .4; else if (b.label) score -= .4; }
   score -= clash.length * .3 + (cited ? .5 : 0);
   score += cell * .7 + exact * .45 + (part.kind && kindOk ? beside(part, main, b.cells ? hard.filter(k => title[k] >= .8 || (ev.heads || []).some(h => part.match(h.text)[k] >= .7)) : []) * .8 + (part.prefer?.some(k => KINDS[k](main)) ? .3 : 0) : 0) + (part.named && properNear(part, main) ? .35 : 0);
   return Object.assign(ev, { state, score, gaps, cell: cell > .9, covered, anchor, usual: terms.filter((t, k) => t.usual && cov[k] < .55).map(t => t.word) });
 }
-const KIND_NAME = { money: 'a price', weight: 'a weight', length: 'a measure', duration: 'a duration', bytes: 'an amount', percent: 'a percentage', temperature: 'a temperature', version: 'a version', date: 'a date', license: 'a licence', number: 'a figure', either: 'a figure', colour: 'a colour', phone: 'a phone number', email: 'an address' };
+// the contents of a data file rather than sentences
+const noise = t => { const w = t.split(/\s+/); return w.length > 12 && w.filter(x => /[\^={}<>\\]|\w_\w/.test(x)).length > w.length * .2; };
+const KIND_NAME = { age: 'an age', money: 'a price', weight: 'a weight', length: 'a measure', duration: 'a duration', bytes: 'an amount', percent: 'a percentage', reason: 'the reason', temperature: 'a temperature', version: 'a version', date: 'a date', license: 'a licence', number: 'a figure', either: 'a figure', colour: 'a colour', phone: 'a phone number', email: 'an address' };
 
 // one side of a comparison: text that says what this side does, not a sentence that only names both
 const CONTRAST = /\b(?:whereas|while|unlike|instead|rather than|but|however|in contrast|on the other hand|compared (?:to|with)|not to be confused|as opposed to|differs? from|different from|than|zatímco|kdežto|ale)\b/i;
@@ -241,7 +325,7 @@ export function describe(ix, part, i, room) {
     if (mine) q = Math.max(q, me(lead) && !other(lead) ? .85 : .5) + (near || label ? .1 : 0);
     if (both) q += contrast ? .25 : -.55; if (TEASER.test(s)) q -= .35; if (/:$/.test(s)) q -= .15;
     if (/\b(?:intended|useful|used (?:to|for|when)|designed|best|instead|automatic\p{L}*|only|without|don['’]t|must|should|because|if|when)\b/iu.test(s)) q += .12;
-    if (versus) q += .25; const from = near ? i - b.under : 9; if (from <= 3) q += .08;
+    if (versus) q += .25; if (b.label && ['dt', 'summary'].includes(B[i - 1]?.kind) && j === 0) q += .3; const from = near ? i - b.under : 9; if (from <= 3) q += .08;
     const h = part.match(s); part.terms.forEach((t, k) => { if (t.soft && h[k] > .6) q += .12; });
     if (!best || q > best.q) best = { q, j, contrast };
   });
