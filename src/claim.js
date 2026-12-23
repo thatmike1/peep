@@ -58,6 +58,10 @@ export function otherVariant(asked, said) {
   return '';
 }
 
+// "version 4 needs", when version 5 was asked about
+const NUMBERED = /(?<![\p{L}\p{N}])(?!(?:since|from|until|till|after|before|than|over|under|about|only|just|least|most|and|are|were|was|the|per|between|around|exactly|every|within|year|for|with|has|have|can|how|does|did|january|february|march|april|may|june|july|august|september|october|november|december)\s)(\p{L}{3,})\s+(?:no\.?\s*|#)?(\d+(?:\.\d+)*)(?![\p{L}\p{N}%]|[.,]\d|\s*(?:%|percent|years?|days?|hours?|minutes?|euros?|people)\b)/giu;
+export function otherNumber(asked, said) { for (const [, w, n] of asked.matchAll(NUMBERED)) { const own = [...said.matchAll(NUMBERED)].filter(m => alike(m[1], w)).map(m => m[2]); if (own.length && !own.some(x => x === n || x.startsWith(n + '.') || n.startsWith(x + '.')) && !new RegExp(word(n)).test(said)) return `${w} ${n}`; } return ''; }
+
 // "in the old town. the new town has": both speak of a town, each of another one
 const SMALL = /^(?:the|a|an|this|that|its?|their|your|our|my|each|every|any|all|both|of|in|on|at|for|with|by|from|to|and|or|is|are|was|were|ve?|na|pro|do|z|ze|s|se|a|i)$/iu;
 function apart(part, a, b) {
@@ -133,7 +137,9 @@ export function claim(ix, part, ev, { asked, ctx, holds }) {
     if (part.kind && holds && !holds(said)) why = 'figure';
     // these three are about the sentence that answers, not about what stands around it
     const key = [i, ...near].find(n => holds?.(S[n].text)) ?? i, line = S[key].text;
-    if (!own.cells && !why) { const v = otherVariant(part.text, line) || otherRole(part.text, said) || unbound(S[key].text), w = reversed(part.text, said), m = part.kind ? otherMeasure(part.text, line) : ''; if (v) why = v; else if (w) why = w; else if (m) why = m; }
+    if (!own.cells && !why) { const v = otherVariant(part.text, line) || otherNumber(part.text, line) || otherRole(part.text, said) || unbound(S[key].text), w = reversed(part.text, said), m = part.kind ? otherMeasure(part.text, line) : ''; if (v) why = v; else if (w) why = w; else if (m) why = m; }
+    // "Rent is due on the 1st. A late payment costs £25": the figure is said of something else, in a sentence of its own
+    if (!own.cells && !why && holds && part.kind === 'money' && asked.length) { const at0 = S[key], k = asked.find(k => /^(?:noun|name)$/.test(T[k].role) && !T[k].byKind && hit.some((h, n) => n !== key && S[n].j === at0.j && h[k] >= .9 && !holds(S[n].text) && first(S[n].text).slice(0, 2).some(x => part.match(x)[k] >= .9))); if (k !== undefined && asked.every(k => hit[key][k] < .55) && !leans(at0.text) && /^\W*(?:an?|the)\s+\p{L}/iu.test(at0.text) && predicate(at0.text)) why = `a price said of “${T[k].word}” itself`; }
     const cost = missing.reduce((a, k) => a + T[k].weight, 0) + (why ? part.total * .5 : 0); if (!best || cost < best.cost) best = { cost, missing, why };
   });
   return best || { missing: [], why: '' };

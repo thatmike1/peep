@@ -4,7 +4,7 @@ import { index, weigh, shortlist, matcher, find } from './rank.js';
 import { gather, describe, content, sections, kindName } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
-import { belongings, MOCK } from './unit.js';
+import { belongings, MOCK, STALE } from './unit.js';
 import { line, bullet } from './view.js';
 import { vacant } from './claim.js';
 import { stem, WORD, KINDS } from './lex.js';
@@ -73,9 +73,11 @@ function compare(ix, [p, q], room) {
   // "the difference in price": the table about prices, not the one about colours
   const dims = p.terms.filter(t => t.dim), hit = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) >= .7, meets = (text, value = text) => dims.every(t => hit(t, text) || (t.kind && KINDS[t.kind](value))), tableOf = b => B.filter(x => x.table === b.table);
   const onTopic = b => { if (!dims.length) return true; const rows = tableOf(b); return meets([...rows.filter(x => x.head || x === rows[0]).map(x => x.text), ...(heads.includes(b) ? rows.map(x => x.cells[0]) : []), b.path.at(-1) || ''].join('\n'), rows.map(x => x.text).join('\n')); };
-  const h = heads.find(onTopic); let table = null;
+  // last year's table is not the current one, wherever it stands on the page
+  const asks = p.text + ' ' + q.text, past = STALE.test(asks) || p.past, over_ = b => [...b.path.slice(-3), B.find(x => x.of === b.table)?.text || ''].find(t => STALE.test(t)), pick = (L, of = x => x) => (past && STALE.test(asks) ? L.find(x => over_(of(x))) : L.find(x => !over_(of(x)))) || L[0];
+  const h = pick(heads.filter(onTopic)); let table = null;
   const pairs = h ? [] : [...new Set(B.filter(b => b.kind === 'tr').map(b => b.table))].map(id => [p, q].map(x => B.findIndex(b => b.table === id && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))))).filter(c => c.every(i => i >= 0));
-  const at = h ? [B.indexOf(h)] : pairs.find(c => onTopic(B[c[0]])) || [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))));
+  const at = h ? [B.indexOf(h)] : pick(pairs.filter(c => onTopic(B[c[0]])), c => B[c[0]]) || [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))));
   if (at.every(i => i >= 0) && (h || B[at[0]].table === B[at[1]].table) && onTopic(B[at[0]])) {
     const id = B[at[0]].table, rows = B.map((b, i) => i).filter(i => B[i].table === id), keep = h ? rows : rows.filter(i => B[i].head || at.includes(i) || i === rows[0]), lines = new Map(); let left = Math.max(room, 2200), cut = '';
     for (const i of keep) { left -= B[i].text.length + 1; if (left < 0) { cut = `${keep.length - keep.indexOf(i)} more rows`; break; } lines.set(i, B[i].text); }
@@ -83,6 +85,7 @@ function compare(ix, [p, q], room) {
     // the difference in price needs both prices
     const over = rows.filter(i => B[i].head || i === rows[0]).map(i => B[i].cells), none = v => vacant(v, true), wantCol = over[0].map((_, x) => x).filter(x => x > 0 && dims.some(t => over.some(c => hit(t, c[x] || ''))));
     const lost = h ? rows.filter(i => dims.some(t => hit(t, B[i].cells[0] || ''))).some(i => [p, q].some(x => { const c = h.cells.findIndex(c => c.length < 80 && x.side.every(t => find(t, ix.wordSet(c), c.toLowerCase(), c))); return c >= 0 && none(B[i].cells[c]); })) : at.some(i => wantCol.some(x => none(B[i].cells[x])) || B[i].cells.slice(1).every(none));
+    const gone = !past && over_(B[at[0]]); if (gone) table.state = 'partial', table.doubts.push(`it stands under “${gone.slice(0, 120)}”`);
     const label = B.find(b => b.of === id)?.text; if (lost) table.state = 'partial', table.doubts.push('a cell that is needed is left empty'); if (label && MOCK.test(label) && !MOCK.test(p.text + q.text)) table.state = 'partial', table.doubts.push(`the table is headed “${label.slice(0, 120)}”`);
   }
   const both = tops[0].find(e => e.contrast && e.state === 'full' && tops[1].some(f => f.at === e.at && f.state === 'full'));
@@ -132,7 +135,9 @@ const dataBlocks = doc => { const out = [];
   return out; };
 
 // all: evidence for a program. the size of a printed answer is no limit there
-export function answer(doc, question, { more, all } = {}) {
+// the page without its hidden parts. places inside it are renumbered
+function inSight(blocks) { const map = new Map(); let n = 0; blocks.forEach((b, i) => { if (!b.hidden) map.set(i, n++); }); const shift = blocks.findIndex(b => b.home !== undefined), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x; return blocks.filter(b => !b.hidden).map(b => ({ ...b, ...(b.home !== undefined ? { home: to(b.home) } : {}), ...(b.parent >= 0 ? { parent: to(b.parent) } : {}) })); }
+export function answer(doc, question, { more, all, cap } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
   let ix, found;
@@ -142,13 +147,17 @@ export function answer(doc, question, { more, all } = {}) {
     for (let k = 0; k < parts.length; k++) if (parts[k].side) { const own = p => p.side.map(t => p.terms.find(x => x.key === t.key)), [a, b] = [own(parts[k]), own(parts[k + 1])]; Object.assign(parts[k], { side: a, other: b }); Object.assign(parts[k + 1], { side: b, other: a }); found.push(...compare(ix, [parts[k], parts[k + 1]], room)); k++; } else { let z = k; while (parts[z + 1] && !parts[z + 1].side) z++; found.push(...solve(ix, parts.slice(k, z + 1), room, found.at(-1)?.ev)); k = z; }
     return parts;
   };
+  // what the page keeps out of sight, the inside of a template, is read when nothing in sight answers
+  const all_ = doc.blocks, hid = all_.some(b => b.hidden); if (hid) doc.blocks = inSight(all_);
   let parts = run();
+  if (hid) { const seen = doc.blocks, before = { found, parts, ix }; doc.blocks = all_; const near = f => f.state === 'partial' && f.part.kind && !f.gaps.some(g => f.part.terms.some(t => t.word === g)) && [...f.ev.lines.values()].some(l => (f.part.of || [f.part.kind]).some(k => KINDS[k]?.(l))), sum = f => f.reduce((a, x) => a + RANK[x.state], 0);
+    let p2 = null; if (!found.every(f => f.state === 'full') && !found.some(near)) p2 = run(); if (p2 && sum(found) > sum(before.found)) parts = p2; else { ({ found, ix } = before); parts = before.parts; doc.blocks = seen; } }
   if (!found.every(f => f.state === 'full')) {
     const list = dataList(doc, parts, more ? 12000 : 3000); if (list) return { found: true, ...list, debug: { data: true } };
     // text that only exists in the page's scripts is read after its visible text, never before it
     const extra = dataBlocks(doc); if (extra.length) { const before = { found, parts, ix }, blocks = doc.blocks; doc.blocks = [...blocks, ...extra]; const p2 = run(); const sum = f => f.reduce((a, x) => a + RANK[x.state], 0); if (sum(found) <= sum(before.found)) { ({ found, ix } = before); parts = before.parts; doc.blocks = blocks; } else parts = p2; }
   }
-  return write(doc, ix, found, more, all);
+  return write(doc, ix, found, more, all, cap);
 }
 
 // a long title is cut between words, and says so
@@ -156,7 +165,7 @@ const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); ret
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)
-const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, from: b.data ? 'page data' : b.id === undefined ? 'description' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
+const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, from: b.data ? 'page data' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
 // why a passage is not the answer. a word that stands in the passage for all to see is never called missing
 function reasons(f) {
   const text = [...(f.ev?.lines.values() || [])].join('\n'), low = text.toLowerCase(), gaps = [...new Set(f.gaps || [])], hit = f.part.match && text ? f.part.match(text) : [];
@@ -164,7 +173,7 @@ function reasons(f) {
   const there = gaps.filter(seen), gone = gaps.filter(g => !seen(g));
   return [...(gone.length ? ['it does not mention ' + gone.join(', ')] : []), ...(there.length ? [`it has ${there.join(', ')}, but not in the statement that would answer`] : []), ...(f.doubts || [])];
 }
-function write(doc, ix, found, more, all) {
+function write(doc, ix, found, more, all, room) {
   const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
   const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}`) })) };
   if (!hits.length) {
@@ -172,13 +181,15 @@ function write(doc, ix, found, more, all) {
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
     return { found: false, exit: 1, status: 'not_found', units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length ? ' No mention of: ' + gone.join(', ') + '.' : ' No passage matches the question.'}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }
-  const cap = all ? Infinity : more ? 14000 : 3400; let used = 0; const late = [];
+  // the passages are completed before anything is printed or handed out, so text and data hold the same lines
+  const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };
+  // --more reads on around each passage, inside its section
+  let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
+  // a cut that saves less than two lines is not worth making
+  for (const e of hits.flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h'; while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
+  const cap = all ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
   for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }
   for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }
-  // --more reads on around each passage, inside its section
-  if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && used < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && (B[j].under === B[f.ev.at].under) && B[j].kind !== 'h' && used + B[j].text.length < 3600) { if (!lines.has(j)) { lines.set(j, line(B[j])); used += B[j].text.length; } if (j > z) z = j; else a = j; go = true; } } }
-  // a cut that saves less than two lines is not worth making
-  for (const j of [...lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = []; while (a > B[j].under && !lines.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || lines.has(a))) for (const g of gap) lines.set(g, line(B[g])); }
   let text = title, place = null, prev = -2;
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
     const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !(doc.title || '').startsWith(h)).join(' > ');

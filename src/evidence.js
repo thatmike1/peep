@@ -4,7 +4,7 @@ import { sentences, NEG, WORD, stem, KINDS, rivals, closed, MOST, LEAST } from '
 import { isKind, tied, phrase, entry } from './rank.js';
 import { claim, trait, vacant } from './claim.js';
 import { line, bullet } from './view.js';
-import { joined, leans, MOCK } from './unit.js';
+import { joined, leans, MOCK, STALE } from './unit.js';
 
 const BACK = /^(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they)|in (?:this|that|such) case|then|here|for (?:this|that)|the (?:latter|former|same|default|maximum|minimum|limit)|also|to (?:this|do this|do so)|toto|ta|ten|to|tyto|tím|tato|v tom)\b/i;
 const INNER = /\b(?:it|them|they|this|these|those)\b/i;
@@ -195,6 +195,7 @@ function maker(part, s, act) {
     if (p < 0 || BE.test(w[p]) || !/(?:ed|t|de|w|n|g|k|d|la|l|li)$/iu.test(x)) return false;
     return /^(?:he|she|they|we|I|who)$/i.test(w[p]) || !ours(p) && /\p{L}/u.test(w[p]) && !/^(?:and|or|to|the|a|an|of|in|for|not)$/i.test(w[p]); });
 }
+const FIGURE = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozens?|hundreds?|jed\p{L}+|dv[aě]|tři|čtyři|pět|šest|sedm|osm|devět|deset)$/iu;
 // may it be done or not
 const STATUS = /(?<!\p{L})(?:allow\p{L}*|permit\p{L}*|can|cannot|may|must|forbid\p{L}*|forbidden|prohibit\p{L}*|bann?(?:ed|s)?|no|not|never|only|welcome|accept\p{L}*|valid|free to|able to|possible|required?|smí|smějí|nesmí|nesmějí|může|mohou|nemůže|lze|nelze|povolen\p{L}*|dovolen\p{L}*|zakázán\p{L}*|zákaz|možn\p{L}*|\p{L}+n['’]t)(?!\p{L})/iu;
 const DUTY = /(?<!\p{L})(?:need\p{L}*|must|requir\p{L}*|ha(?:ve|s) to|essential|necessary|compulsory|mandatory|obligatory|optional|voluntary|recommended|advis\p{L}+|only|if|should|free|nutn\p{L}*|povinn\p{L}*|musí\p{L}*|třeba|nemusí\p{L}*|vyžad\p{L}*|doporuč\p{L}*)(?!\p{L})/iu;
@@ -320,10 +321,18 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (state === 'full' && part.who && !agent && !b.cells && !sentences(main).some(s => maker(part, s, true)) && !NAMED.test(main.replace(new RegExp(terms.filter(t => t.name || t.id).map(t => t.word.replace(/[^\p{L}\p{N}]/gu, '.')).join('|') || '$^', 'giu'), ' '))) state = 'partial', gaps.push('who');
   // "who made it" wants the maker, in the sentence that speaks of the making
   if (state === 'full' && part.maker && !b.cells && !sentences(main).some(s => maker(part, s))) state = 'partial', gaps.push('who');
+  // "which options does git stash list take" is not told by the entry on show
+  if (state === 'full' && b.label && b.kind !== 'dt') { const first = s => (s.split(' > ').at(-1).trim().split(/[\s([<,:]/)[0] || '').toLowerCase(), mine0 = first(b.label), named = new Set(B.filter(x => x.kind === 'dt').map(x => first(x.text))), own = terms.findIndex(t => t.word.toLowerCase() === mine0);
+    const meant = own < 0 && named.size > 2 && named.has(mine0) ? terms.find((t, k) => !t.soft && named.has(t.word.toLowerCase()) && title[k] < .7 && !b.label.toLowerCase().includes(t.word.toLowerCase()) && !b.low.includes(t.word.toLowerCase())) : null; if (meant) state = 'partial', doubts.push(`it is about “${mine0}”, not “${meant.word}”`); }
+  // "how many regions": a figure somewhere in a row that also speaks of a region counts none
+  if (state === 'full' && part.count && b.cells && !part.most) { const noun = /\b(?:how many|number of)\s+(?:[\p{Ll}-]+\s+){0,3}?([\p{L}-]{3,})\s+(?:does|do|did|is|are|were|was|can|will|has|have|in|on|of|per|there)\b/iu.exec(part.text)?.[1], k = noun && !/^(?:times?|kolikrát)$/i.test(noun) ? terms.findIndex(t => t.key === stem(noun)) : -1;
+    if (k >= 0) { const has = s => part.match(s || '')[k] >= .7, bare = c => !/[\p{Sc}%]/u.test(c) && /^\W*(?:(?:about|over|up to|approx\S*|~|≈)\s*)?\d[\d.,\s]*\+?\W*$/i.test(c) || FIGURE.test(c.trim()), heads0 = (ev.heads || []).map(h => h.cells || []), counts = c0 => { const c = c0.replace(/(?<!\p{L})(?:in|for|per|to|from|within|v|na|pro)\s+(?:one|a single|each|1|jedn\p{L}+)\s+[\p{L}-]+/giu, ' '); return [...c.matchAll(/(?<![\p{L}\p{N}.,])(?:\d[\d.,]*|\p{L}+)\s+((?:[\p{L}-]+\s+){0,2}[\p{L}-]+)/gu)].some(m => /^\d/.test(m[0]) && has(m[1])) || (FIGURE.test(c.trim().split(/\s/)[0]) && has(c)); };
+      if (!b.cells.some(counts) && !b.cells.some((c, x) => bare(c) && (heads0.some(h => has(h[x])) || (x > 0 && has(b.cells[0]) && b.cells[0].split(/\s+/).length < 5)))) state = 'partial', gaps.push('a count of ' + noun); } }
   // in a table the fact is one cell: the row that is asked about, under the column that is asked about
   if (b.cells) { const c = inCell(); if (c && state === 'full') state = 'partial'; if (c) doubts.push(c); }
-  // a schedule marked as a sample is no schedule
-  const stamp = [B.find(x => b.table && x.of === b.table)?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft|superseded|withdrawn|obsolete|out ?dated|archived?|expired)(?!\p{L})/iu.test(p))].find(x => x && MOCK.test(x));
+  // a schedule marked as a sample is no schedule. what happened once is told in an archive as well as anywhere, as is a version asked for by its number
+  const dated = (part.past && (part.kind === 'date' || part.year || part.who)) || terms.some((t, k) => (t.id || t.num) && /\d/.test(t.word) && Math.max(cov[k], up[k]) >= .8);
+  const stamp = [B.find(x => b.table && x.of === b.table)?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft)(?!\p{L})/iu.test(p) || (STALE.test(p) && !dated))].find(x => x && (MOCK.test(x) || STALE.test(x)));
   // the wording of a message, not a fact: Example: "Your parcel arrives on 5 June."
   const model = /^\W*((?:example|sample|template|specimen|příklad|vzor)\b[^:.]{0,30}):\s*["“„'‘«]/iu.exec(main)?.[1]; if (model && state === 'full' && !part.how && !/\b(?:example|sample|template|message|say|příklad|vzor)/i.test(part.text)) state = 'partial', doubts.push('it is the text of an example');
   if (stamp && state === 'full' && !part.how && !sentences(part.text).some(q => MOCK.test(q))) state = 'partial', doubts.push(`it stands under “${stamp.slice(0, 120)}”`);
@@ -369,6 +378,8 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (!told && TEASER.test(main) && main.length < 260 && !isKind(part, main) && state === 'full' && !part.how) state = 'partial', gaps.push('the explanation itself');
   if (state === 'full' && ev.cut) state = 'partial';
   // stray strings from a page's scripts may answer, they never count as a near miss
+  // a section headed with exactly the name that is asked about is the closest place there is, even when it says it in other words
+  if (state === 'none' && !alien.length && !cited && !b.data && !b.edge && main.length < 400 && b.kind !== 'h' && terms.some((t, k) => (t.id || t.name || t.strict) && !t.wide && title[k] < .8 && t.word.toLowerCase() === heading.trim().toLowerCase()) && missing.every(k => !(terms[k].id || terms[k].name || terms[k].num) || up[k] >= .7 || cov[k] >= .7)) state = 'partial';
   if (state === 'partial' && b.data) state = 'none';
   const S = sentences(main), tight = Math.max(...S.map(s => { if (S.length > 1 && TEASER.test(s)) return 0; const h = part.match(s); return hard.reduce((a, k) => a + (given(k) ? 1 : h[k]) * terms[k].weight, 0); })) / total;
   const wordy = (b.kind === 'pre' && !b.prose || (!b.cells || main.length > 500) && noise(main)) && !part.how, heavy = size(ev);

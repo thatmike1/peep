@@ -1,7 +1,7 @@
 // gets a page: the saved copy, a plain request, or a visit with the installed Chrome for pages that are built by script.
 // a refusal is final: nothing in this file asks again in another way. and nothing leaves the page's own site: a redirect or
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read.
-import { mkdirSync, existsSync, readFileSync, writeFileSync, statSync, rmSync } from 'fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within } from './site.js';
@@ -15,8 +15,8 @@ const SITES = HOME + '/shells.json';
 export const sites = () => { try { return JSON.parse(readFileSync(SITES, 'utf8')); } catch { return {}; } };
 export const learn = (host, how) => { const s = sites(); if (s[host] !== how) { s[host] = how; writeFileSync(SITES, JSON.stringify(s)); } };
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
-export function saved(url, { any } = {}) { const f = key(url); if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; }
-export function save(url, p) { const { body, ...head } = p; writeFileSync(key(url), JSON.stringify(head) + '\n' + body); }
+export function saved(url, { any } = {}) { const f = key(url); if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); try { return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } }
+export function save(url, p) { const { body, ...head } = p; const f = key(url), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body); renameSync(t, f); }
 
 // how much is read: past this it is not a page. counted after decompression, while it comes in
 const MOST = { page: 25e6, pdf: 60e6 }, big = n => ({ error: `is too big to read (over ${n / 1e6} MB)`, body: '' });
@@ -32,7 +32,8 @@ function textOf(b, type) {
 }
 const away = (to, from) => siteOf(to) === siteOf(from) ? (to.protocol === 'http:' && from.startsWith('https:') ? `sends the reader on to an unencrypted address, ${to.origin}${to.pathname}, and is not followed there` : `sends the reader on to another port, ${to.origin}, and is not followed there`) : `sends the reader on to another site, ${to.origin}${to.pathname}, and is not followed there`;
 
-export async function plain(url, { limit = 10e3, resolve } = {}) {
+// cookie(address): what to send to that address of what the user handed over for it, or null where it may not go
+export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
   // passing: the trouble is here or on the way, and the site has refused nothing
   const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), till = AbortSignal.timeout(limit), headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': 'en,cs;q=0.8' };
   // these would let a request skip the gate
@@ -40,7 +41,8 @@ export async function plain(url, { limit = 10e3, resolve } = {}) {
   const g = await gate(url, { resolve }); let r, at = url;
   try {
     for (let hop = 0; ; hop++) {
-      r = await fetch(at, { headers, signal: till, redirect: 'manual', proxy: g.address });
+      const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${new URL(at).origin}${new URL(at).pathname}, which the login file does not cover`, r?.status || 0);
+      r = await fetch(at, { headers: own ? { ...headers, cookie: own } : headers, signal: till, redirect: 'manual', proxy: g.address });
       if (g.trouble) return fail(g.trouble);
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
       r.body?.cancel().catch(() => {}); if (hop > 9) return fail('keeps redirecting', r.status);
@@ -69,16 +71,19 @@ async function endpoint() {
   return null;
 }
 const CHROMES = [process.env.WEB_READER_CHROME, 'google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-const chrome = () => { for (const c of CHROMES) { const p = c && (c.includes('/') ? existsSync(c) && c : Bun.which(c)); if (p) return p; } return null; };
+export const chrome = () => { for (const c of CHROMES) { const p = c && (c.includes('/') ? existsSync(c) && c : Bun.which(c)); if (p) return p; } return null; };
+let starting = null;
+async function launch(most) {
+  const by = Date.now() + most, bin = chrome(); let ep = null; if (!bin) return { error: 'needs JavaScript and no Chrome or Chromium was found (WEB_READER_CHROME can name one)' };
+  mkdirSync(HOME + '/chrome', { recursive: true }); writeFileSync(BEAT, ''); rmSync(PORT, { force: true });
+  const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js'], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
+  while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
+  return ep ? { ep } : { error: 'needs JavaScript and Chrome did not start' };
+}
 export async function browser(url, { limit = 25e3, resolve } = {}) {
   const end = Date.now() + limit, left = most => Math.max(1, Math.min(most, end - Date.now())); let ep = await endpoint();
-  if (!ep) {
-    const bin = chrome(); if (!bin) return { status: 0, error: 'needs JavaScript and no Chrome or Chromium was found (WEB_READER_CHROME can name one)', body: '', via: 'none' };
-    mkdirSync(HOME + '/chrome', { recursive: true }); writeFileSync(BEAT, ''); rmSync(PORT, { force: true });
-    const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js'], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
-    for (const by = Date.now() + left(8000); Date.now() < by && !ep && keeper.exitCode === null;) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
-    if (!ep) return { status: 0, error: 'needs JavaScript and Chrome did not start', body: '', via: 'none' };
-  }
+  // two pages at once share one start
+  if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return { status: 0, error: s.error, body: '', via: 'none' }; ep = s.ep; }
   writeFileSync(BEAT, '');
   const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), wait = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null;
   // nothing waits past the end of the visit

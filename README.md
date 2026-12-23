@@ -48,9 +48,9 @@ bun read.js "URL" --outline
 bun read.js "URL" --section ID
 ```
 
-`--find` ignores case and line breaks. Everything else has to match, so try a shorter piece of the wording. It searches the page’s text. If the words are only in a link address, an attribute or a script, it says so and still ends with exit 1.
+`--find` ignores case and line breaks, and a match can run from one paragraph into the next. It can’t run from a heading into the text below it. Everything else has to match, so try a shorter piece of the wording. It searches the page’s text. If the words are only in a link address, an attribute or a script, it says so and still ends with exit 1.
 
-If the read ended with exit 2, these views can’t get around it. Stop on a refusal, login or bot check.
+If the read ended with exit 2, these views can’t get around a refusal, login or bot check, so stop there. One message is different. When a page has both public text and a login form, and the public text doesn’t answer the question, the message suggests `--text` to see the public part.
 
 ## Read the page itself
 
@@ -60,10 +60,12 @@ Leave out the question and choose one view.
 | --- | --- |
 | `--text` | The main part of the page as plain text |
 | `--markdown` | The same with headings, lists, tables and code blocks |
-| `--rest` | What those two leave out, such as menus, forms, footers and hidden parts |
+| `--rest` | What those two leave out, such as menus, forms, footers, templates and closed dialogs |
 | `--outline` | Headings with IDs and the number of characters under each |
 | `--find "words"` | Each passage that contains those words, with its ID |
 | `--section ID` | The section around that ID. Add `--markdown` if you want it |
+| `--links` | Numbered links with their addresses. Add `--rest` for menus and footers |
+| `--media` | Pictures, films and sounds with descriptions, captions and addresses. It fetches none of them |
 
 For a view, exit 0 means the view is complete. It doesn’t mean you have seen the whole page. The last line of `--text` and `--markdown` says how much was left out, and whether scripts hold data that only a question can reach.
 
@@ -71,15 +73,105 @@ For a view, exit 0 means the view is complete. It doesn’t mean you have seen t
 
 An ID belongs to one saved copy. A command with an ID reads that copy at any age and fetches nothing, so check the date at the top. Once a newer copy replaces it, the old ID ends with exit 64. Look the place up again with `--find` or `--outline`.
 
-The views keep link text but not link addresses, and they skip image descriptions and formulas. Struck-out text appears between `~~` marks.
+The text views keep link text only, and formulas are skipped. Use `--links` and `--media` for addresses and image descriptions. Struck-out text appears between `~~` marks.
 
-**Ask a question before you open a page that also has a login form.** A short page like that may still answer a question from its public text, while a view of the whole page is refused as a login. If you ask for the view first, that refusal is saved and the question is refused too, for 15 minutes.
+**Hidden text can look like ordinary text.** The reader treats only templates and dialogs as hidden. Text hidden with a `hidden` attribute, CSS or `aria-hidden` prints like the rest. An answer can also come from a template, and the printed form doesn’t say so. In JSON, such a line has `"from": "hidden part"`.
 
-### JSON for programs
+### Follow a link
+
+List the links, then open one by its ID. Keep the address of the page the link is on.
+
+```sh
+bun read.js "URL" --links
+bun read.js "URL" --follow k3f9z:L5 "What does it cost?"
+```
+
+Leave out the question to print the linked page, or add a view. A link marked `[other site]` isn’t followed. To read it, give its address yourself. The first page isn’t fetched again, and the site isn’t told which page you came from.
+
+## Read several pages
+
+Put up to 10 full addresses before one question or one view.
+
+```sh
+bun read.js "https://a.example/x" "https://b.example/y" "What does it cost?"
+```
+
+Each page gets its own heading and exit code, and the last line counts the results. One failed page doesn’t stop the others. A mistake in any address stops the whole call before anything is fetched.
+
+| Exit for the whole call | What it means |
+| --- | --- |
+| Same as every page | All pages ended the same way |
+| 3 | The pages differ, and at least one gave an answer or part of one |
+| 1 | The pages differ, and none gave an answer |
+
+**Exit 1 doesn’t mean every page was read.** It can cover one page without a match and another that refused. Check each page before you say that something is missing.
+
+One site gets one request at a time, and four sites are read at once. If a site asks to slow down or shows a bot check, its other pages in the call are skipped. Printed answers are shorter than in a single read, and views stop at 6,000 characters a page unless you set `--limit`.
+
+## JSON for programs
 
 Add `--json` to a question or a view. The object holds the status, exit code, source addresses, fetch time and copy. Answers list each part of the question with its passages, their IDs and what is missing. Errors come back as JSON too. `bun read.js --help json` lists the fields.
 
 JSON isn’t held to the size limit of a printed answer. The same question can end with exit 3 in print because a passage didn’t fit, and with exit 0 in JSON because the passage is there. Use the exit code of the output you read. JSON can still be partial.
+
+## Use it from code or an agent
+
+`bun read.js --check` shows what this installation can read, such as PDFs and pages built by a script. It contacts nobody.
+
+### Import it in Bun
+
+```js
+import { read, readAll } from './api.js'
+
+const page = await read('https://www.iana.org/help/example-domains', 'Are example domains available for registration or transfer?')
+if (page.status === 'answered') console.log(page.text)
+
+await read('https://example.com', { view: 'outline' })
+await readAll(['https://a.example/x', 'https://b.example/y'], { find: 'opening hours' })
+```
+
+The result is the `--json` object with the printed form in `text`. A page that can’t be read returns the status `no_page`, and a wrong call returns `usage`. Neither throws. [api.js](api.js) needs Bun and doesn’t run in Node.
+
+### Connect an MCP client
+
+[mcp.js](mcp.js) is a local MCP server. Your client starts it and talks to it over standard input and output. Most clients take an entry like this one, with your own path:
+
+```json
+{ "command": "bun", "args": ["/path/to/web-reader/mcp.js"] }
+```
+
+It offers `read_page`, `read_pages`, `follow_link` and `check`. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
+
+It refuses IP addresses and local names such as `localhost`. If you start it with `--allow-local`, the client can read whatever your machine can open without a login, such as a router page or a development server. A page it reads could try to talk the agent into that, so leave it off unless you need it.
+
+## Read one page with your own login
+
+This works only on the command line, for one HTTPS address at a time. **Fill in the file yourself, and don’t paste cookies into a chat.** Create it empty and private, outside any repository, then open it in your editor:
+
+```sh
+install -m 600 /dev/null ~/site-login.json
+```
+
+```json
+{
+  "origin": "https://example.com",
+  "paths": ["/account/"],
+  "expires": "2027-01-15T12:00:00Z",
+  "cookies": { "NAME": "VALUE" }
+}
+```
+
+```sh
+bun read.js "https://example.com/account/usage" "How much is left?" --login ~/site-login.json
+```
+
+* **Where the cookies go**. Only to that exact origin and to the paths you list, until the time in `expires`. That can be at most 31 days away. Name the narrowest path that works.
+* **The file**. It must be a regular file that belongs to you, and nobody else may read it. A link to a file is refused.
+* **Redirects**. One within the listed paths is followed. Any other ends the read with exit 2.
+* **What is kept**. The page is fetched each time and not saved, so there are no IDs to return to. It doesn’t open in Chrome, so a page built by a script can’t be read this way.
+* **What is printed**. The page’s text goes to your terminal, or to the agent that ran the command, and may stay in its logs.
+
+The reader leaves the file in place. Delete it when you’re done. The cookies keep working until the site ends that session, so sign out there if you want to be sure. If the site has just refused the reader, a login file doesn’t get around that.
 
 ## Fetching and local state
 
@@ -89,7 +181,7 @@ Reading uses no external search, model API or hosted reader. The direct request 
 
 ### Use a clean public address
 
-Enter only addresses you would be happy to share. An address with a user name or password, or with some common session and token parameters such as `sessionid` or `access_token`, ends with exit 64 before anything is sent.
+Enter only addresses you would be happy to share. An address with a user name or password, or with some common session and token parameters such as `sessionid` or `access_token`, ends with exit 64 before anything is sent. For a page that only you can open, see [reading with your own login](#read-one-page-with-your-own-login).
 
 This check knows only a few names. It lets `token`, `key`, `signature`, `code` and many others through, and it can’t recognize a secret inside a path. Links copied from a signed-in page or an email can carry one.
 

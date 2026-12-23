@@ -4,7 +4,7 @@ Checked 23 December 2026. This is a dependency inventory. It grants no license f
 
 ## What comes with a read
 
-[read.js](read.js) needs Bun and the supplied `src/` directory. No npm install is needed. Bun supplies `fs`, `os`, `net` and `dns/promises`. The [fetcher](src/get.js) uses a [local proxy](src/gate.js) for HTTP requests and browser visits. [Site matching](src/site.js) uses the bundled suffix rules offline, including private domains.
+[read.js](read.js), [api.js](api.js) and [mcp.js](mcp.js) need Bun and the supplied `src/` directory. No npm install is needed, and the MCP server uses no SDK. Bun supplies `fs`, `os`, `net` and `dns/promises`. The [fetcher](src/get.js) uses a [local proxy](src/gate.js) for HTTP requests and browser visits. [Site matching](src/site.js) uses the bundled suffix rules offline, including private domains.
 
 ### Bundled code and data
 

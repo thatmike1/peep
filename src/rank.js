@@ -27,7 +27,7 @@ export function index(doc) {
   for (const b of B) { b.set = wordSet(b.text); b.low = b.text.toLowerCase(); for (const s of b.set) stems.get(s).df++; }
   const short = new Map(); for (const b of B) if (b.kind !== 'pre') for (const m of b.text.matchAll(/((?:\p{L}+[ -]){2,5})\((\p{Lu}{2,5})s?\)/gu)) { const ws = m[1].match(WORD).slice(-m[2].length); if (ws.length === m[2].length && ws.every((w, i) => w[0].toUpperCase() === m[2][i])) short.set(stem(m[2]), ws.map(stem)); }
   // the heading a block sits under, and how far below it
-  let head = -1; B.forEach((b, i) => { if (b.kind === 'h') head = i; b.under = head; });
+  const from = Math.max(0, B.findIndex(b => b.home !== undefined)); let head = -1; B.forEach((b, i) => { if (b.kind === 'h') head = i; b.under = b.kind === 'h' || b.home === undefined ? head : b.home < 0 ? -1 : b.home + from; });
   doc.lang = langOf(B.filter(b => !b.edge).slice(0, 400).map(b => b.text).join(' ').slice(0, 20000));
   return { B, stems, inner: inner1, wordSet, title: doc.title || '', lang: doc.lang, model: hasModel(), site: doc.site || '', short };
 }
@@ -47,9 +47,12 @@ export function weigh(ix, part, lang) {
     if (t.id && !t.strict && !t.cased && /^\p{Lu}{3,}$/u.test(t.word) && !new RegExp(`\\p{Lu}{2,} ${t.word}\\b|\\b${t.word} \\p{Lu}{2,}`, 'u').test(part.text) && B.filter(b => hasCaps(b.text, t.word)).length > 2) t.caps = true;
     if (t.id || t.qty || t.lit) { for (const b of B) if (find(t, b.set, b.low, b.text)) df++; }
     if (!t.qty && !t.lit && (!t.id || !t.strict)) {
-      const syn = synonyms(t.key === 'book' && t.role === 'verb' ? 'reserv' : t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
+      // "how do I pay" asks for the means, not for the price
+      const means = /^pa(?:y|id)$/.test(t.key) && /(?<!\p{L})(?:(?:how|where|with what)\s(?:.*\s)?(?:i|we|you|one|people|guests?|visitors?|customers?)\s+pay|(?:i|we|you|one|people)\s+pay\s+(?:by|with|in)|ways? to pay|how to pay)(?!\p{L})(?!\s+(?:less|more))/iu.test(part.text) && !/how (?:much|many)/i.test(part.text);
+      if (means) { for (const [s] of stems) if (/^(?:payment|paid|pay|cash|card|coin|accept|cheque|check|invoic|contactless|transfer|platb|hotov|kart)$/.test(s)) add(s, s === 'pay' ? 1 : .85); t.imp = 1; }
+      const syn = means ? new Set() : synonyms(t.key === 'book' && t.role === 'verb' ? 'reserv' : t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
       t.imp = tv ? Math.min(1.25, .45 + tv.w / 20) : 1;
-      for (const [s, info] of stems) {
+      if (!means) for (const [s, info] of stems) {
         if (s === t.key) { add(s, 1); continue; }
         if (t.num || s.length < 3) continue;
         // unsupported answers "not supported", and never "supported"

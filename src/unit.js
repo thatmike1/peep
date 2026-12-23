@@ -13,6 +13,8 @@ export const leans = s => LEANS.test(s) || OPENS.test(s) || (RENEWS.test(s) && /
 export const LAPSED = /(?<!\p{L})(?:no longer|not any ?more|used to|formerly|previously|originally|until (?:recently|\d{4}|last)|was (?:once|then)|up to (?:last|\d{4})|už ne\p{L}+|již ne\p{L}+|dříve|původně)(?!\p{L})/iu;
 // a label that says the thing is not the real one
 export const MOCK = /(?<!\p{L})(?:sample|specimen|placeholder|dummy|mock-?up|demo|draft|illustrat\p{L}+|hypothetical|fictional|fictitious|imaginary|made[- ]up|for (?:example|illustration)|example(?:s)? only|not (?:real|actual|current|valid|in force)|out ?dated|obsolete|superseded|withdrawn|expired|previous|former|historical|archived?|old|ukázk\p{L}*|vzor(?:ov\p{L}+)?|příklad\p{L}*|návrh\p{L}*|neplatn\p{L}+|zastaral\p{L}+|smyšlen\p{L}+)(?!\p{L})/iu;
+// a heading over what was so once
+export const STALE = /(?<!\p{L})(?:archived?|superseded|withdrawn|obsolete|out ?dated|expired|former|previous|historical|legacy|old(?= (?:price|rate|fee|tariff|version|charge)s?\b)|(?:last|past) (?:year|season)(?:['’]s)?|archivní\p{L}*|archiv[uy]?|předchozí|minul\p{L}*|staré? (?:cen|sazb)\p{L}*)(?!\p{L})/iu;
 // it narrows, conditions, forbids or takes back
 const TURNS = /(?<!\p{L})(?:not|no|never|cannot|only|except|exception|excluding|excludes?|excluded|unless|until|must|required?|requires|have to|has to|need(?:s|ed)?|provided|as long as|subject to|limited|limit|does not apply|don['’]t|doesn['’]t|isn['’]t|aren['’]t|can['’]t|won['’]t|valid|void|if|when|during|before|after|within|at least|at most|instead|however|otherwise|removed|replaced|changed|ended|expired|cancelled|closed|charged?|fee|extra|longer|ne\p{L}+|není|pouze|jen|kromě|výjimk\p{L}*|musí|nutné|pokud|do|od)(?!\p{L})/iu;
 // "correction:", "this is no longer true"
@@ -42,6 +44,7 @@ export function joined(B, i, j) {
   return fragment(a) || fragment(b);
 }
 
+const BLANKET = /(?<!\p{L})(?:all|every|everyone|everything|any|each|always|never|no|none|free|vš(?:echn\p{L}*|ichni)|každ\p{L}*|vždy|zdarma)(?!\p{L})/iu, AMOUNT = /[$€£¥]\s?\d|\d\s?(?:%|€|£|\$|Kč|USD|EUR|GBP)(?!\p{L})/u, DENIED = /(?<!\p{L})(?:no|not|never|cannot|except|excluded|only|unless|ne(?:lze|smí|platí|ní)|pouze|jen|kromě)(?!\p{L})/iu;
 // a price, a time, an amount
 const RATED = /[$€£¥]\s?\d|\d\s?(?:%|€|£|\$|Kč|USD|EUR|GBP|am|pm)(?!\p{L})|\d[:.]\d\d|(?<!\p{L})(?:free|costs?|charged?|zdarma|stojí)(?!\p{L})/iu;
 const topics = s => new Set((s.replace(/^[-•*\s]+/, '').match(WORD) || []).filter(w => !SMALL.test(w)).slice(0, 4).map(stem));
@@ -73,6 +76,12 @@ export function belongings(B, i) {
   // the next section, when it is only about what does not fit this one
   const h = b.under >= 0 ? B[b.under] : null; let n = z + 1; while (B[n] && B[n].kind !== 'h' && B[n].under === b.under) n++;
   const next = B[n]; if (next?.kind === 'h' && APART.test(next.text) && (!h || next.level >= h.level || !APART.test(h.text)) && n - z < 14) { add(n, 'heading'); for (let j = n + 1, left = 1200; B[j] && B[j].under === n; j++) { if (left < 0) break; if (B[j].kind === 'pre' && !B[j].prose) continue; left -= B[j].text.length; add(j, 'qualified'); } }
+  // "all orders ship free", and under a heading of its own "international orders cost $40 to ship": what is said of all is not
+  // said without the part of them that is treated otherwise
+  const flat = sentences(b.text).filter(s => s.length < 240 && BLANKET.test(s)); if (!b.table && flat.length && b.text.length < 700) {
+    const core = s => new Set((s.match(WORD) || []).filter(w => !SMALL.test(w) && !BLANKET.test(w) && !/^(?:\d.*|is|are|was|were|be|been|can|will|may|has|have|je|jsou)$/i.test(w)).map(stem)), mine = flat.map(core), root = b.under >= 0 ? B[b.under].path?.length ?? 0 : 0; let n = 0;
+    for (let j = z + 1; j < B.length && j < z + 60 && n < 3; j++) { const x = B[j]; if (x.kind === 'h') { if ((x.path?.length ?? 0) < root || (b.under >= 0 && (x.path?.length ?? 0) === root && root === 0)) break; continue; } if (x.under === b.under && j <= z + 2 || found.has(j) || x.data || x.edge !== b.edge || !!x.hidden !== !!b.hidden || x.kind === 'pre' || x.text.length > 400) continue;
+      const s = sentences(x.text).find(s => (AMOUNT.test(s) || DENIED.test(s)) && !BLANKET.test(s.replace(/(?<!\p{L})(?:no|never)(?!\p{L})/giu, ' ')) && mine.some(m => { const o = core(s); return m.size > 0 && [...m].filter(w => o.has(w)).length >= Math.min(2, m.size); })); if (s) { add(j, 'qualified'); n++; } } }
   // "free*": the note under the same mark, or the one the mark links to
   const own = [b.text, ...(b.table ? B.filter(x => x.table === b.table && x.head).map(x => x.text) : [])].join('\n');
   for (const m of own.matchAll(MARK)) { const mark = m[1]; for (let j = z + 1; j < B.length && j < z + 400; j++) if (B[j].kind !== 'h' && B[j].text.startsWith(mark) && !/^[*†‡§¹²³⁴-⁹]/u.test(B[j].text.slice(mark.length)) && B[j].text.length < 900) { add(j, 'footnote'); break; } }

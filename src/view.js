@@ -1,6 +1,8 @@
 // the page itself, printed from the same blocks the answers come from: whole as text or markdown, its outline, one section, or
 // every place where a literal text stands. each block has an id that holds as long as the saved copy does.
-const pad = b => '  '.repeat(Math.min(b.depth || 0, 6));
+import { within } from './site.js';
+// the number of an item as its list counts it
+const count = b => (b.sign || b.n) + '. ', pad = b => '  '.repeat(Math.min(b.depth || 0, 6));
 export const bullet = b => b.kind === 'li' ? pad(b) + '- ' : '';
 export const line = b => bullet(b) + (b.kind === 'pre' ? (b.prose ? b.text.replace(/^[ \t]+/gm, '') : b.text).replace(/\n\s*\n+/g, '\n') : b.text);
 
@@ -18,15 +20,17 @@ export function parts(blocks) {
 }
 
 // "k3f9:121" or "k3f9:121+800": block 121 of copy k3f9, from its 800th character on
-export const parseId = s => { const m = /^(?:([a-z\d]+):)?(\d+)(?:\+(\d+))?$/.exec(s || ''); return m && { copy: m[1] || '', at: +m[2], skip: +(m[3] || 0) }; };
-const under = (B, i) => { for (let j = i; j >= 0; j--) if (B[j].kind === 'h') return j; return -1; };
-// the section a block stands in, or the one a heading opens, with everything below that heading
+// links and pictures count for themselves: "k3f9z:L5", "k3f9z:M2"
+export const parseId = s => { const m = /^(?:([a-z\d]+):)?([LM]?)(\d+)(?:\+(\d+))?$/.exec(s || ''); return m && { copy: m[1] || '', at: +m[3], skip: +(m[4] || 0), ...(m[2] ? { [m[2] === 'L' ? 'link' : 'media']: true } : {}) }; };
+const under = (B, i) => B[i].kind === 'h' ? i : B[i].home ?? -1;
+// the section a block stands in, or the one a heading opens, with everything below that heading. what a page sets in between, a
+// box with a heading of its own, belongs to that box and not to the text after it
 export function section(B, i) {
-  const h = under(B, i), a = h < 0 ? 0 : h; let z = a; if (h < 0) { while (B[z + 1] && B[z + 1].kind !== 'h') z++; return [a, z]; }
-  const own = B[i].kind === 'h'; while (B[z + 1] && !(B[z + 1].kind === 'h' && (!own || B[z + 1].level <= B[h].level))) z++;
-  return [a, z];
+  const h = under(B, i), all = B.map((b, j) => j);
+  if (h < 0) { let a = i, z = i; const loose = j => B[j] && B[j].kind !== 'h' && under(B, j) < 0; while (loose(a - 1)) a--; while (loose(z + 1)) z++; return all.slice(a, z + 1); }
+  if (B[i].kind !== 'h') return all.filter(j => j === h || (B[j].kind !== 'h' && B[j].home === h));
+  const inside = new Set([h]); for (let j = h + 1; j < B.length; j++) if (inside.has(B[j].home)) inside.add(j); return all.filter(j => inside.has(j));
 }
-export const headOf = (B, i) => under(B, i);
 
 // text that would turn into markup in a markdown reader is kept as text
 const esc = s => s.replace(/\\(?=[\\`*_{}[\]()#+.!|<>~&-])/g, '\\\\').replace(/</g, '\\<').replace(/&(?=#?\w+;)/g, '\\&').replace(/\]\(/g, ']\\(').replace(/^(\s*)(#{1,6}\s|>|[-+*]\s|={3,}|-{3,}|`{3,}|~{3,})/gm, '$1\\$2').replace(/^(\s*\d+)([.)]\s)/gm, '$1\\$2');
@@ -34,19 +38,23 @@ const flow = s => s.replace(/\s*\n\s*/g, ' '), cell = s => flow(esc(s || '')).re
 const fence = (t, lang = '') => { const f = '`'.repeat(Math.max(3, ...[...t.matchAll(/`{3,}/g)].map(m => m[0].length + 1))); return f + lang + '\n' + t + '\n' + f; };
 // what a block says, with the text that was struck out and the line ends its author gave it
 const full = b => b.raw || b.lay || b.text;
+// where a passage may be cut is counted in what the page still says. words it struck out go along with the piece they stand in, so
+// that no piece holds half of them, and none of them comes back as text
+const said = b => b.lay || b.text;
+const slice = (b, from, to) => { if (!b.raw) return said(b).slice(from, to); const solid = s => s.replace(/\s/g, '').length, a = solid(b.text.slice(0, from)), z = to >= b.text.length ? Infinity : solid(b.text.slice(0, to)); let n = 0, out = ''; for (const m of b.raw.matchAll(/~~[^]*?~~|\s+|\S/gu)) { const gone = m[0].length > 3 && m[0].startsWith('~~'); if (n >= a && n < z) out += m[0]; if (!gone && /\S/.test(m[0])) n += m[0].length; } return out; };
 // what is left of a block that was cut inside
-const rest = (b, from, to) => ({ ...b, kind: b.kind === 'pre' || (!from && !b.cells) ? b.kind : 'p', cells: null, raw: '', lay: '', table: 0, text: full(b).slice(from, to) });
+const rest = (b, from, to) => ({ ...b, kind: b.kind === 'pre' || (!from && !b.cells) ? b.kind : 'p', cells: null, raw: '', lay: '', table: 0, text: slice(b, from, to) });
 const row = (cells, wide) => '| ' + Array.from({ length: wide }, (_, x) => cell(cells[x])).join(' | ') + ' |';
 const ruled = (b, wide) => row(b.cells.length > 1 && b.text === b.cells[0] ? [b.text] : b.cells, wide);
 // a term explained inside the explanation of another one is set in under it
 const piece = (b, md) => { const s = block(b, md); if (!b.deep) return s; const d = Math.min(b.deep, 6); return md && b.kind === 'dt' ? '    '.repeat(d - 1) + '- ' + s : s.replace(/^(?=.)/gm, (md ? '    ' : '  ').repeat(d)); };
 function block(b, md) {
   const t = full(b);
-  if (!md) return b.kind === 'pre' ? b.text : b.kind === 'li' && b.n ? pad(b) + b.n + '. ' + t : bullet(b) + t;
+  if (!md) return b.kind === 'pre' ? b.text : b.kind === 'li' && b.n !== undefined ? pad(b) + count(b) + t : bullet(b) + t;
   if (b.kind === 'h') return '#'.repeat(b.level) + ' ' + esc(flow(t));
   if (b.kind === 'pre') return b.prose ? esc(b.text.replace(/^[ \t]+/gm, '')) : fence(b.text, b.lang);
   // four spaces, so that an item also stays under a numbered one
-  const deep = '    '.repeat(Math.min(b.depth || 0, 6)); if (b.kind === 'li') return deep + (b.n ? b.n + '. ' : '- ') + esc(flow(t));
+  const deep = '    '.repeat(Math.min(b.depth || 0, 6)); if (b.kind === 'li') return deep + (b.n !== undefined ? b.n + '. ' : '- ') + esc(flow(t));
   if (b.kind === 'dt' || b.kind === 'summary' || b.kind === 'caption') return '**' + esc(flow(t)) + '**';
   // columns set with spaces only hold in a code block
   if (b.lay && !b.raw) return /^[ \t]|\S {2,}\S|\t/m.test(b.lay) ? fence(b.lay) : esc(b.lay);
@@ -65,7 +73,7 @@ export function print(B, ids, { md, limit = Infinity, skip = 0 } = {}) {
     if (out.length + sep.length + s.length > limit) {
       if (out) return { text: out, next: { at: i, skip: 0 }, shown: n };
       // the first one is cut inside, at a space, so that every call gets on
-      const all = full(B[i]), end = near(all, skip, limit); if (end >= all.length) return { text: s, next: ids[n + 1] === undefined ? null : { at: ids[n + 1], skip: 0 }, shown: 1 };
+      const all = said(B[i]), end = near(all, skip, limit); if (end >= all.length) return { text: s, next: ids[n + 1] === undefined ? null : { at: ids[n + 1], skip: 0 }, shown: 1 };
       return { text: piece(rest(B[i], skip, end), md), next: { at: i, skip: end }, shown: 1 };
     }
     out += sep + s; last = b;
@@ -77,34 +85,57 @@ const near = (t, from, limit) => { let z = from + limit; if (z >= t.length) retu
 export function records(B, ids, id, isMain, { limit = Infinity, skip = 0 } = {}) {
   const out = []; let used = 0;
   for (let n = 0; n < ids.length; n++) {
-    const i = ids[n], all = full(B[i]), from = n ? 0 : skip, r = record(B, i, id, isMain), size = all.length - from;
-    if (used + size > limit) { if (out.length) return { blocks: out, next: { at: i, skip: 0 } }; const end = near(all, from, limit); if (end < all.length) return { blocks: [part(r, all, from, end)], next: { at: i, skip: end } }; }
-    out.push(from ? part(r, all, from, all.length) : r); used += size;
+    const i = ids[n], all = said(B[i]), from = n ? 0 : skip, r = record(B, i, id, isMain), size = all.length - from;
+    if (used + size > limit) { if (out.length) return { blocks: out, next: { at: i, skip: 0 } }; const end = near(all, from, limit); if (end < all.length) return { blocks: [part(r, B[i], from, end)], next: { at: i, skip: end } }; }
+    out.push(from ? part(r, B[i], from, all.length) : r); used += size;
   }
   return { blocks: out, next: null };
 }
-const part = ({ cells, with_struck, ...r }, all, from, to) => ({ ...r, text: all.slice(from, to), from, of: all.length });
+const part = ({ cells, with_struck, ...r }, b, from, to) => { const all = said(b), old = b.raw ? slice(b, from, to) : ''; return { ...r, text: all.slice(from, to), from, of: all.length, ...(old.includes('~~') ? { with_struck: old } : {}) }; };
 
 // every heading with how much stands under it
-export const outline = (B, ids) => { const size = i => { const [a, z] = section(B, i); let n = 0; for (let j = a + 1; j <= z; j++) n += B[j].text.length; return n; }; return ids.filter(i => B[i].kind === 'h').map(i => ({ at: i, level: B[i].level, text: B[i].text, chars: size(i) })); };
+export const outline = (B, ids) => { const n = B.map(b => b.text.length); for (let i = B.length - 1; i >= 0; i--) if (B[i].home >= 0 && B[i].home < i) n[B[i].home] += n[i]; const size = i => n[i] - B[i].text.length; return ids.filter(i => B[i].kind === 'h').map(i => ({ at: i, level: B[i].level, text: B[i].text, chars: size(i) })); };
 
-// the literal text, whatever its case and however its spaces fall
+// the literal text, whatever its case and however its spaces fall. it may run on from one paragraph into the next, but not from
+// a cell, a menu or a hidden part into something else
 export function find(B, ids, what) {
-  const squeeze = s => s.normalize('NFC').replace(/\s+/g, ' '), w = squeeze(what.trim()).toLowerCase(), out = []; if (!w) return out;
-  for (const i of ids) { const t = squeeze(B[i].text), low = t.toLowerCase(); if (low.length !== t.length) { if (low.includes(w)) out.push({ at: i, count: low.split(w).length - 1, text: t.slice(0, 240) + (t.length > 240 ? ' …' : '') }); continue; }
-    let p = low.indexOf(w); if (p < 0) continue; const count = low.split(w).length - 1; let a = Math.max(0, p - 100), z = Math.min(t.length, p + w.length + 140); if (a) a = t.indexOf(' ', a) + 1 || a; if (a > p) a = p; if (z < t.length) { const s = t.lastIndexOf(' ', z); if (s > p + w.length) z = s; }
-    out.push({ at: i, count, text: (a ? '… ' : '') + t.slice(a, z) + (z < t.length ? ' …' : '') }); }
+  const squeeze = s => s.normalize('NFC').replace(/\s+/g, ' '), w = squeeze(what.trim()), out = []; if (!w) return out;
+  const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), 'giu'), words = i => squeeze(B[i].text), hits = t => [...t.matchAll(re)];
+  const cut = (t, p, len) => { let a = Math.max(0, p - 100), z = Math.min(t.length, p + len + 140); if (a) a = t.indexOf(' ', a) + 1 || a; if (a > p) a = p; if (z < t.length) { const s = t.lastIndexOf(' ', z); if (s > p + len) z = s; } return (a ? '… ' : '') + t.slice(a, z) + (z < t.length ? ' …' : ''); };
+  const prose = b => /^(?:p|li|dd|blockquote)$/.test(b.kind) && !b.edge && !b.hidden, runs = (i, j) => B[j] && prose(B[i]) && prose(B[j]) && B[i].home === B[j].home && B[i].main === B[j].main && B[i].label === B[j].label;
+  const last = new Set(ids);
+  for (const i of ids) {
+    const t = words(i), own = hits(t); if (own.length) out.push({ at: i, count: own.length, text: cut(t, own[0].index, own[0][0].length) });
+    if (!w.includes(' ') || !runs(i, i + 1) || !last.has(i + 1)) continue;
+    // what begins here and ends further on
+    let long = t, j = i; const ends = [t.length]; while (runs(j, j + 1) && last.has(j + 1) && long.length < t.length + w.length + 1 && j < i + 12) { long += ' ' + words(++j); ends.push(long.length); }
+    const over = hits(long).find(m => m.index < t.length && m.index + m[0].length > t.length + 1); if (!over) continue;
+    const to = ends.findIndex(e => e >= over.index + over[0].length), marked = Array.from({ length: to + 1 }, (_, k) => words(i + k)).join(' ¶ '), shift = to * 2;
+    out.push({ at: i, through: i + to, count: 1, text: cut(marked, over.index, over[0].length + shift) });
+  }
   return out;
 }
 
 // the same block for programs
 const KIND = { h: 'heading', p: 'paragraph', li: 'item', tr: 'row', pre: 'code', dt: 'term', dd: 'definition', caption: 'caption', summary: 'summary', blockquote: 'quote' };
-export const record = (B, i, id, isMain) => { const b = B[i], h = b.kind === 'h' ? -1 : under(B, i); return { id: id(i), kind: b.kind === 'pre' && b.prose ? 'paragraph' : KIND[b.kind] || 'paragraph', ...(isMain(b) ? {} : { part: 'rest' }), ...(b.level ? { level: b.level } : {}), ...(h >= 0 ? { section: id(h) } : {}), ...(b.label ? { label: b.label } : {}), ...(b.depth || b.deep ? { depth: b.depth || b.deep } : {}), ...(b.parent >= 0 ? { parent: id(b.parent) } : {}), ...(b.n ? { number: b.n } : {}), ...(b.table ? { table: b.table, header: !!b.head, cells: b.cells } : {}), ...(b.of ? { table: b.of } : {}), ...(b.lang ? { language: b.lang } : {}), ...(b.page ? { page: b.page } : {}), ...(b.ids?.length ? { anchor: b.ids.at(-1) } : {}), ...(b.hidden ? { hidden: true } : {}), text: b.lay || b.text, ...(b.raw ? { with_struck: b.raw } : {}) }; };
+export const record = (B, i, id, isMain) => { const b = B[i], h = b.kind === 'h' ? -1 : under(B, i); return { id: id(i), kind: b.kind === 'pre' && b.prose ? 'paragraph' : KIND[b.kind] || 'paragraph', ...(isMain(b) ? {} : { part: 'rest' }), ...(b.level ? { level: b.level } : {}), ...(h >= 0 ? { section: id(h) } : {}), ...(b.label ? { label: b.label } : {}), ...(b.depth || b.deep ? { depth: b.depth || b.deep } : {}), ...(b.parent >= 0 ? { parent: id(b.parent) } : {}), ...(b.n !== undefined ? { number: b.n } : {}), ...(b.sign ? { marker: b.sign } : {}), ...(b.table ? { table: b.table, header: !!b.head, cells: b.cells } : {}), ...(b.of ? { table: b.of } : {}), ...(b.lang ? { language: b.lang } : {}), ...(b.page ? { page: b.page } : {}), ...(b.ids?.length ? { anchor: b.ids.at(-1) } : {}), ...(b.hidden ? { hidden: true } : {}), text: b.lay || b.text, ...(b.raw ? { with_struck: b.raw } : {}) }; };
+// where every link leads, worked out from the address the page really came from and its own <base>
+export function linksOf(doc, final) {
+  const base = baseOf(doc, final), here = final.replace(/#.*$/, '');
+  return (doc.links || []).map(l => { const u = to(l.href, base); if (!u) return { ...l, address: l.href, kind: 'none' }; if (!/^https?:$/.test(u.protocol)) return { ...l, address: u.href, kind: 'none' };
+    if (u.hash && u.href.replace(/#.*$/, '') === here) { let h = u.hash.slice(1); try { h = decodeURIComponent(h); } catch {} return { ...l, address: u.href, kind: 'here', target: doc.page.findIndex(b => b.ids?.includes(h)) }; }
+    return { ...l, address: u.href, kind: within(final, u) && !u.username && !u.password ? 'page' : 'other_site' }; });
+}
+const to = (href, base) => { try { return new URL(href, base); } catch { return null; } }, baseOf = (doc, final) => (doc.base && to(doc.base, final)?.href) || final;
+export function mediaOf(doc, final) {
+  const base = baseOf(doc, final), go = s => !s ? '' : /^data:/i.test(s) ? `${s.slice(0, 40).split(/[;,]/)[0]} (inside the page, ${s.length} characters)` : to(s, base)?.href || s, all = L => L.map(({ src, ...v }) => ({ address: go(src), ...v }));
+  return (doc.media || []).map(m => ({ ...m, address: go(m.src), ...(m.variants?.length ? { variants: all(m.variants) } : { variants: undefined }), ...(m.poster ? { poster: go(m.poster) } : { poster: undefined }), ...(m.files?.length ? { files: all(m.files) } : { files: undefined }), ...(m.tracks?.length ? { tracks: all(m.tracks) } : { tracks: undefined }) })).map(m => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)));
+}
 // where a block can be opened in a browser: the address of the page, at the nearest anchor of its section
 const anchor = (B, h, address) => { const a = h >= 0 && B[h].ids?.at(-1); return address.replace(/#.*$/, '') + (a ? '#' + encodeURI(a) : ''); };
 export const placeOf = (B, i, id, address) => { const h = under(B, i); return { section: h < 0 ? null : id(h), path: h < 0 ? [] : [...B[h].path, B[h].text], address: anchor(B, h, address) }; };
 // an answer as data: per part of the question its state, what is missing and why, and the lines with their ids and roles
 const STATE = { full: 'answered', partial: 'partial', none: 'not_found' };
-export const evidence = (units, B, id, address) => units.map(u => ({ question: u.part, state: STATE[u.state], missing: u.missing, why: u.why, not_on_page: u.unsaid, cut: u.cut || null, passages: u.passages.map(p => ({
+export const evidence = (units, B, id, address, links = []) => units.map(u => ({ question: u.part, state: STATE[u.state], missing: u.missing, why: u.why, not_on_page: u.unsaid, cut: u.cut || null, passages: u.passages.map(p => ({
   id: p.id === undefined ? null : id(p.id), ...(p.id === undefined ? { section: null, path: p.place, address: address.replace(/#.*$/, '') } : placeOf(B, p.id, id, address)),
-  lines: p.lines.map(l => ({ id: l.id === undefined ? null : id(l.id), from: l.from, role: l.role, text: l.text, cut: l.cut })) })) }));
+  lines: p.lines.map(l => ({ id: l.id === undefined ? null : id(l.id), from: l.from, role: l.role, text: l.text, cut: l.cut, ...(k => k.length ? { links: k } : {})(l.id === undefined ? [] : links.filter(x => x.at === l.id).slice(0, 20).map(({ id, label, address }) => ({ id, label, address }))) })) })) }));

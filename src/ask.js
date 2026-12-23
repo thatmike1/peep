@@ -63,11 +63,14 @@ function kindOf(q) {
   if (/\b(?:what|which|how much)\b.*\buptime\b/i.test(q)) return { kind: 'either', of: ['percent', 'duration'], strict: true };
   // the noun asked for: "what is the storage limit", "which rust version", "at what altitude"
   if (/\b(?:which|what) country\b|\bcountry of origin\b|v (?:jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*) zemi/iu.test(q)) return { kind: 'country', strict: true, attr: 'country' };
+  // "what do I pay for a boat" is a price
+  if (/^\s*what\s+(?:do|does|did|will|would|must|should)\s+(?:\S+\s+){1,4}?(?:pay|cost)\b(?!\s+(?:with|by|in)\b)/i.test(q)) return { kind: 'money', strict: true };
   const np = /\b(?:what|which|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)(?:'s)?\s+(?:(?:is|are|was|were|will|does|je|jsou|byla|byl)\s+)?(?:(?:the|a|an|its|their|your|my|be)\s+)*((?:[\p{L}\p{N}.+-]+(?:['’]s?)?\s*){1,5})/iu.exec(q);
   if (np) for (const w of np[1].match(WORD) || []) {
     if (/^(the|a|an|its|that|of|for|in|on|to|from|does|do|is|are|was|were|will|can|should|did|if|when|with|at|by|must)$/i.test(w)) break;
     if (!attrKind(w)) continue;
     // "storage limit" is a limit measured in storage, "maximum price" is still money; "discount" may be a figure or a word
+    if (/^(?:discount|slev[aouy])s?$/i.test(w) && !/\b(?:code|coupon|period|card)\b/i.test(np[1])) return { kind: 'either', of: ['percent', 'money'], strict: false, attr: 'discount' };
     if (/\brate limit/i.test(np[1])) return { kind: 'number', strict: true, attr: 'limit' };
     const cut = np[1].split(/\s(?:of|for|in|on|to|from|does|do|is|are|was|were|will|can|should|did|if|when|with|at|by|must|and|or)\s/i)[0], next = cut.match(WORD) || [w], last = next.filter(x => attrKind(x)).at(-1) || w, k = (/^(?:limit|quota|maximum|minimum|size|amount|allowance|cap|total)s?$/i.test(last) ? next.map(attrKind).find(x => x && x !== 'number') : attrKind(last)) || 'number';
     if (k === 'length' && /length|délka|depth|hloubka/i.test(np[1])) return { kind: 'either', of: ['length', 'bytes', 'duration', 'number'], strict: true, attr: 'length' };
@@ -183,7 +186,9 @@ function part(q, inherited) {
   if (idea && !terms.some(t => t.key === stem(idea) || (k.kind === 'weight' && /^weigh/.test(t.key)))) terms.push({ word: idea, key: stem(idea), w: .45, soft: true, implied: true, want: !attrs.size });
   // the word that asks how much of it is answered by the figure
   if (k.kind) for (const t of terms) if (t.opt === 'measure' || (k.kind === 'duration' && /^(?:period|interval|timefram|timespan|window)$/.test(t.key)) || (k.kind === 'reason' && t.key === 'reason')) t.byKind = true;
-  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(dat|when|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/ }[k.kind];
+  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(dat|when|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
+  // "version 4.2" may stand on the page as 4.2
+  for (const t of terms) if (/^(?:version|release|verze?)$/i.test(t.word) && new RegExp(t.word + '\\s+v?\\d+\\.\\d', 'i').test(q)) t.soft = true;
   if (verb) for (const t of terms) if (verb.test(t.key)) t.byKind = true;
   // "20 GB of storage" states the storage limit without the word limit
   if (/^(?:number|bytes|money|length|duration)$/.test(k.kind) && terms.some(t => !t.soft && !MEASURE.has(t.key))) for (const t of terms) if (/^(?:limit|siz|amount|numb|capacit|total|quota|multiplier|factor|coefficient)$/.test(t.key)) t.byKind = true;
