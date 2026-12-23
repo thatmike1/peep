@@ -14,7 +14,8 @@ const key = u => HOME + '/pages/' + Bun.hash(u).toString(36);
 const SITES = HOME + '/shells.json';
 export const sites = () => { try { return JSON.parse(readFileSync(SITES, 'utf8')); } catch { return {}; } };
 export const learn = (host, how) => { const s = sites(); if (s[host] !== how) { s[host] = how; writeFileSync(SITES, JSON.stringify(s)); } };
-export function saved(url) { const f = key(url); if (!existsSync(f) || Date.now() - statSync(f).mtimeMs > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); return { ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; }
+// a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
+export function saved(url, { any } = {}) { const f = key(url); if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; }
 export function save(url, p) { const { body, ...head } = p; writeFileSync(key(url), JSON.stringify(head) + '\n' + body); }
 
 // how much is read: past this it is not a page. counted after decompression, while it comes in
@@ -32,7 +33,8 @@ function textOf(b, type) {
 const away = (to, from) => siteOf(to) === siteOf(from) ? (to.protocol === 'http:' && from.startsWith('https:') ? `sends the reader on to an unencrypted address, ${to.origin}${to.pathname}, and is not followed there` : `sends the reader on to another port, ${to.origin}, and is not followed there`) : `sends the reader on to another site, ${to.origin}${to.pathname}, and is not followed there`;
 
 export async function plain(url, { limit = 10e3, resolve } = {}) {
-  const fail = (error, status = 0) => ({ status, error, body: '', via: 'request' }), till = AbortSignal.timeout(limit), headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': 'en,cs;q=0.8' };
+  // passing: the trouble is here or on the way, and the site has refused nothing
+  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), till = AbortSignal.timeout(limit), headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': 'en,cs;q=0.8' };
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
   const g = await gate(url, { resolve }); let r, at = url;
@@ -50,13 +52,15 @@ export async function plain(url, { limit = 10e3, resolve } = {}) {
     // the server said no: that is the answer, whatever kind of file it came with
     if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at }; }
     if (!pdf && type && !/html|xml|text|json/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
-    if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status);
+    if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
     if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(wall ? { wall } : {}) };
     const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: till, killSignal: 'SIGKILL' }), text = await capped(p.stdout, MOST.page);
-    if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status);
+    if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
+    // a broken converter is not an empty document
+    if (await p.exited && !text.length) return fail('is a PDF that pdftotext could not convert', r.status, true);
     return { status: r.status, type: 'pdf', body: new TextDecoder().decode(text), via: 'request', url: at };
-  } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0); } finally { g.close(); }
+  } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { g.close(); }
 }
 
 const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used';

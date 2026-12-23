@@ -1,6 +1,6 @@
 # Web reader
 
-Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine.
+Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself.
 
 ## First read
 
@@ -18,7 +18,7 @@ To see the page around an answer, add `--more`. It uses the saved copy for 15 mi
 bun read.js "https://www.iana.org/help/example-domains" "Are example domains available for registration or transfer?" --more --debug
 ```
 
-Use the page’s language and keep names, identifiers and units exact. English and Czech have dedicated matching rules. For two facts, ask for both explicitly. The reader can split the question and show evidence from different sections. It does not translate or write a summary.
+Use the page’s language and keep names, identifiers and units exact. English and Czech have dedicated matching rules. For two facts, ask for both explicitly, joined with “and” or as two questions. The reader can split them and show evidence from different sections. It can fail to split a longer list with commas. It does not translate or write a summary.
 
 ## Read the evidence and the exit code
 
@@ -27,12 +27,59 @@ The result goes to stdout, including warnings. Check the last line even on succe
 | Exit | What the reader found | How to use it |
 | --- | --- | --- |
 | 0 | A passage for every part it recognized | Verify the wording, subject, units, exceptions and any bracketed caveat before citing it. |
-| 3 | `PARTIAL` or `UNCERTAIN` | Report only the supported part. Try `--more` for a cut or ask for the missing fact separately. |
-| 1 | `NOT FOUND` on a readable page | No matching evidence surfaced. Check the suggested sections and wording. This cannot prove absence. |
+| 3 | `PARTIAL` or `UNCERTAIN` | Report only the supported part. Then [look at the page](#when-the-answer-falls-short) for the rest. |
+| 1 | `NOT FOUND` on a readable page | No matching evidence surfaced. This cannot prove absence. [Look for the words yourself](#when-the-answer-falls-short). |
 | 2 | `NO PAGE` | Read the reason. A refusal, login, rate limit, blocked redirect, missing helper or reader failure says nothing about the answer. Stop on refusal. |
 | 64 | Invalid invocation or an address it won’t send | Read the message. Quote the URL and the question separately, or use a [clean public address](#use-a-clean-public-address). |
 
-The reader ranks text, including headings, table labels, descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. It leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
+The reader ranks text, including headings, table labels, descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
+
+### When the answer falls short
+
+Start with what the last line suggests. These steps use the saved copy when there is one.
+
+* **The answer was cut**. Repeat the command with `--more`.
+* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself.
+* **Nothing was found**. Search for exact words, or list the headings. Both print IDs you can open.
+
+```sh
+bun read.js "URL" --find "exact words"
+bun read.js "URL" --outline
+bun read.js "URL" --section ID
+```
+
+`--find` ignores case and line breaks. Everything else has to match, so try a shorter piece of the wording. It searches the page’s text. If the words are only in a link address, an attribute or a script, it says so and still ends with exit 1.
+
+If the read ended with exit 2, these views can’t get around it. Stop on a refusal, login or bot check.
+
+## Read the page itself
+
+Leave out the question and choose one view.
+
+| Option | What it prints |
+| --- | --- |
+| `--text` | The main part of the page as plain text |
+| `--markdown` | The same with headings, lists, tables and code blocks |
+| `--rest` | What those two leave out, such as menus, forms, footers and hidden parts |
+| `--outline` | Headings with IDs and the number of characters under each |
+| `--find "words"` | Each passage that contains those words, with its ID |
+| `--section ID` | The section around that ID. Add `--markdown` if you want it |
+
+For a view, exit 0 means the view is complete. It doesn’t mean you have seen the whole page. The last line of `--text` and `--markdown` says how much was left out, and whether scripts hold data that only a question can reach.
+
+`--limit N` stops after about N characters of page text, 200 or more. A cut ends with exit 3, and the last line gives the options that continue it with `--from`. Put them after the same URL. `--find` stops at 6,000 characters unless you set a limit. A question takes `--more` instead of `--limit`.
+
+An ID belongs to one saved copy. A command with an ID reads that copy at any age and fetches nothing, so check the date at the top. Once a newer copy replaces it, the old ID ends with exit 64. Look the place up again with `--find` or `--outline`.
+
+The views keep link text but not link addresses, and they skip image descriptions and formulas. Struck-out text appears between `~~` marks.
+
+**Ask a question before you open a page that also has a login form.** A short page like that may still answer a question from its public text, while a view of the whole page is refused as a login. If you ask for the view first, that refusal is saved and the question is refused too, for 15 minutes.
+
+### JSON for programs
+
+Add `--json` to a question or a view. The object holds the status, exit code, source addresses, fetch time and copy. Answers list each part of the question with its passages, their IDs and what is missing. Errors come back as JSON too. `bun read.js --help json` lists the fields.
+
+JSON isn’t held to the size limit of a printed answer. The same question can end with exit 3 in print because a passage didn’t fit, and with exit 0 in JSON because the passage is there. Use the exit code of the output you read. JSON can still be partial.
 
 ## Fetching and local state
 
@@ -59,12 +106,12 @@ The check compares names, not owners. It cannot separate accounts that share a h
 
 ### Controls and helpers
 
-* **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy expires.
-* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse and does not erase the files.
-* **Saved refusals**. A refusal such as HTTP 403 or 429, a login page or a redirect to another site also stands for 15 minutes, even with `--fresh`. So does a PDF that failed because `pdftotext` was missing. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504 and failed connections are not saved.
+* **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy has expired.
+* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse, except for a command with an ID, and does not erase the files.
+* **Saved refusals**. A refusal such as HTTP 403 or 429, a login page, a file type it can’t read or a redirect to another site also stands for 15 minutes, even with `--fresh`. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504, failed connections, timeouts and a missing or failing `pdftotext` are not saved, so you can fix the problem and try again.
 * **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, saved refusals, host preferences and browser state. Use a private directory. `--debug` writes timing, fetch details and available ranking diagnostics to stderr.
 * **Browser**. `WEB_READER_CHROME` selects a preferred executable. The reader also looks for common Chrome and Chromium names. Run `bun read.js --stop` with the same cache directory to close it early. It shuts down after about ten idle minutes.
-* **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
+* **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. A PDF without any text ends with exit 2. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
 
 ## Optional word matching
 

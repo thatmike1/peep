@@ -1,6 +1,7 @@
 // finds the words of the question on the page and scores every block for one part of the question. local arithmetic only.
 import { hasModel, vec, cos } from './words.js';
-import { WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.js';
+import { LAPSED } from './unit.js';
+import { spelled, WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.js';
 
 const CZ = /[ěřůčžš]|\b(?:jak|kde|kdo|kolik|jsou|který|která|podle|jako|nebo)\b/gi, EN = /\b(?:the|of|and|is|what|which|how|with|for|does)\b/gi;
 export const langOf = t => { const c = (t.match(CZ) || []).length, e = (t.match(EN) || []).length; return c > e ? 'cs' : e ? 'en' : ''; };
@@ -12,7 +13,7 @@ export function index(doc) {
   const B = doc.blocks, stems = new Map(), inner1 = new Set(), one = new Map(), cache = new Map();
   const wordSet = text => {
     let r = cache.get(text); if (r) return r; r = new Set();
-    for (const w of text.match(WORD) || []) {
+    for (const w of spelled(text).match(WORD) || []) {
       let list = one.get(w);
       if (!list) {
         // DataCloneError and move_and_slide also count as the words they are made of
@@ -46,7 +47,7 @@ export function weigh(ix, part, lang) {
     if (t.id && !t.strict && !t.cased && /^\p{Lu}{3,}$/u.test(t.word) && !new RegExp(`\\p{Lu}{2,} ${t.word}\\b|\\b${t.word} \\p{Lu}{2,}`, 'u').test(part.text) && B.filter(b => hasCaps(b.text, t.word)).length > 2) t.caps = true;
     if (t.id || t.qty || t.lit) { for (const b of B) if (find(t, b.set, b.low, b.text)) df++; }
     if (!t.qty && !t.lit && (!t.id || !t.strict)) {
-      const syn = synonyms(t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
+      const syn = synonyms(t.key === 'book' && t.role === 'verb' ? 'reserv' : t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
       t.imp = tv ? Math.min(1.25, .45 + tv.w / 20) : 1;
       for (const [s, info] of stems) {
         if (s === t.key) { add(s, 1); continue; }
@@ -102,8 +103,10 @@ function near(t, set, low) {
 }
 export const matcher = (ix, part) => text => { const set = ix.wordSet(text), low = text.toLowerCase(); return part.terms.map(t => find(t, set, low, text)); };
 // "what multipliers for children under 17": 17 came with the question and is not the answer
+// "no longer opens at 7": from the words that say so to the end of the clause, nothing is a figure that holds today
+const OVER = new RegExp(LAPSED.source + '.*?(?=\\s+(?:but|and now)\\s|[,;)]|[.!?](?:\\s|$)|\\n|$)', 'giu');
 // "in one region" does not count regions, unless the question is how few or how many there may be
-const fresh = (part, text) => { if (part.nums) text = text.replace(part.nums, ' '); return part.count && !part.most && !part.cap ? text.replace(/(?<!\p{L})(?:one|a single)(?!\p{L})(?=\s+\p{L})(?<!\b(?:only|just|exactly|is|are|has|have|was|were|there['’]s) (?:one|a single))/giu, ' ') : text; };
+const fresh = (part, text) => { if (!part.past && LAPSED.test(text)) text = text.replace(OVER, ' '); if (part.nums) text = text.replace(part.nums, ' '); return part.count && !part.most && !part.cap ? text.replace(/(?<!\p{L})(?:one|a single)(?!\p{L})(?=\s+\p{L})(?<!\b(?:only|just|exactly|is|are|has|have|was|were|there['’]s) (?:one|a single))/giu, ' ') : text; };
 export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.paid && !KINDS.currency(text) ? false : part.year && part.kind === 'date' && !/(?<![\d.])(?:1\d|20)\d\d(?!\d|\.\d)|century|stolet/i.test(text) ? false : part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text) || (part.kind === 'version' && part.terms.some(t => (t.name || t.id) && !t.num && new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}\\s+v?\\d`, 'iu').test(text))));
 // "what does the volume filter do": is the thing beside the name, and are the words in the same order
 export function phrase(part, text) { if (!part.pairs.length) return 0; const w = (text.match(WORD) || []).map(stem); let n = 0; for (const [a, b] of part.pairs) for (let i = 0; i < w.length - 1; i++) if (w[i] === a && (w[i + 1] === b || w[i + 2] === b)) { n++; break; } return n / part.pairs.length; }

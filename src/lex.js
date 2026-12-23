@@ -15,6 +15,7 @@ export const stem = raw => {
 // groups of words that stand in for one another in everyday questions. a match counts a little less than the word itself.
 const GROUPS = `price cost fee charge pricing rate pay paid
 free gratis complimentary
+reserve reservation booking
 weigh weight heavy mass
 height tall high elevation altitude
 length long
@@ -200,6 +201,11 @@ export function sameFamily(a, b, slavic) {
 const shortRoots = w => { const x = bare(w); return [x, x.replace(/(?:ovi|ech|ami|em|um|[aeiouy])$/, ''), x.replace(/^([^aeiouy]+)e([^aeiouy])$/, '$1$2')].filter(r => r.length > 1); };
 const bare = s => s.normalize('NFD').replace(/\p{M}/gu, '');
 
+// "Tue | 9:00", "Sat-Sun", "5 Jan": a day or a month cut short, where it stands as one. the sun and somebody who sat are not days
+const DAYS = { mon: 'monday', tue: 'tuesday', tues: 'tuesday', wed: 'wednesday', thu: 'thursday', thur: 'thursday', thurs: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday' }, MONTHS = { jan: 'january', feb: 'february', mar: 'march', apr: 'april', jun: 'june', jul: 'july', aug: 'august', sep: 'september', sept: 'september', oct: 'october', nov: 'november', dec: 'december' };
+const CUT_DAY = /(?<![\p{L}\p{N}]|\bthe )(Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)(?=\.?\s*(?:[|:–—/&-]|\d|to\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(?:and|or)\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|$))/gmu, CUT_MONTH = /(?<=\d\.?\s)(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)(?=\.?\s*(?:\d|[|–—/-]|$))/gmu;
+export const spelled = t => /(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|Ju[nl]|Aug|Sep|Oct|Nov|Dec)(?!\p{Ll}{4})/u.test(t) ? t.replace(CUT_DAY, m => m + ' ' + DAYS[m.toLowerCase()]).replace(CUT_MONTH, m => m + ' ' + MONTHS[m.toLowerCase()]) : t;
+
 // words that belong to a closed set never stand in for one another: thursday is not wednesday
 const CLOSED = new Set(('monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december ' +
   'red orange yellow green blue purple pink brown black white grey gray north south east west first second third fourth fifth minimum maximum left right male female before after morning evening leden únor březen duben květen červen červenec srpen září říjen listopad prosinec pondělí úterý středa čtvrtek pátek sobota neděle').split(' ').map(stem));
@@ -248,7 +254,7 @@ export const KINDS = {
   date: t => /\b(?:1[5-9]|20)\d\d\b|\b\d{1,2}\/\s?\d{1,2}\/|(?<![\d.])(?<!(?:versions?|verz\p{L}|release|since|v)\.?\s?)(?:[12]?\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.(?!\d{1,2}(?!\d))|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d|\d{1,2}(?:st|nd|rd|th|\.)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|led|únor|břez|dub|květ|červ|srp|zář|říj|list|pros)|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:today|tomorrow|yesterday|dnes|zítra|včera)\b|(?<![\d.])(?:[01]?\d|2[0-4])[:.][0-5]\d(?!\d|\.\d)|(?<!\p{L})(?:pondělí|úter|střed|čtvrt|pát|sobot|neděl)|\d\s?(?:am|pm)\b|(?<!\p{L})(?:midnight|noon|půlnoc\p{L}*|poledn\p{L}*)(?!\p{L})/iu.test(t),
   license: t => /\b(?:MIT|Apache|[AL]?GPL|BSD|MPL|ISC|Unlicense|CC0|CC[ -]BY|EUPL|EPL|zlib|WTFPL|OFL|SIL|Artistic|Boost|proprietary|public domain|creative commons|(?:open|closed)[ -]source)\b|\b\w+ (?:public )?licen[cs]e\b/i.test(t),
   number: t => /(?<![\p{L}_])\d/u.test(t.replace(/\[\d+\]|\S*\/\S*\/\S*|\b(?:table|figure|fig\.?|section|chapter|page|step|appendix|tab\.?|obr\.?|line)\s+\d[\d.]*|\b(?:more than|no|any|the|each|every) one\b|\bone (?:of|or more|another|way)\b|\b(?:19\d\d|20(?!00)[0-3]\d)\b(?!\s*(?:%|\p{L}))/giu, '')) || new RegExp(`(?<!\\p{L})(?:${SMALL}|zero|none|a few|several|unlimited|unmetered)(?!\\p{L})`, 'iu').test(t) || OPEN_ENDED.test(t),
-  time: t => /\b\d{1,2}[:.]\d\d\b|\b\d{1,2}\s?(?:am|pm|a\.m|p\.m|h(?:od)?)\b|o['’]clock|\b(?:noon|midnight|poledne|půlnoc\p{L}*)\b/iu.test(t),
+  time: t => /\b\d{1,2}[:.]\d\d\b|\b\d{1,2}\s?(?:am|pm|a\.m|p\.m|h(?:od)?)\b|o['’]clock|\bat (?:half past |quarter (?:past|to) )?(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?! \p{L}+s\b| (?:percent|per cent|hundred|thousand|million))|\b(?:noon|midnight|poledne|půlnoc\p{L}*)\b/iu.test(t),
   often: t => /\b(?:every|each|per|once|twice|times|daily|weekly|monthly|yearly|annually|hourly|always|never|rarely|continuously|každ\p{L}+|denně)\b/iu.test(t),
   reason: t => CAUSE.test(t),
   // a spot, not a container: "at reception", "in the hall", "room 12", not "in an envelope"

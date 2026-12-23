@@ -16,22 +16,25 @@ const EDGE = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'butto
 // a heading counts until the box it stands in is closed, so a sidebar title never names the text after it.
 // a section that ends with its heading was only the wrapping of that heading
 const BOX = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'template', 'article', 'section', 'details']);
+const STRUCK = /\ue000[^\ue001]*\ue001/g;
 const dense = s => s.replace(/\s+/g, '').length;
 const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
 
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
-  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = 0, marks = [], coming = [], notes = [], link = null;
+  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = 0, marks = [], coming = [], notes = [], link = null, lang = '';
   const push = b => { const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
-    if (l && b.kind !== 'h') b.list = l.id;
+    if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) b.n = l.n; } }
+    if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
     if (hidden) b.hidden = true; if (b.kind !== 'h') said++;
     // where a footnote link goes, and which block it finds there
     if (marks.length) { b.ids = marks; marks = []; } if (notes.length) { b.notes = notes; notes = []; }
     blocks.push({ path: path.map(p => p.text), edge: edge > 0, link: 0, main: main > 0, ...b }); };
   const flush = () => {
-    const raw = buf; buf = '';
+    let raw = buf, full = ''; buf = '';
+    if (raw.includes('\ue000')) { full = tidy(raw.replace(/\ue000/g, '~~').replace(/\ue001/g, '~~')); raw = raw.replace(STRUCK, ' '); }
     const links = linkChars; linkChars = 0;
     if (!raw || !/\S/.test(raw)) return;
     let text = kind === 'pre' ? decode(raw).replace(/[ \t]+$/gm, '').replace(/^\n+|\s+$/g, '') : tidy(raw);
@@ -58,20 +61,21 @@ export function fromHtml(html) {
     }
     // the first line of a list item is the item, also when the page wraps it in a paragraph
     const it = lists.at(-1); if (kind === 'li' && it) it.item = false; if (kind === 'p' && it?.item) { kind = 'li'; it.item = false; }
-    push({ kind, text, link: links / (dense(raw) || 1) });
+    push({ kind, text, link: links / (dense(raw) || 1), ...(full ? { raw: full } : {}), ...(kind === 'pre' && lang ? { lang } : {}) });
   };
-  const endCell = t => { if (!t.cell) return; t.row.push({ text: tidy(buf.slice(t.from)), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
+  const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
-    const once = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(''); } };
-    const shown = []; for (const c of row) { carry(); shown.push(c.text); once.push(c.text, ...Array(c.span - 1).fill('')); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
+    const once = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(null); } };
+    for (const c of row) { carry(); once.push(c.text, ...Array(c.span - 1).fill(null)); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
     carry();
     if (!cells.some(Boolean)) return;
     const wide = cells.length > 1 && new Set(cells).size === 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
-        const text = (wide ? [cells[0]] : isHead ? once : t.down.length ? cells : shown).join(' | ').replace(isHead && !once[0] ? /(?: \| ?)+$/g : /^(?: ?\| )+|(?: \| ?)+$/g, '');
-    push({ kind: 'tr', text, cells, table: t.id, head: isHead, group: wide && th.every(Boolean), link: linkChars / (dense(text) || 1) }); linkChars = 0; };
+const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
+    const b = { kind: 'tr', cells, table: t.id, head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length ? 'down' : '', once]);
+    b.text = lineUp(...t.rows.at(-1)); push({ ...b, link: linkChars / (dense(b.text) || 1) }); t.rows.at(-1)[0] = blocks.at(-1); linkChars = 0; };
   const n = html.length;
   while (i < n) {
     const lt = html.indexOf('<', i);
@@ -95,7 +99,7 @@ export function fromHtml(html) {
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(lt, Math.min(e, lt + 600)))?.[1]; if (id) (INLINE.has(tag) ? marks : coming).push(id); }
     // text that is struck out has been taken back
-    if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { i = x < 0 ? n : x + 1; continue; } }
+    if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
@@ -116,14 +120,15 @@ export function fromHtml(html) {
     if (INLINE.has(tag)) continue;
     const t = tables.at(-1);
     if (tag === 'table') {
-      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false }); }
-      else if (t) { if (t.row.length || t.cell) endRow(t); tables.pop(); }
+      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false, rows: [] }); }
+      else if (t) { if (t.row.length || t.cell) endRow(t); square(t.rows); tables.pop(); }
       kind = 'p'; continue;
     }
     if (t && !t.loose) {
       if (tag === 'thead') { t.thead = !close; continue; }
       if (tag === 'tbody' || tag === 'tfoot') { t.thead = false; continue; }
-      if (tag === 'tr') { if (t.row.length || t.cell) endRow(t); else flush(); continue; }
+      if (tag === 'caption') { if (!close) { buf = ''; t.caption = true; } else if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; linkChars = 0; if (text) push({ kind: 'caption', text, of: t.id }); } continue; }
+      if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
         const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
@@ -133,16 +138,16 @@ export function fromHtml(html) {
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }
       else { buf += ' '; continue; }
     } else if (t?.loose && (tag === 'td' || tag === 'th' || tag === 'tr' || tag === 'tbody')) { flush(); kind = 'p'; continue; }
-    if (tag === 'pre') { flush(); pre = close ? 0 : 1; kind = pre ? 'pre' : 'p'; continue; }
+    if (tag === 'pre') { flush(); pre = close ? 0 : 1; lang = close ? '' : langIn(html.slice(lt, e)) || (/^\s*<code\b[^>]*>/i.exec(html.slice(i, i + 400)) || []).map(langIn)[0] || ''; kind = pre ? 'pre' : 'p'; continue; }
     if (pre > 0) { if (tag === 'div' && close) buf += '\n'; continue; }
     // a button or a div inside a heading is still the heading
     if (/^h[1-6]$/.test(kind) && !/^h[1-6]$/.test(tag) && !BOX.has(tag) && !close) { buf += ' '; continue; }
     if (/^h[1-6]$/.test(kind) && close && tag !== kind && !BOX.has(tag)) { buf += ' '; continue; }
     flush();
     if (tag === 'main' || tag === 'article') main += close ? -1 : 1;
-    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else lists.push({ id: ++ids }); }
+    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else lists.push({ id: ++ids, parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', n: 0 }); }
     if (tag === 'dl') { if (close) terms.pop(); else terms.push({ names: [], in: false, used: false }); }
-    if (tag === 'li' && lists.length) lists.at(-1).item = !close;
+    if (tag === 'li' && lists.length) { const l = lists.at(-1); l.item = !close; if (!close) l.n = +(/\svalue\s*=\s*["']?(\d+)/i.exec(html.slice(lt, e))?.[1] || l.n + 1); }
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
     if (tag === 'dt' && !close && terms.length) { const d = terms.at(-1); d.in = false; if (d.used) { d.names = []; d.used = false; } }
     if (BOX.has(tag) || EDGE.has(tag)) {
@@ -160,6 +165,8 @@ export function fromHtml(html) {
     else if (ask && left-- > 0 && !b.label) b.label = ask;
   }
   nameTerms(blocks);
+  // "not allowed: / drones": an item is read under the items above it
+  for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
   // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"
   let entry = ''; for (const b of blocks) { if (b.kind === 'h') entry = ''; const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || ''); if (s) entry = s[0]; if (entry && !b.label) b.label = entry; }
   return { title, desc, blocks, scripts, nojs: tidy(nojs) };
@@ -176,6 +183,15 @@ function nameTerms(blocks) {
     if (name && !b.label && b.kind !== 'tr') b.label = name; });
 }
 const codeLike = t => { const l = t.split('\n').filter(x => x.trim()); return l.filter(x => /[;{}()=<>]\s*$|^\s*(?:\$|#|\/\/|import |from |const |let |var |def |return |if |for )/.test(x)).length > l.length * .3; };
+// a row as a line. an empty cell keeps its place: "Friday | 08:00 |" has no closing time, and that has to show. a cell that reaches
+// over several columns is printed once, except where that would move the cells after it out of line
+const lineUp = (b, how, once) => (how === 'wide' ? [b.cells[0]] : how === 'head' ? once.map(c => c ?? '') : how === 'down' || (once.includes(null) && b.cells.some(c => !c)) ? b.cells : once.filter(c => c !== null)).join(' | ').trim();
+// columns that are empty from top to bottom only make room between the others
+function square(rows) {
+  const n = Math.max(0, ...rows.map(r => r[0].cells.length)), bare = Array.from({ length: n }, (_, x) => x).filter(x => rows.every(([b]) => !b.cells[x])); if (!bare.length || rows.length < 2) return;
+  for (const r of rows) { const keep = (_, x) => !bare.includes(x); r[0].cells = r[0].cells.filter(keep); r[0].text = lineUp(r[0], r[1], r[2].filter(keep)); }
+}
+const langIn = a => (/\b(?:language|lang|highlight-source|brush:)[-\s]?([a-z][\w+#-]{0,14})/i.exec(/class\s*=\s*["']([^"']*)/i.exec(a)?.[1] || '')?.[1] || '').toLowerCase();
 function findClose(html, tag, from) {
   const re = new RegExp('</' + tag + '\\b', 'gi'); re.lastIndex = from;
   const m = re.exec(html); return m ? m.index : html.length;
@@ -232,16 +248,20 @@ function walk(v, name, out, d) {
   }
 }
 
-export function fromPlain(text) {
+// pdf: line ends come from the paper. in a text file they are the author's own, and a whole page is printed with them (lay)
+export function fromPlain(text, pdf) {
   const blocks = []; let head = [], colon = '';
   text = text.replace(/\r/g, '');
   // markdown keeps its headings, code and bullets
   if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} )/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
-  for (const chunk of text.split(/\n\s*\n|\f/)) {
-    const t = chunk.replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim();
+  // a form feed ends a page
+  const paged = text.includes('\f'); let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
+  for (const chunk of text.split(/\n\s*\n|(?=\f)/)) {
+    if (chunk[0] === '\f') { count(); sheet++; }
+    const t = chunk.replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim(), own = chunk.replace(/^(?:[ \t\f]*\n)+|\s+$/g, ''), lay = !pdf && /\n|^\s|\S {2,}/.test(own) ? { lay: own } : {};
     if (!t) continue;
-    if (colon && t.length < 160 && !/:$/.test(t)) { blocks.push({ kind: 'p', text: t, label: colon, path: head.map(h => h.text), main: true }); colon = ''; continue; }
+    if (colon && t.length < 160 && !/:$/.test(t)) { blocks.push({ kind: 'p', text: t, label: colon, path: head.map(h => h.text), main: true, ...lay }); colon = ''; continue; }
     colon = t.length < 60 && /\p{L}:$/u.test(t) ? t : ''; if (colon) { blocks.push({ kind: 'dt', text: t, path: head.map(h => h.text), main: true }); continue; }
     if (t.length < 80 && /^(\d+(\.\d+)*\.?\s+)?(\d{3}\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) {
       // numbered headings nest: 10.4.5 sits under 10.4
@@ -249,8 +269,9 @@ export function fromPlain(text) {
       head = head.filter(h => h.level < level); const up = head.map(h => h.text); head = [...head, { level, text: t }];
       blocks.push({ kind: 'h', level: level + 1, text: t, path: up, main: true }); continue;
     }
-    blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true });
+    blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay });
   }
+  count();
   return { title: blocks[0]?.text.slice(0, 120) || '', desc: '', blocks, scripts: [] };
 }
 
@@ -262,7 +283,7 @@ export function refusal(page, doc) {
   if (page.refused) return page.refused;
   const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
   if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
-  if (page.type !== 'html') return doc.blocks.length ? '' : 'sent an empty file';
+  if (page.type !== 'html') return doc.blocks.length ? '' : page.type === 'pdf' ? 'sent a PDF without any text in it, probably a scan' : 'sent an empty file';
   const text = doc.title + ' ' + doc.blocks.slice(0, 60).map(b => b.text).join(' ');
   if (page.wall || (doc.size < 1500 && (WALL_TITLE.test(doc.title) || WALL.test(text))) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';
   return '';
@@ -287,13 +308,15 @@ function fromMarkdown(text) {
   const bare = t => decode(t.replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^(?:>\s?)+/, '').replace(/[ \t]+/g, ' ').trim();
   const push = b => { if (b.kind !== 'pre') b.text = bare(b.text); if (b.text) blocks.push({ path: path.map(p => p.text), link: 0, main: true, ...b }); };
   const flush = () => { const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = []; if (t) push({ kind: 'p', text: t }); };
+  // how far an item is set in says which one it belongs to
+  const deep = [], nest = l => { const at = /^\s*/.exec(l.replace(/\t/g, '    '))[0].length, n = /^\s*(\d+)[.)]/.exec(l)?.[1]; while (deep.length && deep.at(-1).at >= at) deep.pop(); const up = deep.at(-1); deep.push({ at, i: blocks.length }); return { lists: [list, ...deep.slice(1).map((_, d) => list + '.' + (d + 1))], ...(deep.length > 1 ? { depth: deep.length - 1, parent: up.i } : {}), ...(n ? { n: +n } : {}) }; };
   const L = text.split('\n');
   for (let i = 0; i < L.length; i++) {
-    const l = L[i], h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(l), li = /^\s*(?:[-*+]|\d+[.)])\s+(.*)/.exec(l);
-    if (/^\s*(?:```|~~~)/.test(l)) { flush(); const from = i + 1; while (++i < L.length && !/^\s*(?:```|~~~)/.test(L[i])); push({ kind: 'pre', text: L.slice(from, i).join('\n') }); continue; }
+    const l = L[i], h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(l), li = /^\s*(?:[-*+]|\d+[.)])\s+(.*)/.exec(l); if (!list) deep.length = 0;
+    if (/^\s*(?:```|~~~)/.test(l)) { flush(); const from = i + 1, code = /^\s*(?:```|~~~)\s*([\w+#-]+)/.exec(l)?.[1]?.toLowerCase(); while (++i < L.length && !/^\s*(?:```|~~~)/.test(L[i])); push({ kind: 'pre', text: L.slice(from, i).join('\n'), ...(code ? { lang: code } : {}) }); continue; }
     if (h) { flush(); list = 0; const level = h[1].length; while (path.length && path.at(-1).level >= level) path.pop(); push({ kind: 'h', level, text: h[2], path: path.map(p => p.text) }); path.push({ level, text: bare(h[2]).slice(0, 140) }); title ||= bare(h[2]); continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { flush(); const table = 'm' + ++ids, from = i; while (/^\s*\|.*\|\s*$/.test(L[i + 1] || '')) i++; for (let j = from; j <= i; j++) { const cells = L[j].trim().slice(1, -1).split('|').map(c => c.trim()); if (cells.every(c => /^:?-+:?$/.test(c))) continue; push({ kind: 'tr', cells, text: cells.join(' | '), table, head: j === from }); } continue; }
-    if (li) { flush(); list ||= ++ids; let t = li[1]; while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1])) t += ' ' + L[++i].trim(); push({ kind: 'li', text: t, list }); continue; }
+    if (li) { flush(); list ||= ++ids; let t = li[1]; while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1])) t += ' ' + L[++i].trim(); push({ kind: 'li', text: t, list, ...nest(l) }); continue; }
     if (!l.trim()) { flush(); if (!/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1] || '')) list = 0; } else buf.push(l);
   }
   flush(); nameTerms(blocks);
