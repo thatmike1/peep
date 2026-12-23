@@ -2,14 +2,14 @@
 // synonyms, units and the shape a price, a weight or a licence has on a page. nothing here knows a site.
 export const WORD = /[\p{L}\p{N}]+(?:[_'’][\p{L}\p{N}]+)*/gu;
 
-export const IRREGULAR = Object.fromEntries(`sv svatý|kept keep|thrown throw|threw throw|sent send|built build|made make|written write|wrote write|held hold|paid pay|sold sell|bought buy|lost lose|left leave|given give|gave give|taken take|took take|shown show|run run|ran run|found find|told tell|said say|got get|gotten get|broken break|broke break|chosen choose|chose choose|driven drive|drove drive|eaten eat|ate eat|fallen fall|fell fall|frozen freeze|froze freeze|grown grow|grew grow|hidden hide|hid hide|known know|knew know|spoken speak|spoke speak|stolen steal|worn wear|won win|began begin|begun begin|bound bind|dealt deal|drawn draw|drew draw|fed feed|felt feel|fought fight|flown fly|flew fly|forgotten forget|laid lay|led lead|lent lend|meant mean|met meet|read read|risen rise|rose rise|sought seek|slept sleep|spent spend|stood stand|stuck stick|swam swim|swum swim|taught teach|thought think|understood understand|children child|people person|men man|women woman|feet foot|teeth tooth|mice mouse|indices index|matrices matrix|vertices vertex|criteria criterion|analyses analysis|bigger big|biggest big|larger large|largest large|higher high|highest high|longer long|longest long|heavier heavy|heaviest heavy|faster fast|fastest fast|ledna leden|lednu leden|února únor|únoru únor|března březen|březnu březen|dubna duben|dubnu duben|května květen|květnu květen|června červen|červnu červen|července červenec|červenci červenec|srpna srpen|srpnu srpen|října říjen|říjnu říjen|listopadu listopad|prosince prosinec|prosinci prosinec|úterka úterý|středu středa|středy středa|čtvrtka čtvrtek|pátku pátek|sobotu sobota|soboty sobota|neděli neděle`.split('|').map(p => p.split(' ')));
+export const IRREGULAR = Object.fromEntries(`sv svatý|gone go|kept keep|thrown throw|threw throw|sent send|built build|made make|written write|wrote write|held hold|paid pay|sold sell|bought buy|lost lose|left leave|given give|gave give|taken take|took take|shown show|run run|ran run|found find|told tell|said say|got get|gotten get|broken break|broke break|chosen choose|chose choose|driven drive|drove drive|eaten eat|ate eat|fallen fall|fell fall|frozen freeze|froze freeze|grown grow|grew grow|hidden hide|hid hide|known know|knew know|spoken speak|spoke speak|stolen steal|worn wear|won win|began begin|begun begin|bound bind|dealt deal|drawn draw|drew draw|fed feed|felt feel|fought fight|flown fly|flew fly|forgotten forget|laid lay|led lead|lent lend|meant mean|met meet|read read|risen rise|rose rise|sought seek|slept sleep|spent spend|stood stand|stuck stick|swam swim|swum swim|taught teach|thought think|understood understand|children child|people person|men man|women woman|feet foot|teeth tooth|mice mouse|indices index|matrices matrix|vertices vertex|criteria criterion|analyses analysis|bigger big|biggest big|larger large|largest large|higher high|highest high|longer long|longest long|heavier heavy|heaviest heavy|faster fast|fastest fast|ledna leden|lednu leden|února únor|únoru únor|března březen|březnu březen|dubna duben|dubnu duben|května květen|květnu květen|června červen|červnu červen|července červenec|červenci červenec|srpna srpen|srpnu srpen|října říjen|říjnu říjen|listopadu listopad|prosince prosinec|prosinci prosinec|úterka úterý|středu středa|středy středa|čtvrtka čtvrtek|pátku pátek|sobotu sobota|soboty sobota|neděli neděle`.split('|').map(p => p.split(' ')));
 
 export const stem = raw => {
   let w = raw.toLowerCase().replace(/['’]s?$/, ''); w = IRREGULAR[w] || w;
   if (w.length < 4) return w;
   // the "com" in an address is not the verb
   if (/^com(?:e|es|ing)$/.test(w)) return 'come';
-  return w.replace(/(?:ies|ied)$/, 'y').replace(/(?:sses)$/, 'ss').replace(/([^s])s$/, '$1').replace(/(?:ations?|ating|ated)$/, 'at').replace(/(..[^aeiou])(?:ing|ed|er|ers|e)$/, '$1').replace(/([bdgmnprt])\1$/, '$1').replace(/^(\p{L}{2,}[^aeiou])er$/u, '$1');
+  return w.replace(/(?:ies|ied)$/, 'y').replace(/(?:sses)$/, 'ss').replace(/([^s])s$/, '$1').replace(/(?:ations?|ating|ated)$/, 'at').replace(/(..[^aeiou])(?:ing|ed|er|ers|e)$/, '$1').replace(/(..)([bdgmnprt])\2$/, '$1$2').replace(/^(\p{L}{2,}[^aeiou])er$/u, '$1');
 };
 
 // groups of words that stand in for one another in everyday questions. a match counts a little less than the word itself.
@@ -140,7 +140,7 @@ account profile
 trial evaluation
 subscription plan
 upgrade update
-wait delay sleep pause
+wait delay sleep
 retry attempt
 timeout expire
 thread process
@@ -184,15 +184,20 @@ const ENDING = /^(?:e|t|y|r|or|er|al|ly|able|ible|ability|ation|ion|ment|ness|it
 export function sameFamily(a, b, slavic) {
   if (a === b) return 1;
   const [s, l] = a.length < b.length ? [a, b] : [b, a];
+  // pes, psa, psem: too short to share a beginning, so what is left without the case ending has to be the same
+  if (slavic && s.length > 2 && l.length < 6 && s.length < 5) { const A = shortRoots(s), Z = shortRoots(l); if (A.some(x => Z.includes(x))) return .85; }
   if (s.length < 4) return 0;
   if (l.startsWith(s) && (ENDING.test(l.slice(s.length)) || (slavic && l.length - s.length < 4))) return .9;
   let n = 0; while (n < s.length && s[n] === l[n]) n++;
   if (n >= 5 && ENDING.test(l.slice(n)) && ENDING.test(s.slice(n))) return .85;
   // brno, brna, brně
   if (slavic && l.length < 6 && l.length - s.length < 2 && s.length > 3 && s.slice(0, 3) === l.slice(0, 3) && /^[aeiouyěáéíóúůý]{0,2}$/.test(s.slice(3)) && /^[aeiouyěáéíóúůý]{0,2}$/.test(l.slice(3))) return .85;
+  // oheň and ohně, konec and konce: the e of the last syllable comes and goes
+  if (slavic) { const drop = w => /[^aeiouyěáéíóúůý]e[^aeiouyěáéíóúůý]$/.test(w) && w.length > 3 ? bare(w.slice(0, -2) + w.at(-1)) : ''; for (const [x, y] of [[a, b], [b, a]]) { const d = drop(x); if (d && bare(y).startsWith(d) && y.length - d.length < 4) return .85; } }
   if (slavic) { const x = bare(s), y = bare(l); let m = 0; while (m < x.length && x[m] === y[m]) m++; if (m >= 4 && x.length - m < 3 && y.length - m < 3) return .85; }
   return 0;
 }
+const shortRoots = w => { const x = bare(w); return [x, x.replace(/(?:ovi|ech|ami|em|um|[aeiouy])$/, ''), x.replace(/^([^aeiouy]+)e([^aeiouy])$/, '$1$2')].filter(r => r.length > 1); };
 const bare = s => s.normalize('NFD').replace(/\p{M}/gu, '');
 
 // words that belong to a closed set never stand in for one another: thursday is not wednesday
@@ -234,18 +239,22 @@ export const KINDS = {
   currency: t => /[$€£¥₹]\s?\d|\d\s?[$€£¥₹]|\d[\d., \u00a0]*\s?(?:USD|EUR|GBP|CZK|Kč|CHF|PLN|dollars?|euros?|pounds?|crowns?|korun\p{L}*|cents?)(?!\p{L})/iu.test(t),
   weight: t => unit('kg|kgs|g|mg|lb|lbs|oz|ounces?|pounds?|grams?|kilograms?|kilos?|tons?|tonnes?|t|stone').test(t),
   length: t => unit('m|cm|mm|km|nm|µm|ft|feet|foot|in(?=[\\s).,;]*(?:[(x×]|$))|inch|inches|yd|yards?|mi|miles?|met(?:er|re)s?|metr\\p{L}*|centimet\\p{L}*|kilomet\\p{L}*|px|pixels?|em|rem|″|′').test(t) || /\d[\d., ]*[\s-]?(?:characters?|chars?|letters?|words?|pages?|lines?)\b/i.test(t),
-  duration: t => unit('(?:working |business |calendar |full |consecutive |whole )?(?:ms|milliseconds?|µs|s|sec|secs|seconds?(?!\\s+\\p{L}*(?:valu|argu|param|time|one|part|step|call|form|half|and\\b))|min|mins|minutes?|h|hrs?|hours?|days?|weeks?|fortnights?|months?|quarters?|years?|yrs?|decades?|sekund\\p{L}*|minut\\p{L}*|hodin\\p{L}*|d(?:en|ny|ní|nů)|týd\\p{L}*|měsíc\\p{L}*|rok\\p{L}*|let)').test(t) || OPEN_ENDED.test(t) || /\b(?:overnight|immediately|instantly|daily)\b/i.test(t),
+  duration: t => (t = t.replace(/(?<!\d)(?:1\d|20)\d0s\b/g, ' '), unit('(?:working |business |calendar |full |consecutive |whole )?(?:ms|milliseconds?|µs|s|sec|secs|seconds?(?!\\s+\\p{L}*(?:valu|argu|param|time|one|part|step|call|form|half|and\\b))|min|mins|minutes?|h|hrs?|hours?|days?|weeks?|fortnights?|months?|quarters?|years?|yrs?|decades?|sekund\\p{L}*|minut\\p{L}*|hodin\\p{L}*|d(?:en|ny|ní|nů)|týd\\p{L}*|měsíc\\p{L}*|rok\\p{L}*|let)').test(t) || OPEN_ENDED.test(t) || /(?:^\W*|\b(?:number of|time in|in|count of) )(?:milliseconds|seconds|minutes|hours|days|weeks|months|years)\b[^\d]{0,160}?(?:default\p{L}*(?: to| is| of)?|is|=|:)\W{0,4}\d/iu.test(t) || /\b(?:overnight|immediately|instantly|daily)\b/i.test(t)),
   bytes: t => unit('b|bytes?|bits?|[kmgtp]i?b|kbit|mbit|gbit|octets?|(?:kilo|mega|giga|tera|peta)bytes?').test(t) || OPEN_ENDED.test(t),
   percent: t => /\d\s?(?:%|percent|per cent|procent)|\bhalf\b/i.test(t),
   temperature: t => /\d\s?(?:°|º)|\d\s?(?:degrees?|celsius|fahrenheit|stup\p{L}+)/iu.test(t),
   version: t => /(?:^|[^\w.])v?\d+(?:\.\d+)+|\b(?:version|edition|v|es|python|node|java|php|ruby|rust|go|c\+\+|android|ios|windows|macos)[ .]?\d+/i.test(t),
   age: t => new RegExp(`(?:${N}|(?<!\\p{L})(?:${SMALL})[ -])\\s*-?(?:\\p{L}+ )?(?:years?|yrs?|months?|weeks?|days?)[ -](?:old|of age)`, 'iu').test(t) || /\bage[ds]?\b[^.]{0,20}\d|\b(?:born|founded|established|formed|built|created|since|dates?|narozen\p{L}*)\b[^.]*\d|\d+ (?:let|rok\p{L}*)(?!\p{L})|\b(?:is|was|turned|turns)\s+(?:\p{L}+\s+){0,3}\d[\d.,]*\s+(?:\p{L}+ )?(?:years|months)\b/iu.test(t),
-  date: t => /\b(?:1[5-9]|20)\d\d\b|\b\d{1,2}[./]\s?\d{1,2}[./]|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d|\d{1,2}(?:st|nd|rd|th|\.)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|led|únor|břez|dub|květ|červ|srp|zář|říj|list|pros)|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:today|tomorrow|yesterday|dnes|zítra|včera)\b|\b\d{1,2}[:.]\d\d\b|(?<!\p{L})(?:pondělí|úter|střed|čtvrt|pát|sobot|neděl)|\d\s?(?:am|pm)\b/iu.test(t),
+  date: t => /\b(?:1[5-9]|20)\d\d\b|\b\d{1,2}\/\s?\d{1,2}\/|(?<![\d.])(?<!(?:versions?|verz\p{L}|release|since|v)\.?\s?)(?:[12]?\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.(?!\d{1,2}(?!\d))|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d|\d{1,2}(?:st|nd|rd|th|\.)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|led|únor|břez|dub|květ|červ|srp|zář|říj|list|pros)|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:today|tomorrow|yesterday|dnes|zítra|včera)\b|(?<![\d.])(?:[01]?\d|2[0-4])[:.][0-5]\d(?!\d|\.\d)|(?<!\p{L})(?:pondělí|úter|střed|čtvrt|pát|sobot|neděl)|\d\s?(?:am|pm)\b|(?<!\p{L})(?:midnight|noon|půlnoc\p{L}*|poledn\p{L}*)(?!\p{L})/iu.test(t),
   license: t => /\b(?:MIT|Apache|[AL]?GPL|BSD|MPL|ISC|Unlicense|CC0|CC[ -]BY|EUPL|EPL|zlib|WTFPL|OFL|SIL|Artistic|Boost|proprietary|public domain|creative commons|(?:open|closed)[ -]source)\b|\b\w+ (?:public )?licen[cs]e\b/i.test(t),
   number: t => /(?<![\p{L}_])\d/u.test(t.replace(/\[\d+\]|\S*\/\S*\/\S*|\b(?:table|figure|fig\.?|section|chapter|page|step|appendix|tab\.?|obr\.?|line)\s+\d[\d.]*|\b(?:more than|no|any|the|each|every) one\b|\bone (?:of|or more|another|way)\b|\b(?:19\d\d|20(?!00)[0-3]\d)\b(?!\s*(?:%|\p{L}))/giu, '')) || new RegExp(`(?<!\\p{L})(?:${SMALL}|zero|none|a few|several|unlimited|unmetered)(?!\\p{L})`, 'iu').test(t) || OPEN_ENDED.test(t),
   time: t => /\b\d{1,2}[:.]\d\d\b|\b\d{1,2}\s?(?:am|pm|a\.m|p\.m|h(?:od)?)\b|o['’]clock|\b(?:noon|midnight|poledne|půlnoc\p{L}*)\b/iu.test(t),
   often: t => /\b(?:every|each|per|once|twice|times|daily|weekly|monthly|yearly|annually|hourly|always|never|rarely|continuously|každ\p{L}+|denně)\b/iu.test(t),
   reason: t => CAUSE.test(t),
+  // a spot, not a container: "at reception", "in the hall", "room 12", not "in an envelope"
+  place: t => /(?<!\p{L})(?:at|near|behind|outside|inside|opposite|beside|next to|via|by the|in front of|upstairs|downstairs)\s+(?!least|most|once|all|any time|noon|midnight|\d)\p{L}+|(?<!\p{L})(?:in|on|to|into|from|onto)\s+(?:the|our|your|its|their|\p{Lu}\p{L}+)(?!\p{L})|(?<!\p{L})(?:here|online|address|street|floor|building|room)(?!\p{L})|https?:|(?<!\p{L})(?:v|ve|na|u|do|před|za|vedle)\s+\p{L}+/iu.test(t),
+  // a way of doing it
+  manner: t => /(?<!\p{L})(?:by|via|using|with|through)\s+\p{L}+|(?<!\p{L})(?:in|into|as|on)\s+(?:an?|the \p{L}+ (?:box|slot|envelope|form))\s+\p{L}+|(?<!\p{L})(?:online|click|press|select|choose|open|run|fill|drop|put|place|send|call|write|scan|pomocí|přes|kliknut\p{L}*|vyplň\p{L}*)(?!\p{L})|\$ |^\s*\d+\./imu.test(t),
   country: t => COUNTRY.test(t),
   colour: t => /\b(?:red|orange|yellow|green|blue|purple|violet|pink|brown|black|white|gr[ea]y|gold(?:en)?|silver|cream|beige|tan|sable|fawn|chocolate|crimson|scarlet)\b/i.test(t),
   phone: t => /(?:\+\d{1,3}[ -]?)?(?:\(?\d{2,4}\)?[ -]?){2,4}\d{2,4}/.test(t),

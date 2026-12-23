@@ -1,7 +1,7 @@
 // bun test test/            runs the command itself against small local pages, with and without the word table.
 // READER=/path/to/read.js   runs the same cases against another copy, for example the first version.
 import { test, expect, beforeAll, afterAll, describe } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { pages } from './pages.js';
 
@@ -13,6 +13,10 @@ const REPLY = {
   '/404': () => new Response('<title>Gone</title>', { status: 404, headers: { 'content-type': 'text/html' } }),
   '/challenge': () => new Response('<title>Just a moment...</title><div id="root"></div><script>1</script><script src=/x.js></script>', { headers: { 'content-type': 'text/html' } }),
   '/login': () => new Response('<title>Members</title><h1>Sign in</h1><form><input name=u><input type=password></form><script src=/x.js></script><script>1</script>', { headers: { 'content-type': 'text/html' } }),
+  '/photo': () => new Response(new Uint8Array([137, 80, 78, 71, 1, 2, 3]), { status: 403, headers: { 'content-type': 'image/png' } }),
+  '/archive': () => new Response(new Uint8Array([80, 75, 3, 4]), { status: 401, headers: { 'content-type': 'application/zip' } }),
+  '/staff': () => new Response('<title>Staff rota</title><div id="root"><p>Private rota of the north team</p><form><label>Password <input type="password" name="p"></label></form></div><script>document.title="x"</script><script src=/x.js></script>', { headers: { 'content-type': 'text/html' } }),
+  '/open': () => new Response(`<title>Bike shed</title><form><input name=u><input type=password><button>Log in</button></form><h1>Bike shed</h1><p>The shed holds 34 bicycles.</p><p>${'It stands behind the library and is open to everyone. '.repeat(8)}</p>`, { headers: { 'content-type': 'text/html' } }),
   '/short': () => new Response('<title>Parked</title><p>This name is kept for examples in printed manuals. Please do not build on it.</p><script src=/x.js></script>', { headers: { 'content-type': 'text/html' } }),
   '/shell': () => new Response('<title>App</title><div id="root"></div><noscript>You need to enable JavaScript to run this app.</noscript><script src=/x.js></script><script>1</script>', { headers: { 'content-type': 'text/html' } }),
 };
@@ -43,10 +47,19 @@ for (const mode of ['words only', 'word table']) describe(mode, () => {
 });
 
 describe('refusals', () => {
-  for (const p of ['/403', '/429', '/401', '/challenge']) test(`${p} ends the visit: one request, no browser, not asked again`, async () => {
+  for (const p of ['/403', '/429', '/401', '/challenge', '/photo', '/archive', '/staff']) test(`${p} ends the visit: one request, no browser, not asked again`, async () => {
     const home = `${dir}/refused${p.replace(/\W/g, '')}`; hits.delete(p); rmSync(dir + '/opened', { force: true });
     for (const extra of [[], [], ['--fresh']]) { const r = await read([base + p, 'What is the storage limit?', ...extra], { WEB_READER_HOME: home }); expect(r.exit, r.out).toBe(2); expect(r.out).toStartWith('NO PAGE'); }
     expect(existsSync(dir + '/opened')).toBe(false); expect(hits.get(p)).toBe(1);
+  });
+  test('of a refusal only the refusal is kept', async () => {
+    const home = `${dir}/kept`; await read([base + '/staff', 'What is the storage limit?'], { WEB_READER_HOME: home });
+    const files = readdirSync(home, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).map(f => readFileSync(`${f.parentPath}/${f.name}`, 'utf8')); expect(files.length).toBeGreaterThan(0); expect(files.join('\n')).not.toContain('north team');
+  });
+  test('a public page with a login box beside it is read', async () => { const r = await read([base + '/open', 'How many bicycles does the shed hold?']); expect(r.exit, r.out).toBe(0); expect(r.out).toContain('34'); });
+  test('an address that carries a session is not asked for', async () => {
+    hits.delete('/p/chatty'); for (const a of ['/p/chatty?sid=8f2', '/p/chatty;jsessionid=A1B2', '/p/chatty?a=1&access_token=zzz', '/p/chatty#id_token=q', '/p/chatty?PHPSESSID=1']) expect((await read([base + a, 'How much does an adult ticket cost?'])).exit, a).toBe(64);
+    expect(hits.get('/p/chatty') || 0).toBe(0); expect((await read([base + '/p/chatty?season=summer', 'How much does an adult ticket cost?'])).exit).toBe(0);
   });
   test('a missing page and a login form are not "not found"', async () => {
     rmSync(dir + '/opened', { force: true });

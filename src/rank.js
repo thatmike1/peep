@@ -33,7 +33,7 @@ export function index(doc) {
 
 // every word on the page that can stand for the term, with how close it is
 export function weigh(ix, part, lang) {
-  const { B, stems, model } = ix, foreign = !!ix.lang && !!lang && ix.lang !== lang, slavic = ix.lang === 'cs';
+  const { B, stems, model } = ix, foreign = !!ix.lang && !!lang && ix.lang !== lang, slavic = ix.lang === 'cs' || lang === 'cs';
   // "vstupenka neplatí" on a page that only says for what it is valid
   if (slavic) for (const t of part.terms) if (/^ne\p{L}{4,}$/u.test(t.key) && !t.name && !stems.has(t.key) && [...stems.keys()].some(s => s.length > 3 && sameFamily(t.key.slice(2), s, true))) { t.key = t.key.slice(2); part.neg = true; }
   for (const t of part.terms) {
@@ -53,6 +53,8 @@ export function weigh(ix, part, lang) {
         if (t.num || s.length < 3) continue;
         // unsupported answers "not supported", and never "supported"
         if (s.length > t.key.length && s.endsWith(t.key) && /^(?:un|in|im|non|dis)$/.test(s.slice(0, -t.key.length))) { if (part.neg) add(s, 1); continue; }
+        // "what would be uploaded without sending anything": who uses both words means two things
+        if (syn.has(s) && part.terms.some(x => x !== t && x.key === s && !x.soft)) continue;
         if (syn.has(s) && !(t.name && !foreign && t.id !== true)) { add(s, .8); continue; }
         if (!(closed(t.key) && !foreign)) { const f = sameFamily(t.key, s, slavic); if (f) { add(s, f); continue; } }
         // identifiers shorten words: abbrev, param, max
@@ -68,7 +70,9 @@ export function weigh(ix, part, lang) {
     // a page that has the name only in its title is still about it
     if (!df && (t.name || t.id) && find(t, ix.wordSet(ix.title), ix.title.toLowerCase(), ix.title)) df = 1;
     // the product a whole page is about is not repeated in every paragraph
-    if ((t.name || (t.id && /^\p{Lu}\p{L}+$/u.test(t.word))) && !t.num && !t.qty) { const body = B.filter(b => !b.edge && b.text.length > 60 && b.kind !== 'pre'), n = body.filter(b => find(t, b.set, b.low, b.text) >= .9).length; t.wide = (n > 2 && n > body.length * .2) || (!!n && ix.site === t.key); }
+    if ((t.name || (t.id && /^\p{Lu}\p{L}+$/u.test(t.word))) && !t.num && !t.qty) { const body = B.filter(b => !b.edge && b.text.length > 40 && b.kind !== "pre"), n = body.filter(b => find(t, b.set, b.low, b.text) >= .9).length; t.wide = (n > 2 && n > body.length * .2) || (!!n && ix.site === t.key); }
+    // is it on the page at all, as itself or a word that means the same
+    t.said = (t.id || t.qty || t.lit) ? df > 0 : [...t.near.values()].some(c => c >= .7);
     t.df = df; t.idf = Math.log(1 + (B.length + 1) / (df + .5)) / Math.log(2 + 2 * B.length);
     t.weight = t.w * (t.id ? 1.5 : t.qty ? 1.4 : t.imp || 1) * (.35 + t.idf);
   }
@@ -77,7 +81,7 @@ export function weigh(ix, part, lang) {
   part.foreign = foreign;
   part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || part.terms.reduce((a, t) => a + t.weight, 0) || 1;
   // names, code and figures that are nowhere on the page: whatever the page says, it is not about them
-  part.gone = part.terms.filter(t => !t.soft && !t.byKind && (t.strict || t.qty || t.lit || t.num || t.name || t.id) && !t.df && !(foreign && t.name && !model));
+  part.gone = part.terms.filter(t => !t.soft && !t.scene && !t.byKind && (t.strict || t.qty || t.lit || t.num || t.name || t.id) && !t.df && !(foreign && t.name && !model));
   return part;
 }
 const hasCaps = (raw, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w}(?:s|['’]s)?(?![\\p{L}\\p{N}_])`, 'u').test(raw);
@@ -98,8 +102,9 @@ function near(t, set, low) {
 }
 export const matcher = (ix, part) => text => { const set = ix.wordSet(text), low = text.toLowerCase(); return part.terms.map(t => find(t, set, low, text)); };
 // "what multipliers for children under 17": 17 came with the question and is not the answer
-const fresh = (part, text) => part.nums ? text.replace(part.nums, ' ') : text;
-export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.paid && !KINDS.currency(text) ? false : part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text));
+// "in one region" does not count regions, unless the question is how few or how many there may be
+const fresh = (part, text) => { if (part.nums) text = text.replace(part.nums, ' '); return part.count && !part.most && !part.cap ? text.replace(/(?<!\p{L})(?:one|a single)(?!\p{L})(?=\s+\p{L})(?<!\b(?:only|just|exactly|is|are|has|have|was|were|there['’]s) (?:one|a single))/giu, ' ') : text; };
+export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.paid && !KINDS.currency(text) ? false : part.year && part.kind === 'date' && !/(?<![\d.])(?:1\d|20)\d\d(?!\d|\.\d)|century|stolet/i.test(text) ? false : part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text) || (part.kind === 'version' && part.terms.some(t => (t.name || t.id) && !t.num && new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}\\s+v?\\d`, 'iu').test(text))));
 // "what does the volume filter do": is the thing beside the name, and are the words in the same order
 export function phrase(part, text) { if (!part.pairs.length) return 0; const w = (text.match(WORD) || []).map(stem); let n = 0; for (const [a, b] of part.pairs) for (let i = 0; i < w.length - 1; i++) if (w[i] === a && (w[i + 1] === b || w[i + 2] === b)) { n++; break; } return n / part.pairs.length; }
 

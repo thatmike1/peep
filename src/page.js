@@ -21,12 +21,14 @@ const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!
 
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
-  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = 0;
+  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = 0, marks = [], coming = [], notes = [], link = null;
   const push = b => { const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
     if (l && b.kind !== 'h') b.list = l.id;
     if (hidden) b.hidden = true; if (b.kind !== 'h') said++;
+    // where a footnote link goes, and which block it finds there
+    if (marks.length) { b.ids = marks; marks = []; } if (notes.length) { b.notes = notes; notes = []; }
     blocks.push({ path: path.map(p => p.text), edge: edge > 0, link: 0, main: main > 0, ...b }); };
   const flush = () => {
     const raw = buf; buf = '';
@@ -90,6 +92,10 @@ export function fromHtml(html) {
     if (!m) { if (html[lt + 1] !== '!' && html[lt + 1] !== '?') { buf += '<'; i = lt + 1; } else i = e + 1; continue; }
     const close = !!m[1], tag = m[2].toLowerCase();
     i = e + 1;
+    if (coming.length) { marks.push(...coming); coming = []; }
+    if (!close) { const id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(lt, Math.min(e, lt + 600)))?.[1]; if (id) (INLINE.has(tag) ? marks : coming).push(id); }
+    // text that is struck out has been taken back
+    if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { i = x < 0 ? n : x + 1; continue; } }
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
@@ -105,7 +111,7 @@ export function fromHtml(html) {
       if (!desc && /(?:name|property)="?(?:og:)?description/i.test(a)) desc = decode((/content="([^"]*)"/i.exec(a) || /content='([^']*)'/i.exec(a) || [])[1] || '').replace(/\s+/g, ' ').trim();
       continue;
     }
-    if (tag === 'a') { inLink = close ? 0 : 1; continue; }
+    if (tag === 'a') { inLink = close ? 0 : 1; if (!close) { const to = /\shref\s*=\s*["']?#([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]; link = to ? { to, from: buf.length } : null; } else if (link) { const t = buf.slice(link.from).replace(/[\s()[\]]/g, ''); if (t && t.length < 4) { notes.push(link.to); if (/^\d+$/.test(t)) buf = buf.slice(0, link.from) + '[' + t + ']'; } link = null; } continue; }
     if (tag === 'br') { buf += kind === 'pre' ? '\n' : ' '; continue; }
     if (INLINE.has(tag)) continue;
     const t = tables.at(-1);
@@ -253,18 +259,22 @@ const WALL = /verify (?:that )?you(?:'| a|’)re (?:a )?human|are you a (?:robot
 const WALL_TITLE = /^\W*(?:client challenge|just a moment|attention required|access denied|robot check|security (?:check|verification)|bot (?:check|verification)|human verification|pardon our interruption|ddos-guard|one moment|verifying)/i;
 const WALL_CODE = /challenge-platform|cf-chl|_Incapsula_|px-captcha|captcha-delivery|awsWafCookie|awswaf\.com|\/_fs-ch-/;
 export function refusal(page, doc) {
-  if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
+  if (page.refused) return page.refused;
   const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
+  if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
   if (page.type !== 'html') return doc.blocks.length ? '' : 'sent an empty file';
   const text = doc.title + ' ' + doc.blocks.slice(0, 60).map(b => b.text).join(' ');
   if (page.wall || (doc.size < 1500 && (WALL_TITLE.test(doc.title) || WALL.test(text))) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';
   return '';
 }
+const PASSWORD = /<input\b[^>]*\btype\s*=\s*["']?password/i;
 const LOGIN = /log ?[io]n|sign ?in|přihl[aá]/i;
-export const wantsLogin = (page, doc, asked) => page.type === 'html' && doc.size < 1500 && /type=["']?password/i.test(page.body) && !LOGIN.test(asked) && (LOGIN.test(doc.title + ' ' + doc.blocks.filter(b => b.kind === 'h').map(b => b.text).join(' ')) || LOGIN.test(page.url || ''));
+// a password field and next to nothing else is a login, whatever it calls itself
+export const wantsLogin = (page, doc, asked) => page.type === 'html' && doc.size < 1500 && PASSWORD.test(page.body) && (doc.size < 200 || !LOGIN.test(asked) && (LOGIN.test(doc.title + ' ' + doc.blocks.filter(b => b.kind === 'h').map(b => b.text).join(' ')) || LOGIN.test(page.url || '')));
 // 2: a page that is nothing until its script runs. 1: so little text that the script may add some. 0: a page
 export function shell(page, doc) {
-  if (page.type !== 'html' || doc.size >= 2500) return 0; const scripts = (page.body.match(/<script\b(?![^>]*json)/gi) || []).length; if (!scripts) return 0;
+  // a page that asks for a password is finished: what is behind it is not for a browser to fetch either
+  if (page.type !== 'html' || doc.size >= 2500 || PASSWORD.test(page.body)) return 0; const scripts = (page.body.match(/<script\b(?![^>]*json)/gi) || []).length; if (!scripts) return 0;
   const empty = /<(?:div|main|app-root)[^>]*(?:id=["']?(?:root|app|__next|__nuxt|main|application|react\w*)["']?)?[^>]*>\s*<\/(?:div|main|app-root)>/i.test(page.body);
   // "This domain is for use in documentation examples.": short, and finished
   const said = doc.blocks.some(b => !b.edge && b.text.length > 60 && /[.!]$/.test(b.text) && !/javascript|loading|načítá|please wait/i.test(b.text));

@@ -1,6 +1,6 @@
 # Web reader
 
-Give it a URL and a question. It prints the passages that look like the answer and flags missing evidence. The question stays on your machine.
+Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine.
 
 ## First read
 
@@ -10,7 +10,9 @@ Start in the directory containing [read.js](read.js) and `src/`. For static HTML
 bun read.js "https://www.iana.org/help/example-domains" "Are example domains available for registration or transfer?"
 ```
 
-Look for the sentence “They are not available for registration or transfer.” On 23 December 2026 this returned **exit 0** from [IANA](https://www.iana.org/help/example-domains) with Bun 1.5.0 on Linux, an empty home directory and only Bun on the command path. The saved response was HTTP 200. With networking disabled, this follow-up returned the same evidence plus the next paragraph and reported `"saved": true` on stderr.
+Look for the sentence “They are not available for registration or transfer.” On 23 December 2026 this returned **exit 0** from [IANA](https://www.iana.org/help/example-domains) with Bun 1.5.0 on Linux, an empty home directory and only Bun on the command path. The current version gives the same sentence and exit code from that saved response with networking disabled.
+
+To see the page around an answer, add `--more`. It uses the saved copy for 15 minutes, and `--debug` reports `"saved": true` on stderr. On this short page, both commands print the same text.
 
 ```sh
 bun read.js "https://www.iana.org/help/example-domains" "Are example domains available for registration or transfer?" --more --debug
@@ -28,15 +30,21 @@ The result goes to stdout, including warnings. Check the last line even on succe
 | 3 | `PARTIAL` or `UNCERTAIN` | Report only the supported part. Try `--more` for a cut or ask for the missing fact separately. |
 | 1 | `NOT FOUND` on a readable page | No matching evidence surfaced. Check the suggested sections and wording. This cannot prove absence. |
 | 2 | `NO PAGE` | Read the reason. A refusal, login, rate limit, blocked redirect, missing helper or reader failure says nothing about the answer. Stop on refusal. |
-| 64 | Invalid invocation | Check `bun read.js --help`. Quote the URL and the question separately. |
+| 64 | Invalid invocation or an address it won’t send | Read the message. Quote the URL and the question separately, or use a [clean public address](#use-a-clean-public-address). |
 
-The reader ranks text, including headings, table labels, descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. Ranking can miss a synonym or lose context in a long list. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
+The reader ranks text, including headings, table labels, descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. It leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
 
 ## Fetching and local state
 
-The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
+The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. If the direct response has a password field, the reader does not go on to open it in the browser. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
 
 Reading uses no external search, model API or hosted reader. The direct request and each browser visit go through a [small proxy](src/gate.js) on your machine that only connects to the requested page’s site. A redirect to another site is reported with exit 2 and not followed. The muted browser gives each visit a separate context and skips images, media and fonts. Pages that depend on scripts or data from another site can be incomplete.
+
+### Use a clean public address
+
+Enter only addresses you would be happy to share. An address with a user name or password, or with some common session and token parameters such as `sessionid` or `access_token`, ends with exit 64 before anything is sent.
+
+This check knows only a few names. It lets `token`, `key`, `signature`, `code` and many others through, and it can’t recognize a secret inside a path. Links copied from a signed-in page or an email can carry one.
 
 ### What counts as the same site
 
@@ -52,8 +60,9 @@ The check compares names, not owners. It cannot separate accounts that share a h
 ### Controls and helpers
 
 * **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy expires.
-* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Cached refusals such as HTTP 403 and 429 still stand. Some other errors are never saved. Expiry stops reuse and does not erase the files.
-* **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds page bodies, host preferences and browser state. Use a private directory. `--debug` writes timing, fetch details and available ranking diagnostics to stderr.
+* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse and does not erase the files.
+* **Saved refusals**. A refusal such as HTTP 403 or 429, a login page or a redirect to another site also stands for 15 minutes, even with `--fresh`. So does a PDF that failed because `pdftotext` was missing. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504 and failed connections are not saved.
+* **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, saved refusals, host preferences and browser state. Use a private directory. `--debug` writes timing, fetch details and available ranking diagnostics to stderr.
 * **Browser**. `WEB_READER_CHROME` selects a preferred executable. The reader also looks for common Chrome and Chromium names. Run `bun read.js --stop` with the same cache directory to close it early. It shuts down after about ten idle minutes.
 * **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
 
