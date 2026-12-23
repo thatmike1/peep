@@ -149,8 +149,10 @@ It refuses IP addresses and local names such as `localhost`. If you start it wit
 This works only on the command line, for one HTTPS address at a time. **Fill in the file yourself, and don’t paste cookies into a chat.** Create it empty and private, outside any repository, then open it in your editor:
 
 ```sh
-install -m 600 /dev/null ~/site-login.json
+(umask 077; set -C; : > ~/site-login.json)
 ```
+
+If that file already exists, the command stops with an error and leaves it as it was. Keep it, or pick another name.
 
 ```json
 {
