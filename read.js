@@ -1,33 +1,70 @@
 #!/usr/bin/env bun
-// read <address> "<question>": one call, the passage that answers it, or one line saying it isn't there.
-import { fromHtml, fromScripts, fromPlain } from './src/page.js';
-import { rank, pickTable, parseQuestion } from './src/rank.js';
+// read <address> "<question>": one call, the text on that page that answers it, and an exit code that says how completely.
+import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell } from './src/page.js';
 import { saved, save, plain, browser, sites, learn, stop } from './src/get.js';
 import { answer } from './src/answer.js';
-const args = process.argv.slice(2), flags = new Set(args.filter(a => /^--(more|fresh|stop|debug)$/.test(a))), [url0, ...rest] = args.filter(a => !flags.has(a));
-const out = (s, code = 0) => { process.stdout.write(s.trimEnd() + '\n'); process.exit(code); };
-if (flags.has('--stop')) out(await stop() ? 'browser closed' : 'no browser was running');
-const question = rest.join(' ');
-if (!url0 || !question) out('usage: read <address> "<question>" [--more] [--fresh]   (--stop closes the browser)', 64);
-const url = /^https?:\/\//.test(url0) ? url0 : 'https://' + url0, host = new URL(url).host, T = performance.now();
-const WALL = /verify (?:that )?you(?:'| a)re (?:a )?human|are you a robot|prove your humanity|checking your browser|captcha|you(?:'ve| have) been blocked|access denied|enable javascript and cookies|just a moment/i;
-const parse = p => { const d = p.type === 'html' ? fromHtml(p.body) : fromPlain(p.body); d.data = fromScripts(d.scripts); d.size = d.blocks.reduce((a, b) => a + (b.edge ? 0 : b.text.length), 0); return d; };
-const refused = (p, d) => p.error || p.status >= 400 || (d.size < 1500 && WALL.test(d.title + ' ' + d.blocks.map(b => b.text).join(' ')));
-const attempt = p => { const doc = parse(p); return { p, doc, no: refused(p, doc), ans: refused(p, doc) ? null : answer(doc, question, { rank, pickTable, parseQuestion }, flags.has('--more')) }; };
 
-let page = flags.has('--fresh') ? null : saved(url), res;
-if (page) res = attempt(page);
-else {
-  const how = sites()[host];
-  if (how !== 'browser') { page = await plain(url); res = attempt(page); }
-  // a real browser only when the plain copy was refused, or is an empty shell without the answer
-  const shell = res && !res.no && !res.ans.found && page.type === 'html' && res.doc.size < 2500 && res.doc.scripts.length + (page.body.match(/<script/g) || []).length > 1;
-  if (!res || (res.no && !page.error && page.status !== 404) || shell) {
-    const b = await browser(url), r2 = attempt(b);
-    if (!r2.no || !res || res.no || res.doc.size < 300) { if (!r2.no) learn(host, 'browser'); res = r2; page = b; }
+// a fault in the reader must never look like "not found", and an uncaught error would exit with 1
+const fault = e => { console.log(`NO PAGE: the reader itself failed (${String(e?.message || e).slice(0, 160)}). This says nothing about the page.`); process.exit(2); };
+process.on('uncaughtException', fault); process.on('unhandledRejection', fault);
+
+const HELP = `read <address> "<question>"    the text on that page that answers the question, word for word
+
+  bun read.js https://docs.python.org/3/library/argparse.html "What does parse_intermixed_args not support?"
+
+Ask in the page's language when you can. Two things in one question are fine; each is answered or named as missing.
+
+  --more      more of the page around the answer, from the saved copy
+  --fresh     fetch again (copies are kept for 15 minutes; a refusal is not asked again in that time)
+  --stop      close the headless browser (it closes itself after 10 idle minutes)
+  --debug     how the answer was chosen, on stderr
+
+Exit code
+  0   the printed text answers all of it
+  3   it answers part of it, or only comes close: the last line, PARTIAL or UNCERTAIN, says what is missing
+  1   NOT FOUND: the page was read and does not say
+  2   NO PAGE: refused, needs a login, a bot check, leads to another site, or could not be fetched.
+      It is not tried another way
+  64  wrong usage
+
+"…" marks a cut. Settings: WEB_READER_HOME (saved pages), WEB_READER_NO_MODEL=1 (no word table),
+WEB_READER_MODEL (its path), WEB_READER_CHROME (browser). Optional word table: bun src/setup.js`;
+
+const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, args = process.argv.slice(2), flags = new Set(args.filter(a => KNOWN.test(a))), [url0, ...rest] = args.filter(a => !flags.has(a));
+const out = async (s, code = 0) => { await Bun.write(Bun.stdout, s.trimEnd() + '\n'); process.exit(code); };
+if (flags.has('--help') || flags.has('-h')) await out(HELP);
+if (flags.has('--stop') && !url0) await out(await stop() ? 'browser closed' : 'no browser was running');
+const question = rest.join(' ').trim(), odd = rest.some(a => /\s/.test(a.trim())) && rest.find(a => /^--?[a-z][\w-]*$/i.test(a));
+if (odd) await out(`unknown option ${odd}, see --help`, 64);
+if (!url0 || !question) await out('usage: read <address> "<question>" [--more] [--fresh]   (--help for the rest)', 64);
+let url, host; try { const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(url0) ? url0 : 'https://' + url0); if (!/^https?:$/.test(u.protocol)) throw 0; url = /^https?:\/\//i.test(url0) ? url0 : 'https://' + url0; host = u.host; } catch { await out(`not a web address: ${url0}`, 64); }
+
+const began = performance.now(), more = flags.has('--more');
+const parse = p => { const d = p.type === 'html' ? fromHtml(p.body || '') : fromPlain(p.body || ''); d.data = fromScripts(d.scripts); d.size = d.blocks.reduce((a, b) => a + (b.edge ? 0 : b.text.length), 0); return d; };
+const attempt = page => { const doc = parse(page), no = refusal(page, doc); return { page, doc, no, ans: no ? null : answer(doc, question, { more }) }; };
+const RANK = { 0: 3, 3: 2, 1: 1 }, rank = r => r.no ? 0 : RANK[r.ans.exit];
+
+const copy = saved(url); let res = copy && attempt(copy), asked = false;
+if (!res || (flags.has('--fresh') && !res.no)) {
+  asked = true; res = sites()[host] === 'browser' ? null : attempt(await plain(url));
+  // the browser is for a page that was served and is empty until its script runs. a refusal ends here
+  const empty = res && !res.no ? shell(res.page, res.doc) : 0;
+  if (!res || (empty && res.ans.exit !== 0)) {
+    const b = attempt(await browser(url));
+    if (!b.no && !b.page.error && (!res || b.doc.size > res.doc.size * 1.5)) learn(host, 'browser');
+    if (!res) res = b;
+    else if (!b.no && rank(b) >= rank(res)) res = b;
+    else if (b.no && !b.page.error && res.ans.exit === 1) res = b;
+    else if (empty === 2 && res.ans.exit !== 0) res = { ...b, no: b.no || 'is empty until its script runs' };
   }
-  if (!res.no) save(url, page);
+  // copies are kept, and so is a refusal, so that the next question does not knock again
+  if (!res.no || res.page.wall || /bot check|\((?:401|402|403|429|451|503)\)/.test(res.no)) save(url, res.page);
 }
-if (flags.has('--debug')) console.error({ ms: performance.now() - T | 0, via: page.via, saved: !!page.saved, status: page.status, size: res.doc.size, blocks: res.doc.blocks.length, data: res.doc.data.length, ...(res.ans?.debug || {}) });
-if (res.no) out(`NO PAGE: ${host} ${page.error || (page.status >= 400 ? 'answered ' + page.status : 'shows a bot check')}${page.via === 'browser' ? ', also in a browser' : ''}.`, 2);
-out(res.ans.text, res.ans.found ? 0 : 1);
+const { page, doc, ans } = res; let no = res.no;
+if (!no && ans.exit !== 0 && wantsLogin(page, doc, url)) no = 'asks for a login';
+if (flags.has('--debug')) console.error(JSON.stringify({ ms: Math.round(performance.now() - began), via: page.via, saved: !asked, status: page.status, size: doc.size, blocks: doc.blocks.length, data: doc.data.length, blocked: page.blocked, ...(ans?.debug || {}) }, null, 1));
+// the browser stays on the page's site. a page that is empty because of that was not read
+const elsewhere = page.blocked?.length && (no || (ans.exit !== 0 && doc.size < 1500)) ? ` Its content comes from ${page.blocked.slice(0, 3).join(', ')}, outside the site, and was not requested.` : '';
+if (no) await out(`NO PAGE: ${host} ${no}.${!asked && !/no such/.test(no) ? ' Not asked again, this is the reply from a few minutes ago.' : ''}${elsewhere}`, 2);
+if (elsewhere && ans.exit === 1) await out(`NO PAGE: ${host} came out nearly empty.${elsewhere}`, 2);
+await out(ans.text, ans.exit);

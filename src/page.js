@@ -1,40 +1,67 @@
+import { unprinted } from './lex.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−' };
 export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+\d?));?/gi, (m, d, x, n) => {
   if (d || x) { const c = d ? +d : parseInt(x, 16); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }
   return NAMED[n] ?? NAMED[n.toLowerCase()] ?? m;
 }) : s;
-const SKIP = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
+const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr', 'faceplate-number', 'faceplate-timeago', 'img', 'input']);
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'path', 'use']);
 const EDGE = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'button']);
+// a heading counts until the box it stands in is closed, so a sidebar title never names the text after it.
+// a section that ends with its heading was only the wrapping of that heading
+const BOX = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'template', 'article', 'section', 'details']);
+const dense = s => s.replace(/\s+/g, '').length;
+const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
 
 export function fromHtml(html) {
-  const blocks = [], scripts = [], path = [];
-  let title = '', desc = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, i = 0, inTitle = false, main = 0;
-  const edges = [];
+  const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
+  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = 0;
+  const push = b => { const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+    // a term listed inside the definition of another keeps both names
+    if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
+    if (l && b.kind !== 'h') b.list = l.id;
+    if (hidden) b.hidden = true; if (b.kind !== 'h') said++;
+    blocks.push({ path: path.map(p => p.text), edge: edge > 0, link: 0, main: main > 0, ...b }); };
   const flush = () => {
     const raw = buf; buf = '';
     const links = linkChars; linkChars = 0;
     if (!raw || !/\S/.test(raw)) return;
-    let text = decode(raw);
-    text = kind === 'pre' ? text.replace(/[ \t]+$/gm, '').replace(/^\n+|\s+$/g, '') : text.replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
-    text = text.replace(/\s*[¶]$/, '');
-    if (!text) return;
+    let text = kind === 'pre' ? decode(raw).replace(/[ \t]+$/gm, '').replace(/^\n+|\s+$/g, '') : tidy(raw);
+    text = text.replace(/\s*(?:¶|\[edit\]|\[editovat[^\]]*\]|)$/, ''); if (/^(?:h[1-6]|dt)$/.test(kind)) text = text.replace(/(?:\s*#(?:\s*TOC)?)+$/, '');
+    // placeholders of an unfilled template, and embedded files written out as text
+    if (!text || /^\{\{[^}]*\}\}$/.test(text) || (text.length > 800 && !/\s/.test(text))) return;
     if (/^h[1-6]$/.test(kind)) {
-      const level = +kind[1];
-      while (path.length && path.at(-1).level >= level) path.pop();
-      path.push({ level, text: text.slice(0, 140) });
-      blocks.push({ kind: 'h', level, text, path: path.slice(0, -1).map(p => p.text), edge: edge > 0 });
+      const level = +kind[1], floor = boxes.at(-1)?.depth || 0;
+      while (path.length > floor && path.at(-1).level >= level) path.pop();
+      const up = path.map(p => p.text); path.push({ level, text: text.slice(0, 140) });
+      push({ kind: 'h', level, text, path: up }); headed = said;
       return;
     }
+    if (kind === 'dt') { const d = terms.at(-1); if (d) { d.names.push(text); } }
+    if (kind === 'summary' && boxes.at(-1)?.tag === 'details') { push({ kind, text }); boxes.at(-1).label = text.slice(0, 200); return; }
     // a whole document inside one <pre> (an rfc) is really many paragraphs
-    if (kind === 'pre' && text.length > 1500 && /\n\s*\n/.test(text)) {
-      for (const part of text.split(/\n\s*\n/)) if (/\S/.test(part)) blocks.push({ kind: 'pre', text: part.replace(/^\n+|\s+$/g, ''), path: path.map(p => p.text), edge: edge > 0, link: 0, main: main > 0 });
+    if (kind === 'pre' && text.length > 1500 && /\n\s*\n/.test(text) && !codeLike(text)) {
+      for (const part of unprinted(text).split(/\n\s*\n/)) if (/\S/.test(part)) push({ kind: 'pre', prose: true, text: part.replace(/^\n+|\s+$/g, '') });
       return;
     }
-    blocks.push({ kind, text, path: path.map(p => p.text), edge: edge > 0, link: links / raw.length, main: main > 0 });
+    // the first line of a list item is the item, also when the page wraps it in a paragraph
+    const it = lists.at(-1); if (kind === 'li' && it) it.item = false; if (kind === 'p' && it?.item) { kind = 'li'; it.item = false; }
+    push({ kind, text, link: links / (dense(raw) || 1) });
   };
+  const endCell = t => { if (!t.cell) return; t.row.push({ text: tidy(buf.slice(t.from)), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
+  const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
+    buf = ''; const cells = [], th = [];
+    // a cell reaching over several rows or columns is repeated, so every row stands on its own
+    const carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); } };
+    const shown = []; for (const c of row) { carry(); shown.push(c.text); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
+    carry();
+    if (!cells.some(Boolean)) return;
+    const wide = cells.length > 1 && new Set(cells).size === 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
+    // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
+    const text = (wide ? [cells[0]] : isHead || t.down.length ? cells : shown).join(' | ').replace(/^(?: ?\| )+|(?: \| ?)+$/g, '');
+    push({ kind: 'tr', text, cells, table: t.id, head: isHead, group: wide && th.every(Boolean), link: linkChars / (dense(text) || 1) }); linkChars = 0; };
   const n = html.length;
   while (i < n) {
     const lt = html.indexOf('<', i);
@@ -42,7 +69,7 @@ export function fromHtml(html) {
     if (lt > i) {
       const t = html.slice(i, lt);
       if (inTitle) title ||= decode(t).replace(/\s+/g, ' ').trim();
-      else { buf += t; if (inLink) linkChars += t.length; }
+      else { buf += t; if (inLink) linkChars += dense(t); }
     }
     if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); i = e < 0 ? n : e + 3; continue; }
     // find the end of the tag, stepping over quoted attribute values
@@ -58,8 +85,10 @@ export function fromHtml(html) {
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
-      const end = html.toLowerCase === undefined ? n : findClose(html, tag, i);
+      const end = findClose(html, tag, i);
       if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
+      if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
+      if (tag === 'math') { const alt = /\balttext="([^"]*)"/.exec(attrs); if (alt) buf += ' ' + alt[1] + ' '; }
       i = html.indexOf('>', end); i = i < 0 ? n : i + 1; continue;
     }
     if (tag === 'title') { inTitle = !close && !title; continue; }
@@ -70,21 +99,67 @@ export function fromHtml(html) {
     }
     if (tag === 'a') { inLink = close ? 0 : 1; continue; }
     if (tag === 'br') { buf += kind === 'pre' ? '\n' : ' '; continue; }
-    if (tag === 'td' || tag === 'th') { if (close) buf += ' | '; continue; }
-    if (INLINE.has(tag)) { continue; }
-    if (tag === 'pre') { flush(); pre += close ? -1 : 1; kind = pre > 0 ? 'pre' : 'p'; continue; }
+    if (INLINE.has(tag)) continue;
+    const t = tables.at(-1);
+    if (tag === 'table') {
+      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false }); }
+      else if (t) { if (t.row.length || t.cell) endRow(t); tables.pop(); }
+      kind = 'p'; continue;
+    }
+    if (t && !t.loose) {
+      if (tag === 'thead') { t.thead = !close; continue; }
+      if (tag === 'tbody' || tag === 'tfoot') { t.thead = false; continue; }
+      if (tag === 'tr') { if (t.row.length || t.cell) endRow(t); else flush(); continue; }
+      if (tag === 'td' || tag === 'th') {
+        endCell(t); if (close) continue;
+        const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
+        t.cell = { th: tag === 'th', span: num('colspan'), rows: num('rowspan') }; t.from = buf.length; continue;
+      }
+      // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
+      if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }
+      else { buf += ' '; continue; }
+    } else if (t?.loose && (tag === 'td' || tag === 'th' || tag === 'tr' || tag === 'tbody')) { flush(); kind = 'p'; continue; }
+    if (tag === 'pre') { flush(); pre = close ? 0 : 1; kind = pre ? 'pre' : 'p'; continue; }
     if (pre > 0) { if (tag === 'div' && close) buf += '\n'; continue; }
-    // paragraphs inside a table row stay on the row
-    if ((tag === 'p' || tag === 'div') && kind === 'tr') { buf += ' '; continue; }
+    // a button or a div inside a heading is still the heading
+    if (/^h[1-6]$/.test(kind) && !/^h[1-6]$/.test(tag) && !BOX.has(tag) && !close) { buf += ' '; continue; }
+    if (/^h[1-6]$/.test(kind) && close && tag !== kind && !BOX.has(tag)) { buf += ' '; continue; }
     flush();
     if (tag === 'main' || tag === 'article') main += close ? -1 : 1;
-    if (EDGE.has(tag)) { if (!close) { edges.push(tag); edge++; } else if (edges.includes(tag)) { while (edges.pop() !== tag) edge--; edge--; } }
-    kind = close || VOID.has(tag) ? 'p' : tag;
+    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else lists.push({ id: ++ids }); }
+    if (tag === 'dl') { if (close) terms.pop(); else terms.push({ names: [], in: false, used: false }); }
+    if (tag === 'li' && lists.length) lists.at(-1).item = !close;
+    if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
+    if (tag === 'dt' && !close && terms.length) { const d = terms.at(-1); d.in = false; if (d.used) { d.names = []; d.used = false; } }
+    if (BOX.has(tag) || EDGE.has(tag)) {
+      if (!close) { const apart = tag === 'template' || tag === 'dialog'; boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null }); if (EDGE.has(tag)) edge++; if (tag === 'template') hidden++; }
+      else if (boxes.some(b => b.tag === tag)) for (let b; (b = boxes.pop());) { if (b.outer) path.splice(0, path.length, ...b.outer); else if (!(/^(?:section|article)$/.test(b.tag) && path.length && said === headed)) path.length = Math.min(path.length, b.depth); if (EDGE.has(b.tag)) edge--; if (b.tag === 'template') hidden--; if (b.tag === tag) break; }
+    }
+    kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
     if (kind === 'div' || kind === 'section') kind = 'p';
   }
   flush();
-  return { title, desc, blocks, scripts };
+  // a question set as plain text (an accordion button, a bold line) names the answer that follows it
+  let ask = null, left = 0;
+  for (const b of blocks) {
+    if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; left = 4; b.asks = true; } else if (b.kind === 'h') ask = null;
+    else if (ask && left-- > 0 && !b.label) b.label = ask;
+  }
+  nameTerms(blocks);
+  return { title, desc, blocks, scripts, nojs: tidy(nojs) };
 }
+// "--compressed", "28" or "Maximum length of a string" on a line of its own, with its explanation in the lines below
+function nameTerms(blocks) {
+  const term = b => b.kind !== 'h' && b.kind !== 'pre' && b.kind !== 'tr' && !b.edge && b.text.length < 90 && /^(?:--?[a-z\d#:][^.!?]*|\d{1,4})$/i.test(b.text), many = blocks.filter((b, i) => term(b) && blocks[i + 1]?.kind === 'p').length > 3;
+  let name = null, list = 0;
+  blocks.forEach((b, i) => { const n = blocks[i + 1];
+    if (b.kind === 'h' || b.kind === 'dt') { name = null; return; }
+    if (many && term(b) && n && !term(n)) { b.kind = 'dt'; name = b.text; list = 0; return; }
+    if (b.kind === 'li' && n?.kind === 'p' && n.list === b.list && b.text.length < 120 && !/[.!?:;,]$/.test(b.text)) { b.asks = true; name = b.text; list = b.list; return; }
+    if (list && (b.list !== list || b.kind === 'li')) name = null;
+    if (name && !b.label && b.kind !== 'tr') b.label = name; });
+}
+const codeLike = t => { const l = t.split('\n').filter(x => x.trim()); return l.filter(x => /[;{}()=<>]\s*$|^\s*(?:\$|#|\/\/|import |from |const |let |var |def |return |if |for )/.test(x)).length > l.length * .3; };
 function findClose(html, tag, from) {
   const re = new RegExp('</' + tag + '\\b', 'gi'); re.lastIndex = from;
   const m = re.exec(html); return m ? m.index : html.length;
@@ -134,6 +209,8 @@ function walk(v, name, out, d) {
     for (const x of v) walk(x, name, out, d + 1);
     return;
   }
+  const q = v.question || (v['@type'] === 'Question' && v.name), a = v.acceptedAnswer?.text || v.answer?.text || v.answer;
+  if (typeof q === 'string' && typeof a === 'string') { out.push({ kind: 'qa', name: clean(q), text: clean(a) }); return; }
   for (const [k, x] of Object.entries(v)) {
     if (typeof x === 'string') { const t = clean(x); if (t.length > 60 && /\s/.test(t) && t.split(' ').length > 8) for (const p of t.length > 1200 ? t.match(/.{1,600}(?:[.!?] |$)/g) || [] : [t]) out.push({ kind: 'json', name: k, text: p.trim() }); } else walk(x, k, out, d + 1);
   }
@@ -141,11 +218,60 @@ function walk(v, name, out, d) {
 
 export function fromPlain(text) {
   const blocks = []; let head = [];
-  for (const chunk of text.replace(/\r/g, '').split(/\n\s*\n|\f/)) {
+  text = text.replace(/\r/g, '');
+  // markdown keeps its headings, code and bullets
+  if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} )/m.test(text)) return fromMarkdown(text);
+  text = unprinted(text);
+  for (const chunk of text.split(/\n\s*\n|\f/)) {
     const t = chunk.replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim();
     if (!t) continue;
-    if (t.length < 80 && /^(\d+(\.\d+)*\.?\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) head = [t];
-    blocks.push({ kind: 'p', text: t, path: head[0] === t ? [] : head, main: true });
+    if (t.length < 80 && /^(\d+(\.\d+)*\.?\s+)?(\d{3}\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) {
+      // numbered headings nest: 10.4.5 sits under 10.4
+      const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t), level = num ? num[1].split('.').length : 1; if (!num) head = [];
+      head = head.filter(h => h.level < level); const up = head.map(h => h.text); head = [...head, { level, text: t }];
+      blocks.push({ kind: 'h', level: level + 1, text: t, path: up, main: true }); continue;
+    }
+    blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true });
   }
   return { title: blocks[0]?.text.slice(0, 120) || '', desc: '', blocks, scripts: [] };
+}
+
+// what kind of reply is this? a refusal ends the visit, an empty shell is the only thing worth opening a browser for.
+const WALL = /verify (?:that )?you(?:'| a|’)re (?:a )?human|are you a (?:robot|human)|prove your humanity|(?:checking|check) your browser|complete the (?:captcha|security check)|you(?:'ve| have) been blocked|access (?:to this page has been )?denied|enable javascript and cookies|unusual traffic|request (?:was |has been )?blocked/i;
+const WALL_TITLE = /^\W*(?:client challenge|just a moment|attention required|access denied|robot check|security (?:check|verification)|bot (?:check|verification)|human verification|pardon our interruption|ddos-guard|one moment|verifying)/i;
+const WALL_CODE = /challenge-platform|cf-chl|_Incapsula_|px-captcha|captcha-delivery|awsWafCookie|awswaf\.com|\/_fs-ch-/;
+export function refusal(page, doc) {
+  if (page.error) return /^(?:is|needs|timed|sends|keeps) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
+  const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
+  if (page.type !== 'html') return doc.blocks.length ? '' : 'sent an empty file';
+  const text = doc.title + ' ' + doc.blocks.slice(0, 60).map(b => b.text).join(' ');
+  if (page.wall || (doc.size < 1500 && (WALL_TITLE.test(doc.title) || WALL.test(text))) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';
+  return '';
+}
+const LOGIN = /log ?[io]n|sign ?in|přihl[aá]/i;
+export const wantsLogin = (page, doc, asked) => page.type === 'html' && doc.size < 1500 && /type=["']?password/i.test(page.body) && !LOGIN.test(asked) && (LOGIN.test(doc.title + ' ' + doc.blocks.filter(b => b.kind === 'h').map(b => b.text).join(' ')) || LOGIN.test(page.url || ''));
+// 2: a page that is nothing until its script runs. 1: so little text that the script may add some. 0: a page
+export function shell(page, doc) {
+  if (page.type !== 'html' || doc.size >= 2500) return 0; const scripts = (page.body.match(/<script\b(?![^>]*json)/gi) || []).length; if (!scripts) return 0;
+  const empty = /<(?:div|main|app-root)[^>]*(?:id=["']?(?:root|app|__next|__nuxt|main|application|react\w*)["']?)?[^>]*>\s*<\/(?:div|main|app-root)>/i.test(page.body);
+  return doc.size < 200 || (doc.size < 1200 && (/javascript/i.test(doc.nojs) || /\b(?:loading|načítá)/i.test(doc.blocks.map(b => b.text).join(' ').slice(0, 400)) || empty)) ? 2 : 1;
+}
+
+function fromMarkdown(text) {
+  const blocks = [], path = []; let buf = [], list = 0, ids = 0, title = '';
+  // markdown may carry html of its own
+  const bare = t => decode(t.replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^(?:>\s?)+/, '').replace(/[ \t]+/g, ' ').trim();
+  const push = b => { if (b.kind !== 'pre') b.text = bare(b.text); if (b.text) blocks.push({ path: path.map(p => p.text), link: 0, main: true, ...b }); };
+  const flush = () => { const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = []; if (t) push({ kind: 'p', text: t }); };
+  const L = text.split('\n');
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i], h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(l), li = /^\s*(?:[-*+]|\d+[.)])\s+(.*)/.exec(l);
+    if (/^\s*(?:```|~~~)/.test(l)) { flush(); const from = i + 1; while (++i < L.length && !/^\s*(?:```|~~~)/.test(L[i])); push({ kind: 'pre', text: L.slice(from, i).join('\n') }); continue; }
+    if (h) { flush(); list = 0; const level = h[1].length; while (path.length && path.at(-1).level >= level) path.pop(); push({ kind: 'h', level, text: h[2], path: path.map(p => p.text) }); path.push({ level, text: bare(h[2]).slice(0, 140) }); title ||= bare(h[2]); continue; }
+    if (/^\s*\|.*\|\s*$/.test(l)) { flush(); const table = 'm' + ++ids, from = i; while (/^\s*\|.*\|\s*$/.test(L[i + 1] || '')) i++; for (let j = from; j <= i; j++) { const cells = L[j].trim().slice(1, -1).split('|').map(c => c.trim()); if (cells.every(c => /^:?-+:?$/.test(c))) continue; push({ kind: 'tr', cells, text: cells.join(' | '), table, head: j === from }); } continue; }
+    if (li) { flush(); list ||= ++ids; let t = li[1]; while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1])) t += ' ' + L[++i].trim(); push({ kind: 'li', text: t, list }); continue; }
+    if (!l.trim()) { flush(); if (!/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1] || '')) list = 0; } else buf.push(l);
+  }
+  flush(); nameTerms(blocks);
+  return { title, desc: '', blocks, scripts: [] };
 }

@@ -1,66 +1,134 @@
-// cuts the text to return around the best blocks. every line is copied from the page, "…" marks a cut.
-import { langOf, sentences } from './rank.js';
-const LIMIT = 1100;
-const row = b => (b.kind === 'li' ? '- ' : '') + (b.kind === 'pre' ? b.text.replace(/\n\s*\n+/g, '\n') : b.text.replace(/( \|)+$/, ''));
-// long blocks are trimmed to the sentences around the hits
-function trim(b, R, max) {
-  const { terms } = R;
-  if (b.text.length <= max) return row(b);
-  const parts = b.kind === 'pre' ? b.text.split('\n').map(x => x + '\n') : sentences(b.text).map(x => x + ' ');
-  const val = parts.map(p => { const l = p.toLowerCase(); return terms.reduce((a, t) => a + (t.id ? l.includes(t.key) : [...t.near].some(([s, c]) => c > .6 && l.includes(s))) * t.weight, 0) + (R.number && R.figure(p) ? R.total * .5 : 0); });
-  let a = val.indexOf(Math.max(...val)), z = a, len = parts[a].length;
-  for (;;) { const l = a > 0 && len + parts[a - 1].length <= max, r = z < parts.length - 1 && len + parts[z + 1].length <= max; if (!l && !r) break; if (r && (!l || val[z + 1] >= val[a - 1])) len += parts[++z].length; else len += parts[--a].length; }
-  return (a > 0 ? '… ' : '') + parts.slice(a, z + 1).join('').trim().slice(0, max * 1.5) + (z < parts.length - 1 ? ' …' : '');
+// answers every part of the question with its own passage, prints them in page order, and says what they leave open.
+// every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
+import { index, weigh, shortlist, matcher, find } from './rank.js';
+import { gather, describe, content } from './evidence.js';
+import { parseQuestion } from './ask.js';
+import { langOf } from './rank.js';
+import { stem, WORD } from './lex.js';
+
+const RANK = { full: 2, partial: 1, none: 0 };
+// how near a runner-up has to come to be printed as well: at most `gap` behind the best passage, no more than `more` of them, and only while
+// all of it together stays within `room` characters. where two passages are that close, the second may be the one that was meant
+const CLOSE = { gap: .3, room: 1300, more: 3 }, total = e => [...e.lines.values()].reduce((a, l) => a + l.length, 0);
+const worth = e => e.score + (e.state === 'full' ? .4 : 0);
+const better = (a, b) => !b || ((a.state !== 'none') - (b.state !== 'none') || worth(a) - worth(b)) > 0 ? a : b;
+
+function solve(ix, part, room, last) {
+  if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
+  let best = null; const tried = [], { B } = ix;
+  for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) {
+    // "and what is its default" is answered where the first half was
+    if (last && part.terms.some(t => t.topic)) ev.score += (last.label && B[i].label === last.label ? .35 : 0) + (last.under === B[i].under ? .2 : 0);
+    tried.push(ev); best = better(ev, best); } }
+  part.tried = tried;
+  // when other passages come close, the best one is a guess: print them too, as far as they are short
+  const also = []; if (best && best.state !== 'none' && !best.cell) { let left = CLOSE.room - total(best); const seen = new Set(best.lines.keys());
+    for (const e of tried.sort((a, b) => b.score - a.score)) { if (e === best || also.length >= CLOSE.more || e.score < best.score - CLOSE.gap) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
+  if (best) best.also = also;
+  return best ? { part, ...best, ev: best } : { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
 }
-export function answer(doc, question, { rank, pickTable, parseQuestion }, more) {
-  const Q0 = parseQuestion(question), tables = doc.data.filter(d => d.kind === 'data'), limit = more ? 3500 : LIMIT;
-  const table = pickTable(tables, Q0, doc.title);
-  if (table) {
-    const { t, cols } = table, lines = t.rows.map(r => cols.map(c => r[c] ?? '').join(' | '));
-    let n = lines.length, len = lines.reduce((a, l) => a + l.length + 1, 0); const cap = more ? 12000 : 3000;
-    while (n > 3 && len > cap) len -= lines[--n].length + 1;
-    return { found: true, text: `${doc.title} (${t.rows.length} rows of page data)\n${cols.join(' | ')}\n${lines.slice(0, n).join('\n')}${n < lines.length ? `\n[${lines.length - n} more rows: --more]` : ''}`, debug: { table: t.name } };
+
+// a comparison needs a table or sentence with both sides, or a description of each
+function compare(ix, [p, q], room) {
+  const { B } = ix; if (p.gone.length || q.gone.length) return [p, q].map(x => ({ part: x, state: 'none', gaps: x.gone.map(t => t.word), gone: x.gone.length > 0 }));
+  // "of Kiwi": a side described for some other product says nothing here
+  const about = (x, i) => x.terms.filter(t => t.about).every(t => [B[i].text, B[i].label || '', ...B[i].path, ix.title].some(s => find(t, ix.wordSet(s), s.toLowerCase()) > .6));
+  const on = x => { const m = matcher(ix, x); x.match = m; x.own = null; return B.map((b, i) => i).filter(i => { const text = [B[i].text, B[i].label || '', B[i].path.at(-1) || ''].join('\n'); return about(x, i) && x.side.every(t => find(t, ix.wordSet(text), text.toLowerCase())); }); };
+  const tops = [p, q].map(x => on(x).slice(0, 800).map(i => describe(ix, x, i, room)).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 8));
+  const heads = B.filter(b => b.kind === 'tr' && [p, q].every(x => b.cells.some(c => c.length < 80 && x.side.every(t => find(t, ix.wordSet(c), c.toLowerCase())))));
+  const h = heads[0]; let table = null;
+  const at = h ? [B.indexOf(h)] : [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase()))));
+  if (at.every(i => i >= 0) && (h || B[at[0]].table === B[at[1]].table)) {
+    const id = B[at[0]].table, rows = B.map((b, i) => i).filter(i => B[i].table === id), keep = h ? rows : rows.filter(i => B[i].head || at.includes(i) || i === rows[0]), lines = new Map(); let left = Math.max(room, 2200), cut = '';
+    for (const i of keep) { left -= B[i].text.length + 1; if (left < 0) { cut = `${keep.length - keep.indexOf(i)} more rows`; break; } lines.set(i, B[i].text); }
+    table = { at: at[0], lines, side: new Set(), cut, path: B[at[0]].path, gaps: [], usual: [], state: cut ? 'partial' : 'full', score: 1.5 };
   }
-  // text that only exists in the page's data counts as page text too
-  if (doc.desc) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
-  if (doc.size < 1500) for (const d of doc.data) { if (d.kind === 'json') doc.blocks.push({ kind: 'p', text: d.text, path: [] }); else for (const r of d.rows.slice(0, 200)) doc.blocks.push({ kind: 'p', text: Object.values(r).join(' | ').slice(0, 600), path: [d.name] }); }
-  doc.lang = langOf(doc.blocks.filter(b => !b.edge).map(b => b.text).join(' ').slice(0, 20000));
-  const R = rank(doc, question), B = doc.blocks, { terms } = R, top = R.order[0], best = B[top];
-  const missing = terms.filter(t => t.w > .5 && !t.soft && (!t.near.size || t.name && Math.max(...t.near.values()) <= .75) && !(t.id && t.df)).map(t => t.word);
-  const debug = { score: best?.score.toFixed(2), cover: best?.cover.toFixed(2), terms: terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 5).map(x => x[0]).join('/')}`).join('  '), top: R.order.slice(0, 6).map(i => `${B[i].score.toFixed(2)} c${B[i].cover.toFixed(2)} [${B[i].path.at(-1) || ''}] ${B[i].text.slice(0, 110)}`) };
-  // a code name or a proper name the page never mentions means the answer is not here
-  const idGone = terms.some(t => (t.strict || t.name && !R.foreign && t.weight > R.total * .12 && !Math.max(0, ...[...t.near.values()].filter(c => c > .75))) && !(t.id && t.df));
-  if (!best || best.cover < .62 || best.score < .42 || idGone) {
+  const both = tops[0].find(e => e.contrast && e.state === 'full' && tops[1].some(f => f.at === e.at && f.state === 'full'));
+  if (table && !(both && table.cut)) return [p, q].map(x => ({ part: x, ...table, ev: table }));
+  // the best pair talks about the same thing: what one does with a collision, what the other does with it
+  let pair = null; const words = new Map(), w = e => { let s = words.get(e); if (!s) words.set(e, s = content([...e.lines.values()].join(' '))); return s; };
+  const names = new Set([...p.side, ...q.side].map(t => t.key));
+  for (const a of tops[0]) for (const b of tops[1]) { let n = 0; for (const s of w(a)) if (w(b).has(s) && !names.has(s)) n++; const v = a.score + b.score + Math.min(.4, n * .08) + (a.at === b.at ? .3 : 0); if (!pair || v > pair.v) pair = { a, b, v }; }
+  return [p, q].map((x, k) => { const e = pair ? [pair.a, pair.b][k] : tops[k][0]; if (!e) return { part: x, state: 'none', gaps: [x.sideName] };
+    // the opening paragraph of a section says what the thing is; keep it when it is short
+    const first = B[e.at].under + 1; if (x.side.every(t => find(t, ix.wordSet(e.path.at(-1) || ''), (e.path.at(-1) || '').toLowerCase())) && first < e.at && B[first].kind === 'p' && !B[first].table && B[first].text.length < 480 && B[first].text.length > 60) e.lines.set(first, B[first].text);
+    return { part: x, ...e, ev: e }; });
+}
+
+// "which quotes are listed": when the page keeps a plain list in its data and nothing in its text, give the list
+function dataList(doc, parts, room) {
+  if (!parts.every(p => p.lists)) return null;
+  let best = null; const split = s => s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._]/g, ' ').match(WORD)?.map(stem) || [];
+  for (const t of doc.data) {
+    if (t.kind !== 'data' || t.rows.length < 3) continue;
+    const cols = t.keys.filter(k => !/(^|[._])(id|slug|url|href|link|src|image|icon)s?$|_link$|Id$|Url$/i.test(k)); if (!cols.length) continue;
+    const inCols = new Set(cols.flatMap(split)), around = new Set([...inCols, ...split(t.name || ''), ...split(doc.title || '')]);
+    const terms = parts.flatMap(p => p.terms).filter(x => !x.soft && !/^(first|list|avail)/.test(x.key)); if (!terms.length || !terms.every(x => around.has(x.key)) || !terms.some(x => inCols.has(x.key))) continue;
+    const len = k => t.rows.reduce((a, r) => a + (r[k]?.length || 0), 0), longest = cols.reduce((a, k) => len(k) > len(a) ? k : a);
+    if (!best || t.rows.length > best.t.rows.length) best = { t, cols: cols.filter(k => k === longest || split(k).some(w => terms.some(x => x.key === w))) };
+  }
+  if (!best) return null;
+  const lines = best.t.rows.map(r => best.cols.map(c => r[c] ?? '').join(' | ')); let n = lines.length, len = lines.reduce((a, l) => a + l.length + 1, 0);
+  while (n > 3 && len > Math.max(room, 3000)) len -= lines[--n].length + 1;
+  return { exit: n < lines.length ? 3 : 0, text: `${doc.title} (${lines.length} rows of page data)\n${best.cols.join(' | ')}\n${lines.slice(0, n).join('\n')}${n < lines.length ? `\n[PARTIAL: ${lines.length - n} more rows, --more]` : ''}` };
+}
+
+const dataBlocks = doc => { const out = [];
+  for (const d of doc.data) {
+    if (d.kind === 'json') out.push({ kind: 'p', text: d.text, path: ['page data'], data: true });
+    else if (d.kind === 'qa') out.push({ kind: 'p', text: d.text, label: d.name, path: [d.name], data: true });
+    else { const table = 'd' + out.length, cells = d.keys; out.push({ kind: 'tr', head: true, cells, text: cells.join(' | '), table, path: ['page data' + (d.name ? ': ' + d.name : '')], data: true });
+      for (const r of d.rows.slice(0, 300)) { const c = d.keys.map(k => (r[k] ?? '').slice(0, 400)); out.push({ kind: 'tr', cells: c, text: c.join(' | '), table, path: ['page data' + (d.name ? ': ' + d.name : '')], data: true }); } }
+    if (out.length > 3000) break;
+  }
+  return out; };
+
+export function answer(doc, question, { more } = {}) {
+  const room = more ? 3000 : 1000, lang = langOf(question);
+  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
+  let ix, found;
+  const run = () => {
+    ix = index(doc); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase()) > .6;
+    const parts = parseQuestion(question).map(p => { weigh(ix, p, lang); return p; }); found = [];
+    for (let k = 0; k < parts.length; k++) if (parts[k].side) { const own = p => p.side.map(t => p.terms.find(x => x.key === t.key)), [a, b] = [own(parts[k]), own(parts[k + 1])]; Object.assign(parts[k], { side: a, other: b }); Object.assign(parts[k + 1], { side: b, other: a }); found.push(...compare(ix, [parts[k], parts[k + 1]], room)); k++; } else { const prev = found.at(-1)?.ev; found.push(solve(ix, parts[k], room, prev && ix.B[prev.at])); }
+    return parts;
+  };
+  let parts = run();
+  if (!found.every(f => f.state === 'full')) {
+    const list = dataList(doc, parts, more ? 12000 : 3000); if (list) return { found: true, ...list, debug: { data: true } };
+    // text that only exists in the page's scripts is read after its visible text, never before it
+    const extra = dataBlocks(doc); if (extra.length) { const before = { found, parts, ix }, blocks = doc.blocks; doc.blocks = [...blocks, ...extra]; const p2 = run(); const sum = f => f.reduce((a, x) => a + RANK[x.state], 0); if (sum(found) <= sum(before.found)) { ({ found, ix } = before); parts = before.parts; doc.blocks = blocks; } else parts = p2; }
+  }
+  return write(doc, ix, found, more, room);
+}
+
+function write(doc, ix, found, more, room) {
+  const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = (doc.title || '').slice(0, 90);
+  const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}`) })) };
+  if (!hits.length) {
+    const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
-    return { found: false, debug, text: `NOT FOUND on "${(doc.title || '').slice(0, 90)}".${missing.length ? ' No mention of: ' + missing.join(', ') + '.' : ' No passage covers the whole question.'}${heads ? '\nSections: ' + heads : ''}` };
+    return { found: false, exit: 1, debug, text: `NOT FOUND on "${title}".${gone.length ? ' No mention of: ' + gone.join(', ') + '.' : ' No passage answers the question.'}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }
-  const sec = b => b.path.join('\n'), taken = new Set(), groups = []; let used = 0;
-  const grow = (i, room) => { // take the block, then its neighbours from the same section while they fit
-    let a = i, z = i; const s = sec(B[i]); const max = Math.min(room, more ? 1500 : 560); let len = Math.min(B[i].text.length, max);
-    if (B[i].kind === 'h') { while (z + 1 < B.length && B[z + 1].kind !== 'h' && len + B[z + 1].text.length < room) len += B[++z].text.length; }
-    const ok = j => B[j] && !taken.has(j) && B[j].kind !== 'h' && sec(B[j]) === s && B[j].edge === B[i].edge;
-    let x = i, y = i, whole = B[i].text.length; // a short section comes back whole
-    if (B[i].path.length > 1) { while (ok(y + 1)) whole += B[++y].text.length; while (ok(x - 1)) whole += B[--x].text.length; }
-    if (whole <= Math.min(room, 800) && groups.length === 0) { a = x; z = y; len = whole; }
-    const soft = more ? room : Math.min(room, 420);
-    for (;;) { if (ok(z + 1) && len + B[z + 1].text.length <= soft) len += B[++z].text.length; else if (ok(a - 1) && len + B[a - 1].text.length <= soft) len += B[--a].text.length; else break; }
-    for (let j = a; j <= z; j++) taken.add(j); used += len; groups.push([a, z, max]); };
-  grow(top, limit);
-  // a second or third passage only when it brings something the first lacks, or nearly ties with it
-  const covered = terms.map((_, k) => Math.max(...[...taken].map(j => B[j].hit[k])));
-  for (const i of R.order.slice(1, 40)) {
-    if (groups.length >= (more ? 6 : 3) || used > limit * .75) break;
-    if (taken.has(i)) continue; const b = B[i], adds = terms.some((t, k) => t.weight > R.total * .12 && b.hit[k] > covered[k] + .25);
-    if (!(more || (adds && b.score > best.score * .6) || (sec(b) === sec(best) && b.kind !== 'h' && Math.abs(i - top) < 5 && groups.length < 2 && b.score > best.score * .85) || (R.compare && b.score > best.score * .8 && groups.length < 2))) continue;
-    if ([...taken].some(j => B[j].text === b.text)) continue;
-    grow(i, limit - used); terms.forEach((_, k) => covered[k] = Math.max(covered[k], ...[...taken].map(j => B[j].hit[k])));
+  const cap = more ? 14000 : 3400; let used = 0; const late = [];
+  for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }
+  for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }
+  // --more reads on around each passage, inside its section
+  if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && used < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && (B[j].under === B[f.ev.at].under) && B[j].kind !== 'h' && used + B[j].text.length < 3600) { if (!lines.has(j)) { lines.set(j, (B[j].kind === 'li' ? '- ' : '') + B[j].text); used += B[j].text.length; } if (j > z) z = j; else a = j; go = true; } } }
+  let text = title, place = null, prev = -2;
+  for (const j of [...lines.keys()].sort((a, b) => a - b)) {
+    const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !title.startsWith(h)).slice(-2).join(' > ');
+    if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
+    place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + lines.get(j);
   }
-  groups.sort((x, y) => x[0] - y[0]);
-  let text = doc.title.slice(0, 80), last = null;
-  for (const [a, z, max] of groups) { const p = B[a].path.filter(h => !doc.title.startsWith(h)).slice(-2).join(' > '); if (p !== last && p) text += '\n# ' + p; else if (last !== null) text += '\n…'; last = p;
-    for (let j = a; j <= z; j++) text += '\n' + trim(B[j], R, max); }
-  // say which part of the question this text does not touch, so a near miss does not pass for an answer
-  const gap = terms.filter((t, k) => t.weight > R.total * .1 && t.w > .5 && !t.soft && !R.foreign && covered[k] < .5 && ![...taken].some(j => B[j].path.some(p => R.touches(k, p))) && !R.touches(k, doc.title)).map(t => t.word);
-  if (gap.length) text += `\n[not in this text: ${gap.join(', ')}]`;
-  return { found: true, debug: { ...debug, gap }, text: text + (more ? '' : '\n[--more for the text around this]') };
+  const notes = [], many = found.length > 1, say = f => many ? ` for “${f.part.text.replace(/\?$/, '')}”` : '';
+  const open = found.filter(f => f.state !== 'full' || late.includes(f)), nothing = found.filter(f => f.state === 'none');
+  for (const f of open) {
+    if (f.state === 'none') notes.push(`PARTIAL: nothing on this page${say(f)}${f.gaps?.length ? ' (no ' + f.gaps.join(', ') + ')' : ''}`);
+    else if (late.includes(f)) notes.push(`PARTIAL: the passage${say(f)} did not fit, --more`);
+    else if (f.cut && !f.gaps.length) notes.push(`PARTIAL: ${f.cut}${more ? '' : ', --more'}`);
+    else notes.push(`UNCERTAIN${say(f)}: closest passage, it does not mention ${f.gaps.length ? f.gaps.join(', ') : 'all of the question'}`);
+  }
+  if (!open.length) for (const f of found) if (f.usual?.length) { notes.push(`the page does not say "${f.usual.join(', ')}"`); break; }
+  return { found: true, exit: open.length ? 3 : 0, debug, text: text + (notes.length ? '\n[' + [...new Set(notes)].join('; ') + ']' : '') };
 }

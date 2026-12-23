@@ -1,10 +1,11 @@
 // word vectors from potion-multilingual-128M (MIT), stored as int8 and mapped from disk, so there is no load step.
 import { homedir } from 'os';
-import { existsSync } from 'fs';
+import { existsSync, statSync } from 'fs';
 export const HOME = process.env.WEB_READER_HOME || homedir() + '/.cache/web-reader';
-const FILE = homedir() + '/.cache/web-reader/model/words.bin', N = 1 << 20, V = 500353, D = 256;
+// WEB_READER_MODEL points at a word table elsewhere, WEB_READER_NO_MODEL=1 reads without one. it is never downloaded from here.
+const FILE = process.env.WEB_READER_MODEL || homedir() + '/.cache/web-reader/model/words.bin', N = 1 << 20, V = 500353, D = 256;
 let chk, score, idx, norms, vecs, ready;
-export const hasModel = () => { if (ready !== undefined) return ready; if (!existsSync(FILE)) return ready = false;
+export const hasModel = () => { if (ready !== undefined) return ready; if (/^(?:1|true|yes)$/i.test(process.env.WEB_READER_NO_MODEL || '') || !existsSync(FILE) || statSync(FILE).size !== N * 12 + V * 4 + V * D) return ready = false;
   const b = Bun.mmap(FILE, { shared: true }).buffer;
   chk = new Uint32Array(b, 0, N); score = new Float32Array(b, N * 4, N); idx = new Uint32Array(b, N * 8, N); norms = new Float32Array(b, N * 12, V); vecs = new Int8Array(b, N * 12 + V * 4, V * D);
   return ready = true; };
