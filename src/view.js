@@ -54,11 +54,15 @@ const slice = (b, from, to) => { if (!b.raw) return said(b).slice(from, to); con
 // what is left of a block that was cut inside
 const rest = (b, from, to) => ({ ...b, kind: b.kind === 'pre' || (!from && !b.cells) ? b.kind : 'p', cells: null, raw: '', lay: '', table: 0, text: slice(b, from, to) });
 const row = (cells, wide) => '| ' + Array.from({ length: wide }, (_, x) => cell(cells[x])).join(' | ') + ' |';
-const ruled = (b, wide) => row(b.cells.length > 1 && b.text === b.cells[0] ? [b.text] : b.cells, wide);
+const ruled = (b, wide, to) => { const own = b.cells.length > 1 && b.text === b.cells[0] ? [b.text] : b.cells, left = [...(to || [])]; if (!left.length || b.raw) return row(own, wide);
+  return '| ' + Array.from({ length: wide }, (_, x) => { const t = own[x] || '', mine = []; for (let p = 0, k; left.length && (k = t.indexOf(left[0].label, p)) >= 0 && left[0].label;) { p = k + left[0].label.length; mine.push(left.shift()); } const s = mine.length && linked({ text: t }, mine, cell); return s ? s(t, 0) : cell(t); }).join(' | ') + ' |'; };
 // a term explained inside the explanation of another one is set in under it
-const piece = (b, md) => { const s = block(b, md); if (!b.deep) return s; const d = Math.min(b.deep, 6); return md && b.kind === 'dt' ? '    '.repeat(d - 1) + '- ' + s : s.replace(/^(?=.)/gm, (md ? '    ' : '  ').repeat(d)); };
-function block(b, md) {
-  const t = full(b);
+const piece = (b, md, to) => { const s = block(b, md, to); if (!b.deep) return s; const d = Math.min(b.deep, 6); return md && b.kind === 'dt' ? '    '.repeat(d - 1) + '- ' + s : s.replace(/^(?=.)/gm, (md ? '    ' : '  ').repeat(d)); };
+// the links of a passage, in their order, each on the next words that read like it. an address that is none, or that would run something, stays plain text
+const linked = (b, to, put) => { if (!to?.length || b.raw || b.kind === 'pre') return null; const own = b.lay || b.text, marks = []; let from = 0; for (const l of to) { if (!l.label || !/^(?:https?|mailto):/i.test(l.address)) continue; const at = own.indexOf(l.label, from); if (at < 0) continue; marks.push({ at, end: at + l.label.length, l }); from = at + l.label.length; }
+  if (!marks.length) return null; const cells = (t, base) => { let out = '', i = 0; const own = marks.filter(m => m.at >= base && m.end <= base + t.length); own.forEach((m, k) => { out += t.slice(i, m.at - base) + '\ue010' + k + '\ue011'; i = m.end - base; }); out = put(out + t.slice(i)); return out.replace(/\ue010(\d+)\ue011/g, (_, k) => `[${put(own[k].l.label).replace(/[[\]]/g, '\\$&')}](${own[k].l.address.replace(/[()|<>\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})`); }; return cells; };
+function block(b, md, to) {
+  const links = md && linked(b, to, s => esc(flow(s))), t = full(b); if (links && !b.lay) { const s = links(b.text, 0); return b.kind === 'h' ? '#'.repeat(b.level) + ' ' + s : b.kind === 'li' ? '    '.repeat(Math.min(b.depth || 0, 6)) + (b.n !== undefined ? b.n + '. ' : '- ') + s : /^(?:dt|summary|caption)$/.test(b.kind) ? '**' + s + '**' : (b.list ? '    '.repeat(Math.min(b.depth || 0, 6) + 1) : '') + s; }
   if (!md) return b.kind === 'pre' ? b.text : b.kind === 'li' && b.n !== undefined ? pad(b) + count(b) + t : bullet(b) + t;
   if (b.kind === 'h') return '#'.repeat(b.level) + ' ' + esc(flow(t));
   if (b.kind === 'pre') return b.prose ? esc(b.text.replace(/^[ \t]+/gm, '')) : fence(b.text, b.lang);
@@ -70,16 +74,18 @@ function block(b, md) {
   return (b.list ? deep + '    ' : '') + esc(flow(t));
 }
 // blocks as one text. limit counts characters: what does not fit is not printed, and `next` says where it goes on
-export function print(B, ids, { md, limit = Infinity, skip = 0 } = {}) {
+export function print(B, ids, { md, limit = Infinity, skip = 0, links = null } = {}) {
   let out = '', last = null; const width = new Map(); if (md) for (const b of B) if (b.cells) width.set(b.table, Math.max(width.get(b.table) || 0, b.cells.length));
   for (let n = 0; n < ids.length; n++) {
     const i = ids[n], b = n || !skip ? B[i] : rest(B[i], skip), wide = width.get(b.table); let s, turned = false;
     const veil = (b.hidden || '') !== (last?.hidden || '') ? b.hidden ? `[hidden on the page: ${b.hidden}]\n\n` : '[shown on the page again]\n\n' : ''; if (veil) turned = true;
-    if (md && b.cells) { s = ruled(b, wide);
+    if (md && b.cells) { s = ruled(b, wide, links?.get(i));
       // markdown wants a head on every table. one that has none gets an empty one, and one taken up in the middle gets its own again
       if (last?.table !== b.table || turned) { const line = '\n|' + ' --- |'.repeat(wide), heads = b.head ? [] : B.slice(0, i).filter(x => x.table === b.table && x.head).map(h => ruled(h, wide)); s = b.head ? s + line : [(heads[0] || row([], wide)) + line, ...heads.slice(1), s].join('\n'); }
-    } else s = piece(b, md);
-    s = veil + s; const tight = last && !turned && ((b.list && last.list && b.lists?.[0] === last.lists?.[0]) || (b.cells && last.table === b.table) || (!md && (last.kind === 'dt' || last.kind === 'caption'))), sep = !last ? '' : tight ? '\n' : '\n\n';
+    } else s = piece(b, md, n || !skip ? links?.get(i) : null);
+    // a quotation or a boxed note keeps its frame
+    if (md && b.aside) s = s.replace(/^/gm, '> ').replace(/^> $/gm, '>');
+    s = veil + s; const tight = last && !turned && ((b.list && last.list && b.lists?.[0] === last.lists?.[0]) || (b.cells && last.table === b.table) || (!md && (last.kind === 'dt' || last.kind === 'caption'))), sep = !last ? '' : tight ? '\n' : md && b.aside && b.box === last.box && !turned ? '\n>\n' : '\n\n';
     if (out.length + sep.length + s.length > limit) {
       if (out) return { text: out, next: { at: i, skip: 0 }, shown: n };
       // the first one is cut inside, at a space, so that every call gets on

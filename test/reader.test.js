@@ -4,6 +4,7 @@ import { test, expect, beforeAll, afterAll, describe } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, existsSync, rmSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { pages } from './pages.js';
+import { MODES, OFF } from './apart.js';
 
 const READER = process.env.READER || import.meta.dir + '/../read.js', dir = mkdtempSync(tmpdir() + '/web-reader-test-'), hits = new Map();
 const REPLY = {
@@ -31,13 +32,14 @@ afterAll(() => { server.stop(true); rmSync(dir, { recursive: true, force: true }
 let n = 0;
 async function read(args, env = {}) {
   const home = env.WEB_READER_HOME || `${dir}/home${n++}`; mkdirSync(home, { recursive: true });
-  const c = Bun.spawn([process.execPath, READER, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, WEB_READER_HOME: home, ...env }, stdout: 'pipe', stderr: 'pipe' });
+  const c = Bun.spawn([process.execPath, READER, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, WEB_READER_HOME: home, ...OFF, ...env }, stdout: 'pipe', stderr: 'pipe' });
   const [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { out, err, exit: await c.exited };
 }
 
-for (const mode of ['words only', 'word table']) describe(mode, () => {
-  const env = mode === 'words only' ? { WEB_READER_NO_MODEL: '1' } : {};
-  for (const [name, p] of Object.entries(pages)) for (const a of p.ask) test.concurrent(`${name}: ${a.q}`, async () => {
+for (const { name: mode, table, env } of MODES) describe(mode, () => {
+  // an older copy has no --check to ask
+  test.skipIf(!!process.env.READER)('it reads the way it is asked to', async () => expect(JSON.parse((await read(['--check', '--json'], env)).out).can.word_table).toBe(table));
+  for (const [name, p] of Object.entries(pages)) for (const a of p.ask) test(`${name}: ${a.q}`, async () => {
     const r = await read([`${base}/p/${name}`, a.q], env), seen = `exit ${r.exit}\n${r.out}${r.err}`;
     expect(a.exit.includes(r.exit), seen).toBe(true);
     for (const h of a.has || []) expect(r.out.includes(h), `missing "${h}"\n${seen}`).toBe(true);

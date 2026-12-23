@@ -5,6 +5,7 @@ import { gather, describe, content, sections, kindName } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
 import { contest } from './contest.js';
+import { entries, placed, asksWhere, spans, spanName } from './relate.js';
 import { belongings, MOCK, STALE, subject, leans } from './unit.js';
 import { line, bullet } from './view.js';
 import { vacant } from './claim.js';
@@ -17,9 +18,27 @@ const CLOSE = { gap: .3, room: 1300, more: 3 }, total = e => [...e.lines.values(
 const worth = e => e.score + (e.state === 'full' ? .4 : 0);
 const better = (a, b) => !b || ((a.state !== 'none') - (b.state !== 'none') || worth(a) - worth(b)) > 0 ? a : b;
 
+const OWN = /^\W*(?:the|our|your|an?|all|some|both)\s+((?:[\p{L}’'-]+\s+){1,4}?)(?:is|are|was|were|stands?|sits?|lies?|can|has|have|hangs?)(?!\p{L})/iu;
+// a passage that has the words still has to stand in the right relation to the question
+function related(ix, part, ev) {
+  const b = ix.B[ev.at], row = part.rows.get(ev.at), less = (gap, doubt) => { if (ev.state === 'full') ev.state = 'partial', ev.score -= .6; if (gap) ev.gaps = [...ev.gaps, gap]; if (doubt) ev.doubts = [...(ev.doubts || []), doubt]; };
+  if (row?.is === 'named') ev.score += .5; else if (row?.is === 'shorter') less('', `it is about “${row.name}”, and the question names something longer`); else if (row && !part.lists) { ev.state = 'none'; ev.score -= 1; }
+  const own = ev.lines.get(ev.at) || '', near = [...ev.lines.values()].join('\n');
+  // a place told beside it counts when it is told of the same thing: by its name, or as "it"
+  if (ev.state === 'full' && !b.cells && b.kind !== 'pre' && asksWhere(part.text) && !placed(own) && ![...ev.lines].some(([j, l]) => j !== ev.at && placed(l) && (/^\W*(?:it|they|this|these|there|which|both|all|je|jsou|leží|stojí|najdete)(?!\p{L})/iu.test(l) || part.match(l).some((x, k) => x >= .7 && !part.terms[k].soft && !part.terms[k].light)))) less('the place');
+  // "the toilets are next to the gate" under the heading Shop says where the toilets are
+  const names = l => part.match(l).some((x, k) => x >= .7 && !part.terms[k].soft && !part.terms[k].light); if (ev.state === 'full' && !b.cells && asksWhere(part.text) && placed(own)) { const at = sentences(own).filter(placed); if (at.length && !names(own) && at.every(s => { const m = OWN.exec(s); return m && !names(m[1]); })) less('the place'); }
+  // the page has something else where the question had its guess
+  const guess = part.terms.filter(t => t.asked && !part.match(near)[part.terms.indexOf(t)]); if (guess.length && ev.state === 'full') less('', `it does not say “${guess[0].asked}”`);
+  // "$19 per month" is no yearly price
+  const asked = part.kind === 'money' || part.kind === 'number' || part.kind === 'bytes' ? spans(part.text) : new Set(); if (asked.size && ev.state === 'full') {
+    const S = b.cells ? [own, ...(ev.heads || []).map(h => h.text)] : sentences(own).filter(s => isKind(part, s)), said = new Set(S.flatMap(s => [...spans(s)])), over = spans([...b.path, b.label || '', ...ix.B.filter(x => b.table && x.of === b.table).map(x => x.text), near].join('\n'));
+    if (said.size && ![...asked].some(x => said.has(x))) less('', `it is given ${[...said].map(spanName).join(' and ')}, not ${[...asked].map(spanName).join(' and ')}`); else if (!said.size && ![...asked].some(x => over.has(x)) && /(?<!\p{L})(?:hourly|daily|weekly|monthly|yearly|annual(?:ly)?|měsíčně|ročně|denně|týdně)(?!\p{L})/iu.test(part.text)) less([...asked].map(spanName).join(', ')); }
+  return ev;
+}
 // every passage worth a look for one part of the question
 function tryAll(ix, part, room) {
-  part.tried = []; if (!part.gone.length) for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(ev); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
+  part.tried = []; part.rows = entries(ix.B, part.text); if (!part.gone.length) for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(related(ix, part, ev)); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
   return part;
 }
 // two things asked in one breath are usually answered in one place: march and september in the same table, a setting and its
@@ -37,7 +56,7 @@ function closest(ix, f, room) {
   const bare = f.state === 'partial' && f.part.kind && f.part.strict && ![...f.ev.lines.values(), ...(f.ev.also || []).flatMap(e => [...e.lines.values()])].some(l => isKind(f.part, l));
   if (f.state !== 'none' && !bare || f.gone || f.part.side) return f; const c = contest(ix, f.part); f.near = c.near; if (!c.winners.length || bare && c.winners.some(i => f.ev.lines.has(i))) return f;
   const evs = c.winners.map(i => f.part.tried?.find(e => e.at === i) || gather(ix, f.part, i, room)).filter(Boolean); if (!evs.length) return f;
-  const [best, ...also] = evs.map(e => ({ ...e, state: 'partial' })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
+  const said = evs.flatMap(e => [...e.lines.values()]).join('\n'), guess = f.part.terms.filter(t => t.asked && !said.includes(t.asked)).map(t => `it does not say “${t.asked}”`), [best, ...also] = evs.map(e => ({ ...e, state: 'partial', doubts: [...new Set([...(e.doubts || []), ...guess])] })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
 }
 function result(ix, part, best) {
   if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
@@ -157,7 +176,7 @@ function arrange(blocks, keep, extra = new Map()) {
 function pictures(doc, blocks) {
   const out = new Map(), shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), said = new Set(blocks.map(b => b.text.toLowerCase()));
   (doc.media || []).forEach((m, n) => { const text = (m.text || '').replace(/\s+/g, ' ').trim(); if (m.hidden || (text.match(WORD) || []).length < 3 || /\.(?:jpe?g|png|gif|webp|svg)$/i.test(text) || said.has(text.toLowerCase())) return; said.add(text.toLowerCase());
-    const i = m.at >= 0 ? m.at + shift : -1, b = blocks[i], heads = b ? b.kind === 'h' ? [...b.path, b.text] : b.path : []; out.set(i, [...(out.get(i) || []), { kind: 'p', text, picture: n, id: b?.id, path: heads, home: b ? b.kind === 'h' ? i - shift : b.home : -1, edge: !!m.edge, main: !!m.main, link: 0 }]); });
+    const i = m.at >= 0 ? blocks.findIndex(b => b.id === m.at) : -1; if (m.at >= 0 && i < 0) return; const b = blocks[i], heads = b ? b.kind === 'h' ? [...b.path, b.text] : b.path : []; out.set(i, [...(out.get(i) || []), { kind: 'p', text, picture: n, id: b?.id, path: heads, home: b ? b.kind === 'h' ? i - shift : b.home : -1, edge: !!m.edge, main: !!m.main, link: 0 }]); });
   return out;
 }
 // a question about one place of the page: that place, and what the page says elsewhere to limit it. the answer of the whole page
@@ -195,7 +214,7 @@ function once(doc, question, { more, all, cap } = {}) {
   const given = doc.blocks, hid = given.some(b => b.hidden); if (hid) doc.blocks = arrange(given, b => !b.hidden);
   let parts = run(); const rate = f => f.reduce((a, x) => a + RANK[x.state], 0), full = () => found.every(f => f.state === 'full');
   // then what its pictures are described with
-  let all_ = given; if (!full()) { const extra = pictures(doc, doc.blocks); if (extra.size) { const before = { found, parts, ix, blocks: doc.blocks }; doc.blocks = arrange(doc.blocks, () => true, extra); const p2 = run(); if (rate(found) > rate(before.found)) { parts = p2; if (hid) all_ = arrange(given, () => true, pictures(doc, given)); } else { ({ found, ix } = before); parts = before.parts; doc.blocks = before.blocks; } } }
+  let all_ = given; { const extra = pictures(doc, doc.blocks); if (extra.size) { const before = { found, parts, ix, blocks: doc.blocks }; doc.blocks = arrange(doc.blocks, () => true, extra); const p2 = run(); if (rate(found) > rate(before.found) || (rate(found) === rate(before.found) && found.some((f, k) => ix.B[f.ev?.at]?.picture >= 0 && before.found[k]?.ev && f.score > before.found[k].score + .1))) { parts = p2; if (hid) all_ = arrange(given, () => true, pictures(doc, given)); } else { ({ found, ix } = before); parts = before.parts; doc.blocks = before.blocks; } } }
   if (hid) { const seen = doc.blocks, before = { found, parts, ix }; doc.blocks = all_; const near = f => f.state === 'partial' && f.part.kind && !f.gaps.some(g => f.part.terms.some(t => t.word === g)) && [...f.ev.lines.values()].some(l => (f.part.of || [f.part.kind]).some(k => KINDS[k]?.(l))), sum = f => f.reduce((a, x) => a + RANK[x.state], 0);
     let p2 = null, ahead = false; if (!found.every(f => f.state === 'full') && !found.some(near)) { p2 = run(); ahead = gross > sum(before.found); }
     if (p2 && ahead) parts = p2; else { ({ found, ix } = before); parts = before.parts; doc.blocks = seen; } }
@@ -204,7 +223,11 @@ function once(doc, question, { more, all, cap } = {}) {
     // text that only exists in the page's scripts is read after its visible text, never before it
     const extra = dataBlocks(doc); if (extra.length) { const before = { found, parts, ix }, blocks = doc.blocks; doc.blocks = [...blocks, ...extra]; const p2 = run(); const sum = f => f.reduce((a, x) => a + RANK[x.state], 0); if (sum(found) <= sum(before.found)) { ({ found, ix } = before); parts = before.parts; doc.blocks = blocks; } else parts = p2; }
   }
-  return write(doc, ix, found.map(f => closest(ix, f, room)), more, all, cap);
+  found = found.map(f => closest(ix, f, room));
+  // the file ends in the middle of this very passage: what it still had to say is not known
+  if (doc.cut) for (const f of found) if (f.ev && f.state !== 'none' && [...f.ev.lines.keys()].some(j => ix.B[j].torn)) { if (f.state === 'full') f.state = 'partial'; f.doubts = [...(f.doubts || []), `the page breaks off ${doc.cut} right there`]; }
+  const r = write(doc, ix, found, more, all, cap); if (r.exit !== 1 || !doc.cut) return r;
+  return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
 }
 
 // a long title is cut between words, and says so

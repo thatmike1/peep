@@ -231,7 +231,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
       // the unit may stand in the column head: "Price ($)" over a bare 10
       const heads = ev.heads || []; if (!kindOk) kindOk = b.cells.some((c, x) => /\d/.test(c) && heads.some(h => { const u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(h.cells[x] || ''); const v = u?.[1] || u?.[2]; return v && (isKind(part, c + ' ' + v) || isKind(part, v + c)); }));
       // "Age" over a bare 45
-      if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x])) || (x === 1 && b.cells.length === 2 && measured(b.cells[0]))));
+      if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x]) || part.kind === 'money' && priced(h.cells[x])) || (x === 1 && b.cells.length === 2 && (measured(b.cells[0]) || part.kind === 'money' && priced(b.cells[0])))));
       tie = kindOk ? 1 : 0;
     } else for (const s of (L => L.some(s => isKind(part, s)) ? L : [main])(all.split('\n').flatMap(l => sentences(l)))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
     // "when can I delete it": once something else has happened
@@ -409,6 +409,8 @@ export function judge(ix, part, ev, { near, up, label, title }) {
 }
 // the contents of a data file rather than sentences
 const noise = t => { const w = t.split(/\s+/); return w.length > 12 && w.filter(x => /[\^={}<>\\]|\w_\w/.test(x)).length > w.length * .2; };
+// a column or a field that is called a price holds prices, also bare ones: "Price", "monthlyFee", "price_per_seat"
+const priced = head => /(?:^|[\s.(\]])(?:price|cost|fee|fare|rent|charge|cena|poplatek)s?(?:\s*[(/].*|\s+(?:per|a|an|each|for|in|za|od|from)\s.*)?\W*$/iu.test((head || '').replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 ').replace(/(?<=\p{L})_(?=\p{L})/gu, ' '));
 export const KIND_NAME = { place: 'the place', manner: 'the way to do it', age: 'an age', money: 'a price', weight: 'a weight', length: 'a measure', duration: 'a duration', bytes: 'an amount', percent: 'a percentage', reason: 'the reason', temperature: 'a temperature', version: 'a version', date: 'a date', license: 'a licence', number: 'a figure', time: 'a time', often: 'how often', colour: 'a colour', phone: 'a phone number', email: 'an address' };
 // "when is it open" takes a time or a day, and says so
 export const kindName = p => p.kind === 'either' ? [...new Set(p.of.map(k => KIND_NAME[k] || 'a figure'))].join(' or ') : KIND_NAME[p.kind];

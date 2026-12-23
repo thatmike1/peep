@@ -38,7 +38,7 @@ export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
   const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), till = AbortSignal.timeout(limit), headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': 'en,cs;q=0.8' };
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
-  const g = await gate(url, { resolve }); let r, at = url;
+  const g = await gate(url, { resolve }); let r, at = url, spot = '';
   try {
     for (let hop = 0; ; hop++) {
       const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${new URL(at).origin}${new URL(at).pathname}, which the login file does not cover`, r?.status || 0);
@@ -46,9 +46,9 @@ export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
       if (g.trouble) return fail(g.trouble);
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
       r.body?.cancel().catch(() => {}); if (hop > 9) return fail('keeps redirecting', r.status);
-      const next = new URL(to, at); next.hash = next.username = next.password = '';
+      const next = new URL(to, at); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
       if (!within(at, next)) return fail(away(next, at), r.status);
-      at = next.href;
+      at = next.href; if (place) spot = place;
     }
     const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = pdf ? MOST.pdf : MOST.page;
     // the server said no: that is the answer, whatever kind of file it came with
@@ -56,7 +56,7 @@ export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
     if (!pdf && type && !/html|xml|text|json/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
     if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
-    if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(wall ? { wall } : {}) };
+    if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}) };
     const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: till, killSignal: 'SIGKILL' }), text = await capped(p.stdout, MOST.page);
     if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
     // a broken converter is not an empty document

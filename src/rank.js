@@ -52,6 +52,8 @@ export function weigh(ix, part, lang) {
       // "how do I pay" asks for the means, not for the price
       const means = /^pa(?:y|id)$/.test(t.key) && /(?<!\p{L})(?:(?:how|where|with what)\s(?:.*\s)?(?:i|we|you|one|people|guests?|visitors?|customers?)\s+pay|(?:i|we|you|one|people)\s+pay\s+(?:by|with|in)|ways? to pay|how to pay)(?!\p{L})(?!\s+(?:less|more))/iu.test(part.text) && !/how (?:much|many)/i.test(part.text);
       if (means) { for (const [s] of stems) if (/^(?:payment|paid|pay|cash|card|coin|accept|cheque|check|invoic|contactless|transfer|platb|hotov|kart)$/.test(s)) add(s, s === 'pay' ? 1 : .85); t.imp = 1; }
+      // "do I have to pay" is answered by what is free
+      if (/^pa(?:y|id)$/.test(t.key) && !means && (part.yes || part.duty || part.kind === 'money') && B.some(b => /(?<!\p{L})(?:(?:is|are|be|entry|admission|for|enter|entrance)\s+(?:\p{L}+\s+)?free|free (?:of charge|entry|admission|for|to))(?!\p{L})/iu.test(b.text)) && stems.has('free')) add('free', .8);
       const syn = means ? new Set() : synonyms(t.key === 'book' && t.role === 'verb' ? 'reserv' : t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
       t.imp = tv ? Math.min(1.25, .45 + tv.w / 20) : 1;
       if (!means) for (const [s, info] of stems) {
@@ -80,7 +82,8 @@ export function weigh(ix, part, lang) {
     if (!df && (t.name || t.id) && find(t, ix.wordSet(ix.title), ix.title.toLowerCase(), ix.title)) df = 1;
     // the product a whole page is about is not repeated in every paragraph
     if ((t.name || (t.id && /^\p{Lu}\p{L}+$/u.test(t.word))) && !t.num && !t.qty) { const body = B.filter(b => !b.edge && b.text.length > 40 && b.kind !== "pre"), n = body.filter(b => find(t, b.set, b.low, b.text) >= .9).length; t.wide = (n > 2 && n > body.length * .2) || (!!n && ix.site === t.key); }
-    // is it on the page at all, as itself or a word that means the same
+    // "is the limit 6 MB?", "is it open on Tuesday?": what is asked may be wrong, and then the page says something else in its place
+    if ((part.yes || part.yesno) && !df && !t.lit && (t.qty || t.num && part.terms.some(x => x !== t && !x.soft) || days(t.key)) && B.some(b => !b.edge && (t.qty ? b.text.match(QTY)?.some(q => unitIn(q) === unitIn(t.word)) : t.num ? /\d/.test(b.text) : (b.text.match(WORD) || []).some(w => days(stem(w)) === days(t.key))))) { t.asked = t.word; t.soft = true; t.num = t.qty = t.name = t.strict = false; }
     t.said = (t.id || t.qty || t.lit) ? df > 0 : [...t.near.values()].some(c => c >= .7);
     t.df = df; t.idf = Math.log(1 + (B.length + 1) / (df + .5)) / Math.log(2 + 2 * B.length);
     t.weight = t.w * (t.id ? 1.5 : t.qty ? 1.4 : t.imp || 1) * (.35 + t.idf);
@@ -93,6 +96,8 @@ export function weigh(ix, part, lang) {
   part.gone = part.terms.filter(t => !t.soft && !t.scene && !t.byKind && (t.strict || t.qty || t.lit || t.num || t.name || t.id) && !t.df && !(foreign && t.name && !model));
   return part;
 }
+const QTY = /\d[\d.,]*\s?(?:%|\p{Sc}|\p{L}{1,9})(?!\p{L})/gu, unitIn = q => q.replace(/[\d.,\s]+/g, '').toLowerCase().replace(/(.{3,})s$/, '$1');
+const DAY = new Set('monday tuesday wednesday thursday friday saturday sunday pondělí úterý středa čtvrtek pátek sobota neděle'.split(' ').map(stem)), MONTH = new Set('january february march april may june july august september october november december leden únor březen duben květen červen červenec srpen září říjen listopad prosinec'.split(' ').map(stem)), days = k => DAY.has(k) ? 'day' : MONTH.has(k) ? 'month' : '';
 const hasCaps = (raw, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w}(?:s|['’]s)?(?![\\p{L}\\p{N}_])`, 'u').test(raw);
 export function find(t, set, low, raw = low) {
   if (t.caps && !hasCaps(raw, t.word)) return t.alias && low.includes(t.alias) ? 1 : near(t, set, low) * .5;
@@ -121,6 +126,8 @@ export function phrase(part, text) { if (!part.pairs.length) return 0; const w =
 
 // "how many" asks for a number that counts the thing: "2 size charts", "8 parallel attention layers", "heads: 8",
 // and with "can" or "maximum" also "columns ... (up to 32". "in three different ways" counts ways, not heads
+// a statement that gives a figure of the same measure as the one a question guesses at: 200 MB asked, 100 MB said
+export const rival = (part, text) => part.terms.some(t => t.asked && unitIn(t.asked) && text.match(QTY)?.some(q => unitIn(q) === unitIn(t.asked)));
 export function tied(part, text) {
   const w = text.match(/[\p{L}\p{N}.,'’]+|[:=|()]/gu) || [], asked = part.terms.some(t => t.want) ? part.terms.filter(t => t.want) : part.terms.filter(t => !t.soft && !t.light), is = x => { const s = stem((x || '').replace(/[.,]+$/, '')); return asked.some(t => (t.near.get(s) || 0) >= .75); };
   // "as much as twice the size of the file"

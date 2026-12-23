@@ -1,6 +1,6 @@
 # Web reader
 
-Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also read [a page saved on your machine](#read-a-saved-page).
+Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also read [single fields from JSON](#read-json-data) and [a page saved on your machine](#read-a-saved-page).
 
 ## First read
 
@@ -39,7 +39,7 @@ The reader ranks text, including headings, table labels, descriptions, image des
 Start with what the last line suggests. These steps use the saved copy when there is one.
 
 * **The answer was cut**. Repeat the command with `--more`.
-* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself.
+* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself. For example, if a page gives a price only per month and you ask for the monthly and the yearly price, you get exit 3 and a note that it is “given per month, not per year”.
 * **Nothing was found**. The last line can name the nearest sections. Open those first. Then search for exact words, or list the headings. Both print IDs you can open.
 
 ```sh
@@ -57,7 +57,8 @@ With a question, `--section` looks in that section first. If the answer comes fr
 | --- | --- | --- |
 | How much do children under five pay? | Exit 3, prints the ticket prices and says they don’t mention children | It answers. They go in free |
 | How much is a family ticket? | Exit 3, prints the same ticket prices and says they don’t mention family | It doesn’t answer. £14 is the adult price |
-| Where can I park? | Exit 1, names Getting here as the nearest section | It answers, in other words |
+| Where can I park? | Exit 3, prints the line about the field and says it doesn’t mention parking | It answers, in other words |
+| What does entry cost for a baby? | Exit 1, names Tickets as the nearest section | It answers, in other words |
 | Is there wheelchair access? | Exit 1, names no section | It doesn’t say |
 
 The message is the same for a right and a wrong passage. The note “none of it answers” beside a nearest section can be wrong too. If those steps turn up nothing, say that you found no answer on this page, not that there is none.
@@ -80,6 +81,7 @@ Leave out the question and choose one view.
 | `--section ID` | The section around that ID. Add `--markdown`, or a question |
 | `--links` | Numbered links with their addresses. Add `--rest` for menus and footers |
 | `--media` | Pictures, films and sounds with descriptions, captions and addresses. It fetches none of them |
+| `--fields`, `--field PATH` | For [JSON](#read-json-data), the list of fields, or the values of one |
 
 For a view, exit 0 means the view is complete. It doesn’t mean you have seen the whole page. The last line of `--text` and `--markdown` says how much was left out, and whether scripts hold data that only a question can reach.
 
@@ -87,16 +89,27 @@ For a view, exit 0 means the view is complete. It doesn’t mean you have seen t
 
 An ID belongs to one saved copy. A command with an ID reads that copy at any age and fetches nothing, so check the date at the top. Once a newer copy replaces it, the old ID ends with exit 64. Look the place up again with `--find` or `--outline`.
 
-The text views keep link text only, and formulas are skipped. Use `--links` and `--media` for addresses and image descriptions. Struck-out text appears between `~~` marks.
+`--markdown` writes links with their full addresses and puts `>` before quotations and notes the page marks as such. `--text` prints only the words of a link. Struck-out text appears between `~~` marks. Check two things before you copy from Markdown:
+
+* **Links**. If the same words appear more than once in a passage, an address can land on the wrong ones. In “the notes. The notes end here. See the notes.”, the second address can end up on the middle “notes”. `--links` lists the addresses in page order.
+* **Formulas**. If the page supplies LaTeX, that is what you get, such as `\pi r^2`. If it doesn’t, only the signs are left. A half prints as `1 2` and r² as `r 2`, without a warning. A formula that is a picture shows up only in `--media`.
 
 ### Hidden, folded and image text
 
-* **Hidden text it recognizes**. This covers templates, closed dialogs and popovers, the `hidden` attribute, and `display:none` or `visibility:hidden` written in the tag itself. `--text` and `--markdown` leave it out, and `--rest` prints it with the reason. An answer that rests on it ends with exit 3 and says that it is hidden. It can be old or meant for later, so don’t report it as something the page tells visitors.
-* **Hidden text it misses**. The reader doesn’t apply stylesheets. Text hidden by a CSS class or by `opacity:0` counts as ordinary text and can give exit 0. So does text marked `aria-hidden`, which screen readers skip but the screen usually shows.
-* **Folded text**. A closed `<details>` or the panel of a button that opens it counts as ordinary text, because a visitor can open it. In JSON, its lines have `"collapsed": true`.
+* **Hidden text it recognizes**. This covers templates, closed dialogs and popovers, the `hidden` attribute, and `display:none` or `visibility:hidden` written in the tag itself or in a simple rule of the page’s own `<style>`, such as `.old { display: none }`. `--text` and `--markdown` leave it out, and `--rest` prints it with the reason. An answer that rests on it ends with exit 3 and says that it is hidden. It can be old or meant for later, so don’t report it as something the page tells visitors.
+* **Hidden text it misses**. The reader doesn’t load separate stylesheets. In the page’s own `<style>` it skips rules that depend on something else, such as `.box .old`, `:not(.new)` or anything inside `@media`. Text hidden that way or by `opacity:0` counts as ordinary text and can give exit 0. So does text marked `aria-hidden`, which screen readers skip but the screen usually shows.
+* **Folded text**. A closed `<details>` or the panel of a button that opens it counts as ordinary text, because a visitor can open it. Text inside that is hidden on its own still counts as hidden. In JSON, its folded lines have `"collapsed": true`.
 * **Images**. The reader never looks at a picture, but the description the page gives it can answer a question. Print doesn’t say that a line comes from one. In JSON it has `"from": "image description"`. It can miss one, and `--media` lists them all.
 
-**Broken or cut HTML gives no warning.** A page that stops halfway can still end with exit 0. A tag that is never closed can make visible text count as hidden. If a page looks too short, compare it with the original.
+### Damaged pages
+
+If HTML or JSON visibly breaks off, such as inside a tag, a comment or a table, a view ends with exit 3 and says where. A question that finds nothing on it also ends with exit 3, because the answer may be in the lost part. The reader doesn’t notice every cut.
+
+* **An answer from before the break** can still end with exit 0. Print doesn’t mention the damage then. JSON has it in `notes`.
+* **A page that stops after a full sentence** gives no warning, and one cut inside a sentence gives it only sometimes. Many pages leave tags open, so that alone proves nothing.
+* **A hidden tag that is never closed** makes the text after it count as hidden.
+
+If a page looks too short, compare it with the original.
 
 ### Follow a link
 
@@ -109,7 +122,61 @@ bun read.js "URL" --follow k3f9z:L5 "What does it cost?"
 
 Leave out the question to print the linked page, or add a view. A link marked `[other site]` isn’t followed. To read it, give its address yourself. The first page isn’t fetched again, and the site isn’t told which page you came from.
 
-A link can point to a place on a page, such as `#fees`. Your question is then answered from that place. An answer from elsewhere on the page ends with exit 3 and a last line that says so. The same happens when the place doesn’t exist.
+A link can point to a place on a page, such as `#junior`. Your question is then answered from that place, whether you follow the link or paste its address:
+
+```sh
+bun read.js "https://club.example/fees#junior" "How much does membership cost?"
+```
+
+If the answer comes from elsewhere on the page, or the page has no such place, you get exit 3 and a last line that says so. The place also holds through a redirect, unless the redirect names one of its own. Views such as `--text` still show the whole page. To print just that part, follow the link without a question.
+
+### Read only part of a page
+
+`--keep` reads only the elements you name, and `--remove` leaves some out. Both take CSS selectors and work with a question or a view, on HTML pages only.
+
+```sh
+bun read.js "URL" --keep "#fees" "How much is a canoe?"
+bun read.js "URL" --keep "main" --remove ".ad, aside" --text
+```
+
+* **Selectors**. A tag, `.class`, `#id`, `[name]` or `[name=value]` (also `~=`, `|=`, `^=`, `$=` and `*=`), joined as in `ul.menu li` or `ul > li`, with commas between several. Anything else, such as `:hover` or `a + b`, ends with exit 64.
+* **No match**. If nothing matches `--keep`, you get exit 1 and the rest of the page isn’t read. If nothing matches `--remove`, the page is read in full and a line says so. With several selectors, it doesn’t say which one had no match.
+* **Headings**. If `#fees` is the ID of a heading, `--keep "#fees"` keeps only that heading. For the text under it, use `--section` or put `#fees` in the address. Headings above the part you keep are left out, so check what a price belongs to.
+* **What it proves**. `NOT FOUND` covers only the part you chose. Hidden text stays marked as hidden.
+* **IDs**. An ID printed with a choice works only with the same `--keep` and `--remove`. Neither goes with `--follow`.
+
+## Read JSON data
+
+An address, a file or standard input can hold JSON, or one JSON value per line. You can ask a question, or print exact values. Say `plans.json` holds this:
+
+```json
+{"id": 12345678901234567890, "plans": [{"name": "Solo", "price": 7.50}, {"name": "Team", "price": null}, {"name": "Large", "price": ""}, {"name": "Custom"}]}
+```
+
+Start with the list of fields, then name one:
+
+```sh
+bun read.js --file plans.json --fields
+bun read.js --file plans.json --field "plans[].price"
+```
+
+The second command ends with exit 0 and these lines:
+
+```text
+plans[0].price: 7.50
+plans[1].price: null
+plans[2].price: ""
+[left out in 1 of 4 places: plans[3].price]
+```
+
+So `null`, an empty text and a missing field stay apart. **Read the last line even with exit 0**, because it names the entries that lack the field.
+
+* **Paths**. `plans[0]` is the first entry, `plans[]` is all of them and `prices.*` is every field. Use `a["odd name"]` for names with other signs. Quote the path in the shell. Capitals count.
+* **Digits**. Values print as they stand, so `id` stays `12345678901234567890`. With `--json`, `value` is a normal JSON number, so `7.50` becomes `7.5`. A number that would be rounded also has its exact digits in `raw`.
+* **No such field**. Exit 1 lists the names that are there.
+* **Damaged data**. If it stops in the middle, you get what came before, with exit 3. If it is broken in another way, it counts as plain text and `--field` ends with exit 64. So does `--field` on an HTML page, even if that page has JSON inside it.
+
+From a program, use `curl ... | bun read.js --file - --field "plans[].price"`, or give the address directly.
 
 ## Read a saved page
 
@@ -121,11 +188,11 @@ bun read.js --file page.html --outline
 cat page.html | bun read.js --file - "What does it cost?"
 ```
 
-It takes one HTML, plain text, Markdown or text PDF file of up to 25 MB. `--more`, `--section`, `--json` and every view work as they do for an address. If you give `--file` twice, only the last one is read.
+It takes one HTML, plain text, Markdown, JSON or text PDF file of up to 25 MB. `--more`, `--section`, `--json` and every view work as they do for an address. A second `--file` ends with exit 64, so use one call per file. Standard input has no file name, so the reader tells HTML and JSON from the content.
 
 * **Nothing is fetched**. No link is opened, no script is run and no copy is kept. That is why `--follow`, `--fresh`, `--login`, `--stop` and an address end with exit 64. If another program downloads the page for you, the reader’s limits don’t apply to that download.
 * **IDs**. They work as long as the content stays the same.
-* **Pages built by a script**. A file that is empty without its script ends with exit 2. So does a missing, empty or unreadable file.
+* **Pages built by a script**. A file that is empty without its script ends with exit 2. So does a missing, empty or unreadable file. If a sparse file has some text beside its script, the reader uses that text. Views, and answers with exit 1 or 3, note that the script may add more. A complete answer doesn’t.
 * **What is printed**. Views and JSON include the full path of the file. Remove it before you share the output if it is private.
 
 Only the command line can read files. The import and the MCP server can’t.
@@ -173,7 +240,7 @@ await read('https://example.com', { view: 'outline' })
 await readAll(['https://a.example/x', 'https://b.example/y'], { find: 'opening hours' })
 ```
 
-The result is the `--json` object with the printed form in `text`. A page that can’t be read returns the status `no_page`, and a wrong call returns `usage`. Neither throws. [api.js](api.js) needs Bun and doesn’t run in Node.
+Options have the same names as on the command line, such as `{ field: 'plans[].price' }` or `{ keep: '#fees', question: '…' }`. The result is the `--json` object with the printed form in `text`. A page that can’t be read returns the status `no_page`, and a wrong call returns `usage`. Neither throws. [api.js](api.js) needs Bun and doesn’t run in Node.
 
 ### Connect an MCP client
 
@@ -183,7 +250,7 @@ The result is the `--json` object with the printed form in `text`. A page that c
 { "command": "bun", "args": ["/path/to/web-reader/mcp.js"] }
 ```
 
-It offers `read_page`, `read_pages`, `follow_link` and `check`. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
+It offers `read_page`, `read_pages`, `follow_link` and `check`, and the two read tools take `field`, `keep` and `remove`. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
 
 It refuses IP addresses and local names such as `localhost`. If you start it with `--allow-local`, the client can read whatever your machine can open without a login, such as a router page or a development server. A page it reads could try to talk the agent into that, so leave it off unless you need it.
 
@@ -222,7 +289,7 @@ The reader leaves the file in place. Delete it when you’re done. The cookies k
 
 This part is about web addresses. With `--file`, nothing is fetched or saved.
 
-The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. If the direct response has a password field, the reader does not go on to open it in the browser. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
+The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. If the browser is missing or fails, the reader uses the text the server sent and says that the script may add more. Views of it end with exit 3. An answer in the visible text can still have exit 0. If that text doesn’t answer, you get exit 2, because nobody can tell what the script would have added. If the direct response has a password field, the reader does not go on to open it in the browser. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
 
 Reading uses no external search, model API or hosted reader. The direct request and each browser visit go through a [small proxy](src/gate.js) on your machine that only connects to the requested page’s site. A redirect to another site is reported with exit 2 and not followed. The muted browser gives each visit a separate context and skips images, media and fonts. Pages that depend on scripts or data from another site can be incomplete.
 
@@ -270,4 +337,4 @@ Rerunning setup normally downloads both inputs again. It reuses `tokenizer.json`
 
 [Agent instructions](SKILL.md) · [Dependency licenses and comparison credits](LICENSES.md)
 
-The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js) and [close match checks](test/contest.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.
+The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js) and [failed browser checks](test/renderer.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.

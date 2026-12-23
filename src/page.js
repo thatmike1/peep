@@ -20,6 +20,11 @@ const STRUCK = /\ue000[^\ue001]*\ue001/g;
 const dense = s => s.replace(/\s+/g, '').length;
 const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
 
+// a box set apart from the text around it: a note, a warning. only what the page itself calls so
+const BOXED = /^<(?:div|aside|section|p)\b[^>]*\s(?:role\s*=\s*["']?note\b|class\s*=\s*(?:"|'|)(?:[^"'>]*[\s_-])?(?:admonition|callout|notecard|markdown-alert)(?=["'\s>_-]))/i;
+// a formula without a text of its own: its tex source when the page supplies it, else its signs. katex sets the same formula
+// once more in plain sight right after it
+const formula = (inner, before) => /katex-mathml|mjx-assistive/i.test(before) ? '' : (/<annotation\b[^>]*encoding\s*=\s*["']application\/x-tex["'][^>]*>([^]*?)<\/annotation/i.exec(inner)?.[1] || flatText(inner.replace(/<annotation(?:-xml)?\b[^]*?<\/annotation(?:-xml)?\s*>/gi, ' '))).trim();
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
@@ -28,6 +33,7 @@ export function fromHtml(html) {
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
+    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; }
     if (hidden) b.hidden = hidden; else if (b.kind !== 'h') said++;
     // what waits behind a click is still said to everybody
     if (folded || (b.kind !== 'summary' && boxes.some(x => x.shut))) b.collapsed = true;
@@ -50,8 +56,11 @@ export function fromHtml(html) {
     // placeholders of an unfilled template, and embedded files written out as text
     if (!text || /^\{\{[^}]*\}\}$/.test(text) || (text.length > 800 && !/\s/.test(text))) return;
     if (/^h[1-6]$/.test(kind)) {
-      const level = +kind[1], floor = boxes.at(-1)?.depth || 0;
-      while (path.length > floor && path.at(-1).level >= level) path.pop();
+      // a section or an article is only a wrapper: a heading in it ends an earlier one of its own rank, as it would without it.
+      // what a menu or a panel holds stays in there, and so does a first-rank heading, which many pages give to every section
+      let wall = boxes.length - 1; if (kind !== 'h1') while (wall >= 0 && /^(?:section|article)$/.test(boxes[wall].tag)) wall--;
+      const level = +kind[1], floor = Math.min(boxes.at(-1)?.depth || 0, wall < boxes.length - 1 ? wall >= 0 ? boxes[wall].depth : 0 : Infinity);
+      while (path.length > floor && path.at(-1).level >= level) path.pop(); for (const b of boxes) b.depth = Math.min(b.depth, path.length);
       const up = path.map(p => p.text), home = path.at(-1)?.at ?? -1; path.push({ level, text: text.slice(0, 140), at: blocks.length });
       push({ kind: 'h', level, text, path: up, home }); headed = said;
       return;
@@ -79,7 +88,8 @@ export function fromHtml(html) {
     for (const c of row) { carry(); once.push(c.text, ...Array(c.span - 1).fill(null)); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
     carry();
     if (!cells.some(Boolean)) return;
-    const wide = cells.length > 1 && new Set(cells).size === 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
+    // one cell over all columns. two cells that say the same are two
+    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
 const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
     if (isHead && cells.length > 1) t.named = true;
@@ -97,7 +107,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'video' || tag === 'audio') { note(media, { kind: tag, src: a.src || '', text: a['aria-label'] || a.title || null, caption, poster: a.poster || '', files: [], tracks: [], open: true }); return; }
     if (tag === 'iframe' || tag === 'embed' || tag === 'object') { const src = a.src || a['data-src'] || a.data || ''; if (src) note(media, { kind: 'embed', src, text: a.title || a['aria-label'] || null, caption }); }
   }
-  const n = html.length; let veilEnd = 0;
+  let torn = ''; const n = html.length, sheet = hidingRules(html);
   // the panel of a button that says it opens something is folded up, like a closed <details>
   const opened = new Set([...html.matchAll(/<(?:button|a|summary|div|li|span)\b[^>]*\saria-controls\s*=\s*["']?([^"'>]+)/gi)].flatMap(m => /aria-haspopup/i.test(m[0]) ? [] : m[1].trim().split(/\s+/)));
   const folds = (lt, e) => opened.has(/\sid\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]) || /<button\b[^>]*\saria-expanded\b[^>]*>(?:(?!<button)[^])*<\/button>\s*(?:<\/(?:h[1-6]|div|span|dt)>\s*){0,3}$/i.test(html.slice(Math.max(0, lt - 800), lt));
@@ -111,11 +121,11 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       const before = loose; loose = []; hidden = why; for (const m of inner.matchAll(/<(a|area|img)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) collect(m[1].toLowerCase(), m[0].slice(0, -1), lt + m.index + m[0].length); hidden = '';
       if (/[\p{L}\p{N}]/u.test(text)) asides.push({ text, why, loose }); else for (const x of loose) x.at = Math.max(0, blocks.length - 1); loose = before; i = after; return false; }
     if (rows) { if (t.row.length || t.cell) endRow(t); } else flush();
-    veil = { end, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, down: live ? t.down.map(d => d && { ...d }) : null, edge, main, figure }; veilEnd = after;
+    veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, down: live ? t.down.map(d => d && { ...d }) : null, edge, main, figure };
     if (why === 'until found') folded = true; else hidden = why; return true;
   }
-  function unveil() { path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = false; pre = 0; kind = 'p'; seam = ''; veil = null; i = Math.max(i, 0); }
-  while (i < n) {
+  function unveil() { path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
+  scan: while (i < n) {
     const lt = html.indexOf('<', i);
     if (lt < 0) { buf += html.slice(i); break; }
     if (lt > i) {
@@ -123,7 +133,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (inTitle) title ||= decode(t).replace(/\s+/g, ' ').trim();
       else { if (seam && !pre && /\d$/.test(buf) && /^\d/.test(t)) buf += between(buf, t, seam); seam = ''; buf += t; if (inLink) linkChars += dense(t); }
     }
-    if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); i = e < 0 ? n : e + 3; continue; }
+    if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); if (e < 0) torn = 'in a comment'; i = e < 0 ? n : e + 3; continue; }
     // find the end of the tag, stepping over quoted attribute values
     let e = lt + 1, quote = 0;
     for (; e < n; e++) {
@@ -132,26 +142,26 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     }
     const m = /^<(\/?)([a-zA-Z][\w:-]*)/.exec(html.slice(lt, lt + 40));
     if (!m) { if (html[lt + 1] !== '!' && html[lt + 1] !== '?') { buf += '<'; i = lt + 1; } else i = e + 1; continue; }
-    const close = !!m[1], tag = m[2].toLowerCase();
+    const close = !!m[1], tag = m[2].toLowerCase(); if (e >= n) torn = 'in a tag';
     i = e + 1;
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
-    if (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); unveil(); if (lt < veilEnd) continue; }
-    if (!veil && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e)); if (why === 'hidden attribute' && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
-    if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0) });
+    while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
+    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
+    if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
     // text that is struck out has been taken back
     if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
-    if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e)); collect(tag, html.slice(lt, e), i); hidden = was; }
+    if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e), sheet); collect(tag, html.slice(lt, e), i); hidden = was; }
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
-      const end = findClose(html, tag, i);
+      const end = findClose(html, tag, i); if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
       if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
       if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
-      if (tag === 'math') { const alt = /\balttext="([^"]*)"/.exec(attrs); if (alt) buf += ' ' + alt[1] + ' '; }
+      if (tag === 'math') { const alt = /\balttext="([^"]*)"/.exec(attrs)?.[1] ?? formula(html.slice(i, end), html.slice(Math.max(0, lt - 200), lt)); if (alt) buf += ' ' + alt + ' '; }
       i = html.indexOf('>', end); i = i < 0 ? n : i + 1; continue;
     }
     if (tag === 'title') { inTitle = !close && !title; continue; }
@@ -202,7 +212,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
     if (kind === 'div' || kind === 'section') kind = 'p';
   }
-  flush(); if (veil) unveil(); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
+  const cut = brokenOff(); flush(); while (veil) unveil(); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
   // a question set as plain text (an accordion button, a bold line) names the answer that follows it
   let ask = null, left = 0;
   for (const b of blocks) {
@@ -215,7 +225,15 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"
   let entry = ''; for (const b of blocks) { if (b.kind === 'h') entry = ''; const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || ''); if (s) entry = s[0]; if (entry && !b.label) b.label = entry; }
   for (const x of loose) x.after = blocks.length - 1; settle(false, -1, true); for (const m of media) delete m.open;
-  return { title, desc, blocks, scripts, nojs: tidy(nojs), base, links, media };
+  // a table that breaks off may lack rows as well as cells
+  if (cut && blocks.length) { const z = blocks.at(-1); for (const b of blocks) if (b === z || z.table && b.table === z.table) b.torn = true; }
+  return { title, desc, blocks, scripts, nojs: tidy(nojs), base, links, media, ...(cut ? { cut } : {}) };
+  // does the file end in the middle of something? many pages leave tags open, so an open tag alone proves nothing
+  function brokenOff() {
+    if (torn) return torn; if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; } if (tables.length) return 'in a table';
+    const tail = decode(html.slice(html.lastIndexOf('>') + 1)).trim(), top = holds.at(-1)?.tag; if (!top || !/[\p{L}\p{N}]/u.test(tail) || /[.!?…:;)\]"”’'»]$/.test(tail)) return '';
+    return html.toLowerCase().includes('</' + top) || /[.!?]\s+\S/.test(tail) || holds.some(h => MUST_CLOSE.has(h.tag)) ? 'in a sentence' : '';
+  }
 }
 // "--compressed", "28" or "Maximum length of a string" on a line of its own, with its explanation in the lines below
 function nameTerms(blocks) {
@@ -230,10 +248,23 @@ function nameTerms(blocks) {
 }
 // why nobody sees an element until something is done about it. a closed <details> is not hidden: it shows what to click. html and
 // body are left out, because pages blank themselves for the moment until their styles arrive
-function concealed(tag, text) {
-  if (tag === 'template') return /\sshadowrootmode\b/i.test(text) ? '' : 'template'; if (tag !== 'dialog' && !/hidden|display|popover/i.test(text) || tag === 'html' || tag === 'body') return '';
+function concealed(tag, text, sheet) {
+  if (tag === 'template') return /\sshadowrootmode\b/i.test(text) ? '' : 'template'; const ruled = sheet && sheet.may.test(text); if (tag !== 'dialog' && !ruled && !sheet?.tags.has(tag) && !/hidden|display|popover/i.test(text) || tag === 'html' || tag === 'body') return '';
   const a = attrs(text); if (tag === 'dialog') return 'open' in a ? '' : 'closed dialog'; if ('hidden' in a) return /^until-found$/i.test(a.hidden) ? 'until found' : 'hidden attribute'; if ('popover' in a) return 'closed popover';
-  const last = name => [...(a.style || '').matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+)', 'gi'))].at(-1)?.[1].toLowerCase(); return last('display') === 'none' ? 'display:none' : last('visibility') === 'hidden' ? 'visibility:hidden' : '';
+  const last = name => [...(a.style || '').matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+)', 'gi'))].at(-1)?.[1].toLowerCase(); const own = ruled || sheet?.tags.has(tag) ? sheet.of(tag, a) : {}, said = (name) => /!\s*important/.test(own[name] || '') ? own[name] : last(name) || own[name] || ''; return /^none/.test(said('display')) ? 'display:none' : /^hidden/.test(said('visibility')) ? 'visibility:hidden' : '';
+}
+// the rules of the page's own <style> that hide something, as far as they name an element by itself: ".old", "p.note", "#x". a
+// rule that depends on what stands around it, on a state or on the kind of screen is left alone, and so are outside stylesheets
+function hidingRules(html) {
+  if (!/<style\b/i.test(html) || !/display\s*:\s*none|visibility\s*:\s*hidden/i.test(html)) return null; const rules = []; let css = '';
+  for (const m of html.matchAll(/<style\b([^>]*)>([^]*?)<\/style\s*>/gi)) { const media = attrs('<style' + m[1]).media; if (!media || /^\s*(?:all|screen)\s*$/i.test(media)) css += m[2] + '\n'; } css = css.replace(/\/\*[^]*?\*\//g, ' ').replace(/<!--|-->/g, ' ');
+  // the blocks of @media and the like are taken out whole
+  let flat = '', deep = 0, at = false; for (let i = 0; i < css.length && i < 1e6; i++) { const c = css[i]; if (!deep && c === '@') at = true; if (c === '{') { deep++; } if (!at) flat += c; if (c === '}') { deep = Math.max(0, deep - 1); if (!deep) at = false; } else if (c === ';' && !deep) at = false; }
+  for (const m of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { const set = {}; for (const name of ['display', 'visibility']) { const v = [...m[2].matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+(?:\\s*!\\s*important)?)', 'gi'))].at(-1)?.[1].toLowerCase(); if (v) set[name] = v; } if (!Object.keys(set).length) continue;
+    for (const s of m[1].split(',').map(x => x.trim())) { if (!/^(?:[a-z][a-z0-9]*)?(?:[.#][\w-]+)*$/i.test(s) || !s) continue; const tag = /^[a-z][a-z0-9]*/i.exec(s)?.[0].toLowerCase() || '', classes = [...s.matchAll(/\.([\w-]+)/g)].map(x => x[1]), ids = [...s.matchAll(/#([\w-]+)/g)].map(x => x[1]); if (/^(?:html|body)$/.test(tag)) continue; rules.push({ tag, classes, ids, set, rank: ids.length * 1e4 + classes.length * 100 + (tag ? 1 : 0) }); } }
+  const hides = rules.filter(r => r.set.display?.startsWith('none') || r.set.visibility?.startsWith('hidden')); if (!hides.length) return null;
+  const names = [...new Set(hides.flatMap(r => [...r.classes, ...r.ids]))]; rules.sort((a, b) => a.rank - b.rank);
+  return { tags: new Set(hides.filter(r => !r.classes.length && !r.ids.length).map(r => r.tag)), may: names.length ? new RegExp('(?<![\\w-])(?:' + names.join('|') + ')(?![\\w-])') : /$^/, of(tag, a) { const own = (a.class || '').split(/\s+/), out = {}; for (const r of rules) if ((!r.tag || r.tag === tag) && r.classes.every(c => own.includes(c)) && r.ids.every(i => i === a.id)) for (const [k, v] of Object.entries(r.set)) if (!/important/.test(out[k] || '') || /important/.test(v)) out[k] = v; return out; } };
 }
 // where an element ends: at its own closing tag, or where html closes it by itself. [the end of its content, the place after it]
 const ENDS = { li: ['li', 'ul|ol|menu'], dt: ['dt|dd', 'dl'], dd: ['dt|dd', 'dl'], tr: ['tr|tbody|tfoot|thead', 'table'], td: ['td|th|tr|tbody|tfoot', 'table'], th: ['td|th|tr|tbody|tfoot', 'table'], tbody: ['tbody|tfoot|thead', 'table'], thead: ['tbody|tfoot|thead', 'table'], tfoot: ['tbody|tfoot|thead', 'table'], p: ['p|div|ul|ol|dl|table|section|article|aside|nav|header|footer|main|form|fieldset|details|pre|blockquote|figure|hr|h[1-6]', ''] }, BLOCKS = /^(?:p|div|ul|ol|li|dl|dt|dd|table|tr|td|th|section|article|aside|nav|header|footer|main|h[1-6])$/i;
@@ -248,6 +279,7 @@ function endOf(html, tag, from, inline) {
 }
 // the block a "#place" leads to: the name as it is written, or else with its %C3%AD read as letters
 export function spotOf(blocks, name) { if (!name) return -1; let at = blocks.findIndex(b => b.ids?.includes(name)); if (at < 0 && name.includes('%')) { try { const plain = decodeURIComponent(name); at = blocks.findIndex(b => b.ids?.includes(plain)); } catch {} } return at; }
+const MUST_CLOSE = new Set(['div', 'main', 'article', 'section', 'ul', 'ol', 'dl', 'nav', 'aside', 'header', 'footer', 'form', 'details', 'pre', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 const LINKED = new Set(['a', 'area', 'base', 'img', 'source', 'track', 'video', 'audio', 'iframe', 'embed', 'object']);
 const flatText = s => tidy(s.replace(/<(script|style|svg)\b[^]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' '));
 const figcaption = (html, from) => { const end = findClose(html, 'figure', from), m = /<figcaption\b[^>]*>([^]*?)<\/figcaption/i.exec(html.slice(from, Math.min(end, from + 20000))); return { end, text: m ? flatText(m[1]).slice(0, 500) : '' }; };
@@ -390,6 +422,8 @@ export function wantsLogin(page, doc) {
   const open = doc.blocks.some(b => !b.edge && !b.hidden && b.kind !== 'h' && !ABOUT_LOGIN.test(b.text) && (b.cells ? b.cells.filter(Boolean).length > 1 : (b.text.length > 24 && /[.!?…]["”’)]*$/.test(b.text)) || (/\d/.test(b.text) && b.text.length > 11 && !/©|\(c\)|copyright|version/i.test(b.text))));
   return open ? 'beside' : doc.size < 200 || LOGIN.test(doc.title + ' ' + doc.blocks.filter(b => b.kind === 'h').map(b => b.text).join(' ')) || LOGIN.test(page.url || '') ? 'only' : 'beside';
 }
+// nothing for a reader to read: no text, or only a word about loading and scripts
+export const blank = doc => !doc.blocks.some(b => !b.hidden && !b.edge && b.kind !== 'h' && /[\p{L}\p{N}]/u.test(b.text) && b.text !== doc.title && !(b.text.length < 200 && /javascript|(?<!\p{L})(?:loading|načítá\p{L}*|please wait|moment)(?!\p{L})/iu.test(b.text)));
 // 2: a page that is nothing until its script runs. 1: so little text that the script may add some. 0: a page
 export function shell(page, doc) {
   // a page that asks for a password is finished: what is behind it is not for a browser to fetch either

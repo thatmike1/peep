@@ -29,8 +29,8 @@ beforeAll(() => {
     return new Response('', { status: 404 }); } });
   base = `http://localhost:${site.port}`;
 });
-const read = async p => { const c = Bun.spawn([process.execPath, READER, base + p, 'What is the storage limit?'], { env: { ...process.env, WEB_READER_HOME: home }, stdout: 'pipe', stderr: 'pipe' }); const out = await new Response(c.stdout).text(); return { out, exit: await c.exited }; };
-afterAll(async () => { await Bun.spawn([process.execPath, READER, '--stop'], { env: { ...process.env, WEB_READER_HOME: home }, stdout: 'ignore' }).exited; site.stop(true); other.stop(true); await Bun.sleep(300); rmSync(home, { recursive: true, force: true }); });
+const read = async p => { const c = Bun.spawn([process.execPath, READER, base + p, 'What is the storage limit?'], { env: { ...process.env, WEB_READER_HOME: home, WEB_READER_NO_MODEL: '1' }, stdout: 'pipe', stderr: 'pipe' }); const out = await new Response(c.stdout).text(); return { out, exit: await c.exited }; };
+afterAll(async () => { await Bun.spawn([process.execPath, READER, '--stop'], { env: { ...process.env, WEB_READER_HOME: home, WEB_READER_NO_MODEL: '1' }, stdout: 'ignore' }).exited; site.stop(true); other.stop(true); await Bun.sleep(300); rmSync(home, { recursive: true, force: true }); });
 
 test('one owner, one site', () => {
   const same = (a, b) => siteOf('https://' + a) === siteOf('https://' + b);
@@ -59,7 +59,7 @@ test('too much, and too slow, end the read', async () => {
   const before = process.memoryUsage().rss, r = await plain(base + '/bomb'); expect(r.error).toContain('too big'); expect(r.body).toBe(''); expect(process.memoryUsage().rss - before).toBeLessThan(110e6);
   const from = Date.now(), slow = await plain(base + '/drip', { limit: 700 }); expect(slow.error).toBe('timed out'); expect(Date.now() - from).toBeLessThan(1500);
 }, 15000);
-test('an address with a password in it is not read', async () => { const c = Bun.spawn([process.execPath, READER, 'https://me:secret@example.com/', 'What is it?'], { stdout: 'pipe', env: { ...process.env, WEB_READER_HOME: home } }); const t = await new Response(c.stdout).text(); expect(await c.exited).toBe(64); expect(t).not.toContain('secret'); });
+test('an address with a password in it is not read', async () => { const c = Bun.spawn([process.execPath, READER, 'https://me:secret@example.com/', 'What is it?'], { stdout: 'pipe', env: { ...process.env, WEB_READER_HOME: home, WEB_READER_NO_MODEL: '1' } }); const t = await new Response(c.stdout).text(); expect(await c.exited).toBe(64); expect(t).not.toContain('secret'); });
 test('a redirect inside the site is followed, one to another site is not', async () => {
   const a = await read('/near'); expect(a.exit, a.out).toBe(0); expect(a.out).toContain('100 GB');
   const b = await read('/far'); expect(b.exit, b.out).toBe(2); expect(b.out).toContain('another site'); expect(b.out).not.toContain('secret'); expect(leaks).toEqual([]);
@@ -70,7 +70,7 @@ describe.skipIf(!CHROME)('in the browser', () => {
   test('content that lives on another site is a page not read, not "not found"', async () => { const r = await read('/fed'); expect(r.exit, r.out).toBe(2); expect(r.out).toContain('outside the site'); expect(leaks).toEqual([]); }, 20000);
   test('a public name that leads into the local network is not opened', async () => {
     const code = `import { browser } from ${JSON.stringify(import.meta.dir + '/../src/get.js')}; const s = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => (console.log('HIT'), new Response('x')) }); console.log(JSON.stringify(await browser('http://example.com:' + s.port + '/', { resolve: async () => [{ address: '127.0.0.1' }] }))); process.exit()`;
-    const c = Bun.spawn([process.execPath, '-e', code], { env: { ...process.env, WEB_READER_HOME: home }, stdout: 'pipe' }), t = await new Response(c.stdout).text(); expect(t).toContain('private address'); expect(t).not.toContain('HIT');
+    const c = Bun.spawn([process.execPath, '-e', code], { env: { ...process.env, WEB_READER_HOME: home, WEB_READER_NO_MODEL: '1' }, stdout: 'pipe' }), t = await new Response(c.stdout).text(); expect(t).toContain('private address'); expect(t).not.toContain('HIT');
   }, 20000);
   test('a refusal met in the browser is final', async () => { const r = await read('/turned-away'); expect(r.exit, r.out).toBe(2); }, 20000);
   test('the browser gives the same name as the plain request', () => { expect([...names].length, [...names].join('\n')).toBe(1); expect([...names][0]).toContain('web-reader'); });

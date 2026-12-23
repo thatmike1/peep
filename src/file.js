@@ -9,7 +9,10 @@ const MOST = 25e6, big = `is too big to read (over ${MOST / 1e6} MB)`;
 async function bytes(stream, most) { const got = []; let n = 0; for await (const c of stream) { n += c.length; if (n > most) return null; got.push(c); } return Buffer.concat(got); }
 const decode = b => b[0] === 0xff && b[1] === 0xfe ? new TextDecoder('utf-16le').decode(b) : b[0] === 0xfe && b[1] === 0xff ? new TextDecoder('utf-16be').decode(b) : textOf(b, '');
 // what kind of text it is shows in the text, whatever the file is called
-const isHtml = (name, text) => /\.x?html?$/i.test(name) || !/\.(?:md|markdown|txt|text|log|csv|json)$/i.test(name) && /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[^]*?-->\s*)*<(?:!doctype html|html|head|body|title|meta|main|article|section|div|h[1-6]|p|ul|ol|table)\b/i.test(text.slice(0, 5000));
+const NAMES = 'html|head|body|title|meta|link|base|style|script|noscript|template|header|footer|nav|main|article|section|aside|search|hgroup|address|div|h[1-6]|p|ul|ol|li|dl|dt|dd|menu|table|caption|thead|tbody|tfoot|tr|td|th|form|fieldset|legend|label|input|button|select|textarea|details|summary|dialog|figure|figcaption|picture|img|video|audio|iframe|svg|canvas|pre|blockquote|hr|br|a|abbr|b|bdi|cite|code|dfn|em|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|center|font|slot';
+// a piece of a page may begin with any of these, or with some words before its first block
+const OPENS = new RegExp('^\\s*(?:<\\?xml[^>]*>\\s*)?(?:<!--[^]*?-->\\s*)*<(?:!doctype\\s+html|(?:' + NAMES + ')(?=[\\s/>]))', 'i'), TAGGED = /^\s*<(header|footer|nav|main|article|section|aside|div|h[1-6]|p|ul|ol|table)(?:\s[^<>]*)?>[^]*?<\/\1\s*>/im;
+const isHtml = (name, text) => /\.x?html?$/i.test(name) || !/\.(?:md|markdown|txt|text|log|csv|json)$/i.test(name) && (OPENS.test(text.slice(0, 20000)) || TAGGED.test(text.slice(0, 20000)));
 export async function pageFrom(path) {
   const std = path === '-', fail = why => { throw new Error(why); }; let b, url = 'file:///dev/stdin', name = '';
   if (std) { if (process.stdin.isTTY) fail('--file - reads standard input, and nothing is piped in'); b = await bytes(Bun.stdin.stream(), MOST); }

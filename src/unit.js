@@ -48,8 +48,11 @@ export function joined(B, i, j) {
 const BLANKET = /(?<!\p{L})(?:all|every|everyone|everything|any|each|always|never|no|none|free|vš(?:echn\p{L}*|ichni)|každ\p{L}*|vždy|zdarma)(?!\p{L})/iu, AMOUNT = /[$€£¥]\s?\d|\d\s?(?:%|€|£|\$|Kč|USD|EUR|GBP)(?!\p{L})/u, DENIED = /(?<!\p{L})(?:no|not|never|cannot|except|excluded|only|unless|ne(?:lze|smí|platí|ní)|pouze|jen|kromě)(?!\p{L})/iu;
 // a price, a time, an amount
 const RATED = /[$€£¥]\s?\d|\d\s?(?:%|€|£|\$|Kč|USD|EUR|GBP|am|pm)(?!\p{L})|\d[:.]\d\d|(?<!\p{L})(?:free|costs?|charged?|zdarma|stojí)(?!\p{L})/iu;
+// they, it, and what they must or may not do
+const THEY = /(?<!\p{L})(?:they|them|it|its|their|he|she|this|these|ony?|je|ho|ji|jim|tyto)(?!\p{L})/iu, BOUND = /(?<!\p{L})(?:must|may not|cannot|can only|can['’]t|mustn['’]t|not|no|never|only|except|unless|until|outside|forbidden|banned|prohibited|closed|not allowed|have to|has to|musí|nesmí|smí jen|jen|pouze|kromě|zakázán\p{L}*|zavřeno)(?!\p{L})/iu, MANY = /^\W*(?!(?:in|on|at|from|during|between|please|bring|your|our|the|a|an|we|you|take|keep|do|don)(?!\p{L}))\p{L}+s\s+(?:are|can|may|must|have|need|cost)(?!\p{L})/iu;
 const topics = s => new Set((s.replace(/^[-•*\s]+/, '').match(WORD) || []).filter(w => !SMALL.test(w)).slice(0, 4).map(stem));
 // everything that has to be read with block i. each entry: { at, how }
+const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
   if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h', len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
@@ -60,17 +63,24 @@ export function belongings(B, i) {
   for (let j = b.parent, n = 0; j >= 0 && n < 6 && B[j]; j = B[j].parent ?? -1, n++) add(j, 'parent');
   if (b.kind === 'li') for (let j = i + 1; B[j]?.lists && B[j].lists.length > b.lists.length && B[j].lists.includes(b.list); j++) add(j, 'nested');
   if (b.table) { const c = B.findIndex(x => x.of === b.table); if (c >= 0) add(c, 'caption'); }
+  // "maxSize | 25" and in the same place "unit | MB": the figure is not whole without it
+  if (b.cells?.length === 2 && /^\W*-?\d[\d.,\s]*(?:e[+-]?\d+)?\W*$/i.test(b.cells[1])) { const seat = s => s.replace(/[^.]*$/, ''); for (let j = a; j <= z; j++) if (B[j].cells?.length === 2 && UNIT.test(B[j].cells[0]) && seat(B[j].cells[0]) === seat(b.cells[0]) && /\S/.test(B[j].cells[1])) add(j, 'unit'); }
   // before it: "the following claim is false."
   const p = B[a - 1]; if (same(a - 1) && plain(p) && (/:\W*$/.test(p.text) || (AHEAD.test(p.text) && DENIES.test(p.text)))) { const s = sentences(p.text).at(-1); if (/:\W*$/.test(p.text) || AHEAD.test(s)) add(a - 1, DENIES.test(s) ? 'denied' : 'announced'); }
   // a statement that leans on the one before it is not read without it
   const start = sentences(b.text)[0] || ''; if (!b.table && !b.list && b.kind !== 'pre' && b.kind !== 'caption' && leans(start) && same(i - 1) && plain(B[i - 1]) && !found.has(i - 1)) add(i - 1, 'before');
   // right after it, as far as one leans on the other
   const about = b.text.length < 600 ? topics(start) : null, onSame = s => { const t = topics(s); return [...t].slice(0, 3).some(w => [...about].slice(0, 2).includes(w)); };
-  let last = z; for (let j = z + 1; same(j) && plain(B[j]) && !B[j].asks && j <= z + 4; j++) {
+  let last = z; for (let j = z + 1; same(j) && plain(B[j]) && !B[j].asks && j <= z + 7; j++) {
     const first = sentences(B[j].text)[0] || '', back = TAKES_BACK.test(B[j].text);
     if (j === last + 1 && (back || (leans(first) && (TURNS.test(B[j].text) || B[j].text.length < 320)) || (/^\W*(?:notes?|important|warning|caution|exceptions?|pozn\p{L}*|upozornění|výjimk\p{L}*)\b\W/iu.test(first) && TURNS.test(B[j].text)))) { add(j, back ? 'corrected' : 'qualified'); last = j; continue; }
     // the next lines on the very same thing, with a limit or a figure of their own: "weekend parking costs $8"
     if (!b.table && !b.list && j <= z + 2 && first.length < 240 && (TURNS.test(first) || RATED.test(first)) && about && onSame(first)) { add(j, 'related'); continue; }
+    // "in July and August they must stay outside": they are the ones spoken of above, also with a line about something else in
+    // between, as long as that line speaks of nobody
+    if (!b.table && first.length < 300 && THEY.test(first) && BOUND.test(first) && Array.from({ length: j - z - 1 }, (_, k) => B[z + 1 + k]).every(x => found.has(B.indexOf(x)) || !MANY.test(sentences(x.text)[0] || ''))) { add(j, 'qualified'); continue; }
+    // the same thing named again with a limit to it
+    if (!b.table && first.length < 300 && BOUND.test(first) && about && [...about].slice(0, 2).some(w => topics(first).has(w)) && !b.list) { add(j, 'related'); continue; }
     // a few lines further on: it has to point back and turn the meaning
     if (POINTS.test(first) && TURNS.test(first) && first.length < 300) add(j, back ? 'corrected' : 'qualified');
   }

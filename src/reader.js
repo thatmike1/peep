@@ -1,14 +1,16 @@
 // one page read: a question or a view in, text and data out. the command line, the import and the stdio server all come through
 // here, so they fetch, refuse and judge alike. nothing in this file prints or ends the process.
-import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell, spotOf } from './page.js';
+import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell, blank, spotOf } from './page.js';
 import { saved, save, plain, browser, sites, learn } from './get.js';
 import { answer } from './answer.js';
 import { siteOf, within, local } from './site.js';
 import { stem } from './lex.js';
+import { jsonOf, pageOf, pathOf, pick, fields, step, compact, plainOf, exact, isPlain } from './json.js';
+import { select, selector } from './select.js';
 import { parts, parseId, section, outline, find, print, records, evidence, placeOf, placeAt, clean, linksOf, mediaOf } from './view.js';
 
 export const FORMAT = 'web-reader/1', EXIT = { answered: 0, ok: 0, not_found: 1, no_page: 2, partial: 3, uncertain: 3, usage: 64 };
-export const VIEWS = ['text', 'markdown', 'outline', 'find', 'section', 'links', 'media'], OPTIONS = ['url', 'question', 'view', 'rest', 'find', 'section', 'from', 'limit', 'follow', 'more', 'fresh'];
+export const VIEWS = ['text', 'markdown', 'outline', 'find', 'section', 'links', 'media', 'fields', 'field'], OPTIONS = ['url', 'question', 'view', 'rest', 'find', 'field', 'keep', 'remove', 'section', 'from', 'limit', 'follow', 'more', 'fresh'];
 class Wrong extends Error {}
 const wrong = why => { throw new Wrong(why); };
 const tidyAll = x => typeof x === 'string' ? clean(x) : Array.isArray(x) ? x.map(tidyAll) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidyAll(v)])) : x;
@@ -27,21 +29,26 @@ export function addressOf(given) {
   if (SESSION.test(u.pathname + u.search + u.hash)) wrong('the address carries a session or access token, and this reader sends none');
   return { url: /^https?:\/\//i.test(given) ? given : 'https://' + given, host: u.host };
 }
+// the place an address names after its #. an app's own route, or words to highlight, are no place on the page
+const placeIn = url => { const h = new URL(url).hash.slice(1).replace(/:~:.*/, ''); return /^(?:top$|[/!]|$)/i.test(h) || /[=&]/.test(h) ? '' : h; };
 // what was asked for, checked before anything is fetched
 function check(req, file) {
   const r = { ...req }; for (const k of Object.keys(r)) { if (!OPTIONS.includes(k)) wrong(`unknown option ${k}`); if (r[k] === undefined || r[k] === null || r[k] === false) delete r[k]; }
-  for (const k of ['url', 'question', 'view', 'find', 'section', 'from', 'follow']) if (k in r && typeof r[k] !== 'string') wrong(`${k} has to be a text`);
+  for (const k of ['url', 'question', 'view', 'find', 'field', 'keep', 'remove', 'section', 'from', 'follow']) if (k in r && typeof r[k] !== 'string') wrong(`${k} has to be a text`);
   for (const k of ['rest', 'more', 'fresh']) if (k in r && r[k] !== true) wrong(`${k} is either true or left out`);
   if (file) r.url = file.url; if (!r.url?.trim()) wrong('an address is needed'); r.url = r.url.trim(); r.question = (r.question || '').trim();
-  if ('find' in r) r.view ||= 'find'; if ('section' in r && !r.question) r.view ||= 'section'; if (r.question && 'section' in r && r.view === 'section') delete r.view; if (!r.view && !r.question && (r.rest || r.from)) r.view = 'text';
+  if ('find' in r) r.view ||= 'find'; if ('field' in r) r.view ||= 'field'; if ('section' in r && !r.question) r.view ||= 'section'; if (r.question && 'section' in r && r.view === 'section') delete r.view; if (!r.view && !r.question && (r.rest || r.from || r.keep || r.remove)) r.view = 'text';
   if (r.view && !VIEWS.includes(r.view)) wrong(`there is no view ${r.view}: it is one of ${VIEWS.join(', ')}`);
-  const named = 'find' in r && r.view !== 'find' ? 'find' : ''; if (named) wrong(`one view at a time: --${r.view} or --${named}`); if (r.view && 'section' in r && !/^(?:section|text|markdown)$/.test(r.view)) wrong(`one view at a time: --${r.view} or --section`);
+  const named = ['find', 'field'].find(k => k in r && r.view !== k) || ''; if (named) wrong(`one view at a time: --${r.view} or --${named}`); if (r.view && 'section' in r && !/^(?:section|text|markdown)$/.test(r.view)) wrong(`one view at a time: --${r.view} or --section`);
   if (!r.question && !r.view && !r.follow) wrong('a question or a view is needed');
   if (r.question && r.view) wrong(`a view of the page takes no question: leave out --${r.view} or the question`);
   if (r.question && 'limit' in r) wrong('--limit goes with a view of the page, not with a question');
   if (!r.question && r.more) wrong('--more goes with a question. a view goes on with --from');
   if (r.rest && (r.question || !/^(?:text|markdown|links|media)$/.test(r.view) || 'section' in r)) wrong(r.question ? '--rest goes with a view, not with a question' : `--rest goes with --text, --markdown, --links or --media, --${'section' in r ? 'section' : r.view} looks everywhere`);
   if (r.view === 'find' && !r.find?.trim()) wrong('--find needs the words to look for');
+  if (r.view === 'field' && !(r.path = pathOf(r.field || ''))) wrong('--field needs the path of a field, like plans[1].price, plans[].price for all of them, or a["odd name"]. --fields lists them');
+  for (const k of ['keep', 'remove']) if (k in r && !(r.chosen = { ...r.chosen, [k]: selector(r[k]) })[k]) wrong(`--${k} takes simple selectors like main, .note, #fees tr, "a[rel=next]" or "ul > li", with commas between them, and not "${r[k].slice(0, 80)}"`);
+  if (r.chosen && r.follow) wrong('--follow opens another page, and --keep and --remove are about this one');
   if (r.view === 'section' && !('section' in r)) wrong('--section needs an id like k3f9z:12, as --outline and --find print them');
   if ('limit' in r) { if (!/^\d+$/.test(String(r.limit)) || +r.limit < 200) wrong('--limit needs a number of characters, 200 or more'); r.limit = +r.limit; } else r.limit = Infinity;
   r.at = {}; for (const f of ['section', 'from', 'follow']) if (f in r) { const p = parseId(r[f]); const list = f === 'from' && r.view === 'links' ? 'L' : f === 'from' && r.view === 'media' ? 'M' : '', kind = f === 'follow' ? 'L' : list; const mine = p?.link ? 'L' : p?.media ? 'M' : ''; if (list && p?.copy && mine !== list) wrong(`--from goes on in --${r.view} with an id like k3f9z:${list}5, as the cut list named it`); if (!p?.copy || mine !== kind) wrong(f === 'follow' ? '--follow needs the id of a link like k3f9z:L5, as --links prints them' : `--${f} needs an id like k3f9z:12, as --outline and --find print them`); r.at[f] = p; }
@@ -50,50 +57,62 @@ function check(req, file) {
   if (r.follow && (r.at.section || r.at.from)) wrong('--follow opens another page, and ids of this one do not go with it');
   if (file) { if (r.follow) wrong('--follow opens another page, and with --file nothing is fetched'); if (r.fresh) wrong('--fresh fetches again, and with --file nothing is fetched'); r.named = r.at.section || r.at.from || null; return { ...r, url: file.url, host: file.via === 'stdin' ? 'standard input' : 'the file' }; }
   if (r.fresh && (r.at.section || r.at.from)) wrong('an id belongs to a saved copy, so it does not go with --fresh. look the place up again');
-  r.named = r.at.section || r.at.from || null; Object.assign(r, addressOf(r.url)); return r;
+  r.named = r.at.section || r.at.from || null; Object.assign(r, addressOf(r.url)); if (r.question) r.hash = placeIn(r.url); return r;
 }
 
 const PASSING = new Set([0, 404, 410, 500, 502, 504]), refused = r => ({ status: r.page.status, type: 'text', via: r.page.via, refused: r.no, ...(r.page.blocked ? { blocked: r.page.blocked } : {}), body: '' });
 const RANK = { 0: 3, 3: 2, 1: 1 }, rank = r => r.no ? 0 : RANK[r.ans.exit];
-export const copyOf = (url, p) => Bun.hash((/^file:/.test(url) ? 'file' : url) + '\n' + (p.body || '')).toString(36).slice(0, 5);
-function parse(p, url) { const d = p.type === 'html' ? fromHtml(p.body || '') : fromPlain(p.body || '', p.type === 'pdf'); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = fromScripts(d.scripts); d.site = /^file:/.test(url) ? '' : stem(siteOf(url).split('.')[0]); d.size = d.blocks.reduce((a, b) => a + (b.edge || b.hidden ? 0 : b.text.length), 0); return d; }
+// what was chosen of a page is a copy of its own, so no id of the one leads into the other
+export const copyOf = (url, p, r) => Bun.hash((/^file:/.test(url) ? 'file' : url) + '\n' + (p.body || '') + (r?.chosen ? '\n' + JSON.stringify(r.chosen) : '')).toString(36).slice(0, 5);
+const lastOf = url => { if (/stdin$/.test(url) && /^file:/.test(url)) return 'data'; const u = new URL(url), n = u.pathname.split('/').filter(Boolean).at(-1); try { return n ? decodeURIComponent(n) : u.host; } catch { return n; } };
+// the browser shows data in a page of its own, with the text in one <pre>
+const viewed = p => { const m = p.via === 'browser' && /^\s*(?:<!doctype html>)?<html[^>]*><head>[^]{0,600}?<\/head><body[^>]*><pre[^>]*>([^]*?)<\/pre>(?:<div class="json-formatter-container">[^]{0,200}?<\/div>)?\s*<\/body><\/html>\s*$/i.exec(p.body || ''); return m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : null; };
+function parse(p, url) { const data = p.type === 'pdf' ? null : jsonOf(viewed(p) ?? p.body); const d = data ? { ...fromHtml(pageOf(data.root, lastOf(p.url || url))), title: lastOf(p.url || url), json: data.root } : p.type === 'html' ? fromHtml(p.body || '') : fromPlain(p.body || '', p.type === 'pdf'); d.blocks.forEach((b, i) => { b.id = i; }); if (data?.cut) { d.cut = 'inside its data'; const z = d.blocks.at(-1); for (const b of d.blocks) if (b === z || z.table && b.table === z.table) b.torn = true; } d.page = [...d.blocks]; d.data = fromScripts(d.scripts); d.site = /^file:/.test(url) ? '' : stem(siteOf(url).split('.')[0]); d.size = d.blocks.reduce((a, b) => a + (b.edge || b.hidden ? 0 : b.text.length), 0); return d; }
 // the copy an id was printed from, and no other
-function copyNamed(url, id) { const c = saved(url, { any: true }); if (!c || c.refused || copyOf(url, c) !== id.copy) wrong(`copy ${id.copy} of this page is not here any more${c && !c.refused ? ', a newer one took its place' : ''}. look the place up again with --outline, --find or --links`); return c; }
+function copyNamed(url, id, r) { const c = saved(url, { any: true }); if (!c || c.refused || copyOf(url, c, r) !== id.copy) wrong(`copy ${id.copy} of this page is not here any more${c && !c.refused ? ', a newer one took its place, or it was printed with another --keep or --remove' : ''}. look the place up again with --outline, --find or --links`); return c; }
 
 // a question asked of one place: the section with that id, or the one a link points into
-function aim(doc, r) {
-  const at = r.at.section ? r.at.section.at : r.hash ? spotOf(doc.page, r.hash) : null; if (at === null) return {}; if (!doc.page[at]) return r.at.section ? wrong(`there is no ${r.section}: this copy ends at ${r.at.section.copy}:${doc.page.length - 1}`) : { lost: true };
-  return { scope: r.hash ? placeAt(doc.page, at) : section(doc.page, at) };
+function aim(doc, r, page) {
+  // a redirect may name a place of its own, and then that one counts
+  const hash = page.place || r.hash, at = r.at.section ? r.at.section.at : hash ? spotOf(doc.page, hash) : null; if (at === null) return {}; if (!doc.page[at]) return r.at.section ? wrong(`there is no ${r.section}: this copy ends at ${r.at.section.copy}:${doc.page.length - 1}`) : { lost: true };
+  return { scope: !r.at.section ? placeAt(doc.page, at) : section(doc.page, at) };
 }
 // the page for one request. priv.cookie: read with what the user handed over for this one address, and keep nothing of it
 async function visit(r, priv) {
   const { url, host, question } = r, secret = priv.cookie;
   // a login form counts when the page says nothing beside it. that is a matter of the page alone, not of the question
-  const attempt = page => { const doc = parse(page, url); let no = refusal(page, doc); const gate = no ? '' : wantsLogin(page, doc); if (gate === 'only') no = secret ? 'still asks for a login: it did not take what the login file holds' : 'asks for a login';
-    return { page, doc, no, gate, ans: no ? null : question ? answer(doc, question, { ...aim(doc, r), more: r.more, all: priv.all, cap: priv.cap }) : { exit: page.via !== 'browser' && shell(page, doc) === 2 ? 1 : 0 } }; };
-  if (secret) { const c = saved(url); if (c?.refused && !/login/.test(c.refused)) return { ...attempt(c), asked: false, at: c.at }; const got = await plain(url, { cookie: secret }), res = attempt(got); if (!res.no && shell(res.page, res.doc) === 2 && !(question && res.ans.exit === 0)) res.no = 'is empty until its script runs, and a page read with a login is not opened in the browser'; return { ...res, asked: true, at: Date.now() }; }
+  // whether it was served at all, and whether its script still has to run, is a matter of the whole page. what was chosen comes after
+  const husk = (page, doc) => (doc = doc.all || doc).json ? 0 : shell(page, doc), chosen = (page, all) => { if (page.type !== 'html' || all.json) wrong(`--${r.chosen.keep ? 'keep' : 'remove'} chooses elements of an html page, and this one is ${all.json ? 'json' : page.type}`); const s = select(page.body || '', r.chosen), doc = parse({ ...page, body: s.html }, url); if (all.cut) doc.cut = all.cut; else delete doc.cut; if (all.cut && s.tail && doc.blocks.length) doc.blocks.at(-1).torn = true; doc.scripts = []; doc.data = []; return Object.assign(doc, { all, title: all.title, desc: all.desc, base: all.base, count: s.count }); };
+  const attempt = page => { let doc = parse(page, url); let no = refusal(page, doc); const gate = no || doc.json ? '' : wantsLogin(page, doc); if (r.chosen && !no) doc = chosen(page, doc); if (/^fields?$/.test(r.view) && !doc.json && !no && (page.via === 'browser' || !shell(page, doc))) wrong(`--${r.view} reads json, and this page is ${page.type}`); if (gate === 'only') no = secret ? 'still asks for a login: it did not take what the login file holds' : 'asks for a login';
+    return { page, doc, no, gate, ans: no ? null : question ? answer(doc, question, { ...aim(doc, r, page), more: r.more, all: priv.all, cap: priv.cap }) : { exit: page.via !== 'browser' && !page.unrendered && husk(page, doc) === 2 ? 1 : 0 } }; };
+  if (secret) { const c = saved(url); if (c?.refused && !/login/.test(c.refused)) return { ...attempt(c), asked: false, at: c.at }; const got = await plain(url, { cookie: secret }), res = attempt(got); if (!res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0)) res.no = 'is empty until its script runs, and a page read with a login is not opened in the browser'; return { ...res, asked: true, at: Date.now() }; }
   // a file is read as it is. a page that would need its script stays as empty as it came
-  if (priv.file) { if (r.named && copyOf(url, priv.file) !== r.named.copy) wrong(`copy ${r.named.copy} is not what the file holds now. look the place up again with --outline or --find`); const res = attempt(priv.file); const bare = !res.no && shell(res.page, res.doc) === 2 && !(question && res.ans.exit === 0); if (bare && res.doc.size < 60) res.no = 'is empty until its script runs, and a file is read without running anything'; else if (bare && !question) res.ans.exit = 0; return { ...res, asked: true, at: Date.now(), still: bare }; }
-  let copy = r.named ? copyNamed(url, r.named) : saved(url);
+  if (priv.file) { if (r.named && copyOf(url, priv.file, r) !== r.named.copy) wrong(`copy ${r.named.copy} is not what the file holds now. look the place up again with --outline or --find`); const res = attempt(priv.file); const bare = !res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0); if (bare && blank(res.doc.all || res.doc)) res.no = 'is empty until its script runs, and a file is read without running anything'; else if (bare && !question) res.ans.exit = 0; return { ...res, asked: true, at: Date.now(), still: bare }; }
+  let copy = r.named ? copyNamed(url, r.named, r) : saved(url);
   // trouble on this machine is not the page's answer. older copies kept it as if it were
   if (copy?.refused && /is not installed|could not convert|^timed out/.test(copy.refused)) copy = null;
   let res = copy && attempt(copy), asked = false;
+  // a page kept without its script having run is tried again, and is not fetched again for that
+  const again = copy?.unrendered && !r.named && !r.fresh && !res.no && res.ans.exit !== 0;
   // a server that said no is not asked twice. a file with nothing in it said nothing
-  if (!res || (r.fresh && (!res.no || /^sent /.test(res.no)))) {
-    asked = true; res = sites()[host] === 'browser' ? null : attempt(await plain(url));
+  if (again || !res || (r.fresh && (!res.no || /^sent /.test(res.no)))) {
+    if (!again) { asked = true; res = sites()[host] === 'browser' && !/^fields?$/.test(r.view) ? null : attempt(await plain(url)); }
     // the browser is for a page that was served and is empty until its script runs. a refusal ends here
-    const empty = res && !res.no ? shell(res.page, res.doc) : 0;
+    const empty = res && !res.no ? husk(res.page, res.doc) : 0;
     if (!res || (empty && res.ans.exit !== 0)) {
       const b = attempt(await browser(url));
       if (!b.no && !b.page.error && (!res || b.doc.size > res.doc.size * 1.5)) learn(host, 'browser');
       if (!res) res = b;
       else if (!b.no && rank(b) >= rank(res)) res = b;
       else if (b.no && !b.page.error && res.ans.exit === 1) res = b;
+      // the browser on this machine failed, and that says nothing about the page. what the server sent is still there to be read
+      else if (empty === 2 && b.page.error && !blank(res.doc.all || res.doc) && (question ? res.ans.exit === 3 : true)) res = attempt({ ...res.page, unrendered: b.page.error });
       else if (empty === 2 && res.ans.exit !== 0) res = { ...b, no: b.no || 'is empty until its script runs' };
     }
     // copies are kept, and so is a refusal, so that the next question does not knock again. trouble on the way is not a refusal
     if (!res.no) save(url, res.page); else if (!res.page.passing && !PASSING.has(res.page.status)) save(url, refused(res));
   }
+  if (res.page.unrendered && !res.no) { if (question && res.ans.exit === 1) res = { ...res, no: `is empty until its script runs, and the script could not be run here (${String(res.page.unrendered).slice(0, 120)})` }; else res = { ...res, still: res.page.unrendered }; }
   return { ...res, asked, at: asked || !res.page.at ? Date.now() : res.page.at };
 }
 
@@ -115,52 +134,57 @@ export async function read(request, priv = {}) {
     if (r.follow) {
       const l = follow(r), step = { link: l.from, label: l.label, page: r.url }, next = { ...r, follow: undefined, at: {}, named: null };
       // a link within the page opens that place of the same copy
-      if (l.kind === 'here') { if (r.question || r.view) return run({ ...next, hash: r.question ? new URL(l.address).hash.slice(1) : '', named: { copy: r.at.follow.copy } }, step); if (l.target < 0) return run({ ...next, view: 'text', named: { copy: r.at.follow.copy } }, step); return run({ ...next, view: 'section', section: `${r.at.follow.copy}:${l.target}`, named: { copy: r.at.follow.copy }, at: { section: { copy: r.at.follow.copy, at: l.target, skip: 0 } } }, step); }
-      const to = addressOf(l.address); return run({ ...next, ...to, ...(r.view ? {} : { hash: new URL(to.url).hash.slice(1).replace(/^top$/i, '').replace(/:~:.*/, '') }), ...(r.question || r.view ? {} : { view: 'text' }) }, step);
+      if (l.kind === 'here') { if (r.question || r.view) return run({ ...next, hash: r.question ? placeIn(l.address) : '', named: { copy: r.at.follow.copy } }, step); if (l.target < 0) return run({ ...next, view: 'text', named: { copy: r.at.follow.copy } }, step); return run({ ...next, view: 'section', section: `${r.at.follow.copy}:${l.target}`, named: { copy: r.at.follow.copy }, at: { section: { copy: r.at.follow.copy, at: l.target, skip: 0 } } }, step); }
+      const to = addressOf(l.address); return run({ ...next, ...to, ...(r.view ? {} : { hash: placeIn(to.url) }), ...(r.question || r.view ? {} : { view: 'text', land: true }) }, step);
     }
     const { url, host, question } = r, { page, doc, no: verdict, gate, ans, asked, at, still } = await visit(r, priv);
-    const secret = !!priv.cookie, B = doc.page, name = copyOf(url, page), id = i => secret ? null : name + ':' + i, final = page.url || url;
-    let no = verdict; if (!no && !question && ans.exit === 1) no = 'is empty until its script runs'; if (!no && !question && !B.length) no = 'came out empty, without any text';
-    source = { requested: url, final, title: no ? '' : doc.title || '', description: no ? '' : doc.desc || '', type: page.type || '', http: priv.file ? null : page.status || null, via: page.via || '', fetched: new Date(at).toISOString(), age_seconds: Math.max(0, Math.round((Date.now() - at) / 1000)), from_copy: !asked, copy: no || secret ? null : name, ...(via ? { followed: via } : {}), ...(secret ? { login_file: true } : {}) };
+    const secret = !!priv.cookie, B = doc.page, name = copyOf(url, page, r), id = i => secret ? null : name + ':' + i, final = page.url || url;
+    let no = verdict; if (!no && !question && ans.exit === 1) no = 'is empty until its script runs'; if (!no && !question && !B.length && !doc.json && !doc.count) no = 'came out empty, without any text';
+    source = { requested: url, final, title: no ? '' : doc.title || '', description: no ? '' : doc.desc || '', type: doc.json ? 'json' : page.type || '', http: priv.file ? null : page.status || null, via: page.via || '', fetched: new Date(at).toISOString(), age_seconds: Math.max(0, Math.round((Date.now() - at) / 1000)), from_copy: !asked, copy: no || secret ? null : name, ...(via ? { followed: via } : {}), ...(doc.count ? { chosen: { ...(r.keep ? { keep: r.keep } : {}), ...(r.remove ? { remove: r.remove } : {}), ...doc.count } } : {}), ...(secret ? { login_file: true } : {}) };
     const debug = { via: page.via, saved: !asked, status: page.status, size: doc.size, blocks: doc.blocks.length, data: doc.data.length, blocked: page.blocked, ...(ans?.debug || {}) }, done = (...a) => ({ ...result(...a), ...(secret ? {} : { debug }) });
     // the browser stays on the page's site. a page that is empty because of that was not read
-    const outside = page.blocked?.slice(0, 3).join(', '), elsewhere = outside && (no || ans.exit === 1 || (!question && doc.size < 700)) ? ` Its content comes from ${outside}, outside the site, and was not requested.` : '';
+    const whole = doc.all || doc, outside = page.blocked?.slice(0, 3).join(', '), elsewhere = outside && (no || ans.exit === 1 || (!question && whole.size < 700)) ? ` Its content comes from ${outside}, outside the site, and was not requested.` : '';
     const noPage = why => done('no_page', source, { error: why }, 'NO PAGE: ' + why);
     if (no) return noPage(`${host} ${no}.${!asked && !/no such/.test(no) ? ' Not asked again, this is the reply from a few minutes ago.' : ''}${elsewhere}`);
-    if (elsewhere && doc.size < 700) return noPage(`${host} came out nearly empty.${elsewhere}`);
+    if (elsewhere && whole.size < 700) return noPage(`${host} came out nearly empty.${elsewhere}`);
     // a form beside public text: what it guards may hold the answer, so its absence here proves nothing
     if (question && gate === 'beside' && ans.exit === 1) return noPage(`${host} asks for a login. The part of the page that everybody sees does not answer this, ${say('--text')} shows it.`);
-    const partly = still ? 'the script of this page may add more. a file is read without running it' : outside ? `part of this page comes from ${outside}, outside the site, and was not requested` : '', guarded = gate === 'beside' ? 'this page also has a login form. what is behind it was not read' : '';
+    const partly = still ? priv.file ? 'the script of this page may add more. a file is read without running it' : `the script of this page may add more, and it could not be run here (${String(still).slice(0, 120)})` : outside ? `part of this page comes from ${outside}, outside the site, and was not requested` : '', torn = doc.cut ? `the page breaks off ${doc.cut}, so something may be missing at its end` : '', guarded = gate === 'beside' ? 'this page also has a login form. what is behind it was not read' : '';
 
+    // a selector that fits nothing has chosen nothing, and the rest of the page is not read in its place
+    const words = [r.keep && `--keep ${r.keep}`, r.remove && `--remove ${r.remove}`].filter(Boolean).join(' '), idle = doc.count?.removed === 0 ? `nothing matches --remove ${r.remove}, so nothing was taken out` : '';
+    if (doc.count?.kept === 0) return done(torn || still && !priv.file ? 'partial' : 'not_found', source, { ...(question ? { question, parts: [] } : { view: r.view, next: null }), notes: [partly, torn].filter(Boolean) }, say(`${torn || still && !priv.file ? `[PARTIAL: ${torn || partly}]\n` : ''}NOT FOUND: nothing on "${doc.title || host}" matches --keep ${r.keep}. The rest of the page was not read`));
+    const scoped = [idle, doc.count && (r.keep || !idle) ? `only ${r.keep ? `what matches --keep ${r.keep}` : 'the rest of the page'} was read${r.remove && !idle ? `, without what matches --remove ${r.remove}` : ''}` : ''].filter(Boolean).map(say);
     if (question) {
-      const heads = ans.exit === 1 ? outline(B, B.map((b, i) => i).filter(i => !B[i].edge && B[i].level < 4)).slice(0, 20).map(h => ({ id: id(h.at), text: h.text })) : null, L = linksOf(doc, final);
+      const miss = ans.status === 'not_found' || !ans.units.some(u => u.passages.length), heads = miss ? outline(B, B.map((b, i) => i).filter(i => !B[i].edge && B[i].level < 4)).slice(0, 20).map(h => ({ id: id(h.at), text: h.text })) : null, L = linksOf(doc, final);
       // when it is not the whole answer, how to look at the page around it. a complete answer is left as the page has it
       // after a miss: where the page comes closest, one place of each section
-      const near = ans.exit !== 1 ? [] : [...new Map((ans.near || []).map(i => [B[i].home ?? -1, i])).values()].slice(0, 3).map(i => ({ id: id(i), path: placeOf(B, i, id, final).path, text: B[i].text.length > 200 ? B[i].text.slice(0, B[i].text.lastIndexOf(' ', 200)) + ' …' : B[i].text }));
-      const spot = !secret && ans.exit === 3 && [...ans.units].sort((a, b) => (a.state === 'full') - (b.state === 'full')).flatMap(u => u.passages).find(p => p.id !== undefined), look = spot ? say('; around it: --section ') + id(spot.id) + ']' : ans.exit === 1 && B.length ? `\n[${near.length && !secret ? `nearest, though none of it answers: ${near.map(n => `${say('--section')} ${n.id}${n.path.length ? ` (${n.path.at(-1).slice(0, 60)})` : ''}`).join(', ')}; or ` : 'to look yourself: '}${say('--outline, --find "words"')}]` : '', own = ans.exit === 3 ? ans.text.replace(/\n\[[^\n]*\]$/, say) : ans.text;
-      const notes = [elsewhere || still ? partly : '', ans.exit ? guarded : ''].filter(Boolean);
-      return done(ans.status, source, { question, notes: [partly, guarded].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) }))), ...(heads ? { sections: heads, nearest: near } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : ''), ans.exit);
+      const near = !miss ? [] : [...new Map((ans.near || []).map(i => [B[i].home ?? -1, i])).values()].slice(0, 3).map(i => ({ id: id(i), path: placeOf(B, i, id, final).path, text: B[i].text.length > 200 ? B[i].text.slice(0, B[i].text.lastIndexOf(' ', 200)) + ' …' : B[i].text }));
+      const spot = !secret && ans.exit === 3 && [...ans.units].sort((a, b) => (a.state === 'full') - (b.state === 'full')).flatMap(u => u.passages).find(p => p.id !== undefined), look = spot ? say('; around it: --section ') + id(spot.id) + ']' : miss && B.length ? `\n[${near.length && !secret ? `nearest, though none of it answers: ${near.map(n => `${say('--section')} ${n.id}${n.path.length ? ` (${n.path.at(-1).slice(0, 60)})` : ''}`).join(', ')}; or ` : 'to look yourself: '}${say('--outline, --find "words"')}]` : '', own = ans.exit === 3 ? ans.text.replace(/\n\[[^\n]*\]$/, say) : ans.text;
+      const notes = [elsewhere || still ? partly : '', ans.exit ? guarded : '', ans.exit ? torn : '', ...(ans.exit ? scoped : idle ? [scoped[0]] : [])].filter(Boolean);
+      return done(ans.status, source, { question, notes: [partly, guarded, torn, ...scoped].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) }))), ...(heads ? { sections: heads, nearest: near } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : ''), ans.exit);
     }
 
     // the page itself
-    if (r.hash) { const spot = spotOf(B, r.hash); if (spot >= 0) { r.at = { section: { copy: name, at: spot, skip: 0 } }; r.view = 'section'; r.section = id(spot); } }
+    if (r.land && (page.place || r.hash)) { const spot = spotOf(B, page.place || r.hash); if (spot >= 0) { r.at = { section: { copy: name, at: spot, skip: 0 } }; r.view = 'section'; r.section = id(spot); } }
     const { limit } = r, md = r.view === 'markdown', part = r.at.section, what = part ? 'section' : r.view, { isMain, left, size } = parts(B), every = B.map((b, i) => i), from = r.at.from?.at ?? 0, skip = r.at.from?.skip || 0;
-    for (const f of ['section', 'from']) if (r.at[f] && !(what === 'links' || what === 'media' ? true : B[r.at[f].at])) wrong(`there is no ${r[f]}: this copy ends at ${id(B.length - 1)}`);
+    for (const f of ['section', 'from']) if (r.at[f] && !(/^(?:links|media|fields?)$/.test(what) ? true : B[r.at[f].at])) wrong(`there is no ${r[f]}: this copy ends at ${id(B.length - 1)}`);
     const days = s => s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' days', title = doc.title || host;
     const when = `${secret ? '' : `copy ${name}, `}${priv.file ? 'read' : 'fetched'} ${source.fetched.slice(0, 16).replace('T', ' ')} UTC${priv.file ? ' from this machine, nothing fetched' : asked ? secret ? ' with a login file, not kept' : '' : `, ${days(source.age_seconds)} ago`}`, head = `${title}\n${final}\n[${when}]\n\n`;
     const matter = `---\ntitle: ${JSON.stringify(title)}\nurl: ${JSON.stringify(final)}\n${doc.desc ? `description: ${JSON.stringify(doc.desc)}\n` : ''}fetched: ${source.fetched}\n${secret ? '' : `copy: ${name}\n`}---\n\n`;
     const nf = n => n.toLocaleString('en-US'), quote = s => /^[\w.:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`, mark = priv.all ? ['--json'] : [];
+    const picks = ['keep', 'remove'].flatMap(k => r[k] ? ['--' + k, quote(r[k])] : []);
     // the call that goes on from a cut
-    const onward = (n, opts) => { const to = id(n.at) + (n.skip ? '+' + n.skip : ''); return { to, call: say([...opts, '--from', to, ...(limit < Infinity ? ['--limit', limit] : [])].join(' ')) }; };
-    const finish = (exit, more, text) => done(exit === 1 ? 'not_found' : exit ? 'partial' : 'ok', source, { view: what === 'text' && r.rest ? 'rest' : what === 'text' ? 'page' : what === 'markdown' ? r.rest ? 'rest' : 'page' : what, notes: [partly, guarded].filter(Boolean), ...more }, text + [partly, guarded].filter(Boolean).map(n => `\n[${n}]`).join(''));
+    const onward = (n, opts) => { const to = id(n.at) + (n.skip ? '+' + n.skip : ''); return { to, call: say([...opts, ...picks, '--from', to, ...(limit < Infinity ? ['--limit', limit] : [])].join(' ')) }; };
+    const finish = (exit, more, text) => { const open = torn || (still && !priv.file ? partly : ''); if (open && exit === 1) text = `[PARTIAL: ${open}]\n${text}`; const lead = open && exit === 1; if (open) exit = 3; return done(exit === 1 ? 'not_found' : exit ? 'partial' : 'ok', source, { view: what === 'text' && r.rest ? 'rest' : what === 'text' ? 'page' : what === 'markdown' ? r.rest ? 'rest' : 'page' : what, notes: [partly, guarded, torn, ...scoped].filter(Boolean), ...more }, text + [open && !lead ? 'PARTIAL: ' + open : '', open === partly ? '' : partly, guarded, ...scoped].filter(Boolean).map(n => `\n[${n}]`).join('')); };
 
     if (/^(?:text|markdown|section)$/.test(what)) {
       const inside = part ? section(B, part.at) : every, only = r.rest, veiled = part && B[part.at].hidden;
       if (r.at.from && !inside.includes(from)) wrong(`${r.from} is not in the section of ${r.section}`);
       const list = inside.filter(i => i >= from && (part ? veiled || !B[i].hidden : only ? !isMain(B[i]) : isMain(B[i]))), start = list[0] === from ? skip : 0;
       if (skip && start && skip >= (B[from].lay || B[from].text).length) wrong(`${r.from} starts past the end of that passage`);
-      if (!list.length) return finish(1, { blocks: [], next: null }, `NOT FOUND: ${only ? 'this page has nothing beside its main part' : r.at.from ? 'nothing of that comes after ' + r.from : 'this page has no text'}${from || only || !doc.data.length ? '' : '. its scripts hold data that a question can reach'}`);
-      const L = linksOf(doc, final), got = print(B, list, { md, limit, skip: start }), own = records(B, list, id, isMain, { skip: start, next: got.next }), blocks = secret ? own : own.map(b => { const at = +b.id.split(':')[1], l = L.map((x, i) => x.at === at ? id('L' + i) : '').filter(Boolean); return l.length ? { ...b, links: l } : b; });
+      if (!list.length) return finish(1, { blocks: [], next: null }, `NOT FOUND: ${only ? 'this page has nothing beside its main part' : r.at.from ? 'nothing of that comes after ' + r.from : doc.count && B.some(b => b.hidden) ? `what was chosen is hidden on the page, ${say('--rest')} prints it` : doc.count ? 'what was chosen has no text' : 'this page has no text'}${from || only || !doc.data.length ? '' : '. its scripts hold data that a question can reach'}`);
+      const L = linksOf(doc, final), anchors = md && !secret ? new Map() : null; if (anchors) for (const l of L) if (l.at >= 0) anchors.set(l.at, [...(anchors.get(l.at) || []), l]); const got = print(B, list, { md, limit, skip: start, links: anchors }), own = records(B, list, id, isMain, { skip: start, next: got.next }), blocks = secret ? own : own.map(b => { const at = +b.id.split(':')[1], l = L.map((x, i) => x.at === at ? id('L' + i) : '').filter(Boolean); return l.length ? { ...b, links: l } : b; });
       const opts = [...(part ? ['--section', r.section] : []), ...(only ? ['--rest'] : []), ...(md ? ['--markdown'] : priv.all ? mark : part ? [] : ['--text'])], cut = got.next, next = cut && onward(cut, opts);
       const over = part ? null : { characters: only ? size : left, page_data: doc.data.length }, unseen = part && !veiled ? inside.filter(i => B[i].hidden).length : 0;
       const notes = next ? [`PARTIAL: cut at ${nf(limit)} characters, it goes on with ${next.call}`] : [over?.characters ? `left out: ${nf(over.characters)} characters ${say(only ? 'of the main part (--text)' : 'of menus, forms and the like (--rest)')}` : '', unseen ? `${unseen} hidden passages of this section are not printed (${say('--rest')})` : '', over?.page_data && !only ? 'data inside its scripts is not printed, a question can reach it' : ''].filter(Boolean);
@@ -180,6 +204,15 @@ export async function read(request, priv = {}) {
       const hits = find(B, every, r.find), total = hits.reduce((a, h) => a + h.count, 0), squash = s => s.replace(/\s+/g, ' ').toLowerCase(), raw = !hits.length && squash(page.body || '').includes(squash(r.find.trim()));
       return listing('matches', hits, h => { const p = spot(h.at).path.at(-1); return `${pre(h.at)}${tag(B[h.at])}${p && B[h.at].kind !== 'h' ? '# ' + p + ' | ' : ''}${h.text}${h.through ? ` (runs on to ${id(h.through)})` : ''}${h.count > 1 ? ` (${h.count} times)` : ''}`; }, h => ({ id: id(h.at), ...(h.through ? { through: id(h.through) } : {}), count: h.count, text: h.text, ...spot(h.at), ...shown(B[h.at]) }), { find: r.find, count: total, in_source: raw || !!hits.length }, ['--find', quote(r.find), ...mark], `"${r.find}" is not in the text of "${title}".${raw ? ' It does stand in the source of the page, in its markup, an attribute or a script.' : ''}`, limit < Infinity ? limit : 6000);
     }
+    if (what === 'fields') { const n = x => x.size === undefined ? '' : ` of ${nf(x.size)}${x.count > 1 ? ' in all' : ''}`;
+      return listing('fields', fields(doc.json).map((x, at) => ({ ...x, at })), x => `${x.path}  ${x.types.join(' or ')}${n(x)}${x.of > x.count ? `, in ${nf(x.count)} of ${nf(x.of)}` : x.count > 1 ? `, ${nf(x.count)} times` : ''}${x.example !== null && x.example !== undefined ? `, like ${x.example.length > 60 ? x.example.slice(0, 60) + ' …' : x.example}` : ''}`, ({ at, example, ...x }) => ({ ...x, ...(example !== null ? { example: example.length > 200 ? example.slice(0, 200) + ' …' : example } : {}) }), {}, ['--fields', ...mark], '', limit < Infinity ? limit : 12000); }
+    if (what === 'field') {
+      const { found, missing } = pick(doc.json, r.path), one = found.length === 1 && !isPlain(found[0].n) && found[0].n.e.length ? found[0] : null, room = limit < Infinity ? limit : 12000, list = (one ? one.n.e.map(([k, n]) => ({ path: step(one.path, k), n })) : found).map((x, at) => ({ path: x.path || '.', n: x.n, at }));
+      const gap = missing[0], at_ = gap && (gap.at || 'the top'), why = !gap ? `${r.field} is an empty list` : gap.type === 'array' ? /\]$/.test(gap.path) && /^\[\d+\]$/.test(gap.path.slice(gap.at.length)) ? `${at_} has ${nf(gap.size)} entries, so there is no ${gap.path}` : `${at_} is a list of ${nf(gap.size)}. ${gap.at}[0] is its first entry and ${gap.at}[] means all of them` : gap.type === 'object' ? `there is no ${gap.path}. ${at_} has ${gap.names.length ? gap.names.slice(0, 40).join(', ') + (gap.names.length > 40 ? ` and ${gap.names.length - 40} more` : '') : 'no fields'}` : `${at_} is a ${gap.type}, with nothing inside it`;
+      const leaf = r.path.at(-1)?.key, others = !found.length && typeof leaf === 'string' ? fields(doc.json).filter(f => f.path !== '.' && pathOf(f.path)?.at(-1)?.key === leaf).map(f => f.path) : [], left = found.length ? missing.map(m => m.path) : [], long = x => compact(x.n).length > room, value = x => long(x) ? compact(x.n).slice(0, room) + ' …' : compact(x.n), big = list.some(long);
+      const res = listing('values', list, x => `${x.path}: ${value(x)}`, x => ({ path: x.path, type: x.n.t, ...(long(x) ? { cut: true, raw: value(x) } : { value: plainOf(x.n), ...(exact(x.n) ? {} : { raw: compact(x.n) }) }) }), { field: r.field, count: list.length, ...(one ? { of: { path: one.path || '.', type: one.n.t } } : {}), omitted: left }, ['--field', quote(r.field), ...mark], why + (others.length ? `. A field of that name is at ${others.slice(0, 5).join(', ')}` : ''), room);
+      const tail = [left.length ? `left out in ${nf(left.length)} of ${nf(left.length + found.length)} places: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ' …' : ''}` : '', big ? `PARTIAL: a value is longer than ${nf(room)} characters. name a field inside it, or raise ${say('--limit')}` : ''].filter(Boolean); if (!tail.length) return res;
+      const text = res.text + tail.map(t => `\n[${t}]`).join(''); return big && !res.exit ? { ...res, exit: 3, status: 'partial', text, data: { ...res.data, exit: 3, status: 'partial' } } : { ...res, text }; }
     // links and pictures have numbers of their own
     const isLink = what === 'links', all = (isLink ? linksOf(doc, final) : mediaOf(doc, final)).map((x, i) => ({ ...x, n: i })), mine = all.filter(x => r.rest ? !isMain(x) : isMain(x)), others = all.length - mine.length, letter = isLink ? 'L' : 'M', ref = n => secret ? null : `${name}:${letter}${n}`;
     // the same link again right after itself, or further down, is one line
@@ -189,7 +222,7 @@ export async function read(request, priv = {}) {
     const start = r.at.from ? rows.filter(x => x.n >= from) : rows, sized = start.map(x => ({ ...x, at0: x.at })), room = limit < Infinity ? limit : 12000, fit = []; let used = 0; for (const x of sized) { const n = lineOf(x).length + 1; if (fit.length && used + n > room) break; used += n; fit.push(x); }
     const key = what, rem = sized[fit.length], word = isLink ? 'links' : 'pictures, films or sounds', elsewhere_ = others ? `${nf(others)} more ${say(r.rest ? `in the main part (--${what})` : `in menus, footers and the like (--${what} --rest)`)}` : '';
     if (!fit.length) return finish(1, { [key]: [], left_out: others, next: null }, `NOT FOUND: ${r.at.from ? 'nothing after ' + r.from : `no ${word} in ${r.rest ? 'the rest' : 'the main part'} of "${title}"`}${elsewhere_ ? '. ' + elsewhere_ : ''}`);
-    const to = rem && ref(rem.n), tail = rem ? say(`\n[PARTIAL: ${nf(sized.length - fit.length)} more, --${what}${r.rest ? ' --rest' : ''}${priv.all ? ' --json' : ''} --from ${to}${limit < Infinity ? ' --limit ' + limit : ''}]`) : `${isLink && !secret ? `\n[${priv.file ? 'a file is read offline: read an address to open it' : `open one: ${say('--follow ID')}`}${elsewhere_ ? '; ' + elsewhere_ : ''}]` : elsewhere_ ? `\n[${elsewhere_}]` : ''}`;
+    const to = rem && ref(rem.n), tail = rem ? say(`\n[PARTIAL: ${nf(sized.length - fit.length)} more, --${what}${r.rest ? ' --rest' : ''}${priv.all ? ' --json' : ''} ${[...picks, '--from'].join(' ')} ${to}${limit < Infinity ? ' --limit ' + limit : ''}]`) : `${isLink && !secret ? `\n[${priv.file ? 'a file is read offline: read an address to open it' : doc.count ? 'read an address to open it' : `open one: ${say('--follow ID')}`}${elsewhere_ ? '; ' + elsewhere_ : ''}]` : elsewhere_ ? `\n[${elsewhere_}]` : ''}`;
     return finish(rem ? 3 : 0, { [key]: fit.map(shape), left_out: others, next: to || null }, head + fit.map(lineOf).join('\n') + tail);
   }
 }

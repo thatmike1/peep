@@ -36,7 +36,8 @@ export function otherRole(asked, said) {
 const SIDES = ['weight weigh weighs weighed heavy mass hmotnost váha váží', 'height high tall altitude elevation výška vysoký vysoká', 'width wide breadth broad šířka široký', 'depth deep hloubka hluboký', 'length long délka dlouhý', 'size dimensions dimension large big measures velikost rozměry', 'price cost costs fee charge cena stojí poplatek', 'speed fast velocity rychlost', 'temperature teplota', 'capacity holds kapacita', 'age old věk', 'diameter průměr', 'volume objem', 'area rozloha'].map(l => new Set(l.split(' ')));
 // said of the whole thing they are one another's kin: a size may be given as height by width
 const KIN = new Set(['1:5', '2:5', '3:5', '4:5', '5:11', '5:9', '5:12', '5:13', '9:12', '5:5']);
-const sidesIn = t => { const w = new Set((t.toLowerCase().match(WORD) || [])); return SIDES.map((s, i) => [...s].some(x => w.has(x)) ? i : -1).filter(i => i >= 0); };
+// "how long" may ask for time, and a battery holds a charge that costs nothing
+const sidesIn = t => { t = t.replace(/(?<!\p{L})(?:full|single|one|per|each|a|on|battery|to|recharge\p{L}*)\s+charge(?!\p{L}|s? (?:of )?\p{Sc})/giu, ' ').replace(/(?<!\p{L})how long(?=\s+(?:does|do|did|will|can|until|before|after|is .*(?:open|valid|kept)))/giu, ' '); const w = new Set((t.toLowerCase().match(WORD) || [])); return SIDES.map((s, i) => [...s].some(x => w.has(x)) ? i : -1).filter(i => i >= 0); };
 export function otherMeasure(asked, said) { const a = sidesIn(asked), s = sidesIn(said); return a.length === 1 && s.length > 0 && !s.includes(a[0]) && !s.some(x => KIN.has(`${Math.min(a[0], x)}:${Math.max(a[0], x)}`) && a[0] === 5) ? [...SIDES[a[0]]][0] : ''; }
 
 // "from Harbor to Ridge" is another trip than "from Ridge to Harbor"

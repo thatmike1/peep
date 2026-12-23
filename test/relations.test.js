@@ -1,10 +1,10 @@
 // what a statement means depends on what stands around it. each control has a twin: the same words where they do answer, and
 // where a heading, an empty cell, another row, a lapsed price or another subject means they do not.
-import { test, expect } from 'bun:test';
-import { fromHtml } from '../src/page.js';
-import { answer } from '../src/answer.js';
+import { test, expect, describe } from 'bun:test';
+import { apart, MODES } from './apart.js';
 
-const ask = (html, question) => { const d = fromHtml('<title>Guide</title>' + html); d.data = []; d.size = 5000; return answer(d, question); };
+for (const mode of MODES) describe(mode.name, () => {
+const { answer } = apart(mode), ask = (html, question) => answer('<title>Guide</title>' + html, question, 5000);
 // name, page, question, exit codes that are right, and what has to be printed with it
 const PAIRS = [
 ['anc+','<h1>Facts</h1><h2>Canal</h2><h3>Locks</h3><p>Boats may use the upper lock at night.</p>','May boats use the upper lock at night?',[0],['Facts','upper lock']],
@@ -47,7 +47,7 @@ const PAIRS = [
 ['bk1','<p>Advance booking is essential.</p>','Do I have to reserve in advance?',[0,3],['booking']],
 ['bk2','<p>The guide book lists every advance in glass making.</p>','Do I need to book ahead?',[1,3],[]],
 ];
-for (const [name, html, q, exits, has] of PAIRS) test(`${name}: ${q}`, () => { const r = ask(html, q); expect(exits, r.text).toContain(r.exit); if (r.exit !== 1) for (const x of has) expect(r.text).toContain(x); });
+for (const [name, html, q, exits, has] of PAIRS) test(`${name}: ${q}`, async () => { const r = await ask(html, q); expect(exits, r.text).toContain(r.exit); if (r.exit !== 1) for (const x of has) expect(r.text).toContain(x); });
 
 // page, question, exit codes that are right, and what has to be printed with it
 const MORE = [
@@ -115,7 +115,7 @@ const MORE = [
 ['<table><tr><th>Place<th>Heat</tr><tr><td>Surface of the Sun<td>5778 K</tr></table>','How hot is the surface of the Sun?',[0],['5778 K']],
 ['<p>It saved us a lot of money.</p><p>Mira Holt, Co-Founder of Larkfield</p>','Who founded the storage company?',[1,3],[]],
 ];
-for (const [html, q, exits, has] of MORE) test(`${q} ${html.slice(0, 40)}`, () => { const r = ask(html, q); expect(exits, r.text).toContain(r.exit); if (r.exit !== 1) for (const x of has) expect(r.text).toContain(x); });
+for (const [html, q, exits, has] of MORE) test(`${q} ${html.slice(0, 40)}`, async () => { const r = await ask(html, q); expect(exits, r.text).toContain(r.exit); if (r.exit !== 1) for (const x of has) expect(r.text).toContain(x); });
 
 // 3: must not pass for an answer. a text: must be printed
 const TRAPS = [
@@ -135,12 +135,12 @@ const TRAPS = [
 ['<p>The museum opened in 1931. The annex was closed in 1988.</p>','When was the annex opened?',3],
 ['<p>Kids under 6 travel free with an adult.</p>','Do kids under 12 travel free?',3]
 ];
-for (const [html, q, want] of TRAPS) test(`trap: ${q}`, () => { const r = ask('<h1>Guide</h1>' + html, q); if (want === 3) expect(r.exit, r.text).not.toBe(0); else expect(r.text).toContain(want); });
+for (const [html, q, want] of TRAPS) test(`trap: ${q}`, async () => { const r = await ask('<h1>Guide</h1>' + html, q); if (want === 3) expect(r.exit, r.text).not.toBe(0); else expect(r.text).toContain(want); });
 
-test('a reason never calls a word absent that the passage shows', () => {
-  const r = ask('<h1>Harbour</h1><p>The harbour has six gates. Ferries sail from the north pier.</p>', 'When do ferries sail from the harbour?'); expect(r.exit, r.text).not.toBe(0); expect(r.text).not.toMatch(/not mention[^\]]*(?:ferries|sail)/);
-  expect(ask('<h1>Harbour</h1><p>The harbour opens at six.</p>', 'When does the harbour open?').exit).toBe(0);
-  const s = ask('<h1>Harbour</h1><p>The harbour opens at six sites.</p>', 'When does the harbour open?'); expect(s.exit, s.text).toBe(3); expect(s.text).toContain('a time or a date');
+test('a reason never calls a word absent that the passage shows', async () => {
+  const r = await ask('<h1>Harbour</h1><p>The harbour has six gates. Ferries sail from the north pier.</p>', 'When do ferries sail from the harbour?'); expect(r.exit, r.text).not.toBe(0); expect(r.text).not.toMatch(/not mention[^\]]*(?:ferries|sail)/);
+  expect((await ask('<h1>Harbour</h1><p>The harbour opens at six.</p>', 'When does the harbour open?')).exit).toBe(0);
+  const s = await ask('<h1>Harbour</h1><p>The harbour opens at six sites.</p>', 'When does the harbour open?'); expect(s.exit, s.text).toBe(3); expect(s.text).toContain('a time or a date');
 });
 
 // what the source's own structure settles: hidden parts, archives, spans over columns, ranges, neighbours without a space between
@@ -226,9 +226,10 @@ const BUILT = [
 ['<h1>Limits</h1><p>Free accounts may upload 5 files a day. Paid accounts have no limit.</p>','How many files can paid accounts upload?',[0,3],['no limit']],
 ['<h1>Weather hut</h1><p>Wind of 90 km/h was measured in 1998, the record since 1950.</p>','When was the record wind measured?',[0,3],['1998']],
 ];
-for (const [html, q, exits, has, not = []] of BUILT) test(`${q} ${html.slice(0, 40)}`, () => {
-  const r = ask(html, q), printed = r.text.split('\n').slice(1).filter(l => !/^(?:# |\[|…|NOT|Sect)/.test(l)), data = r.units.flatMap(u => u.passages.flatMap(p => p.lines.map(l => l.text)));
+for (const [html, q, exits, has, not = []] of BUILT) test(`${q} ${html.slice(0, 40)}`, async () => {
+  const r = await ask(html, q), printed = r.text.split('\n').slice(1).filter(l => !/^(?:# |\[|…|NOT|Sect)/.test(l)), data = r.units.flatMap(u => u.passages.flatMap(p => p.lines.map(l => l.text)));
   expect(exits, r.text).toContain(r.exit); if (r.exit !== 1) for (const x of has) expect(r.text).toContain(x); for (const x of not) expect(r.text).not.toContain(x);
   // text and data hold the same lines
   if (r.exit !== 1) for (const l of printed) expect(data.some(d => d.includes(l.replace(/^\s*- /, ''))), l).toBe(true);
+});
 });
