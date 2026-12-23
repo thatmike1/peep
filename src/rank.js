@@ -42,6 +42,8 @@ export function weigh(ix, part, lang) {
     if (t.id && t.strict && !t.cased && /^[\p{L}_$][\w$]*(?:(?:\.|::|#)[\p{L}_$][\w$]*)+$/u.test(t.word) && !B.some(b => hasId(b.low, t.key))) { const [, own, last] = /^(.*?)(?:\.|::|#)([^.:#]+)$/.exec(t.key); if (last.length > 2 && [ix.title, ...B.filter(b => b.kind === 'h').slice(0, 3).map(b => b.text)].some(x => hasId(x.toLowerCase(), own.split(/[.:#]+/).at(-1))) && B.some(b => hasId(b.low, last))) t.key = last; }
     // SSO on the question, Single Sign-On on the page
     if (t.id && !t.strict && t.word.length > 2 && !B.some(b => hasId(b.low, t.key))) { const re = new RegExp('\\b' + [...t.word].map(c => c + '[\\p{L}]*').join('[ -](?:of |and |the )?') + '\\b', 'u'); const hit = B.map(b => re.exec(b.text)?.[0]).find(Boolean); if (hit) t.alias = hit.toLowerCase(); }
+    // "what ID do I need": papers, unless the page has an ID
+    if (t.id && t.word === 'ID' && !B.some(b => hasId(b.low, 'id'))) { t.id = t.strict = t.name = false; t.key = 'identity'; }
     t.near = new Map(); let df = 0; const add = (s, c) => { if (c > (t.near.get(s) || 0)) t.near.set(s, c); df = Math.max(df, stems.get(s).df * c); };
     // TEXT on a page that writes both TEXT and text
     if (t.id && !t.strict && !t.cased && /^\p{Lu}{3,}$/u.test(t.word) && !new RegExp(`\\p{Lu}{2,} ${t.word}\\b|\\b${t.word} \\p{Lu}{2,}`, 'u').test(part.text) && B.filter(b => hasCaps(b.text, t.word)).length > 2) t.caps = true;
@@ -58,6 +60,9 @@ export function weigh(ix, part, lang) {
         // unsupported answers "not supported", and never "supported"
         if (s.length > t.key.length && s.endsWith(t.key) && /^(?:un|in|im|non|dis)$/.test(s.slice(0, -t.key.length))) { if (part.neg) add(s, 1); continue; }
         // "what would be uploaded without sending anything": who uses both words means two things
+        // wifi and Wi-Fi, the widest and wide
+        if (/-/.test(t.key + s) && s.replace(/-/g, '') === t.key.replace(/-/g, '')) { add(s, 1); continue; }
+        if (/\p{L}{3}est$/u.test(t.key) && s === stem(t.key.slice(0, -3) + 'e') && !/^(?:lat|near|inter|for|requ|hon|mod|harv|conqu|sugg|cont|prot|dig|inv|arr)est$/.test(t.key)) { add(s, .85); continue; }
         if (syn.has(s) && part.terms.some(x => x !== t && x.key === s && !x.soft)) continue;
         if (syn.has(s) && !(t.name && !foreign && t.id !== true)) { add(s, .8); continue; }
         if (!(closed(t.key) && !foreign)) { const f = sameFamily(t.key, s, slavic); if (f) { add(s, f); continue; } }
@@ -146,7 +151,7 @@ export function shortlist(ix, part, size = 48) {
   part.entries = new Set(terms.filter(t => t.id && t.strict && !t.soft && B.some(b => (b.kind === 'dt' || b.kind === 'h') && !b.edge && entry(b.text, t.cased) === (t.cased ? t.word : t.key))).map(t => t.key));
   const scored = [];
   B.forEach((b, i) => {
-    if (b.head || (b.kind === 'h' && !(part.kind && /\d/.test(b.text) && isKind(part, b.text)))) return;
+    if (b.head || b.beside || (b.kind === 'h' && !(part.kind && /\d/.test(b.text) && isKind(part, b.text)))) return;
     const inside = part.kind && b.path.length && /\d/.test(b.path.at(-1)) && isKind(part, b.path.at(-1));
     const near = b.path.length ? m(b.path.at(-1)) : none, up = b.path.length > 1 ? m(b.path.slice(0, -1).join('\n')) : none, label = b.label ? m(b.label) : none;
     const same = j => B[j] && B[j].under === b.under, short = b.text.length < 60, a = same(i - 1) ? own[i - 1] : none, a2 = same(i - 2) ? own[i - 2] : none, z = same(i + 1) ? own[i + 1] : none;

@@ -2,6 +2,7 @@
 // alone, without looking at the question, so every way of printing an answer can share it. a unit knows its statement, where it
 // stands, and what belongs to it: a line that announces it, a correction, a condition, an exception, a footnote.
 import { sentences, WORD, stem } from './lex.js';
+import { spotOf } from './page.js';
 
 // a sentence that cannot be read without the one before it
 export const LEANS = /^\W*(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they|you do)|in (?:this|that|such|these) cases?|then|here|for (?:this|that)|(?:default|maximum|minimum)(?:s|ed)?(?= (?:is|are|to|value)\b|:)|the (?:latter|former|same|above|reasons?|causes?|aim|purpose|result|default|maximum|minimum|limit|value|price|cost|fee|exceptions?|rest|others?|remaining|total)(?! (?:limit|size|of the|for the|weight|price|\p{L}+ (?:limit|size)))|also|to (?:this|do (?:this|so|that))|doing (?:so|this|that)|both|neither|either way|however|but|except|excluding|unless|only|although|though|yet|instead|provided|as long as|subject to|not (?:valid|applicable|available|included|for|on|in|during)|excludes?|applies|does not|toto|tato|tento|tyto|tím|tím to|to|ten|ta|v tom|však|ale|avšak|pouze|jen|kromě|s výjimkou|neplatí|jinak|pokud)(?![\p{L}])/iu;
@@ -85,7 +86,7 @@ export function belongings(B, i) {
   // "free*": the note under the same mark, or the one the mark links to
   const own = [b.text, ...(b.table ? B.filter(x => x.table === b.table && x.head).map(x => x.text) : [])].join('\n');
   for (const m of own.matchAll(MARK)) { const mark = m[1]; for (let j = z + 1; j < B.length && j < z + 400; j++) if (B[j].kind !== 'h' && B[j].text.startsWith(mark) && !/^[*†‡§¹²³⁴-⁹]/u.test(B[j].text.slice(mark.length)) && B[j].text.length < 900) { add(j, 'footnote'); break; } }
-  for (const id of b.notes || []) { const j = B.findIndex(x => x.ids?.includes(id)); if (j >= 0 && !CITES.test(B[j].text) && B[j].text.length < 900) add(j, 'footnote'); }
+  for (const id of b.notes || []) { const j = spotOf(B, id); if (j >= 0 && !CITES.test(B[j].text) && B[j].text.length < 900) add(j, 'footnote'); }
   // what belongs to it may itself be taken back
   for (const j of [...found.keys()]) if (found.get(j) === 'qualified' && same(j + 1) && plain(B[j + 1]) && TAKES_BACK.test(B[j + 1].text)) add(j + 1, 'corrected');
   return [...found].map(([at, how]) => ({ at, how })).sort((x, y) => x.at - y.at);

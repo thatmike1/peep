@@ -62,6 +62,7 @@ function kindOf(q) {
   if (/^\s*(?:since |until |from )?(when|kdy)\b/i.test(q)) return { kind: 'date', strict: /^\s*(?:when\s+(?:was|were|did|had|\p{L}+ed|wrote|made|built|won)(?!\p{L})|kdy\s+(?:byl|vznik|zem|se\s+(?:stal|narod)))/iu.test(q) };
   if (/\b(?:what|which|how much)\b.*\buptime\b/i.test(q)) return { kind: 'either', of: ['percent', 'duration'], strict: true };
   // the noun asked for: "what is the storage limit", "which rust version", "at what altitude"
+  if (/\b(?:which|what) nationality\b|\bwhat (?:is|was) \S+ nationality\b/i.test(q)) return { kind: 'country', strict: true, attr: 'nationality' };
   if (/\b(?:which|what) country\b|\bcountry of origin\b|v (?:jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*) zemi/iu.test(q)) return { kind: 'country', strict: true, attr: 'country' };
   // "what do I pay for a boat" is a price
   if (/^\s*what\s+(?:do|does|did|will|would|must|should)\s+(?:\S+\s+){1,4}?(?:pay|cost)\b(?!\s+(?:with|by|in)\b)/i.test(q)) return { kind: 'money', strict: true };

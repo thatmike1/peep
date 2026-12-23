@@ -1,13 +1,14 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
-import { index, weigh, shortlist, matcher, find } from './rank.js';
+import { index, weigh, shortlist, matcher, find, isKind } from './rank.js';
 import { gather, describe, content, sections, kindName } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
-import { belongings, MOCK, STALE } from './unit.js';
+import { contest } from './contest.js';
+import { belongings, MOCK, STALE, subject, leans } from './unit.js';
 import { line, bullet } from './view.js';
 import { vacant } from './claim.js';
-import { stem, WORD, KINDS } from './lex.js';
+import { stem, WORD, KINDS, sentences } from './lex.js';
 
 const RANK = { full: 2, partial: 1, none: 0 };
 // how near a runner-up has to come to be printed as well: at most `gap` behind the best passage, no more than `more` of them, and only while
@@ -30,13 +31,24 @@ function settle(ix, parts, before) {
     let top = null; for (const e of p.tried) { e.pull = pull(e); if (!top || ((e.state !== 'none') - (top.state !== 'none') || worth(e) + e.pull - worth(top) - top.pull) > 0) top = e; } now[k] = top; });
   return parts.map((p, k) => result(ix, p, now[k]));
 }
+// nothing answered: the statement that carries most of the question, when one stands out
+function closest(ix, f, room) {
+  // a near miss without any figure, where a figure was asked for, has to stand up to it as well
+  const bare = f.state === 'partial' && f.part.kind && f.part.strict && ![...f.ev.lines.values(), ...(f.ev.also || []).flatMap(e => [...e.lines.values()])].some(l => isKind(f.part, l));
+  if (f.state !== 'none' && !bare || f.gone || f.part.side) return f; const c = contest(ix, f.part); f.near = c.near; if (!c.winners.length || bare && c.winners.some(i => f.ev.lines.has(i))) return f;
+  const evs = c.winners.map(i => f.part.tried?.find(e => e.at === i) || gather(ix, f.part, i, room)).filter(Boolean); if (!evs.length) return f;
+  const [best, ...also] = evs.map(e => ({ ...e, state: 'partial' })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
+}
 function result(ix, part, best) {
   if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
   if (!best) return { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
   const { B } = ix, near = e => e.score + (e.pull || 0);
+  // a figure of the right kind in a sentence that names none of the things asked about is about something else
+  const things = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && !part.terms[k].wide && part.match?.(ix.title)[k] < .7), said = (s, least) => { const h = part.match(s); return things.some(k => h[k] >= least); };
+  const onIt = e => { const b = B[e.at]; return !part.kind || !part.strict || !things.length || !!b.cells || !!b.list || said([b.path.at(-1) || '', b.label || ''].join('\n'), .7) || sentences(b.text).some((s, j, S) => isKind(part, s) && (said(s, .7) || (j && said(S[j - 1], .7)))); };
   // when other passages come close, the best one is a guess: print them too, as far as they are short
   const also = []; if (best.state !== 'none' && !best.cell) { let left = CLOSE.room - total(best); const seen = new Set(best.lines.keys());
-    for (const e of part.tried.sort((a, b) => near(b) - near(a))) { if (e === best || also.length >= CLOSE.more || near(e) < near(best) - CLOSE.gap) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
+    for (const e of part.tried.sort((a, b) => near(b) - near(a))) { if (e === best || also.length >= CLOSE.more || near(e) < near(best) - CLOSE.gap || !onIt(e)) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
   best.also = also; return whole(ix, { part, ...best, ev: best });
 }
 // a statement is never printed without what the page says to correct, limit or explain it. when that is more than fits, the
@@ -135,29 +147,64 @@ const dataBlocks = doc => { const out = [];
   return out; };
 
 // all: evidence for a program. the size of a printed answer is no limit there
-// the page without its hidden parts. places inside it are renumbered
-function inSight(blocks) { const map = new Map(); let n = 0; blocks.forEach((b, i) => { if (!b.hidden) map.set(i, n++); }); const shift = blocks.findIndex(b => b.home !== undefined), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x; return blocks.filter(b => !b.hidden).map(b => ({ ...b, ...(b.home !== undefined ? { home: to(b.home) } : {}), ...(b.parent >= 0 ? { parent: to(b.parent) } : {}) })); }
-export function answer(doc, question, { more, all, cap } = {}) {
+// some of the blocks of a page, and some more after the ones they stand with. places inside it are renumbered
+function arrange(blocks, keep, extra = new Map()) {
+  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x;
+  for (const x of extra.get(-1) || []) out.push({ ...x }); blocks.forEach((b, i) => { if (keep(b, i)) { map.set(i, out.length); out.push({ ...b }); } for (const x of extra.get(i) || []) out.push({ ...x }); });
+  for (const b of out) { if (b.home !== undefined) b.home = to(b.home); if (b.parent >= 0) b.parent = to(b.parent); } return out;
+}
+// what pictures are said to show, each with the text it stands with. a page that says it only there still says it
+function pictures(doc, blocks) {
+  const out = new Map(), shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), said = new Set(blocks.map(b => b.text.toLowerCase()));
+  (doc.media || []).forEach((m, n) => { const text = (m.text || '').replace(/\s+/g, ' ').trim(); if (m.hidden || (text.match(WORD) || []).length < 3 || /\.(?:jpe?g|png|gif|webp|svg)$/i.test(text) || said.has(text.toLowerCase())) return; said.add(text.toLowerCase());
+    const i = m.at >= 0 ? m.at + shift : -1, b = blocks[i], heads = b ? b.kind === 'h' ? [...b.path, b.text] : b.path : []; out.set(i, [...(out.get(i) || []), { kind: 'p', text, picture: n, id: b?.id, path: heads, home: b ? b.kind === 'h' ? i - shift : b.home : -1, edge: !!m.edge, main: !!m.main, link: 0 }]); });
+  return out;
+}
+// a question about one place of the page: that place, and what the page says elsewhere to limit it. the answer of the whole page
+// is given when the place has none, but not as if it stood there
+export function answer(doc, question, { scope, lost, ...o } = {}) {
+  const off = (r, why) => r.exit === 1 ? r : { ...r, exit: 3, status: r.exit === 3 ? r.status : 'uncertain', text: r.text + `\n[UNCERTAIN: ${why}]`, units: r.units.map(u => u.state === 'none' ? u : { ...u, state: 'partial', why: [...u.why, why] }) };
+  if (lost) return off(once(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
+  if (!scope) return once(doc, question, o);
+  // whoever points at a place knows what it is about: the headings above it are said of every line in it
+  const all = index({ ...doc, blocks: doc.page.map(b => ({ ...b })) }).B, inside = new Set(scope), beside = new Set(scope.flatMap(i => belongings(all, i).map(x => x.at)).filter(i => !inside.has(i)));
+  const near = once({ ...doc, desc: '', data: [], media: (doc.media || []).filter(m => inside.has(m.at)), blocks: arrange(doc.page, (b, i) => inside.has(i) || beside.has(i)).map(b => beside.has(b.id) ? { ...b, beside: true } : b.kind === 'h' || b.label || !b.path.length ? b : { ...b, label: b.path.join(' > ') }) }, question, o);
+  if (near.exit === 0 && borrowed(near, question)) return { ...off(near, 'what was asked about stands only in a heading further up, and this names something else'), scope: 'section' };
+  if (near.exit !== 1) return { ...near, scope: 'section' }; const far = once(doc, question, o); return { ...off(far, 'it stands outside the part of the page that was asked about'), scope: far.exit === 1 ? 'section' : 'page' };
+}
+// "the kennel is £5" under day tickets > dogs: the headings above lend a line their words, but not when it has a subject of its own
+function borrowed(r, question) {
+  const of = s => new Set((s.match(WORD) || []).map(stem)), asked = of(question);
+  return r.units.some(u => u.passages.some(p => { const l = p.lines.find(l => l.role === 'answer'); if (!l) return false; const here = of(l.text + '\n' + (p.place.at(-1) || '')), up = of(p.place.slice(0, -1).join('\n')); if (![...asked].some(w => up.has(w) && !here.has(w))) return false;
+    const S = sentences(l.text), told = S.filter(s => /\d/.test(s)); return !(told.length ? told : S).some(s => { const x = subject(s); return !x || /^\d/.test(x) || leans(s) || asked.has(stem(x)) || of(p.place.at(-1) || '').has(stem(x)); }); }));
+}
+function once(doc, question, { more, all, cap } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
-  let ix, found;
+  let ix, found, gross = 0;
   const run = () => {
     ix = index(doc); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) > .6;
     const parts = parseQuestion(question); for (const p of parts) for (const x of [p, ...(p.each || [])]) weigh(ix, x, lang); found = [];
     for (let k = 0; k < parts.length; k++) if (parts[k].side) { const own = p => p.side.map(t => p.terms.find(x => x.key === t.key)), [a, b] = [own(parts[k]), own(parts[k + 1])]; Object.assign(parts[k], { side: a, other: b }); Object.assign(parts[k + 1], { side: b, other: a }); found.push(...compare(ix, [parts[k], parts[k + 1]], room)); k++; } else { let z = k; while (parts[z + 1] && !parts[z + 1].side) z++; found.push(...solve(ix, parts.slice(k, z + 1), room, found.at(-1)?.ev)); k = z; }
+    gross = found.reduce((a, x) => a + RANK[x.state], 0);
+    // what nobody sees on the page may be left over, or meant for later. it is shown for what it is, and never settles a question
+    for (const f of found) if (f.ev && f.state !== 'none') { const why = [...new Set([...f.ev.lines.keys()].map(j => ix.B[j].hidden).filter(Boolean))]; if (why.length) { f.state = 'partial'; f.doubts = [...new Set([...(f.doubts || []), `it is hidden on the page (${why.join(', ')})`])]; } }
     return parts;
   };
   // what the page keeps out of sight, the inside of a template, is read when nothing in sight answers
-  const all_ = doc.blocks, hid = all_.some(b => b.hidden); if (hid) doc.blocks = inSight(all_);
-  let parts = run();
+  const given = doc.blocks, hid = given.some(b => b.hidden); if (hid) doc.blocks = arrange(given, b => !b.hidden);
+  let parts = run(); const rate = f => f.reduce((a, x) => a + RANK[x.state], 0), full = () => found.every(f => f.state === 'full');
+  // then what its pictures are described with
+  let all_ = given; if (!full()) { const extra = pictures(doc, doc.blocks); if (extra.size) { const before = { found, parts, ix, blocks: doc.blocks }; doc.blocks = arrange(doc.blocks, () => true, extra); const p2 = run(); if (rate(found) > rate(before.found)) { parts = p2; if (hid) all_ = arrange(given, () => true, pictures(doc, given)); } else { ({ found, ix } = before); parts = before.parts; doc.blocks = before.blocks; } } }
   if (hid) { const seen = doc.blocks, before = { found, parts, ix }; doc.blocks = all_; const near = f => f.state === 'partial' && f.part.kind && !f.gaps.some(g => f.part.terms.some(t => t.word === g)) && [...f.ev.lines.values()].some(l => (f.part.of || [f.part.kind]).some(k => KINDS[k]?.(l))), sum = f => f.reduce((a, x) => a + RANK[x.state], 0);
-    let p2 = null; if (!found.every(f => f.state === 'full') && !found.some(near)) p2 = run(); if (p2 && sum(found) > sum(before.found)) parts = p2; else { ({ found, ix } = before); parts = before.parts; doc.blocks = seen; } }
+    let p2 = null, ahead = false; if (!found.every(f => f.state === 'full') && !found.some(near)) { p2 = run(); ahead = gross > sum(before.found); }
+    if (p2 && ahead) parts = p2; else { ({ found, ix } = before); parts = before.parts; doc.blocks = seen; } }
   if (!found.every(f => f.state === 'full')) {
     const list = dataList(doc, parts, more ? 12000 : 3000); if (list) return { found: true, ...list, debug: { data: true } };
     // text that only exists in the page's scripts is read after its visible text, never before it
     const extra = dataBlocks(doc); if (extra.length) { const before = { found, parts, ix }, blocks = doc.blocks; doc.blocks = [...blocks, ...extra]; const p2 = run(); const sum = f => f.reduce((a, x) => a + RANK[x.state], 0); if (sum(found) <= sum(before.found)) { ({ found, ix } = before); parts = before.parts; doc.blocks = blocks; } else parts = p2; }
   }
-  return write(doc, ix, found, more, all, cap);
+  return write(doc, ix, found.map(f => closest(ix, f, room)), more, all, cap);
 }
 
 // a long title is cut between words, and says so
@@ -165,7 +212,7 @@ const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); ret
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)
-const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, from: b.data ? 'page data' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
+const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, ...(B[e.at].picture >= 0 ? { picture: B[e.at].picture } : {}), place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
 // why a passage is not the answer. a word that stands in the passage for all to see is never called missing
 function reasons(f) {
   const text = [...(f.ev?.lines.values() || [])].join('\n'), low = text.toLowerCase(), gaps = [...new Set(f.gaps || [])], hit = f.part.match && text ? f.part.match(text) : [];
@@ -179,7 +226,7 @@ function write(doc, ix, found, more, all, room) {
   if (!hits.length) {
     const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
-    return { found: false, exit: 1, status: 'not_found', units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length ? ' No mention of: ' + gone.join(', ') + '.' : ' No passage matches the question.'}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
+    return { found: false, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length ? ' No mention of: ' + gone.join(', ') + '.' : ' No passage matches the question.'}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }
   // the passages are completed before anything is printed or handed out, so text and data hold the same lines
   const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };

@@ -20,7 +20,7 @@ export const pages = {
     { q: 'What does --drop do?', exit: [0], has: ['--drop', 'Remove files that are gone'] },
   ] },
   template: { html: page('Singing portraits', `<p>A single picture is enough for a short clip that sings.</p><button>Start</button><template id="fine-print"><h3>Your files</h3><p>Choosing a photo sends it to our server. We keep it for at most a day, in case the crop needs a correction, and a new choice removes it early.</p></template><p>In the finished clip it is your dog that sings.</p>`), ask: [
-    { q: "How long is my dog's photo kept?", exit: [0], has: ['at most a day', 'photo'] },
+    { q: "How long is my dog's photo kept?", exit: [3], has: ['at most a day', 'photo'] },
   ] },
   endless: { html: page('Club storage', `<p>For ${'returning club members and '.repeat(30)}storage limit is exactly 100 GB per account.</p>`), ask: [
     { q: 'What is the storage limit?', exit: [0, 3], has: ['exactly 100 GB per account', 'returning club members'] },

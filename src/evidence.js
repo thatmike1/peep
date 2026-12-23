@@ -340,6 +340,14 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (state === 'full' && part.yes && b.kind === 'pre' && !b.prose && !part.how) state = 'partial', gaps.push('it in words, only in code');
   // "per night": a price that does not say for how long is not yet that price
   terms.forEach((t, k) => { if (state === 'full' && t.per && Math.max(cov[k], title[k]) < .55) state = 'partial', gaps.push(t.word); });
+  // "how fast does it print" wants a speed, not some other figure of the thing
+  if (state === 'full' && /(?<!\p{L})(?:how fast|jak rychl[eý]\p{L}*)(?!\p{L})/iu.test(part.text) && !/\d[^.]{0,30}?(?:\/|(?<!\p{L})(?:per|an?|each|za|every)\s)\s*(?:s|sec|second|min|minute|h|hour|day|month|m|ms|sekund|hodin)|(?:mph|km\/h|kph|[kmg]bps|fps|rpm|knots?|ms)(?!\p{L})|(?<!\p{L})(?:in|within|takes?|under|less than|za|do)\s+(?:\p{L}+\s+){0,2}\d/iu.test(all)) state = 'partial', gaps.push('a speed');
+  // "how big is the island" is not told by how many live there, unless it is a group of people that is measured
+  if (state === 'full' && /(?<!\p{L})how (?:big|large|small)(?!\p{L})/iu.test(part.text) && !/(?<!\p{L})(?:population|teams?|staff|class|group|company|family|community|army|crew|audience|crowd|market|budget|fee|fine|discount|order|party|list|set|number|share)(?!\p{L})/iu.test(part.text) && /\d[\d.,\s]*(?:\p{L}+\s+)?(?:residents?|inhabitants?|people|persons?|visitors?|members?|years?|days?|hours?|minutes?)(?!\p{L})/iu.test(all) && !part.prefer?.some(k => KINDS[k](all)) && !/\d\s?(?:x|×)\s?\d|\d\s?(?:l|ml|litres?|liters?|gallons?|m[²³]|acres?|hectares?|ha|sq\b|square|cubic|inch\p{L}*|pages?|seats?|rooms?|pixels?|px)(?!\p{L})/iu.test(all)) state = 'partial', gaps.push('a size');
+  // "what does it cost", about the thing the whole page is about: a service that comes with it for nothing is not its price
+  if (state === 'full' && part.kind === 'money' && !needed.some(k => !terms[k].byKind && !terms[k].light) && !KINDS.currency(all) && !/(?<!\p{L})(?:is|are|it['’]s|je|jsou)\s+(?:\p{L}+\s+)?(?:free|gratis|zdarma)(?!\p{L})|^\W*(?:free|gratis|zdarma)(?!\p{L})/iu.test(main)) state = 'partial', gaps.push('a price');
+  // a single room is not told by the price of a double
+  if (state === 'full' && terms.some((t, k) => t.key === 'singl' && cov[k] < .55) && /(?<!\p{L})(?:double|twin|triple|shared|dorm\p{L}*|return|round[- ]trip|family|group|dvoulůžk\p{L}*|zpáteční)(?!\p{L})/iu.test(all)) state = 'partial', gaps.push('single');
   // "and how are they written": the passage has to be about them
   if (state === 'full' && part.refers) { const about = terms.map((t, k) => k).filter(k => terms[k].topic && !terms[k].wide && !terms[k].light && title[k] < .8); if (about.length && !about.some(k => cov[k] >= .7)) state = 'partial', gaps.push(...about.slice(0, 2).map(k => terms[k].word)); }
   // a date, a figure: without one the answer is not there, only its surroundings

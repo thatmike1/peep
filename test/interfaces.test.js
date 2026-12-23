@@ -62,7 +62,7 @@ describe('several pages', () => {
   test('keep their order and their own state', async () => {
     const r = await read([base + '/guide/fees.html', base + '/denied', base + '/rules/new/fire', 'How much does a tent cost?', '--json']), j = r.json; expect([r.exit, j.status, j.counts]).toEqual([3, 'mixed', { answered: 1, no_page: 1, not_found: 1 }]); expect(j.pages.map(p => [p.source.requested, p.status])).toEqual([[base + '/guide/fees.html', 'answered'], [base + '/denied', 'no_page'], [base + '/rules/new/fire', 'not_found']]); expect(JSON.stringify(j.pages[0].parts)).toContain('9 euros');
     const t = await read([base + '/guide/fees.html', base + '/denied', '--outline']); expect(t.exit).toBe(3); expect(t.out).toContain(`== 1/2 ${base}/guide/fees.html (exit 0)`); expect(t.out).toContain(`== 2/2 ${base}/denied (exit 2)\nNO PAGE`); expect(t.out.trim()).toEndWith('[2 pages: 1 ok, 1 no page]');
-    expect((await read([base + '/denied', base + '/rules/new/fire', 'How much does a tent cost?'])).exit).toBe(1); expect((await read([base + '/denied', base + '/quiet', '--text'])).exit).toBe(2);
+    expect((await read([base + '/denied', base + '/rules/new/fire', 'How much does a tent cost?'])).exit).toBe(3); expect((await read([base + '/denied', base + '/quiet', '--text'])).exit).toBe(2);
   });
   test('one request at a time for one site, the same page once, and none after it asks for quiet', async () => {
     most = 0; log.length = 0; const all = Array.from({ length: 6 }, (_, i) => `${base}/n${i + 1}`), r = await read([...all, all[0], 'How much does the room cost?', '--json']); expect(r.json.pages.map(p => p.exit)).toEqual(Array(7).fill(0)); expect(most).toBe(1); expect(log.length).toBe(6);

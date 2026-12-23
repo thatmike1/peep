@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // read <address> "<question>": one call, the text on that page that answers it, and an exit code that says how completely.
 // this file only turns the words of a command line into a request and prints what comes back. the reading is in src/reader.js
-import { read, readAll, usage, fault } from './src/reader.js';
+import { read, readAll, usage, fault, noFile } from './src/reader.js';
 import { stop } from './src/get.js';
 import { clean } from './src/view.js';
 import { HELP, TOPICS } from './src/help.js';
@@ -13,29 +13,33 @@ const show = r => out(json ? JSON.stringify(r.data) : r.text, r.exit), wrong = w
 const trouble = e => { const r = fault(secret ? 'something went wrong while reading with a login' : e); console.log(json ? JSON.stringify(r.data) : r.text); process.exit(2); };
 process.on('uncaughtException', trouble); process.on('unhandledRejection', trouble);
 
-const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:text|markdown|rest|outline|links|media|json|check)$/, VALUE = /^--(find|section|from|limit|follow|login)(?:=([^]*))?$/;
+const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:text|markdown|rest|outline|links|media|json|check)$/, VALUE = /^--(find|section|from|limit|follow|login|file)(?:=([^]*))?$/;
 const args = process.argv.slice(2), flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
 for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
   // "read <address> what does --json do": between the words of a question an option is one of its words
-  const next = args[i + 1] ?? '', asked = words.slice(1).filter(w => !isWeb(w)).length, inside = asked > 0 && !given.find && args.slice(i + 1).some(plainWord) && (!v ? NEW.test(a) : v[2] === undefined && (/^(?:find|login)$/.test(v[1]) ? asked > 1 || (args.length > i + 2 && plainWord(args[i + 2])) : !/\d/.test(next)));
+  const next = args[i + 1] ?? '', asked = words.slice(1).filter(w => !isWeb(w)).length, inside = asked > 0 && !given.find && args.slice(i + 1).some(plainWord) && (!v ? NEW.test(a) : v[2] === undefined && (/^(?:find|login|file)$/.test(v[1]) ? asked > 1 || (args.length > i + 2 && plainWord(args[i + 2])) : !/\d/.test(next)));
   if (KNOWN.test(a) || (NEW.test(a) && !inside)) flags.add(a); else if (v && !inside) { given[v[1]] = v[2] ?? args[++i]; if (given[v[1]] === undefined) given[v[1]] = ''; } else words.push(a); }
 json = flags.has('--json'); secret = 'login' in given;
 const has = f => flags.has('--' + f);
 if (has('help') || flags.has('-h')) await out(TOPICS[words[0]] || HELP);
 if (has('check') && !words.length) await show((await import('./src/check.js')).check());
-if (has('stop') && !words.length) await out(await stop() ? 'browser closed' : 'no browser was running');
+if (has('stop') && !words.length && !('file' in given)) await out(await stop() ? 'browser closed' : 'no browser was running');
 // the addresses come first, then the question. a second address has to be written out in full
-let n = words.length ? 1 : 0; while (n && n < words.length && isWeb(words[n])) n++;
+const local = 'file' in given; let n = words.length && !local ? 1 : 0; if (local && words.some(isWeb)) await wrong('--file reads what is on this machine, so it takes no address'); while (n && n < words.length && isWeb(words[n])) n++;
 const urls = words.slice(0, n), rest = words.slice(n), question = rest.join(' ').trim(), odd = rest.some(a => /\s/.test(a.trim())) && rest.find(a => /^--?[a-z][\w-]*$/i.test(a));
 if (odd) await wrong(`unknown option ${odd}, see --help`);
-const views = ['text', 'markdown', 'outline', 'links', 'media', 'find', 'section'].filter(v => has(v) || v in given), bare = json && urls.length && !question && !views.length && !has('rest') && !('from' in given) && !('follow' in given);
-if (!urls.length || (!question && !views.length && !has('rest') && !['from', 'follow'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
+const views = ['text', 'markdown', 'outline', 'links', 'media', 'find', 'section'].filter(v => has(v) || v in given), bare = json && (urls.length || local) && !question && !views.length && !has('rest') && !('from' in given) && !('follow' in given);
+if ((!urls.length && !local) || (!question && !views.length && !has('rest') && !['from', 'follow'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
 if (has('text') && has('markdown')) await wrong('either --text or --markdown');
 const only = views.filter(v => v !== 'text' && !(v === 'markdown' && 'section' in given)); if (only.length > 1 || (only.length && has('text') && !('section' in given))) await wrong(`one view at a time: --${views.join(' or --')}`);
-const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, fresh: has('fresh') || undefined };
+const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : 'section' in given && has('text') && question ? 'text' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, fresh: has('fresh') || undefined };
 for (const k of ['find', 'section', 'from', 'limit', 'follow']) if (k in given) request[k] = given[k];
 
 const priv = { all: json };
+if (local) {
+  const clash = ['login', 'follow'].find(k => k in given) || ['fresh', 'stop'].find(has); if (clash) await wrong(`--${clash} is about reading from the web, and with --file nothing is fetched`); if (!given.file) await wrong('--file needs a path, or - for standard input');
+  const { pageFrom } = await import('./src/file.js'); try { priv.file = await pageFrom(given.file); } catch (e) { await show(noFile(e.message)); }
+}
 if (secret) {
   const clash = urls.length > 1 ? 'several addresses' : [...['debug', 'fresh', 'stop'].filter(has), ...['section', 'from', 'follow', 'limit'].filter(k => k in given)].map(k => '--' + k)[0];
   if (clash) await wrong(`--login reads one address once and keeps nothing of it, so it does not go with ${clash}`);

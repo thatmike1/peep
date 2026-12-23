@@ -1,0 +1,28 @@
+// a page that is already on this machine, from a file or from standard input. nothing here reaches the network: no address is
+// opened, no script is run, no browser is started, and nothing of it is kept in the cache.
+import { statSync, realpathSync } from 'fs';
+import { pathToFileURL } from 'url';
+import { textOf } from './get.js';
+
+const MOST = 25e6, big = `is too big to read (over ${MOST / 1e6} MB)`;
+// at most so many bytes, and never the rest of an endless pipe
+async function bytes(stream, most) { const got = []; let n = 0; for await (const c of stream) { n += c.length; if (n > most) return null; got.push(c); } return Buffer.concat(got); }
+const decode = b => b[0] === 0xff && b[1] === 0xfe ? new TextDecoder('utf-16le').decode(b) : b[0] === 0xfe && b[1] === 0xff ? new TextDecoder('utf-16be').decode(b) : textOf(b, '');
+// what kind of text it is shows in the text, whatever the file is called
+const isHtml = (name, text) => /\.x?html?$/i.test(name) || !/\.(?:md|markdown|txt|text|log|csv|json)$/i.test(name) && /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[^]*?-->\s*)*<(?:!doctype html|html|head|body|title|meta|main|article|section|div|h[1-6]|p|ul|ol|table)\b/i.test(text.slice(0, 5000));
+export async function pageFrom(path) {
+  const std = path === '-', fail = why => { throw new Error(why); }; let b, url = 'file:///dev/stdin', name = '';
+  if (std) { if (process.stdin.isTTY) fail('--file - reads standard input, and nothing is piped in'); b = await bytes(Bun.stdin.stream(), MOST); }
+  else {
+    let s; try { path = realpathSync(path); s = statSync(path); } catch (e) { fail(e.code === 'ENOENT' ? `there is no file ${path}` : `${path} cannot be opened`); }
+    if (!s.isFile()) fail(`${path} is not a file`); if (s.size > MOST) fail(`${path} ${big}`); try { b = Buffer.from(await Bun.file(path).arrayBuffer()); } catch { fail(`${path} cannot be read`); } url = pathToFileURL(path).href; name = path;
+  }
+  if (!b) fail('standard input ' + big); if (!b.length) fail(`${std ? 'standard input' : path} is empty`);
+  if (b.subarray(0, 1024).includes('%PDF-')) {
+    if (!Bun.which('pdftotext')) fail('it is a PDF and pdftotext is not installed (package poppler or poppler-utils)');
+    const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: AbortSignal.timeout(20e3), killSignal: 'SIGKILL' }), text = await bytes(p.stdout, MOST); if (!text) { p.kill('SIGKILL'); fail(`its text ${big}`); }
+    if (await p.exited && !text.length) fail('it is a PDF that pdftotext could not convert'); return { status: 200, type: 'pdf', body: new TextDecoder().decode(text), via: std ? 'stdin' : 'file', url };
+  }
+  const text = decode(b).replace(/^\ufeff/, ''); if (text.slice(0, 4000).includes('\0')) fail(`${std ? 'standard input' : path} is not text, html or PDF`);
+  return { status: 200, type: isHtml(name, text) ? 'html' : 'text', body: text, via: std ? 'stdin' : 'file', url };
+}
