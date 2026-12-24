@@ -81,12 +81,22 @@ The exit code belongs to the client. Both clients end with 0 when the reader fou
 
 * **`answered`** can still be wrong or incomplete, so [check the passage](README.md#read-the-evidence-and-the-exit-code).
 * **`usage`** means the reader didn’t accept the call. Here that was a local address, and it was turned down before anything was requested.
-* **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused.
+* **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. Don’t try another link to the same page, because a redirect can ask for it again.
 * **No `status`** means you don’t have the reader’s result. With a wrong path, a missing setup file or a wrong server name, nothing was requested in our tests. If the client stopped waiting, the page may already have been requested. The client’s error can tell these apart. Without an error, you can’t know whether the page was requested. After a time limit, MCPorter says the reader “appears offline”, even though it had started.
+
+**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line. The price of a family ticket can stand there for another ticket. Check the `state` of the part and the heading in `path`.
 
 MCPorter can print other lines before the JSON of an error.
 
 **MCPorter’s JSON is only the data part of the reply.** For a question about one page, that leaves out the printed text with its warning line, and the mark for a failed call. The state and the reasons are still there. `read_pages` and the views `text`, `markdown`, `source` and `cleaned` have the printed text in the data as well, under `text`. The Inspector prints the whole reply.
+
+## Cancelling a call
+
+An MCP client can cancel a call that is still running. **This server then drops the reply, but it doesn’t stop the reading.** In our test, a client cancelled `read_pages` while the first of four pages of one site was loading. No reply came, and the site was still asked for the other three.
+
+So give `read_pages` only addresses you want read, and don’t repeat a cancelled call right away. No reply doesn’t mean that nothing was requested.
+
+This isn’t the same as Ctrl-C. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came. We didn’t test Ctrl-C in the two clients above.
 
 ## What we tried
 

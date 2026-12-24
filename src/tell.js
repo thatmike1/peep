@@ -11,7 +11,14 @@ export const shown = address => typeof address === 'string' ? address.replace(LO
 export const named = (s, other = 'it') => typeof s === 'string' && s.length <= 300 && !/[\0-\x1f]|:\/|@|:[^\\/]*:|\b(?:pass(?:word|wd|phrase)|secret|token|api.?key)\b|\bkey\s*[=:]/i.test(s) ? s : other;
 // an option nobody knows is told by its name, when it reads like one
 export const optionIn = s => { const m = /^--?[a-z][a-z-]{0,24}(?==|$)/i.exec(s); return m ? `unknown option ${m[0]}` : 'something that begins with a dash and is no option'; };
-// words that hold an address with a login in it
-export const holdsLogin = s => /(?:^|[\s"'(<])[a-z][a-z\d+.-]*:\/{0,3}[^\s/@]*:[^\s/@]+@\S/i.test(s) || /^\s*[a-z][a-z\d+.-]*:\/*[^\s/]*:[^@]{1,200}@\S/i.test(s);
+// what in some words must not be sent, kept or said back: an address with a login in it, or with somebody's session. one check for every
+// place words can come in. it knows how an address is written and nothing else: an e-mail address, "@ann" or "sid=" alone is neither
+const SCHEME = '(?<![a-z\\d+.-])[a-z][a-z\\d+.-]{0,30}:[\\\\/]{1,3}', USER = new RegExp(`${SCHEME}[^\\s\\\\/?#@]+@[^\\s@]`, 'i'), PAIR = new RegExp(`${SCHEME}[^\\s\\\\/?#@:]*:(?!\\d{1,5}(?:[\\\\/?#]|$))[^\\s@]{1,200}@[^\\s@]|(?<![a-z\\d+.-])https?:[^\\s\\\\/@]*:[^\\s@]{1,200}@\\S|(?<![:\\w/])\\/\\/[^\\s/?#@:]+:[^\\s/?#@]+@\\S`, 'i'), WHOLE = /^\s*[a-z][a-z\d+.-]*:[\\/]*[^\s\\/]*:(?!\d{1,5}(?:[\\/?#\s]|$))[^@]{1,200}@\S/i, INSIDE = new RegExp(`(?:${SCHEME}|(?<![\\w.-])(?:[\\w-]+\\.)+[a-z]{2,}(?::\\d+)?\\/)[^\\s]*?[;?&#]${KEY}=[^&#;\\s]`, 'i');
+export function secretIn(s) {
+  if (typeof s !== 'string' || !/[@=]|%40|%3d/i.test(s)) return ''; const L = [s]; for (let i = 0; i < 3 && /%[\da-f]{2}/i.test(L.at(-1)); i++) L.push(L.at(-1).replace(/(?:%[\da-f]{2})+/gi, x => { try { return decodeURIComponent(x); } catch { return x.replace(/%(40|3a|2f|3d|3f|26|23)/gi, (_, h) => String.fromCharCode(parseInt(h, 16))); } }));
+  // a browser passes over a line break inside an address, and so does this
+  return L.some(x => USER.test(x) || PAIR.test(x) || WHOLE.test(x)) || /[\t\r\n]/.test(s) && PAIR.test(s.replace(/[\t\r\n]/g, '')) ? 'a login' : L.some(x => INSIDE.test(x)) ? 'a session or access token' : '';
+}
+export const holdsLogin = s => !!secretIn(s);
 // the message of an error from below may quote what it was given
 export const plainError = e => String(e?.message || e?.code || e || '').replace(/\S*(?::\/|@)\S*/g, '…').replace(/(["'`“]).*?\1/g, '…').slice(0, 160);

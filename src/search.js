@@ -14,7 +14,7 @@ import { formOf } from './formats.js';
 import { sitemapOf } from './robots.js';
 import { local, siteOf } from './site.js';
 import { stem, WORD } from './lex.js';
-import { shown, named } from './tell.js';
+import { shown, named, secretIn } from './tell.js';
 
 export const WEB = { name: 'DuckDuckGo', host: 'html.duckduckgo.com', at: 'https://html.duckduckgo.com/html/' }, USUAL = 8, TOP = 30;
 const ROOM = HOME + '/searches', KEEP = 15 * 60e3, SECRET = /(?<![\w-])(?:sk|pk|ghp|gho|xox[bp]|AKIA|eyJ)[-_A-Za-z\d]{16,}|(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S+|:\/\/[^\s/]+:[^\s/]+@/i;
@@ -40,7 +40,7 @@ const done = (status, exit, data, text) => ({ exit, status, data: tidyAll({ form
 const print = (list, from = 0) => list.map((r, i) => `${from + i + 1}. ${r.title || r.url}\n   ${r.url}${r.snippet ? '\n   ' + r.snippet : ''}`).join('\n');
 
 export async function web(query, { max = USUAL, fresh = false, signal } = {}, { get = plain, to = service() } = {}) {
-  query = String(query || '').replace(/\s+/g, ' ').trim(); if (!query) return usage('what to search for? the words go to ' + to.host); if (query.length > 400) return usage('the words are over 400 characters long'); if (SECRET.test(query)) return usage('the words look like they hold a password, a key or a token, and they would go to ' + to.host + '. nothing was sent');
+  const hidden = secretIn(String(query || '')); query = String(query || '').replace(/\s+/g, ' ').trim(); if (!query) return usage('what to search for? the words go to ' + to.host); if (query.length > 400) return usage('the words are over 400 characters long'); if (SECRET.test(query) || hidden) return usage('the words look like they hold a password, a key or a token, and they would go to ' + to.host + '. nothing was sent');
   if (!Number.isInteger(max) || max < 1 || max > TOP) return usage(`--max needs a number from 1 to ${TOP}`);
   const url = to.at + (to.at.includes('?') ? '&' : '?') + 'q=' + encodeURIComponent(query), f = `${ROOM}/${Bun.hash(url).toString(36)}.json`, provider = { name: to.name, host: to.host, asked: url }, stop = (why, more = {}) => done('no_answer', 2, { provider, query, error: why, results: [], ...more }, `NO ANSWER: ${why}`);
   let got = fresh ? null : kept(f), copy = !!got;
@@ -88,8 +88,11 @@ function linesOf(text, base) {
     for (const m of L) { let u; try { u = new URL(m[2] ?? m[3].replace(/[.,;:!?]+$/, '').replace(/^([^()]*)\)$/, '$1'), base); } catch { continue; } if (/^https?:$/.test(u.protocol)) list.push({ title: (m[1] || '').trim(), url: u.href, snippet: beside }); } }
   return list;
 }
+// short names for two public feeds, so that nobody has to look their addresses up. each stands for one address and nothing else: when it
+// refuses or lacks what is looked for, no other one is asked. a file whose name begins with @ is ./@name
+export const SHORTCUTS = Object.freeze({ '@node-releases': 'https://nodejs.org/en/feed/releases.xml', '@go-blog': 'https://go.dev/blog/feed.atom' });
 export async function within(source, query, { max = USUAL, fresh = false, signal } = {}, { get = plain, open } = {}) {
-  query = String(query || '').replace(/\s+/g, ' ').trim(); const told = /^https?:\/\//i.test(source) ? shown(source) : named(source, null); if (!Number.isInteger(max) || max < 1 || max > 500) return usage('--max needs a number from 1 to 500 for a source of your own');
+  const hidden = secretIn(String(query || '')); query = String(query || '').replace(/\s+/g, ' ').trim(); const short = /^@/.test(source) ? source.toLowerCase() : ''; if (short && !Object.hasOwn(SHORTCUTS, short)) return usage(`there is no shortcut of that name. There are ${Object.keys(SHORTCUTS).join(' and ')}. A file whose name begins with @ is ./@name`); if (short) source = SHORTCUTS[short]; const told = short || (/^https?:\/\//i.test(source) ? shown(source) : named(source, null)); if (!Number.isInteger(max) || max < 1 || max > 500) return usage('--max needs a number from 1 to 500 for a source of your own'); if (hidden) return usage(`the words hold an address with ${hidden} in it, and none is taken`);
   let text, base, where, asked = null, copy = false; const stop = why => done('no_answer', 2, { source: { given: told, ...(asked ? { asked, host: new URL(asked).host } : {}) }, query, error: why, results: [] }, `NO ANSWER: ${why}`);
   if (/^https?:\/\//i.test(source)) {
     const sent = /\{words\}/.test(source); if (sent && !query) return usage('the address has {words} in it, and there are none'); if (/^https?:\/\/[^/?#]*\{/i.test(source)) return usage('{words} goes into the path or the query of an address, not into the name of its host'); if (sent && SECRET.test(query)) return usage('the words look like they hold a password, a key or a token, and they would go out with the address. nothing was sent');
@@ -102,5 +105,5 @@ export async function within(source, query, { max = USUAL, fresh = false, signal
   const got = entriesOf(text, base), each = whole(got.list), all = once(each).filter(x => !x.url.startsWith('http://list.invalid/')); if (!all.length) return stop(`${source === '-' ? 'standard input' : told || 'the source'} lists no web address`);
   const fit = query && !/\{words\}/.test(source) ? once(rank(each, query)) : query ? (r => [...r, ...all.filter(x => !r.some(y => y.url === x.url))])(once(rank(each, query))) : all, list = fit.slice(0, max), head = `[${got.kind}: ${where}]`, src = { given: told, kind: got.kind, ...(asked ? { asked, host: new URL(asked).host, words_sent: /\{words\}/.test(source) } : { words_sent: false }), entries: got.list.length, different: all.length, from_copy: copy, ...(got.cut ? { cut: true } : {}) };
   if (!fit.length) return done(got.cut ? 'partial' : 'not_found', got.cut ? 3 : 1, { source: src, query, results: [] }, `${head}\nNOTHING FOUND: none of its ${all.length} addresses has any of these words in its title, address or text beside it${got.cut ? '. It breaks off before its end' : ''}`);
-  const short = fit.length > list.length || got.cut; return done(short ? 'partial' : 'ok', short ? 3 : 0, { source: src, query, fitting: fit.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of ${fit.length} that fit, of ${all.length} addresses${got.list.length > all.length ? `, ${got.list.length - all.length} given twice` : ''}${fit.length > list.length ? `. --max ${Math.min(500, fit.length)} shows more` : ''}${got.cut ? '. The list breaks off before its end' : ''}. None was opened]`);
+  const more = fit.length > list.length || got.cut; return done(more ? 'partial' : 'ok', more ? 3 : 0, { source: src, query, fitting: fit.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of ${fit.length} that fit, of ${all.length} addresses${got.list.length > all.length ? `, ${got.list.length - all.length} given twice` : ''}${fit.length > list.length ? `. --max ${Math.min(500, fit.length)} shows more` : ''}${got.cut ? '. The list breaks off before its end' : ''}. None was opened]`);
 }

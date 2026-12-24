@@ -18,8 +18,8 @@ const GROUP = /(?:^|\s)(?:the|this|that|its|section|part|form|list|table|page|gr
 const DOING = /^\W*\p{L}{3,}ing\s+(?:the|an?|your|up|out|in|on|off)(?!\p{L})/iu;
 const STEPS = /(?<!\p{L})(?:steps?|instructions?|procedure|method|directions|preparation|postup|kroky|how to)(?!\p{L})/iu, content = s => (s.replace(GROUP, ' ').match(WORD) || []).length > 0;
 // a numbered list of beaches holds no steps. it may be meant, and that is all. one that tells to do this and then that holds them
-const numbered = b => b.kind === 'li' ? b.n : /^h|^p$|^dt$/.test(b.kind) && !b.cells ? +(/^\W*(?:step|krok)\s+(\d{1,2})(?=\s*[:.)–—-]|\s*$|\s+\p{Lu})/iu.exec(b.text)?.[1] ?? NaN) || undefined : undefined;
-const orders = (B, at) => { const L = at.filter(i => !i.as); return L.filter(i => { const w = /^\W*(\p{Lu}\p{L}+)\s+\p{Ll}/u.exec(B[i].text)?.[1]; return w && isVerb(w.toLowerCase()); }).length * 2 > L.length; };
+export const numbered = b => b.kind === 'li' ? b.n : /^h|^p$|^dt$/.test(b.kind) && !b.cells ? +(/^\W*(?:step|krok)\s+(\d{1,2})(?=\s*[:.)–—-]|\s*$|\s+\p{Lu})/iu.exec(b.text)?.[1] ?? NaN) || undefined : undefined;
+export const orders = (B, at) => { const L = at.filter(i => !i.as); return L.filter(i => { const w = /^\W*(\p{Lu}\p{L}+)\s+\p{Ll}/u.exec(B[i].text)?.[1]; return w && isVerb(w.toLowerCase()); }).length * 2 > L.length; };
 const unlike = (ix, sort, run, name) => sort === 'step' && !content(name) && !run.told && !orders(ix.B, run.at) && ![...run.names, ix.title].some(n => STEPS.test(n) || DOING.test(n)) ? { doubt: 'the page does not call this list steps' } : {};
 
 // what stands in a run, with the names it goes by from the nearest to the widest

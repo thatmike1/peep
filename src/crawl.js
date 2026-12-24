@@ -11,7 +11,7 @@ import { rulesOf, allowed, fits, sitemapOf, pathOf } from './robots.js';
 import { linksOf, clean } from './view.js';
 import { local } from './site.js';
 import { acts, plainly } from './acts.js';
-import { optionIn, shown } from './tell.js';
+import { optionIn, shown, secretIn } from './tell.js';
 export { acts } from './acts.js';
 import { stem } from './lex.js';
 
@@ -44,7 +44,7 @@ function parsed(args) {
   for (const [k, whole, low] of [['pages', true, 1], ['depth', true, 0], ['timeout', false, 1], ['megabytes', false, .1], ['pause', false, 0], ['urls', true, 1], ['max', true, 100], ['limit', true, 200]]) if (k in r) { const top = BOUNDS[k]?.most ?? 1e6, n = +r[k]; if (!(whole ? /^\d+$/ : /^\d+(?:\.\d+)?$/).test(r[k]) || n < low || n > top) return bad(`--${k} needs a number from ${low} to ${nf(top)}`); r[k] = n; }
   if ('browser' in r && r.browser !== 'never') return bad('a crawl runs no script, so --browser can only be never'); if ('space' in r && !/^[a-z\d][\w-]{0,39}$/i.test(r.space)) return bad('--space needs a short name of letters, digits, - and _');
   if ('resume' in r) { const own = Object.keys(r).filter(k => !['resume', 'json', 'pages', 'timeout', 'megabytes', 'include', 'exclude', 'mode'].includes(k)).concat(r.include.length ? 'include' : [], r.exclude.length ? 'exclude' : [], r.mode || [], views)[0]; if (own || words.length) return bad(`--resume goes on with what was asked, so it takes no ${own ? '--' + own : 'address or question'}. --pages, --timeout and --megabytes set how much more to read`); if (!/^[a-z\d]{8}$/.test(r.resume)) return bad('--resume needs the name of a crawl, eight letters and digits as it was printed'); return r; }
-  if (!r.mode) return bad('--map ADDRESS, --crawl ADDRESS or --resume ID, see --help site'); if (!words.length) return bad(`--${r.mode} needs an address`); let at; try { at = addressOf(words[0]); } catch (e) { return bad(e.message); } const u = new URL(at.url); u.hash = ''; r.url = u.href; r.question = words.slice(1).join(' ').trim();
+  if (!r.mode) return bad('--map ADDRESS, --crawl ADDRESS or --resume ID, see --help site'); if (!words.length) return bad(`--${r.mode} needs an address`); let at; try { at = addressOf(words[0]); } catch (e) { return bad(e.message); } const u = new URL(at.url); u.hash = ''; r.url = u.href; r.question = words.slice(1).join(' ').trim(); { const no = [r.question, r.find, ...r.include, ...r.exclude].map(secretIn).find(Boolean); if (no) return bad(`an address with ${no} in it stands among the words, and none is taken`); }
   if (words.slice(1).some(w => /^https?:\/\/\S+$/i.test(w))) return bad('one site at a time: a second address takes a call of its own'); if (views.length > 1) return bad(`one view at a time: --${views.join(' or --')}`); r.view = views[0];
   if (r.mode === 'map') { const k = r.question ? 'a question' : views.length ? '--' + views[0] : ['first', 'max', 'limit'].find(k => k in r); if (k) return bad(`--map lists addresses, so it takes no ${k.replace(/^(?=[fml])/, '--')}. --crawl reads the pages`); }
   else { if ('urls' in r) return bad('--urls goes with --map'); if (r.question && r.view) return bad(`either a question or --${r.view}`); if ('max' in r && !r.question) return bad('--max goes with a question. a view takes --limit'); if ('limit' in r && !r.view) return bad('--limit goes with a view'); if (r.first && !r.question) return bad('--first goes with a question'); }

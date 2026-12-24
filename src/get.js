@@ -7,7 +7,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSyn
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within, pageAt, bare } from './site.js';
-import { mutates } from './acts.js';
+import { acts, mutates } from './acts.js';
 import { shown } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 export { siteOf };
@@ -148,19 +148,22 @@ async function launch(most) {
 }
 // the page as the browser shows it. wait: a selector that has to be there, 'ready' for a page that is done loading, or a number of ms.
 // scroll: how many screens to go down for what loads late. forced: the caller chose the browser, the page need not call for it
+// show: also the pictures of the page itself, for a picture of it. none from another site, none whose address may do something, not more
+// than so many, and a redirect is judged like a first request
 // shot: 'view', 'full' or 'pdf', a picture or a print of the page as it stands at the end
-export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot } = {}) {
+export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot, show } = {}) {
   const end = Date.now() + limit, left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); let ep = await endpoint();
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(); const asked = new Set();
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(); const asked = new Set(), art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0 };
   // nothing waits past the end of the visit
   const say = (method, params = {}, to = session, most = 1e9) => new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); });
   try { await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error()); setTimeout(bad, left(3000)); }); } catch { g.close(); return none('Chrome did not answer'); }
   ws.onmessage = m => { const d = JSON.parse(m.data), p = d.params;
     if (d.id) { pending.get(d.id)?.(d.result || { errorText: d.error?.message || 'failed' }); pending.delete(d.id); return; }
     if (!session || d.sessionId !== session) return;
+    if (show && d.method === 'Fetch.requestPaused' && p.resourceType === 'Image') return void drawn(p);
     if (d.method === 'Fetch.requestPaused' && (p.responseStatusCode !== undefined || p.responseErrorReason)) return void lettered(p);
     if (d.method === 'Fetch.requestPaused') {
       const kind = p.resourceType, main = kind === 'Document' && p.frameId === target, to = (() => { try { return new URL(p.request.url); } catch { return null; } })();
@@ -176,6 +179,15 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
     if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
     if (d.method === 'Network.responseReceived' && p.type === 'Document') { if (p.frameId !== target) { said.set(p.frameId, p.response.status); if (/^(?:401|402|403|429|451|503)$/.test(p.response.status)) no.set(p.response.url, p.response.status); } else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
+  // the pictures of the page, when they were asked for: 40 of them and 15 MB. what is left out is counted by its reason
+  function drawn(p) {
+    const no_ = why => { art[why]++; say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }; const n = p.networkId || p.requestId;
+    if (p.responseErrorReason) { art.broken++; return void say('Fetch.continueResponse', { requestId: p.requestId }); }
+    if (p.responseStatusCode !== undefined) { const c = p.responseStatusCode, size = +(p.responseHeaders || []).find(h => /^content-length$/i.test(h.name))?.value || 0; if (c >= 300 && c < 400) return void say('Fetch.continueResponse', { requestId: p.requestId }); if (c >= 400) { art.broken++; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); } if (art.bytes + size > 15e6) return no_('over'); art.bytes += size || 2e5; art.loaded++; return void say('Fetch.continueResponse', { requestId: p.requestId }); }
+    let to; try { to = new URL(p.request.url); } catch {} if (to && /^(?:data|blob):$/.test(to.protocol)) return void say('Fetch.continueRequest', { requestId: p.requestId }); const first = !art.seen.has(n);
+    if (!to || !/^https?:$/.test(to.protocol) || !within(url, to)) return no_('outside'); if (p.request.method !== 'GET' || acts(to.href)) return no_('deeds'); if (first && art.seen.size >= 40 || art.bytes > 15e6) return no_('over');
+    art.seen.add(n); say('Fetch.continueRequest', { requestId: p.requestId });
+  }
   // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
   // that names another set keeps it
   async function lettered(p) {
@@ -192,7 +204,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   session = (await say('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
   const done = async page => { for (const [u, s] of no) if (within(url, u)) put(u, { status: s, type: 'text', via: 'browser', refused: `${{ 401: 'asks for a login', 402: 'asks for payment', 429: 'asks to slow down', 503: 'is not available' }[s] || 'refused'} (${s})`, body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
-  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
+  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }, ...(show ? [{ urlPattern: '*', resourceType: 'Image', requestStage: 'Response' }] : [])] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: 0, error, body: '', via: 'browser' });
   if (gone) return quit(within(url, gone) ? deed(gone) : away(gone, url));
   if (nav.errorText) return quit(g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));
@@ -224,10 +236,12 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   if (typeof wait === 'string' && wait !== 'ready' && !halt()) { const q = `(${SHOWN})(${JSON.stringify(wait)})`; let v; while ((v = await ask(q)) === false && time() && !halt()) await Bun.sleep(90); if (v === undefined) unready = `the browser does not take “${wait.slice(0, 80)}” as a selector`; else if (!v && !halt()) unready = `nothing that matches “${wait.slice(0, 80)}” came up within ${secs()}`; else if (v) settled = await settle(1500) || settled; }
   if (gone) return quit(within(url, gone) ? deed(gone) : away(gone, url)); if (g.full) return done({ status, via: 'browser', ...big(90e6) });
   const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), still_ = halt() ? { due: -1, busy: 0 } : await soon(), later = Math.max(-1, still_.due ?? -1), waiting = asked.size, y = shot || scroll ? await ask('Math.round(scrollY)') : 0;
+  // what a page loads only once it is scrolled to has not come, and one that came may still be no picture
+  if (show && !halt()) { for (let k = 0; k < 40 && open > 0 && time(); k++) await Bun.sleep(80); art.late = await ask("[...document.images].filter(i => i.loading === 'lazy' && !i.complete).length") || 0; art.blank = await ask("[...document.images].filter(i => i.complete && !i.naturalWidth && i.currentSrc).length") || 0; }
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts, ...(show ? { art: { ...art, seen: art.seen.size } } : {}) } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
   // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
   // of the page itself are not loaded, so their places are empty
   async function picture(kind) {

@@ -57,18 +57,24 @@ function limited(ix, part, s, m, x) {
   const who = /^\W*([^,;:]*?)(?:,[^]*?)?(?<!\p{L})(?:has|have|had|contains?|includes?|holds?|offers?|keeps?|uses?|owns?|features?|seats?|houses?|boasts?|sleeps?|má|mají|nabízí)(?!\p{L})[^]*$/iu.exec(lead)?.[1];
   if (who) { const N = news(who); if (/(?<!\p{L})(?:sister|other|second|neighbouring|neighboring|nearby|next|old|former|another)(?!\p{L})/iu.test(who) && !own('sister')) return yes(who); if (N.length && !(who.match(WORD) || []).some(w => own(w) || /^(?:it|we|they|here|there)$/i.test(w))) return /(?:^|\s)(?:the|our|its|this)\s+\p{Ll}/iu.test(' ' + who) && !/\p{Lu}\p{Ll}/u.test(who.replace(/^\W*\p{L}+/u, '')) ? yes(who) : maybe; }
   const deal = /(?<!\p{L})(?:lends?|lent|rents?(?: out)?|lets?(?: out)?|hires? out|loans?|sells?|půjčuj\p{L}*|pronajím\p{L}*)\s+(?:only\s+|about\s+)?$/iu.exec(lead); if (deal) return yes(deal[0]);
+  // "two bags are allowed on Light Plus", asked just that way: the rest of the sentence is what the question names itself
+  const free = /^\s+(?:are|is)\s+(?:allowed|permitted|included|provided|possible|free)(?!\p{L})/iu.exec(after); if (free && !only && !news(after.slice(free[0].length)).length && x.others.some(t => part.match(s)[x.k(t)] >= .7)) return null;
   // "eight desks are by a window": nobody says that there are no more
   if (!count[1] && /^\W*(?:only|just|about|some|around|over|pouze|jen)?\s*$/iu.test(lead)) { const rest = after.replace(/^\s+(?:in|on|at|of|from)\s+(?:the\s+|our\s+)?(?:(?!are|is|have|has|run|can|will)\p{L}+\s+){1,4}?(?=(?:are|is|have|has|run|runs|can|will|\p{L}+)(?!\p{L}))/iu, ' '), v = /^\s+(are|is|have|can|may|must|\p{L}{3,})\s+(\p{L}+)/iu.exec(rest); if (v && !/^(?:serve|await|stand|make|line|welcome|and|or|in|on|at|for|with|over|across|under|total)$/i.test(v[1]) && !(/^(?:are|is)$/i.test(v[1]) && /^(?:available|located|spread|divided|there|offered|waiting|ready|arranged|in|on|at|housed|enough|provided|needed|required)$/i.test(v[2]))) return yes(v[0].trim() + after.slice(after.indexOf(v[0]) + v[0].length).split(/\s+/).slice(0, 4).join(' ')); }
   if (only) return yes(only[1]); return there || null;
 }
 // a sentence or a row that says how many there are
 const HAS = /(?<!\p{L})(?:there (?:are|is)|has|have|had|contains?|includes?|holds?|offers?|keeps?|uses?|needs?|requires?|owns?|features?|runs?|carr(?:y|ies)|seats?|provides?|operates?|consists? of|comprises?|houses?|counts?|boasts?|with|stands?|serves?|sleeps?|grows?|employs?|má|mají|je|jsou|obsahuje|nabízí|stojí)(?!\p{L})/iu;
+const OWNS = new RegExp(`^\\W*(?:\\p{L}[\\p{L}'’-]*\\s+){1,4}?(?:owns?|has|have|holds?|possess(?:es)?|keeps?|má|mají|vlastní)\\s+(?:(?:about|some|over|celkem)\\s+)?(${NUM})(?:\\s+(?:in total|in all|altogether|of them|celkem))?\\W*$`, 'iu');
 const bareRow = (cells, x) => { if (cells?.length !== 2) return ''; const head = cells[0].replace(REF, '').replace(/\([^)]*\)/g, ' '), W = head.match(WORD) || []; return W.length && W.length < 6 && W.some(x.is) && W.every(w => x.is(w) || x.mine.some(t => t.key === stem(w)) || /^(?:number|no|nr|of|total|the|all|count|and|or|počet|celkem)$/i.test(w) || head.includes('/')) && new RegExp(`^\\W*(?:(?:about|approx\\S*|some|total|celkem)\\s+)?${NUM}${MEASURE}\\+?\\W*(?:\\([^)]*\\))?\\W*$`, 'iu').test(cells[1].replace(REF, '')) ? valueOf(cells[1]) : ''; };
 // every number a block gives for them: of all of them (whole), of some (part, with the words that say so), or without a word on that
 function counts(ix, part, b, x) {
   const all = v => v ? [{ v, is: 'whole' }] : null; if (b.cells) return all(bareRow(b.cells, x)) || []; const m = /^\W*([^:–|]{3,60}?)\s*[:–]\s*([^:]{1,40})$/u.exec(b.text); if (m) { const v = all(bareRow([m[1], m[2]], x)); if (v) return v; }
   if (b.kind === 'li') { const l = new RegExp(`^\\W*(${NUM}${MEASURE})\\s+(?:of\\s+)?((?:\\p{L}[\\p{L}-]*\\s*){1,3})(?:[,(][^]*)?$`, 'iu').exec(b.text); if (l && x.is((l[2].match(WORD) || []).at(-1) || '')) return all(valueOf(l[1])); }
-  const out = []; for (const s of sentences(b.text)) { if (/\?\s*$/.test(s)) continue; const part_ = some(s, x); for (const m of spots(s, x.is)) { const near = new RegExp(`(${NUM}${MEASURE})\\s+(?:of\\s+)?(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(s.slice(0, m.index)) || new RegExp(`^\\s+(?:about\\s+|up to\\s+)?(${NUM}${MEASURE})`, 'iu').exec(s.slice(m.index + m[0].length)); if (!near || x.need.length && !x.need.every(n => (s.match(WORD) || []).some(w => stem(w) === n || x.mine.some(t => t.key === n && (t.near?.get(stem(w)) || 0) >= .8)))) continue; const v = valueOf(near[1]), lim = part_ ? { sure: true, why: part_ } : limited(ix, part, s, m, x);
+  const at = ix.B.indexOf(b), S = sentences(b.text), out = []; for (const [n, s] of S.entries()) { if (/\?\s*$/.test(s)) continue;
+    // "it lends 30 laptops. it owns 85": the number stands for the same things, and leaves out their name
+    if (!spots(s, x.is).length) { const o = OWNS.exec(s), was = n ? S[n - 1] : at > 0 && ix.B[at - 1].kind !== 'h' && ix.B[at - 1].under === b.under ? sentences(ix.B[at - 1].text).at(-1) || '' : ''; if (o && spots(was, x.is).length && (!x.need.length || x.need.every(k => (was.match(WORD) || []).some(w => stem(w) === k)))) out.push({ v: valueOf(o[1]), is: 'whole', ...(n ? {} : { before: at - 1 }) }); continue; }
+    const part_ = some(s, x); for (const m of spots(s, x.is)) { const near = new RegExp(`(${NUM}${MEASURE})\\s+(?:of\\s+)?(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(s.slice(0, m.index)) || new RegExp(`^\\s+(?:about\\s+|up to\\s+)?(${NUM}${MEASURE})`, 'iu').exec(s.slice(m.index + m[0].length)); if (!near || x.need.length && !x.need.every(n => (s.match(WORD) || []).some(w => stem(w) === n || x.mine.some(t => t.key === n && (t.near?.get(stem(w)) || 0) >= .8)))) continue; const v = valueOf(near[1]), lim = part_ ? { sure: true, why: part_ } : limited(ix, part, s, m, x);
       out.push(lim?.sure ? { v, is: 'part', why: lim.why } : lim || /(?<!\p{L})(?:planned|will|would|if|up to|at least|every|each|per)(?!\p{L})/iu.test(s) || !(SUM.test(s) || HAS.test(s.replace(/(?<=\p{L}\s[^]*)(?<!\p{L})with(?!\p{L})(?=[^]*\d+\s?(?:g|kg|ml|l|dl|oz|cups?|tbsp|tsp)(?!\p{L}))/giu, ' ')) || /(?<!\p{L})(?:the|our|its|all)\s+$/iu.test(s.slice(0, m.index).slice(0, near.index))) ? { v, is: 'loose' } : { v, is: 'whole' }); } } return out;
 }
 
@@ -77,6 +83,7 @@ const numbered = (B, j) => { const b = B[j]; if (b.cells || !/^\W*\d/.test(b.tex
   // "1 onion, 2 carrots" are amounts. the whole list counts up, and each number has its dot or a name with a capital after it
   let a = j, z = j; while (B[a - 1]?.list === b.list) a--; while (B[z + 1]?.list === b.list) z++; const N = B.slice(a, z + 1).filter(x => x.kind === 'li').map(x => +(/^\W*(\d+)(?:[.)]\s+|\s+(?=\p{Lu}))\p{L}/u.exec(x.text)?.[1] ?? NaN)); return N.length > 1 && N.every((n, k) => k ? n === N[k - 1] + 1 : n >= 1); };
 const over = (B, j) => { for (let k = j; k >= 0 && B[k].table === B[j].table && B[j].table; k--) if (B[k].group) return B[k].text; return ''; };
+const limits = s => THEN.test(s) || YEAR.test(s) && PAST.test(s) || SEASON.test(s);
 // what is to be done with an answer to "how many": nothing (null), another place that says it, or a doubt
 export function totals(ix, f) {
   const { part } = f, { B } = ix, x = thing(ix, part); if (!x) return null;
@@ -86,9 +93,11 @@ export function totals(ix, f) {
   if (f.state === 'full' && !chapter && !mine.length) return null;
   // "Swift Two carries 90" is no second number for Swift
   const another = j => !!otherName(ix, { state: 'full', part, ev: { at: j, lines: new Map([[j, B[j].text]]), side: new Set(), path: B[j].path } });
-  const L = B.flatMap((b, j) => fits(j) && !another(j) ? counts(ix, part, b, x).filter(c => c.is === 'whole').map(c => ({ j, v: c.v })) : []), set = new Set(L.map(c => c.v));
+  const L = B.flatMap((b, j) => fits(j) && !another(j) ? counts(ix, part, b, x).filter(c => c.is === 'whole').map(c => ({ j, v: c.v, before: c.before })) : []), set = new Set(L.map(c => c.v));
   // another number for all of them, in a place that is about the same thing
-  if (L.length && (f.state !== 'full' || some_ || set.size > 1)) return { at: set.size > 1 ? [...new Map(L.map(c => [c.v, c.j]).reverse()).values()].reverse().slice(0, 3) : [L[0].j], doubt: set.size > 1 ? 'the page gives different numbers for them' : '' };
+  if (L.length && (f.state !== 'full' || some_ || set.size > 1)) return { before: Object.fromEntries(L.filter(c => c.before !== undefined).map(c => [c.j, c.before])), at: set.size > 1 ? [...new Map(L.map(c => [c.v, c.j]).reverse()).values()].reverse().slice(0, 3) : [L[0].j], doubt: set.size > 1 ? 'the page gives different numbers for them' : '' };
+  // "parking capacity: 320 vehicles in total": all of them, under the name of what they are for
+  if (only && !chapter && x.mine.length) { const j = B.findIndex((b, j) => j !== f.ev.at && b.kind !== 'h' && !b.hidden && !b.edge && !b.data && !b.by && b.text.length < 600 && sentences(b.text).some(s => SUM.test(s) && new RegExp(NUM, 'iu').test(s) && !KINDS.money(s) && !limits(s) && x.mine.every(t => part.match(s)[x.k(t)] >= .7))); if (j >= 0) return { at: [j, f.ev.at], doubt: `the number for all of them does not count “${x.last.word}” by that name` }; }
   return only ? { doubt: chapter ? 'its number is that of a chapter' : `it tells of some (${mine[0].why}), and not how many there are in all` } : null;
 }
 

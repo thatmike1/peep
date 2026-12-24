@@ -5,8 +5,19 @@ import { decode } from './page.js';
 
 const HOLDS = /^(?:comment|reply|answer|post|message|response)$/i, TYPED = /schema\.org\/(?:Comment|Answer|Question|DiscussionForumPosting|SocialMediaPosting)\s*$/i, SPLIT = s => (s || '').split(/\s+/).filter(Boolean);
 export const NAMES = tag => SPLIT(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)?.slice(1).find(Boolean)).some(c => WHO.test(c) || WHEN.test(c));
-const WHO = /^(?:author|username|user-?name|user|byline|poster|commenter|nickname|display-?name|fn|(?:comment|post|message|reply|answer)[-_]+(?:author|user|username))$/i, WHEN = /^(?:date|time|timestamp|posted|published|age|(?:comment|post|message|reply|answer)[-_]+(?:date|time))$/i;
+const WHO = /^(?:author|username|user-?name|user|byline|poster|commenter|nick|nickname|display-?name|fn|(?:comment|post|message|reply|answer)[-_]+(?:author|user|username))$/i, WHEN = /^(?:date|time|timestamp|posted|published|age|(?:comment|post|message|reply|answer)[-_]+(?:date|time))$/i;
 const plain = h => decode(h.replace(/<!--[^]*?(?:-->|$)/g, ' ').replace(/<(?:script|style)\b[^]*?(?:<\/(?:script|style)\s*>|$)/gi, ' ').replace(/<[^<>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+
+const OWNED = /(?:^|\/)(?:u|users?|profiles?|members?|people|authors?)\/[^/?#]+\/?$|(?:^|\/)@[^/?#]+\/?$|[?&](?:user|username|author)=[^&#]+$/i, WROTE = /^([^:]{2,40}?)\s+(?:says|said|wrote|writes|píše|napsal[a]?)(?:\s+(?:on|at)?\s*[^:]{0,40}?\d[^:]{0,20}(?::\d\d[^:]{0,6})?|\s+(?:\d+|an?|one)\s+\p{L}+\s+ago)?\s*:$/iu, NOONE = /^(?:avatar|user|profile|photo|picture|image|icon|default|guest avatar|author|he|she|they|it|who|someone|somebody|everyone|everybody|nobody|he also|she also|as .*|the .*)$/i;
+function signature(html, all, b, home, quoted) {
+  const own = x => x && !/^\d+$/.test(x) && x.length <= 60 && !NOONE.test(x) ? x : '', said = Object.entries(b.e.a).find(([k]) => /^data-(?:comment-|post-)?(?:author|user-?name|author-?name|display-?name)$/i.test(k))?.[1]; if (own((said || '').trim())) return said.trim();
+  const mine = all.filter(e => e.at > b.e.at && e.at < b.e.inside && home(e) === b && !quoted(e)), before = e => plain(html.slice(b.e.start, e.at)).replace(/[\d\W]+/g, '');
+  const pic = mine.find(e => e.tag === 'img' && SPLIT(e.a.class).some(c => /^(?:[\w-]*[-_])?(?:avatar|gravatar|userpic)(?:[-_][\w-]*)?$/i.test(c)) && e.a.alt && before(e) === ''); if (pic) { const t = own(decode(pic.a.alt).replace(/(?:['’]s)?\s+(?:avatar|profile (?:picture|photo|image)|photo|picture|gravatar)$/i, '').replace(/^(?:avatar|profile (?:picture|photo)|photo|picture)\s+(?:of|for)\s+/i, '').trim()); if (t) return t; }
+  // alone in its line, but for a date and the like
+  const link = mine.find(e => e.tag === 'a' && OWNED.test((e.a.href || '').replace(/[?#]$/, '')) && plain(html.slice(e.start, e.inside))); if (link && before(link) === '') { const t = plain(html.slice(link.start, link.inside)); let u = link.up; while (u && u !== b.e && /^(?:a|b|strong|span|em|i|small)$/.test(u.tag)) u = u.up; const rest = u && u !== b.e ? plain(html.slice(u.start, u.inside)).replace(t, ' ') : ''; if (!/^@/.test(t) && !(rest.match(/\p{L}{3,}/gu) || []).filter(w => !/^(?:ago|seconds?|minutes?|hours?|days?|weeks?|months?|years?|yesterday|today|jan\p{L}*|feb\p{L}*|mar(?:ch)?|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|says|said|wrote)$/iu.test(w)).length) return own(t); }
+  const first = mine.find(e => /^(?:p|div|header|span|h[2-6])$/.test(e.tag) && !mine.some(x => x.up === e && /^(?:p|div|header|ul)$/.test(x.tag)) && plain(html.slice(e.start, e.inside))); if (first && before(first) === '') { const m = WROTE.exec(plain(html.slice(first.start, first.inside))); if (m) return own(m[1].trim()); }
+  return '';
+}
 
 export function voices(html) {
   if (!/\b(?:comment|reply|answer|post|message|response)\b/i.test(html) || !/author|user|byline|poster|commenter|nickname|display-?name|\bfn\b|class\s*=\s*["']?(?:[^"'>]*\s)?(?:comment|reply)(?=[\s"'>])/i.test(html)) return [];
@@ -16,6 +27,9 @@ export function voices(html) {
     if (e.a.id) b.ids.add(e.a.id); if (e.tag === 'a' && /^#./.test(e.a.href || '') && /in reply to|v odpovědi|reagujte? na|odpověď na/i.test(html.slice(Math.max(0, e.at - 60), e.inside))) b.to ||= e.a.href.slice(1);
     if (!b.who && !quoted(e) && (p.includes('author') || p.includes('creator') || SPLIT(e.a.rel).includes('author') || c.some(x => WHO.test(x)))) { let own = e; for (let j = n + 1; j < all.length && all[j].at < e.end; j++) { const x = all[j]; if (SPLIT(x.a.itemprop).includes('name') || SPLIT(x.a.class).some(y => /^(?:fn|username|user-?name|name)$/i.test(y))) { own = x; break; } } const t = (own.a.content || plain(html.slice(own.start, own.inside))).replace(/\s*(?:says|said|wrote|napsal[a]?|píše)?\s*:?$/iu, ''); if (t && t.length <= 60) b.who = t; }
     if (!b.when && !quoted(e) && (e.tag === 'time' || c.some(x => WHEN.test(x)) || p.some(x => /^date(?:Created|Published)$/.test(x)))) { const t = plain(html.slice(e.start, e.inside)) || e.a.datetime || e.a.content || ''; if (t && t.length <= 60 && /\d/.test(t)) b.when = t; } }
+  // boxes whose classes name nobody still tell in other ways that are no guess: an attribute for it, a link to somebody's profile that
+  // stands by itself before the words, a picture marked as an avatar, "ann lee wrote:". a short line beside a date is not one of them: it may be a title
+  for (const b of boxes.values()) if (!b.who && SPLIT(b.e.a.class).some(c => HOLDS.test(c))) { const w = signature(html, all, b, home, quoted); if (w) b.who = w; }
   const kin = b => SPLIT(b.e.a.class).filter(c => HOLDS.test(c)).join(' ').toLowerCase(), beside = (x, b) => x !== b && x.e.up === b.e.up && x.e.tag === b.e.tag && kin(x) === kin(b);
   // one name alone may be that of the page's own author. in a comment, or in a row of boxes of the same sort, it is that of who wrote there.
   // and a row of comments is one of several people even when nobody signed any

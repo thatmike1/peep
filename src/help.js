@@ -32,7 +32,7 @@ export const TOPICS = {
   data       JSON pages: fields and values
   meta       author, dates and records       source   the markup
   cards      repeated boxes, own columns, forms, discussions
-  links      links, pictures, --follow       select   only some elements
+  links      links, pictures, --feed         select   only some elements
   parts      what is left out, hidden or cut off
   formats    feeds, captions, Word, EPUB
   request    browser, waits, languages, time limits, refusals
@@ -98,7 +98,8 @@ They read tags, not meaning, and run nothing. What is hidden is left out, as far
 as the page itself says so: what an outside style sheet hides is still in it.
 Lines the markup gives no name are together under "text". --json says for each
 value which element it came from. A column that fits nowhere, replies still to
-load or a parent that is not on the page end with exit 3.
+load or a parent that is not on the page end with exit 3. A box inside another
+is a record of its own, and inside is the number of the outer one.
 --keep and --remove choose the part to look in, --limit and --from go on.`,
   data: `A page, a file or standard input that is JSON, or one JSON value a line.
 
@@ -205,11 +206,11 @@ What counts as the main part, and hidden text: --help parts`,
   parts: `What is printed, and what is only said to be there.
 
 Text and markdown print the main part and say at the end what they left out.
-Text that nobody sees on the page (a template, a closed dialog, the hidden
-attribute, display:none in the tag or in the page's own <style>) is printed by
---rest, between lines that name the reason. Stylesheets from elsewhere are not
-read. An answer that rests on hidden text ends with exit 3. A closed <details>,
-or the panel of a button that opens it, counts as ordinary text.
+Text that nobody sees on the page (a template, a closed dialog, <noscript>, the
+hidden attribute, display:none or opacity:0 in the tag or the page's own
+<style>) is printed by --rest, with the reason. Stylesheets from elsewhere are
+not read. An answer that rests on hidden text ends with exit 3. A closed
+<details>, or the panel of a button that opens it, counts as ordinary text.
 
 A question to a section, or to an address or a link with a "#place", is
 answered from there. An answer from elsewhere on the page ends with exit 3 and
@@ -276,8 +277,13 @@ sentences, items, rows and lines of code go in. What is cut is exit 3.`,
 a question or view the linked page is printed as text, or the part of it that
 the link points at.
 
---follow stays within the site. A link marked [other site] is only read when you
-give its address yourself. No link sends cookies or says where you came from.
+  read <address> --feed ["question"] the feed the page names in its markup, one
+                                     more request. Several are listed, --feed=2
+                                     or --feed=news picks one. None is guessed
+
+--follow and --feed stay within the site. A link marked [other site] is read
+only when you give its address yourself. No link sends cookies or says where you
+came from.
 --media lists addresses and fetches none of them.`,
   json: `--json prints one JSON object, for a question and for every view.
 
@@ -314,6 +320,14 @@ data or hidden part. hidden and hidden_by name text that nobody sees on the
 page, collapsed is what a click unfolds. scope is section, or page when a
 section was asked about and the answer stands outside it. Nothing found:
 sections lists the main headings, nearest up to three places that come closest.
+
+role "other" is a line about something with a longer name than was asked for, as
+"Oak Hall Annex" for Oak Hall: never the answer by itself.
+
+--why goes with a question and says what the answer was chosen from: the place
+taken, up to three passed over and what each does not mention, how many hidden
+ones hold words of the question, and style sheets that were not read. No hidden
+text is printed. With --json it is in why.
 
 The text form stops near 3,400 characters and the data does not.`,
   several: `Several pages in one call, with one question or one view.
@@ -450,23 +464,21 @@ Exit 0  a page answers, or all in scope was read     2  nothing could be read
   read <address> --markdown --out page.md           or any view, --json too
   read <address> "question" --as quote              quoted, with its source
   read <address> --cards --as csv                   also --records, --rows.
-                                                    Warnings go to stderr
+                    Several values share a cell, one a line. Warnings go to
+                    stderr. In a spreadsheet import the cells as text: the page
+                    wrote them, and one that begins with = would run
   read <address> --screenshot top.png               the window, 1280 x 900
-  read <address> --full-page all.png                top to bottom, at most 15000
-                                                    pixels high
-  read <address> --pdf page.pdf                     laid out for paper, at most
-                                                    100 pages
+  read <address> --full-page all.png                at most 15000 pixels high
+  read <address> --pdf page.pdf                     at most 100 pages
 
 The folder has to be there. A file or link of that name is never replaced: exit
-64, and nothing is fetched. Only you can read the new file. The screen says
-where it went, how big it is and the exit code of what is in it. What was not
-found or could not be read (exit 1 and 2) makes no file.
+64, nothing is fetched. Only you can read the new file. Exit 1 and 2 make none.
 
-A picture or PDF answers no question, so it goes with none. It opens the page in
-the headless browser once, always anew, with --wait, --scroll, --lang, --timeout
-and --space. Its pictures, films and web fonts are not loaded. What did not
-load, was cut off or could not be read is named, exit 3 if it was meant to be
-there. None go with --login, and pictures not with --file.`,
+A picture or PDF answers no question. It opens the page in the headless browser
+once, always anew, with --wait, --scroll, --lang, --timeout and --space. Films,
+web fonts and the page's own pictures are not loaded. --pictures loads those of
+the same site, 40 of them and 15 MB. What is missing is named, exit 3 if it was
+meant to be there. None go with --login, and pictures not with --file.`,
   settings: `Settings, all optional, read from the environment
 
   WEB_READER_HOME          where saved pages are kept (~/.cache/web-reader)

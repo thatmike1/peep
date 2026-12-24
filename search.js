@@ -23,11 +23,11 @@ SOURCE is matched on this machine, and the words stay here:
   a file, or - for standard input: addresses one a line, markdown, html
   https://...  a feed, a sitemap or a page of links: one request to that address
   https://site.org/find?q={words}  puts the words in, so that they go there
+  @node-releases, @go-blog         short for the public feed of either
 
-One call is one request. No result is opened: read ADDRESS "question" does that.
-No account, key, cookie or script. When a service refuses, asks for a proof that
-you are a person or answers something else, that is said and it rests for 15
-minutes. No other service is asked in its place.
+One call is one request: no account, key, cookie or script. No result is opened,
+read ADDRESS "question" does that. A refusal, or being asked to prove that you
+are a person, is told, and that service rests for 15 minutes. No other is asked.
 Exit 0 results, 1 none, 2 no answer, 3 more fit than were printed, 64 usage`;
 const args = process.argv.slice(2), words = [], o = {}; let json = false, source = null, bad = '', help = !args.length, clear = false, literal = false;
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (literal) { words.push(a); continue; } if (a === '--') { literal = true; continue; } if (/^(?:--help|-h)$/.test(a)) help = true; else if (a === '--json') json = true; else if (a === '--fresh') o.fresh = true; else if (a === '--clear') clear = true;
