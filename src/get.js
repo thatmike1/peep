@@ -13,7 +13,7 @@ import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } fro
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
 const UA = 'Mozilla/5.0 (compatible; web-reader/0.1; local reading tool)', KEEP = 15 * 60e3, LANG = 'en,cs;q=0.8';
-mkdirSync(HOME + '/pages', { recursive: true });
+mkdirSync(HOME + '/pages', { recursive: true, mode: 0o700 });
 // a space keeps copies and what was learned of hosts apart from everything else. how: what was asked for beside the address, a
 // language or a wait for example. a page read one way never answers for the other
 const room = space => { const d = space ? `${HOME}/spaces/${space}` : HOME; if (space) mkdirSync(d + '/pages', { recursive: true, mode: 0o700 }); return d; };
@@ -21,7 +21,7 @@ const key = (u, { space, how } = {}) => `${room(space)}/pages/${Bun.hash(u).toSt
 // hosts whose pages came back fine but empty until their script ran. an older sites.json also listed refusals, so it is not read.
 const SITES = space => room(space) + '/shells.json';
 export const sites = ({ space } = {}) => { try { return JSON.parse(readFileSync(SITES(space), 'utf8')); } catch { return {}; } };
-export const learn = (host, how, { space } = {}) => { const s = sites({ space }); if (s[host] !== how) { s[host] = how; writeFileSync(SITES(space), JSON.stringify(s)); } };
+export const learn = (host, how, { space } = {}) => { const s = sites({ space }); if (s[host] !== how) { s[host] = how; writeFileSync(SITES(space), JSON.stringify(s), { mode: 0o600 }); } };
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
 const opened = (f, any) => { if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); try { return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } };
 // every copy of one address in a space, however it was asked for
@@ -79,7 +79,7 @@ const away = (to, from) => shown(siteOf(to) === siteOf(from) ? (to.protocol === 
 // step: one request of a walk through a site. a redirect is told and not followed, so that whoever walks can look where it leads first;
 // step.most is what one page may weigh, step.left what may still come over the line, and step.signal ends it
 // one address, asked for by two calls of the same program at once: the second waits for the first, and a no to that one is a no to both
-const going = new Map(), DENIED = new Set([401, 402, 403, 429, 451, 503]);
+const going = new Map(), DENIED = new Set([401, 402, 403, 429, 451, 503]), NAY = s => `${{ 401: 'asks for a login', 402: 'asks for payment', 429: 'asks to slow down', 503: 'is not available' }[s] || 'refused'} (${s})`;
 export async function plain(url, o = {}) {
   const k = bare(url), quit = o.step?.signal || o.signal, off = quit && new Promise(ok => quit.aborted ? ok(null) : quit.addEventListener('abort', () => ok(null), { once: true }));
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
@@ -150,7 +150,7 @@ async function launch(most) {
   const by = Date.now() + most, bin = chrome(); let ep = null; if (!bin) return { error: 'no Chrome or Chromium was found (WEB_READER_CHROME can name one)' };
   // one that another call is just starting is waited for. one that runs and does not answer holds the profile, so it goes first
   const old = keeperPid(); if (old) { while (Date.now() < by - most / 2 && !ep && alive(old)) { await Bun.sleep(50); ep = await endpoint(); } if (ep) return { ep }; await put_down(old); }
-  mkdirSync(HOME + '/chrome', { recursive: true }); writeFileSync(BEAT, ''); rmSync(PORT, { force: true });
+  mkdirSync(HOME + '/chrome', { recursive: true, mode: 0o700 }); writeFileSync(BEAT, ''); rmSync(PORT, { force: true });
   const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js'], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
   while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
   if (ep) return { ep };
@@ -167,8 +167,13 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, stay = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(); const asked = new Set(), art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0, refused: 0 }; let off = !!signal?.aborted;
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, stay = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(), live = new Map(), given = new Set(); let hush = 0; const asked = new Set(), art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0, refused: 0 }; let off = !!signal?.aborted;
   const calm = art && show ? resting(url) : null;
+  // a no holds from the moment it comes in, for the rest of this very visit: the page's script that asks for the same address again, in
+  // whatever way, gets the same number and the site is not asked. after "slow down", "not now" or a bot check that goes for the whole site.
+  // what was on its way before the no came is no second try
+  const refusedBy = (u, status, H = {}) => { if (!DENIED.has(+status) || !/^https?:/.test(u)) return; const wall = Object.entries(H).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge' || /^x-amzn-waf-action$/i.test(k) && /challenge|captcha/.test(v)); live.set(bare(u), +status); if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
+  const nay = u => { const s = live.get(bare(u)) || hush; return s ? { status: s, refused: NAY(s) } : barred(u); };
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
   const quits = () => { off = true; end = Math.min(end, Date.now() + 700); if (session) say('Page.stopLoading'); if (target) say('Target.closeTarget', { targetId: target }, null, 1500); }; signal?.addEventListener('abort', quits, { once: true });
   // nothing waits past the end of the visit
@@ -179,7 +184,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (!session || d.sessionId !== session) return;
     if (off && d.method === 'Fetch.requestPaused') return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' });
     if (show && d.method === 'Fetch.requestPaused' && p.resourceType === 'Image') return void drawn(p);
-    if (d.method === 'Fetch.requestPaused' && (p.responseStatusCode !== undefined || p.responseErrorReason)) return void lettered(p);
+    if (d.method === 'Fetch.requestPaused' && (p.responseStatusCode !== undefined || p.responseErrorReason)) { refusedBy(p.request.url, p.responseStatusCode, Object.fromEntries((p.responseHeaders || []).map(h => [h.name, h.value]))); return void (p.resourceType === 'Document' ? lettered(p) : say('Fetch.continueResponse', { requestId: p.requestId })); }
     if (d.method === 'Fetch.requestPaused') {
       const kind = p.resourceType, main = kind === 'Document' && p.frameId === target, to = (() => { try { return new URL(p.request.url); } catch { return null; } })();
       const own = !to || !/^https?:$/.test(to.protocol) || within(url, to), sends = kind === 'Document' && p.request.method !== 'GET';
@@ -187,26 +192,28 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       if (!own) { blocked.add(to.hostname); if (main) gone ||= to; } else if (sends && main) held = true; if (kind === 'Image') pictures++;
       // a form that a script sends off on its own is sent nowhere. the page stays as it was, and no error page takes its place
       // a frame that said no a few minutes ago is not asked again either
-      const shut = kind === 'Document' && !main && own ? opened(key(bare(p.request.url))) : null; if (shut?.refused && shut.status >= 400) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
+      const shut = kind === 'Document' && !main && own && to ? nay(to.href) : null; if (shut) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
       // the same for the page itself, where a redirect leads to such an address, and for what a page asks for by itself. its script is told
       // the same number as before, so that it goes on as it did, and the site is not asked
-      const denied = own && to && p.request.method === 'GET' && !(main && bare(to.href) === bare(url)) ? barred(to.href) : null;
-      if (denied && main) { gone ||= to; stay = denied; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' }); } if (denied && !/^(?:Image|Media|Font|Document)$/.test(kind)) return void say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: denied.status, body: '' });
+      const self = main && to && bare(to.href) === bare(url), denied = own && to && /^https?:$/.test(to.protocol) ? self ? live.has(bare(to.href)) || hush ? nay(to.href) : null : nay(to.href) : null;
+      // the page that said no and loads itself once more
+      if (denied && self) return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' });
+      if (denied && main) { gone ||= to; stay = denied; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' }); } if (denied && !/^(?:Image|Media|Font|Document)$/.test(kind)) return given.add(p.networkId), void say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: denied.status, body: '' });
       if (kind === 'Font') fonts++;
       if (!own || sends || does || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }
     if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
     if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
-    if (d.method === 'Network.responseReceived' && p.type !== 'Document' && !p.response.fromDiskCache && /^(?:401|402|403|429|451|503)$/.test(p.response.status) && /^https?:/.test(p.response.url) && !barred(p.response.url)) no.set(p.response.url, p.response.status);
-    if (d.method === 'Network.responseReceived' && p.type === 'Document') { if (p.frameId !== target) { said.set(p.frameId, p.response.status); if (/^(?:401|402|403|429|451|503)$/.test(p.response.status)) no.set(p.response.url, p.response.status); } else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
+    if (d.method === 'Network.responseReceived' && p.type !== 'Document' && !p.response.fromDiskCache && /^(?:401|402|403|429|451|503)$/.test(p.response.status) && /^https?:/.test(p.response.url) && !given.has(p.requestId) && !barred(p.response.url)) refusedBy(p.response.url, p.response.status, p.response.headers), no.set(p.response.url, p.response.status);
+    if (d.method === 'Network.responseReceived' && p.type === 'Document') { refusedBy(p.response.url, p.response.status, p.response.headers); if (p.frameId !== target) { said.set(p.frameId, p.response.status); if (/^(?:401|402|403|429|451|503)$/.test(p.response.status)) no.set(p.response.url, p.response.status); } else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
   let tired = false;
   // the pictures of the page, when they were asked for: 40 of them and 15 MB. what is left out is counted by its reason
   function drawn(p) {
     const no_ = why => { art[why]++; say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }; const n = p.networkId || p.requestId;
     if (p.responseErrorReason) { art.broken++; return void say('Fetch.continueResponse', { requestId: p.requestId }); }
-    if (p.responseStatusCode !== undefined) { const c = p.responseStatusCode, size = +(p.responseHeaders || []).find(h => /^content-length$/i.test(h.name))?.value || 0; if (c >= 300 && c < 400) return void say('Fetch.continueResponse', { requestId: p.requestId }); if (c >= 400) { if (/^(?:401|402|403|429|451|503)$/.test(c)) { art.refused++; no.set(p.request.url, c); if (c === 429 || c === 503) tired = true; } else art.broken++; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); } if (art.bytes + size > 15e6) return no_('over'); art.bytes += size || 2e5; art.loaded++; return void say('Fetch.continueResponse', { requestId: p.requestId }); }
+    if (p.responseStatusCode !== undefined) { const c = p.responseStatusCode, size = +(p.responseHeaders || []).find(h => /^content-length$/i.test(h.name))?.value || 0; if (c >= 300 && c < 400) return void say('Fetch.continueResponse', { requestId: p.requestId }); if (c >= 400) { if (/^(?:401|402|403|429|451|503)$/.test(c)) { art.refused++; no.set(p.request.url, c); refusedBy(p.request.url, c); if (c === 429 || c === 503) tired = true; } else art.broken++; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); } if (art.bytes + size > 15e6) return no_('over'); art.bytes += size || 2e5; art.loaded++; return void say('Fetch.continueResponse', { requestId: p.requestId }); }
     let to; try { to = new URL(p.request.url); } catch {} if (to && /^(?:data|blob):$/.test(to.protocol)) return void say('Fetch.continueRequest', { requestId: p.requestId }); const first = !art.seen.has(n);
-    if (!to || !/^https?:$/.test(to.protocol) || !within(url, to)) return no_('outside'); if (p.request.method !== 'GET' || acts(to.href) || keyed(to.href)) return no_('deeds'); if (tired || calm?.wide || barred(to.href)) return no_('refused'); if (first && art.seen.size >= 40 || art.bytes > 15e6) return no_('over');
+    if (!to || !/^https?:$/.test(to.protocol) || !within(url, to)) return no_('outside'); if (p.request.method !== 'GET' || acts(to.href) || keyed(to.href)) return no_('deeds'); if (tired || calm?.wide || nay(to.href)) return no_('refused'); if (first && art.seen.size >= 40 || art.bytes > 15e6) return no_('over');
     art.seen.add(n); say('Fetch.continueRequest', { requestId: p.requestId });
   }
   // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
@@ -223,9 +230,9 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   if (browserContextId) await say('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }, null);
   target = (await say('Target.createTarget', { url: 'about:blank', browserContextId })).targetId;
   session = (await say('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
-  const done = async page => { signal?.removeEventListener('abort', quits); for (const [u, s] of no) if (within(url, u)) save(bare(u), { status: s, type: 'text', via: 'browser', refused: `${{ 401: 'asks for a login', 402: 'asks for payment', 429: 'asks to slow down', 503: 'is not available' }[s] || 'refused'} (${s})`, body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
+  const done = async page => { signal?.removeEventListener('abort', quits); for (const [u, s] of no) if (within(url, u)) save(bare(u), { status: s, type: 'text', via: 'browser', refused: NAY(s), body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
-  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }, ...(show ? [{ urlPattern: '*', resourceType: 'Image', requestStage: 'Response' }] : [])] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
+  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: off ? 0 : stay?.status || 0, error, body: '', via: 'browser', ...(off ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }), led = () => stay ? shown(`sends the reader on to ${gone.origin}${gone.pathname}, which ${stay.refused} in the last 15 minutes, and that is not asked again`) : within(url, gone) ? deed(gone) : away(gone, url);
   if (off) return quit('was stopped'); if (gone) return quit(led());
   if (nav.errorText) return quit(g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));

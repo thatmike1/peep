@@ -4,7 +4,7 @@
 import { attrs } from './page.js';
 import { elements, selector, leads, weight } from './select.js';
 
-const NEVER = /^(?:keyframes|-[a-z]+-keyframes|font-face|page|property|counter-style|starting-style|scope|font-feature-values|namespace|charset|import|view-transition|position-try)$/i, WANTED = ['display', 'visibility', 'opacity', 'content-visibility'];
+const NEVER = /^(?:keyframes|-[a-z]+-keyframes|font-face|page|property|counter-style|starting-style|scope|font-feature-values|namespace|charset|import|view-transition|position-try)$/i, SHUTS = ['display', 'visibility', 'opacity', 'content-visibility'], PLACED = ['position', 'left', 'right', 'top', 'text-indent', 'clip', 'clip-path'], WANTED = [...SHUTS, ...PLACED];
 // "@supports (display: grid)": what every browser of these years knows holds, and its opposite does not. anything else depends
 const KNOWN = /^\(\s*(?:display\s*:\s*(?:(?:inline-)?(?:grid|flex|block)|flow-root|contents|none)|position\s*:\s*(?:-webkit-)?sticky|(?:row-|column-)?gap\s*:[^()]+|opacity\s*:[^()]+|(?:object-fit|aspect-ratio|transform|transition|animation|filter|color|width|height)\s*:[^()]+|--[\w-]+\s*:[^()]*)\)$/i;
 const CAN = /^(?:font-tech\(\s*(?:color-(?:COLRv[01]|CBDT|sbix)|variations|palettes|features-(?:opentype|aat))\s*\)|font-format\(\s*(?:woff2?|opentype|truetype|collection)\s*\)|selector\(\s*:(?:has|is|where|not)\([^()]*\)\s*\)|selector\(\s*:(?:focus-visible|focus-within|modal|popover-open)\s*\))$/i;
@@ -29,12 +29,12 @@ function rulesIn(css, out, { maybe = false, layer = [], up = '', home = null, or
 function parts(s) { const out = ['']; let deep = 0, q = ''; for (const c of s) { if (q) { if (c === q) q = ''; } else if (c === '"' || c === "'") q = c; else if (/[([]/.test(c)) deep++; else if (/[)\]]/.test(c)) deep--; if (c === ',' && !deep && !q) out.push(''); else out[out.length - 1] += c; } return out.map(x => x.trim()).filter(Boolean); }
 // what fades in is there for whoever looks at it. what has no colour at all, and nothing that would change it, is not
 const MOVES = /(?:^|;)\s*(?:-webkit-)?(?:transition|animation)(?:-name|-property|-duration)?\s*:\s*(?!none)/i, clear = v => /^(?:0+(?:\.0*)?|\.0+)%?$/.test(v || '');
-const may = v => /var\(/.test(v || ''), shuts = r => WANTED.some(n => may(r.set[n]?.v)) || r.set.display?.v === 'none' || r.set['content-visibility']?.v === 'hidden' || clear(r.set.opacity?.v) || /^(?:hidden|collapse)$/.test(r.set.visibility?.v || '');
+const may = v => /var\(/.test(v || ''), shuts = r => SHUTS.some(n => may(r.set[n]?.v)) || r.set.display?.v === 'none' || r.set['content-visibility']?.v === 'hidden' || clear(r.set.opacity?.v) || /^(?:hidden|collapse)$/.test(r.set.visibility?.v || '');
 export function sheetOf(html) {
-  if (!/<style\b/i.test(html) || !/display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*[0.]|(?:display|visibility|opacity)\s*:\s*var\(/i.test(html)) return null;
+  if (!/<style\b/i.test(html) || !/(?<![\w-])clip(?:-path)?\s*:|:\s*-\d{3,}(?:px|em|rem|vw)|display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|opacity\s*:\s*[0.]|(?:display|visibility|opacity)\s*:\s*var\(/i.test(html)) return null;
   const all = elements(html), order = new Map(), root = e => { for (let u = e.up; u; u = u.up) if (u.tag === 'template') return u; return null; }, rules = [];
   let room = 2e6; for (const e of all) { if (e.tag !== 'style' || e.a.type && !/^text\/css$/i.test(e.a.type)) continue; const seen = onScreen(e.a.media); if (seen === false) continue; const css = html.slice(e.start, e.inside); if ((room -= css.length) < 0) break; rulesIn(css.replace(/\/\*[^]*?(?:\*\/|$)/g, ' ').replace(/<!--|-->/g, ' '), rules, { maybe: seen === null, home: root(e), order }); }
-  if (!rules.some(shuts)) return null;
+  const far = rules.some(r => sets(r.set)); if (!far && !rules.some(shuts)) return null;
   // a rule is looked up by what its last step names, so that most of them are never tried on an element
   const by = L => { const m = new Map(); for (const r of L) { const s = r.steps.at(-1), t = s.tests, key = (t.find(x => x[0] === 'id' && x[1] === '=') ? '#' + t.find(x => x[0] === 'id')[2] : t.find(x => x[0] === 'class' && x[1] === '~=') ? '.' + t.find(x => x[0] === 'class')[2] : s.tag || '*'); if (m.has(key)) m.get(key).push(r); else m.set(key, [r]); } return m; }, close = by(rules.filter(shuts)), every = by(rules);
   const of = (map, e) => { const out = []; for (const k of ['*', e.tag, ...(e.a.id ? ['#' + e.a.id] : []), ...new Set((e.a.class || '').split(/\s+/).filter(Boolean).map(c => '.' + c))]) for (const r of map.get(k) || []) if (r.home === root(e) && leads(e, r.steps, r.steps.length - 1)) out.push(r); return out; };
@@ -51,7 +51,22 @@ export function sheetOf(html) {
     for (const name of WANTED) { const own = first(L, name), best = own.filter(r => !r.maybe).at(-1), v = best && worth(best.set[name].v, e); if (best && v) out[name] = { v, hard: best.set[name].hard, ...(own.some(r => r.maybe && !shuts(r)) ? { some: true } : {}) };
       // a rule for browsers that know something nobody here can judge: what it hides may be hidden
       const last = own.at(-1); if (last?.when && shuts({ set: { [name]: { v: worth(last.set[name].v, e) || '' } } })) out.perhaps = last.when; } if (L.some(r => r.set.moves)) out.moves = true; won.set(e, out); return out; };
-  return { all, worth: (v, pos) => worth(v, spot.get(pos)), at(pos) { const e = spot.get(pos); return e && of(close, e).length ? set(e) : null; }, set: pos => spot.has(pos) ? set(spot.get(pos)) : null };
+  return { far, all, worth: (v, pos) => worth(v, spot.get(pos)), at(pos) { const e = spot.get(pos); return e && of(close, e).length ? set(e) : null; }, set: pos => spot.has(pos) ? set(spot.get(pos)) : null };
+}
+// text that is there and that nobody sees: cut away to nothing, or put far outside the page. it is written for those who hear the page read
+// out, or it was left over. that it moves or fades in says it comes into sight. aria-hidden is the other way round: it is kept from a screen
+// reader, and may well be seen
+const AWAY = v => /^-(?:\d{3,}(?:\.\d+)?px|\d{2,}(?:\.\d+)?r?em|\d{3,}(?:vw|vh|%))$/.test(v || ''), CUT = v => /^(?:inset\(\s*(?:50|100)%(?:\s[^)]*)?\)|circle\(\s*0(?:px|%)?(?:\s[^)]*)?\)|polygon\(\s*0(?:px|%)?\s+0(?:px|%)?(?:\s*,\s*0(?:px|%)?\s+0(?:px|%)?)+\s*\))$/.test(v || ''), RECT = v => /^rect\(\s*([01])(?:px)?[\s,]+\1(?:px)?[\s,]+\1(?:px)?[\s,]+\1(?:px)?\s*\)$/.test(v || '');
+const sets = s => PLACED.some(n => may(s[n]?.v) ? false : AWAY(s[n]?.v) || CUT(s[n]?.v) || RECT(s[n]?.v));
+// a name that many style sheets give to what they hide. it only counts where the page has a sheet outside of it, which nobody here reads, and
+// not where another name beside it brings the thing back on some screens
+const HIDES = /^(?:(?:visually|screen-?reader|sr|a11y)[-_]?(?:hidden|only|text)|(?:u|is|js)-(?:hidden|hide|invisible)|d-none|hidden|hide|invisible)$/i, BACK = /(?:^|[-:])(?:block|flex|grid|inline|inline-block|table|show|visible|(?:xs|sm|md|lg|xl|print|mobile|desktop))$/i;
+const named = c => { const L = (c || '').split(/\s+/); return L.some(x => HIDES.test(x)) && !L.some(x => BACK.test(x)); };
+export const OUTSIDE = html => /<link\b(?=[^>]*\srel\s*=\s*["']?[^"'>]*\bstylesheet\b)(?![^>]*\smedia\s*=\s*["']?print\b)[^>]*>/i.test(html.replace(/<!--[^]*?-->/g, ' '));
+export function offstage(tag, text, sheet, at, outside) {
+  const inline = /(?:clip|left|right|top|indent)[^;]*:/i.test(text), aria = /\saria-hidden\s*=\s*["']?true/i.test(text); const byName = outside && /\sclass\s*=/i.test(text) && /hid|only|text|none|invisible/i.test(text); if (!inline && !sheet?.far && !aria && !byName || tag === 'html' || tag === 'body') return ''; const a = attrs(text), rule = sheet?.far && sheet.set(at) || {}, style = {};
+  for (const m of (a.style || '').matchAll(/(?:^|;)\s*([\w-]+)\s*:\s*([^;!]+)/g)) style[m[1].toLowerCase()] = m[2].trim().toLowerCase(); const v = n => style[n] ?? (rule[n]?.some ? undefined : rule[n]?.v), out = /^(?:absolute|fixed)$/.test(v('position') || '');
+  if (!rule.moves && !MOVES.test(a.style || '')) { if (CUT(v('clip-path')) || out && RECT(v('clip'))) return 'cut out of view'; if (out && (AWAY(v('left')) || AWAY(v('right')) || AWAY(v('top'))) || AWAY(v('text-indent'))) return 'outside the visible page'; } return aria ? 'aria-hidden' : byName && named(a.class) && !Object.keys(sheet?.set(at) || {}).length ? 'named hidden' : '';
 }
 // why nobody sees an element until something is done about it. a closed <details> is not hidden: it shows what to click. html and
 // body are left out, because pages blank themselves for the moment until their styles arrive

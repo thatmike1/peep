@@ -15,6 +15,7 @@ import { source as sourceOf, cleaned, slice } from './source.js';
 import { recordsOf } from './rows.js';
 import { told as toldWhy, outsideSheets } from './why.js';
 import { feedsOf, meantFeed } from './feeds.js';
+import { postLink, postOf, MOST as POST_MOST } from './posts.js';
 import { cardsOf, columnOf, askedOf, regionsOf } from './cards.js';
 import { threadOf } from './replies.js';
 import { snapshot, compare } from './changes.js';
@@ -27,7 +28,7 @@ function linksFor(L, units, q) {
   return (most ? mine.filter(x => hits(x) === most) : mine).slice(0, 4);
 }
 export const FORMAT = 'web-reader/1', EXIT = { answered: 0, ok: 0, not_found: 1, no_page: 2, partial: 3, uncertain: 3, usage: 64 };
-export const VIEWS = ['text', 'markdown', 'outline', 'find', 'section', 'links', 'media', 'fields', 'field', 'meta', 'records', 'source', 'cleaned', 'changes', 'cards', 'form', 'thread', 'regions'], OPTIONS = ['url', 'question', 'view', 'rest', 'find', 'field', 'meta', 'max', 'why', 'keep', 'remove', 'rows', 'col', 'section', 'from', 'limit', 'follow', 'feed', 'more', 'fresh', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space'];
+export const VIEWS = ['text', 'markdown', 'outline', 'find', 'section', 'links', 'media', 'fields', 'field', 'meta', 'records', 'source', 'cleaned', 'changes', 'cards', 'form', 'thread', 'regions'], OPTIONS = ['url', 'question', 'view', 'rest', 'find', 'field', 'meta', 'max', 'why', 'keep', 'remove', 'rows', 'col', 'section', 'from', 'limit', 'follow', 'feed', 'api', 'more', 'fresh', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space'];
 class Wrong extends Error {}
 const wrong = why => { throw new Wrong(why); };
 export const tidyAll = x => typeof x === 'string' ? clean(x) : Array.isArray(x) ? x.map(tidyAll) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidyAll(v)])) : x;
@@ -54,13 +55,14 @@ const placeIn = url => { const h = new URL(url).hash.slice(1).replace(/:~:.*/, '
 function check(req, file) {
   for (const [k, v] of Object.entries(req)) if (k !== 'url') for (const x of [v].flat()) { const no = secretIn(x); if (no) wrong(`${k === 'question' ? 'the question' : OPTIONS.includes(k) ? k : 'an option'} holds an address with ${no} in it, and none is taken. leave it out`); }
   const r = { ...req }; for (const k of Object.keys(r)) { if (!OPTIONS.includes(k)) wrong(optionIn('--' + k).replace('--', '')); if (r[k] === undefined || r[k] === null || r[k] === false) delete r[k]; }
-  for (const k of ['url', 'question', 'view', 'find', 'field', 'meta', 'keep', 'remove', 'rows', 'section', 'from', 'follow', 'browser', 'lang', 'cache', 'space']) if (k in r && typeof r[k] !== 'string') wrong(`${k} has to be a text`);
+  for (const k of ['url', 'question', 'view', 'find', 'field', 'meta', 'keep', 'remove', 'rows', 'section', 'from', 'follow', 'api', 'browser', 'lang', 'cache', 'space']) if (k in r && typeof r[k] !== 'string') wrong(`${k} has to be a text`);
   for (const k of ['rest', 'more', 'fresh', 'why']) if (k in r && r[k] !== true) wrong(`${k} is either true or left out`);
   if (file) r.url = file.url; if (!r.url?.trim()) wrong('an address is needed'); r.url = r.url.trim(); r.question = (r.question || '').trim();
   if ('find' in r) r.view ||= 'find'; if ('field' in r) r.view ||= 'field'; if ('meta' in r) r.view ||= 'meta'; if ('rows' in r) r.view ||= 'cards'; if ('col' in r && !('rows' in r)) wrong('--col names a field of a row, so it needs --rows "selector"'); if ('section' in r && !r.question) r.view ||= 'section'; if (r.question && 'section' in r && r.view === 'section') delete r.view; if (!r.view && !r.question && (r.rest || r.from || r.keep || r.remove)) r.view = 'text';
   if (r.view && !VIEWS.includes(r.view)) wrong(`there is no such view: it is one of ${VIEWS.join(', ')}`);
   const named = ['find', 'field', 'meta'].find(k => k in r && r.view !== k) || ''; if (named) wrong(`one view at a time: --${r.view} or --${named}`); if (r.view && 'section' in r && !/^(?:section|text|markdown)$/.test(r.view)) wrong(`one view at a time: --${r.view} or --section`);
-  if (!r.question && !r.view && !r.follow && !r.feed) wrong('a question or a view is needed');
+  if (!r.question && !r.view && !r.follow && !r.feed && !r.api) wrong('a question or a view is needed');
+  if ('api' in r) { if (r.api !== 'wordpress') wrong('--api takes one name, wordpress'); if (file) wrong('--api opens the data a page names, and with --file nothing is fetched'); const x = ['follow', 'feed', 'section', 'from', 'keep', 'remove', 'rows', 'browser', 'wait', 'scroll'].find(k => k in r) || (r.cache === 'only' ? 'cache' : ''); if (x) wrong(`--api makes two plain requests, so it does not go with --${x}`); if (!r.question) r.view ||= 'text'; if (r.view && !/^(?:text|markdown|outline|find|links)$/.test(r.view)) wrong(`--api goes with a question, --text, --markdown, --outline, --find or --links, and not with --${r.view}`); if (!/^(?:https:\/\/|(?![a-z][a-z\d+.-]*:\/\/))/i.test(r.url)) wrong('--api reads https addresses only'); }
   if ('feed' in r) { if (r.feed !== true && !/^[\w\p{L}\p{N}][^\n]{0,200}$/u.test(String(r.feed).trim())) wrong('--feed stands alone, or names one of several: --feed=2, or --feed=releases'); if (file) wrong('--feed opens the feed a page offers, and with --file nothing is fetched'); const x = ['follow', 'section', 'from', 'keep', 'remove', 'rows', 'space'].find(k => k in r && k !== 'space') || (r.cache === 'only' ? 'cache' : ''); if (x) wrong(`--feed opens another address, so it does not go with --${x}`); }
   if (r.question && r.view) wrong(`a view of the page takes no question: leave out --${r.view} or the question`);
   if (r.question && 'limit' in r) wrong('--limit goes with a view of the page, not with a question');
@@ -221,6 +223,19 @@ export async function read(request, priv = {}) {
       // a link within the page opens that place of the same copy
       if (l.kind === 'here') { if (r.question || r.view) return run({ ...next, hash: r.question ? placeIn(l.address) : '', named: { copy: r.at.follow.copy } }, step); if (l.target < 0) return run({ ...next, view: 'text', named: { copy: r.at.follow.copy } }, step); return run({ ...next, view: 'section', section: `${r.at.follow.copy}:${l.target}`, named: { copy: r.at.follow.copy }, at: { section: { copy: r.at.follow.copy, at: l.target, skip: 0 } } }, step); }
       const to = addressOf(l.address); return run({ ...next, ...to, ...(r.view ? {} : { hash: placeIn(to.url) }), ...(r.question || r.view ? {} : { view: 'text', land: true }) }, step);
+    }
+    // a post as the site's own data has it. the page is asked first, and only what it names is asked after it
+    if (r.api) {
+      if (priv.cookie) wrong('--api opens another address, and a login is sent to one only'); const { api, ...bare_ } = r, got = await visit({ ...bare_, question: '', view: 'text', browser: 'never' }, priv), last = printable(finalOf(got.page, r.url)), from = { requested: r.url, final: last, title: got.no ? '' : got.doc.title || '', via: got.page.via || '', http: got.page.status || null }, stop = (why, more = {}) => result('no_page', { ...from, ...more }, { error: why }, `NO PAGE: ${why}`);
+      if (got.no) return stop(`${r.host} ${got.no}. Its data was not asked for`); if (got.gate) return stop(`${r.host} asks for a login on that page. Its data was not asked for`); if (got.page.type !== 'html' || got.page.status !== 200 || got.page.barred) return stop(`${r.host} did not send an ordinary page. Its data was not asked for`); if (got.page.via === 'browser') return stop('the copy of that page was made by the browser, and only what the server sent names its data. --fresh reads it again');
+      const p = postLink(got.page.body || '', finalOf(got.page, r.url)); if (p.error) return stop(`--api=wordpress: ${p.error}. The page itself reads without --api`); const held = saved(p.url, { only: true }), quiet = store.resting?.(p.url), of = { api: { kind: 'wordpress', page: last, post: p.url, id: p.id } };
+      if (held?.refused) return stop(`${r.host} ${held.refused}, asked for the data of this post in the last 15 minutes. It is not asked again`, of); if (quiet?.wide) return stop(`the data of this post was not asked for: ${r.host} ${past(quiet.why)} in the last 15 minutes`, of);
+      const how = [{ ...(r.space ? { space: r.space } : {}), how: [r.how, 'api=wordpress'].filter(Boolean).join('\n') }], old = r.fresh || r.cache === 'no' ? null : saved(p.url, ...how), copy = old && !old.refused && !old.barred ? old : null; if (priv.signal?.aborted) return stop('was not read, the call was stopped', of);
+      const d = copy || await plain(p.url, { step: { most: POST_MOST, ...(priv.signal ? { signal: priv.signal } : {}) }, ...(r.lang ? { lang: r.lang } : {}), ...(r.timeout ? { limit: r.timeout * 1000 } : {}) }), denied = why => { save(p.url, { status: d.status, type: 'text', via: 'request', refused: why, body: '' }); return stop(`${r.host} ${why}, asked for the data of this post. Nothing else was tried`, of); };
+      if (priv.signal?.aborted) return stop('was not read, the call was stopped', of); if (d.to !== undefined) return stop('the data of this post is sent on to another address, and that is not followed', of); if (d.error) return stop(`the data of this post could not be read (${d.error})`, of); if (d.status !== 200) { const why = refusal(d, { size: 0, blocks: [] }) || `answered ${d.status}`; return PASSING.has(d.status) ? stop(`${r.host} ${why}, asked for the data of this post`, of) : denied(why); } if (d.wall) return denied('shows a bot check'); if (d.type !== 'text') return stop('what came for the data of this post is a page and no data', of);
+      const post = postOf(d.body || '', { id: p.id, final: finalOf(got.page, r.url) }); if (post.error) return stop(`--api=wordpress: ${post.error}. The page itself reads without --api`, of); if (!copy && r.cache !== 'no') save(p.url, d, ...how);
+      const at = copy?.at || Date.now(), tale = { ...of.api, fields: post.fields, ...post.dates, page_from_copy: !got.asked, from_copy: !!copy, fetched: new Date(at).toISOString() }, out = await run({ ...bare_, got: { page: { status: 200, type: 'html', via: 'request', url: finalOf(got.page, r.url), body: post.html }, asked: !copy, at } }), head = `[from the site's own data, not from the page as shown: post ${p.id}, ${p.url}${post.dates.published_gmt ? `; published ${post.dates.published_gmt}` : ''}${post.dates.modified_gmt ? `; changed ${post.dates.modified_gmt}` : ''}]`;
+      return { ...out, data: { ...out.data, source: { ...out.data.source, copy: null, api: tale } }, text: clean(`${head}\n${out.text}`) };
     }
     // the feed a page offers is read in its place, and only when the page leaves no doubt which one that is
     if (r.feed) {
@@ -393,7 +408,7 @@ export const past = why => why.replace(/^asks/, 'asked').replace(/^shows/, 'show
 export async function readAll(urls, request, priv = {}) {
   const { each: hear, signal, loose, files, most = MOST, pace, book, ...inner } = priv, inputs = files || urls, what = files ? 'files' : 'addresses';
   if (!Array.isArray(inputs) || !inputs.length) return usage(`a list of ${what} is needed`); if (inputs.length > most) return usage(`at most ${most} ${what} in one call, these are ${inputs.length}`);
-  if (request.feed !== undefined) return usage('--feed opens one more address for a page, so it goes with one page');
+  for (const k of ['feed', 'api']) if (request[k] !== undefined) return usage(`--${k} opens one more address for a page, so it goes with one page`);
   for (const k of ['section', 'from', 'follow']) if (request[k] !== undefined) return usage(`--${k} names a place on one page, so it goes with one address`);
   if (request.view === 'changes') return usage('--changes compares one page with itself, so it goes with one address');
   for (const k of ['wait', 'scroll']) if (request[k] !== undefined) return usage(`--${k} is about how one page loads, so it goes with one address`);

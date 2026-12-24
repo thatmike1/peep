@@ -2,10 +2,11 @@
 import { hasModel, vec, cos } from './words.js';
 import { LAPSED } from './unit.js';
 import { countsHeads, spelledAs } from './frame.js';
+import { tongueOf } from './tongues.js';
 import { spelled, WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.js';
 
 const CZ = /[ěřůčžš]|\b(?:jak|kde|kdo|kolik|jsou|který|která|podle|jako|nebo)\b/gi, EN = /\b(?:the|of|and|is|what|which|how|with|for|does)\b/gi;
-export const langOf = t => { const c = (t.match(CZ) || []).length, e = (t.match(EN) || []).length; return c > e ? 'cs' : e ? 'en' : ''; };
+export const langOf = t => { const c = (t.match(CZ) || []).length, e = (t.match(EN) || []).length, other = tongueOf(t); return other || (c > e ? 'cs' : e ? 'en' : ''); };
 // --delete is not --delete-before
 export const hasId = (low, id) => { let i = low.indexOf(id); while (i >= 0) { const a = low[i - 1], z = low[i + id.length]; if (!(a === '.' && /\d/.test(id[0]) && /\d/.test(low[i - 2] || '')) && !(a && /[\p{L}\p{N}_-]/u.test(a) && /[\p{L}\p{N}]/u.test(id[0])) && !(a === '-' && id[0] === '-') && !(z && /[\p{L}\p{N}_]/u.test(z)) && !(id[0] === '-' && z === '-' && /[\p{L}\p{N}]/u.test(low[i + id.length + 1] || ''))) return true; i = low.indexOf(id, i + 1); } return false; };
 
@@ -68,6 +69,8 @@ export function weigh(ix, part, lang) {
         if (/\p{L}{3}est$/u.test(t.key) && s === stem(t.key.slice(0, -3) + 'e') && !/^(?:lat|near|inter|for|requ|hon|mod|harv|conqu|sugg|cont|prot|dig|inv|arr)est$/.test(t.key)) { add(s, .85); continue; }
         if (syn.has(s) && part.terms.some(x => x !== t && x.key === s && !x.soft)) continue;
         if (syn.has(s) && !(t.name && !foreign && t.id !== true)) { add(s, .8); continue; }
+        // "museum" on the page of a stadtmuseum
+        if (lang === 'de' && t.key.length > 4 && s.length > t.key.length + 2 && s.endsWith(t.key)) { add(s, .85); continue; }
         if (!(closed(t.key) && !foreign)) { const f = sameFamily(t.key, s, slavic); if (f) { add(s, f); continue; } }
         // identifiers shorten words: abbrev, param, max
         if (ix.inner.has(s) && s.length > 3 && t.key.length > s.length + 1 && t.key.startsWith(s) && !stems.has(t.key.slice(s.length)) && !stems.has(t.key.slice(s.length + 1))) { add(s, .8); continue; }
@@ -140,7 +143,9 @@ const OVER = new RegExp(LAPSED.source + '.*?(?=\\s+(?:but|and now)\\s|[,;)]|[.!?
 const fresh = (part, text) => { if (!part.past && LAPSED.test(text)) text = text.replace(OVER, ' '); if (part.nums) text = text.replace(part.nums, ' '); return part.count && !part.most && !part.cap ? text.replace(/(?<!\p{L})(?:one|a single)(?!\p{L})(?=\s+\p{L})(?<!\b(?:only|just|exactly|is|are|has|have|was|were|there['’]s) (?:one|a single))/giu, ' ') : text; };
 // "hold it for six seconds" tells how long, never how often
 const LASTS = /(?<!\p{L})(?:for|takes?|lasts?|po dobu|trvá)\s+(?:(?:about|around|at least|up to|another|the first|asi|zhruba)\s+)?(?:[\d.,–-]+|\p{L}+)\s+(?:to\s+\S+\s+)?(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?|sekund\p{L}*|minut\p{L}*|hodin\p{L}*|dn[íůy]|týdn\p{L}*|měsíc\p{L}*|let|rok\p{L}*)(?!\p{L})/giu;
-export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.kind === 'either' && part.of[0] === 'often' && (text = text.replace(LASTS, ' ')), part.paid && !KINDS.currency(text) ? false : part.year && part.kind === 'date' && !/(?<![\d.])(?:1\d|20)\d\d(?!\d|\.\d)|century|stolet/i.test(text) ? false : (part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text)) || ((part.kind === 'version' || part.of?.includes('version')) && part.terms.some(t => (t.name || t.id) && !t.num && new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}\\s+v?\\d`, 'iu').test(text))));
+// "how big is it" is not told by the hour at which it opens
+const HOURS = /(?<![\d.,])\d{1,2}(?:[:.]\d\d(?!\d)(?:\s?(?:am|pm))?|\s?(?:am|pm|uhr|h)(?!\p{L}))/giu;
+export const isKind = (part, text) => !part.kind || (text = fresh(part, text), part.kind === 'number' && !part.count && /(?<!\p{L})how (?:big|large|small|fast|wide|tall|heavy)(?!\p{L})/iu.test(part.text || '') && (text = text.replace(HOURS, ' ')), part.kind === 'either' && part.of[0] === 'often' && (text = text.replace(LASTS, ' ')), part.paid && !KINDS.currency(text) ? false : part.year && part.kind === 'date' && !/(?<![\d.])(?:1\d|20)\d\d(?!\d|\.\d)|century|stolet/i.test(text) ? false : (part.kind === 'either' ? part.of.some(k => KINDS[k](text)) : KINDS[part.kind](text)) || ((part.kind === 'version' || part.of?.includes('version')) && part.terms.some(t => (t.name || t.id) && !t.num && new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}\\s+v?\\d`, 'iu').test(text))));
 // "what does the volume filter do": is the thing beside the name, and are the words in the same order
 export function phrase(part, text) { if (!part.pairs.length) return 0; const w = (text.match(WORD) || []).map(stem); let n = 0; for (const [a, b] of part.pairs) for (let i = 0; i < w.length - 1; i++) if (w[i] === a && (w[i + 1] === b || w[i + 2] === b)) { n++; break; } return n / part.pairs.length; }
 

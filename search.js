@@ -23,7 +23,7 @@ SOURCE is matched on this machine, and the words stay here:
   a file, or - for standard input: addresses one a line, markdown, html
   https://...  a feed, a sitemap or a page of links: one request to that address
   https://site.org/find?q={words}  puts the words in, so that they go there
-  @node-releases, @go-blog         short for the public feed of either
+  @node-releases @go-blog @python-stdlib @pypi-updates @pypi-new  public lists
 
 One call is one request: no account, key, cookie or script. No result is opened,
 read ADDRESS "question" does that. A refusal, or being asked to prove that you

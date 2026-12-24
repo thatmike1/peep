@@ -49,6 +49,8 @@ a search service. A second command does that, and only when it is called:
   bun search.js --in links.md "join"     looks in a list of your own, offline
   bun search.js --in https://site.org/feed "join"
                                          one request there, the words stay here
+  bun search.js --in @pypi-new "join"    the same for a public list with a short
+                                         name; search.js --help has the others
   bun search.js --help                   the rest
 
 Words that begin with a dash: bun search.js -- -- --word. Bun keeps the first --
@@ -206,11 +208,13 @@ What counts as the main part, and hidden text: --help parts`,
   parts: `What is printed, and what is only said to be there.
 
 Text and markdown print the main part and say at the end what they left out.
-Text that nobody sees on the page (a template, a closed dialog, <noscript>, the
-hidden attribute, display:none or opacity:0 in the tag or the page's own
-<style>) is printed by --rest, with the reason. Stylesheets from elsewhere are
-not read. An answer that rests on hidden text ends with exit 3. A closed
-<details>, or the panel of a button that opens it, counts as ordinary text.
+Text that nobody sees (a template, a closed dialog, <noscript>, hidden by a tag
+or the page's own <style>) is printed by --rest, with the reason. An answer that
+rests on it, or on text put outside the view, ends with exit 3. Outside style
+sheets are not read, so a class like sr-only is only pointed out, as aria-hidden
+is. A closed <details>, or the panel of a button, counts as ordinary text.
+Questions are read in English and Czech, short ones in German, French, Spanish.
+Any other language is compared word by word, and a miss says so.
 
 A question to a section, or to an address or a link with a "#place", is
 answered from there. An answer from elsewhere on the page ends with exit 3 and
@@ -281,8 +285,12 @@ the link points at.
                                      more request. Several are listed, --feed=2
                                      or =news picks one, --feed 2 asks "2"
 
---follow and --feed stay within the site. A link marked [other site] is read
-only when you give its address yourself. No link sends cookies or says where you
+  read <address> --api=wordpress ["question"]   the post as the site's own data
+      has it, with its dates: one more request, to the one address the page
+      names. Not for MCP, several addresses, --login or --browser always
+
+These all stay within the site. A link marked [other site] is read only when
+you give its address yourself. No link sends cookies or says where you
 came from.
 --media lists addresses and fetches none of them.`,
   json: `--json prints one JSON object, for a question and for every view.

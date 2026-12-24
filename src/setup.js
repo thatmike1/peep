@@ -2,7 +2,7 @@
 import { mkdirSync, existsSync } from 'fs';
 import { homedir } from 'os';
 const dir = homedir() + '/.cache/web-reader/model', from = 'https://huggingface.co/minishlab/potion-multilingual-128M/resolve/main/';
-mkdirSync(dir, { recursive: true });
+mkdirSync(dir, { recursive: true, mode: 0o700 });
 const get = async f => { const p = `${dir}/${f}`; if (existsSync(p)) return Bun.file(p).arrayBuffer(); const r = await fetch(from + f); if (!r.ok) throw new Error(f + ': ' + r.status); return r.arrayBuffer(); };
 const [tok, raw] = await Promise.all([get('tokenizer.json'), get('model.safetensors')]);
 const vocab = JSON.parse(new TextDecoder().decode(tok)).model.vocab, V = vocab.length, D = 256, N = 1 << 20;

@@ -1,9 +1,9 @@
-// what an answer still has to be measured by once it was found: whose words they are, what the money is for, the hour a rule holds, and
+// what an answer still has to be measured by once it was found: whose words they are, what the money is for, and
 // the heading a line stands under. a line that fails here is shown for what it is and is not called the answer
 import { sentences, stem, WORD, KINDS } from './lex.js';
 import { isKind } from './rank.js';
 import { MADE } from './alike.js';
-import { days } from './agree.js';
+import { COMES_BACK } from './holds.js';
 
 const plain = b => b.kind !== 'h' && !b.hidden && !b.edge && !b.data && b.text.length < 1200, hard = t => !t.soft && !t.light && !t.byKind, thing = t => hard(t) && !t.verb && t.role !== 'verb';
 const content = s => (s.match(WORD) || []).filter(w => w.length > 2 && !/^(?:the|and|for|are|per|our|your|with|from|you|can|has|have|all|a|na|pro|při)$/i.test(w)).map(stem);
@@ -18,27 +18,15 @@ export const elsewhereAsked = (b, part, gaps = []) => { const h = b.path.at(-1) 
 // the page has a section on the very thing that is missing here, and this stands in another one
 export const nextDoor = (ix, f) => { const { part, gaps = [] } = f, b = ix.B[f.ev.at], own = b.path.at(-1) || ''; if (b.path.length < 2 || !part.kind || !part.strict || b.cells) return false; const ks = part.terms.map((t, k) => k).filter(k => gaps.includes(part.terms[k].word) && thing(part.terms[k])), has = s => { const h = part.match(s); return ks.some(k => h[k] >= .8); }; const W = (own.match(WORD) || []).filter(w => content(w).length); return ks.length > 0 && !has(own) && !W.every(w => part.match(w).some((x, k) => x >= .8 && !ks.includes(k))) && ix.B.some(x => x.kind === 'h' && !x.hidden && !x.edge && x.level === ix.B[b.home ?? b.under]?.level && !b.path.includes(x.text) && has(x.text)); };
 const PRICE = /(?<!\p{L})(?:fares?|prices?|costs?|rates?|tickets?|admission|entry|tariff|jízdné|vstupné|cena)(?!\p{L})/iu;
+// money that is handed back at the end is lent, whatever the page calls it. a ticket that costs so much and is refundable is still a price
+const lent = (S, n) => { const s = S[n], z = S[n + 1] || ''; return !/(?<!\p{L})(?:costs?|price[sd]?|fares?|rates?|fee|stojí|cena|kostet|preis|coûte|prix|cuesta|precio)(?!\p{L})/iu.test(s) && (COMES_BACK.test(s) || /^\W*(?:you(?:['’]ll| will)? get|it (?:is|will be|comes)|we(?:['’]ll| will)? (?:give|hand|return|refund|pay)|this is)(?!\p{L})/iu.test(z) && COMES_BACK.test(z)); };
 export function owed(ix, f) {
   const { part } = f, { B } = ix, b = B[f.ev?.at]; if (part.kind !== 'money' || f.state === 'none' || f.cell || !b || b.cells || b.kind === 'h') return null; const own = f.ev.lines.get(f.ev.at) || '', L = sentences(own).filter(s => KINDS.money(s)); if (!L.length) return null;
-  const why = L.map(s => about(s, part)); if (!why.every(Boolean)) return null; const w = why[0], q = part.text; if (HELD.test(q) || HARM.test(q) || /(?<!\p{L})(?:without|bez|fined?|penalt\p{L}*)(?!\p{L})/iu.test(q)) return null;
+  const all = sentences(own), why = L.map(s => about(s, part) || (lent(all, all.indexOf(s)) ? 'money that is given back' : '')); if (!why.every(Boolean)) return null; const w = why[0], q = part.text; if (HELD.test(q) || HARM.test(q) || /(?<!\p{L})(?:lose|loses|losing|break|breaks|damage|replace)(?!\p{L})/iu.test(q) || /(?<!\p{L})(?:without|bez|fined?|penalt\p{L}*)(?!\p{L})/iu.test(q)) return null;
   const doubt = `it is about “${w.toLowerCase().slice(0, 60)}”, and the question does not ask for that`;
   // the price itself may stand beside it under another word: "the fare is 3"
   const near = B.map((x, j) => j).filter(j => j !== f.ev.at && plain(B[j]) && !B[j].cells && B[j].path.join('\n') === b.path.join('\n') && sentences(B[j].text).some(s => KINDS.money(s) && !about(s, part) && PRICE.test(s.replace(/\d[^]*$/u, ''))));
   return near.length === 1 ? { at: near[0], also: [], beside: [f.ev.at], doubt: 'it gives a price without the words of the question' } : { at: f.ev.at, also: [], other: true, doubt };
-}
-// "guests may use the pool from 7 to 9 pm", and further on "after 6 pm the pool is reserved for residents": for eight o'clock the second one counts
-const CLOCK = String.raw`(\d{1,2})(?:[:.](\d\d))?\s*(a\.?m\.?|p\.?m\.?|h(?:od)?\.?|o['’]clock)?`, hour = (h, m, half) => (+h % 24) + (+(m || 0)) / 60 + (/^p/i.test(half || '') && +h < 12 ? 12 : /^a/i.test(half || '') && +h === 12 ? -12 : 0);
-const FROM = new RegExp(String.raw`(?<!\p{L})(?:(after|from|since|po|od)|(before|until|till|před|do)|(between|mezi))\s+(?:the\s+)?${CLOCK}(?![\d%])(?:\s*(?:to|until|till|and|[-–]|do|a)\s*${CLOCK}(?![\d%]))?`, 'iu');
-const SHUT = /(?<!\p{L})(?:reserved|only|closed|exclusive\p{L}*|not (?:open|available|allowed|permitted|admitted)|no (?:entry|admission|access|guests?|visitors?|children|dogs)|unavailable|private|must|may not|cannot|can't|pouze|jen|zavřen\p{L}*|vyhrazen\p{L}*|nesm\p{L}*)(?!\p{L})/iu;
-export function atThatHour(ix, f) {
-  const { part } = f, { B } = ix, b = B[f.ev?.at]; if (f.state === 'none' || f.cell || !b || b.cells || !part.match) return null; const t = new RegExp(String.raw`(?<!\p{L})(?:at|by|around|after|in|v|ve|po)\s+${CLOCK}(?![\d%])`, 'iu').exec(part.text); if (!t || !t[2] && !t[3] || /^\s*(?:when|what time|kdy|how long)/iu.test(part.text)) return null; const now = hour(t[1], t[2], t[3]), T = part.terms;
-  const own = part.match(f.ev.lines.get(f.ev.at) || ''), L = B.flatMap((x, j) => { if (f.ev.lines.has(j) || !plain(x) || x.cells || !x.path.every((h, k) => h === b.path[k])) return []; return sentences(x.text).some(s => { const m = FROM.exec(s); if (!m || !SHUT.test(s)) return false; const a = hour(m[4], m[5], m[6] || m[9]), z = m[7] ? hour(m[7], m[8], m[9]) : null, inside = m[1] ? now >= a && (z === null || now < z) : m[2] ? now < a : z !== null && now >= a && now < z; if (!inside) return false; const h = part.match(s); return T.some((t, k) => thing(t) && !t.num && !/^(?:\d.*|[ap]\.?m\.?|o.?clock)$/i.test(t.word) && own[k] >= .7 && h[k] >= .7 && !part.asker?.(t)) || !/(?<!\p{L})(?:the|our)\s+\p{L}+/iu.test(s.replace(FROM, ' ')); }) ? [j] : []; });
-  return L.length ? { at: f.ev.at, also: L.slice(0, 2), doubt: 'another line on the page sets a rule of its own for that hour' } : null;
-}
-// "when is it open on monday", and of the lines that were found only one says anything of a monday: that one is the answer
-export function onThatDay(ix, f) {
-  const { part } = f, { B } = ix, b = B[f.ev?.at], D = days(part.text); if (D.size !== 1 || f.state === 'none' || f.cell || !b || b.cells || b.list || b.kind === 'h') return null; const has = s => [...D].every(d => days(s).has(d)); if (has(f.ev.lines.get(f.ev.at) || '') || has(b.path.join(' '))) return null;
-  const L = [...f.ev.lines].filter(([j, l]) => j !== f.ev.at && plain(B[j]) && !B[j].cells && has(l)); return L.length === 1 ? { at: L[0][0], also: [], beside: [f.ev.at], keep: true, doubt: '' } : null;
 }
 // the figure of a whole passage may stand in the line beside the one that has the words: "four films at a time. they are due after ten days"
 export function carried(ix, f) {

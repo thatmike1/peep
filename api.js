@@ -10,7 +10,8 @@
 // { follow: 'k3f9z:L5', question: '...' }. what comes back is the object --json prints, with the printed form in `text`.
 //
 // the last argument is about the call: { signal, onPage }. a signal that is aborted ends it: no further page is asked for, and what is
-// ready comes back, with status stopped, or with ended: 'interrupted' from a crawl. onPage(page) hears of every page of a list or a crawl
+// ready comes back: a list with status stopped, a crawl with ended: 'interrupted', and one page alone as no_page with an error that says it
+// was stopped. in Node (node.mjs) an aborted call throws a ReaderError with the code CANCELLED instead. onPage(page) hears of every page of a list or a crawl
 // when it is finished. it may return a promise, and no more pages are asked for until it is done. stream and crawlPages are the same as iterators:
 //
 //   for await (const page of stream([one, two], 'What does it cost?')) console.log(page.n, page.status);

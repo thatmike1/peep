@@ -47,10 +47,15 @@ export function voices(html) {
 // a name in bold, and under it what may be that person's words, box after box in a section called comments. nothing in the markup says so,
 // so it is kept apart from what is known: a hand is only ever a likely one, and told as such
 const TALK = /^\W*(?:\d+\s+)?(?:(?:user|reader|guest|customer|visitor)\s+)?(?:comments?|reviews?|replies|responses|discussion|guest ?book|testimonials|feedback|komentáře|recenze|diskuze|ohlasy)(?:\s*\(\d+\)|\s+\d+)?\W*$/iu, NAME = /^\W*(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})(?:\s+(?:says|said|wrote|writes|píše|napsal\p{L}?))?\s*:?\s*$/u;
+// "jana 3 May", "petr, 2 days ago": the name and when it was written, in a line of their own
+const WHENCE = /(?:,|\s[–—|·•-]|\s)?\s*(?:on\s+)?(?:\d{1,2}(?:\.\s?|\s+|\/)(?:\d{1,2}(?:[./]\s?\d{2,4})?|\p{L}{3,9}\.?(?:,?\s+\d{4})?)|\p{Lu}\p{L}{2,8}\.?\s+\d{1,2}(?:,?\s+\d{4})?|\d{4}-\d\d-\d\d|(?:\d+|an?)\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\s+ago|yesterday|today)(?:[ ,]+(?:at\s+)?\d{1,2}[:.]\d\d)?\W*$/iu, whose = t => { if (t.length > 60) return null; const d = WHENCE.exec(t), n = NAME.exec(d ? t.slice(0, d.index) : t)?.[1]; return n ? { name: n, sure: !!d || /(?:says|said|wrote|writes|píše|napsal\p{L}?|:)\s*:?\s*$/iu.test(t) } : null; };
 function likely(blocks, html) {
-  const talk = blocks.filter(b => b.pos !== undefined && b.kind !== 'h' && !b.by && !b.cells && (b.path || []).some(h => TALK.test(h))); if (talk.length < 2 || talk.length > 3000 || !talk.some(b => b.text.length < 50 && NAME.test(b.text))) return;
+  const talk = blocks.filter(b => b.pos !== undefined && b.kind !== 'h' && !b.by && !b.cells && (b.path || []).some(h => TALK.test(h))); if (talk.length < 2 || talk.length > 3000 || !talk.some(b => whose(b.text))) return;
   const all = elements(html).filter(e => /^(?:div|li|article|section|blockquote)$/.test(e.tag)), box = b => all.filter(e => e.at < b.pos && b.pos <= e.inside).at(-1), rows = new Map(); for (const b of talk) { const e = box(b); if (e) rows.set(e, [...(rows.get(e) || []), b]); }
-  const signed = [...rows].map(([e, L]) => ({ e, L, name: L.length > 1 && L[0].text.length < 50 && NAME.exec(L[0].text)?.[1] || null })), home = signed.find(r => r.name)?.e, same = home ? signed.filter(r => r.e.up === home.up && r.e.tag === home.tag) : []; if (same.length < 2) return;
+  const signed = [...rows].map(([e, L]) => ({ e, L, name: L.length > 1 && whose(L[0].text)?.name || null })), home = signed.find(r => r.name)?.e, same = home ? signed.filter(r => r.e.up === home.up && r.e.tag === home.tag) : [];
+  // no box for each: a line with a name and a date, and what follows it as far as the next such line
+  if (same.length < 2) { const runs = []; let at = '', broken = false; for (const b of talk) { const path = (b.path || []).join('\n'), w = whose(b.text); if (path !== at) { at = path; broken = false; } if (w?.sure) runs.push({ path, name: w.name, L: [b] }); else if (runs.at(-1)?.path === path && !broken) runs.at(-1).L.push(b); }
+    const flat = runs.filter(r => r.L.length > 1); if (flat.length < 2) return; same.length = 0; same.push(...flat); }
   for (const { L, name } of same) { const hand = { name }; L.forEach((b, i) => { b.hand = hand; if (!i && name) b.handle = true; }); }
 }
 export const handIn = (B, q) => B.find(b => b.handle && new RegExp(`(?<![\\p{L}\\p{N}])${b.hand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(q))?.hand || null;
@@ -61,7 +66,7 @@ export function spoken(blocks, html) {
   for (const b of blocks) { const at = b.pos; delete b.pos; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
     // a heading inside the comment stays below the name
     const path = b.path || []; let own = 0; while (own < path.length && heads.some(h => h.at > v.from && h.text === path.at(-1 - own))) own++; if (b.kind === 'h') heads.push({ at, text: b.text }); if (heads.length > 50) heads.shift();
-    const top = path.length - own; b.by = v.by; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
+    const top = path.length - own; b.by = v.by; delete b.hand; delete b.handle; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
 }
 // the one of those who write here whom the question names. of two, the first: "what did ann reply to bo" asks for ann's words
 export function authorIn(B, q) {

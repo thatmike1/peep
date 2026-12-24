@@ -3,7 +3,7 @@ import { statSync, writeFileSync, readFileSync, rmSync, mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import { HOME } from './words.js';
 // its number is left where --stop finds it, and the browser never outlives it
-const PID = HOME + '/chrome.pid'; writeFileSync(PID, String(process.pid));
+const PID = HOME + '/chrome.pid'; writeFileSync(PID, String(process.pid), { mode: 0o600 });
 // chrome puts a socket into the folder for temporary files, and a socket's path has little room. where that folder's own path is long, it
 // gets a short one that belongs to nobody else and goes when it ends. one that was left behind goes with the next start
 const NOTE = HOME + '/chrome.tmp', WHY = HOME + '/chrome.why', sweep = () => { try { const d = readFileSync(NOTE, 'utf8'); if (/^\/tmp\/wr-\w{6}$/.test(d)) rmSync(d, { recursive: true, force: true }); rmSync(NOTE, { force: true }); } catch {} };

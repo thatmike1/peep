@@ -1,6 +1,6 @@
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
-import { sheetOf, concealed } from './css.js';
+import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
 import { otherwise } from './formats.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
@@ -50,12 +50,19 @@ function boundsOf(tag, label) {
   const a = attrs(tag); if (!/^(?:number|range)$/i.test(a.type || '')) return null; const fig = x => /^-?\d{1,7}(?:\.\d{1,4})?$/.test((x || '').trim()) ? x.trim() : '', min = fig(a.min), max = fig(a.max), names = [label, a.name, a.id, a.autocomplete, a.placeholder, a['aria-label']].filter(Boolean).join(' '), own = OWN_VALUE.test(names.replace(/\p{L}*(?:p|stor|mess|ver|ack|gar|ill|olt|mile|gu|im)ages?/giu, ' ')) || a.autocomplete && !/^(?:on|off)$/i.test(a.autocomplete), value = own || !min && !max && !a.step ? '' : fig(a.value);
   const kept = !value && fig(a.value) ? { kept: true } : {}; return min || max || value ? { ...kept, ...(value ? { value } : {}), ...(min ? { min } : {}), ...(max ? { max } : {}) } : null;
 }
+// a block that nobody sees, or that is kept from a screen reader. where most of a page is marked aria-hidden, a dialog stood open over it when
+// it was sent, and that says nothing of any single line
+const MAYBE = new Set(['aria-hidden', 'named hidden']);
+function unwatched(blocks, off) {
+  const why = b => { const L = off.filter(x => x.from < b.pos && b.pos <= x.end); return (L.find(x => !MAYBE.has(x.why)) || L[0])?.why; }; const size = L => L.reduce((n, b) => n + (b.kind === 'h' ? 0 : b.text.length), 0), seen = blocks.filter(b => !b.hidden && !b.edge);
+  for (const b of seen) { const w = why(b); if (w) b.unseen = w; } if (seen.length > 3 && size(seen.filter(b => MAYBE.has(b.unseen))) > size(seen) / 2) for (const b of seen) if (MAYBE.has(b.unseen)) delete b.unseen;
+}
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
   const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
-  let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+  const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
@@ -141,7 +148,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'video' || tag === 'audio') { note(media, { kind: tag, src: a.src || '', text: a['aria-label'] || a.title || null, caption, poster: a.poster || '', files: [], tracks: [], open: true }); return; }
     if (tag === 'iframe' || tag === 'embed' || tag === 'object') { const src = a.src || a['data-src'] || a.data || ''; if (src) note(media, { kind: 'embed', src, text: a.title || a['aria-label'] || null, caption }); }
   }
-  let torn = ''; const n = html.length, sheet = sheetOf(html);
+  let torn = '', outside; const n = html.length, sheet = sheetOf(html);
   // the panel of a button that says it opens something is folded up, like a closed <details>
   const opened = new Set([...html.matchAll(/<(?:button|a|summary|div|li|span)\b[^>]*\saria-controls\s*=\s*["']?([^"'>]+)/gi)].flatMap(m => /aria-haspopup/i.test(m[0]) ? [] : m[1].trim().split(/\s+/)));
   const folds = (lt, e) => opened.has(/\sid\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]) || /<button\b[^>]*\saria-expanded\b[^>]*>(?:(?!<button)[^])*<\/button>\s*(?:<\/(?:h[1-6]|div|span|dt)>\s*){0,3}$/i.test(html.slice(Math.max(0, lt - 800), lt));
@@ -184,6 +191,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
     if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
+    if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why) off.push({ from: lt, end: findClose(html, tag, i), why }); }
     if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
@@ -262,7 +270,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
     if (kind === 'div' || kind === 'section') kind = 'p';
   }
-  const cut = brokenOff(); flush(); while (veil) unveil(); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
+  const cut = brokenOff(); flush(); while (veil) unveil(); if (off.length) unwatched(blocks, off); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
   // a question set as plain text (an accordion button, a bold line) names the answer that follows it
   let ask = null, left = 0;
   for (const b of blocks) {
