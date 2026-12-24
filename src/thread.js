@@ -4,6 +4,7 @@ import { elements } from './select.js';
 import { decode } from './page.js';
 
 const HOLDS = /^(?:comment|reply|answer|post|message|response)$/i, TYPED = /schema\.org\/(?:Comment|Answer|Question|DiscussionForumPosting|SocialMediaPosting)\s*$/i, SPLIT = s => (s || '').split(/\s+/).filter(Boolean);
+export const NAMES = tag => SPLIT(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)?.slice(1).find(Boolean)).some(c => WHO.test(c) || WHEN.test(c));
 const WHO = /^(?:author|username|user-?name|user|byline|poster|commenter|nickname|display-?name|fn|(?:comment|post|message|reply|answer)[-_]+(?:author|user|username))$/i, WHEN = /^(?:date|time|timestamp|posted|published|age|(?:comment|post|message|reply|answer)[-_]+(?:date|time))$/i;
 const plain = h => decode(h.replace(/<!--[^]*?(?:-->|$)/g, ' ').replace(/<(?:script|style)\b[^]*?(?:<\/(?:script|style)\s*>|$)/gi, ' ').replace(/<[^<>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
@@ -17,7 +18,10 @@ export function voices(html) {
     if (!b.when && !quoted(e) && (e.tag === 'time' || c.some(x => WHEN.test(x)) || p.some(x => /^date(?:Created|Published)$/.test(x)))) { const t = plain(html.slice(e.start, e.inside)) || e.a.datetime || e.a.content || ''; if (t && t.length <= 60 && /\d/.test(t)) b.when = t; } }
   const L = [...boxes.values()].filter(b => b.who); if (L.length < 2 && !L.some(b => b.typed)) return []; const byId = new Map(L.flatMap(b => [...b.ids].map(x => [x, b])));
   for (const b of L) { let u = home(b.e); while (u && !u.who) u = home(u.e); const to = b.to && byId.get(b.to); b.up = to && to !== b ? to : u; }
-  return L.map(b => { const chain = []; for (let x = b; x && !chain.includes(x) && chain.length < 40; x = x.up) chain.unshift(x); return { from: b.e.at, to: b.e.inside, chain: chain.map(x => x.who), by: { author: b.who, ...(b.when ? { date: b.when } : {}), ...(b.up ? { reply_to: b.up.who } : {}) } }; });
+  // a box inside a comment that names nobody is somebody else's all the same, unless it only holds the words of the comment around it
+  const bare = (b, p) => { let out = '', at = p.e.start; for (const x of [...boxes.values()].filter(x => x !== p && x.e.at >= p.e.start && x.e.end <= p.e.end)) { if (x.e.at < at) continue; out += html.slice(at, x.e.at) + ' '; at = x.e.end; } out = plain(out + html.slice(at, p.e.inside)); for (const w of [p.who, p.when, b.when]) if (w) out = out.replace(w, ' '); return (out.match(/\p{L}{3,}/gu) || []).length < 3; };
+  const nameless = [...boxes.values()].filter(b => !b.who).flatMap(b => { let p = home(b.e); while (p && !p.who) p = home(p.e); if (!p) return []; const first = ![...boxes.values()].some(x => x !== b && !x.who && x.e.at < b.e.at && home(x.e) === home(b.e)); return first && bare(b, p) ? [] : [{ b, p }]; });
+  return [...nameless.map(({ b, p }) => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...(b.when ? { date: b.when } : {}), reply_to: p.who } })), ...L.map(b => { const chain = []; for (let x = b; x && !chain.includes(x) && chain.length < 40; x = x.up) chain.unshift(x); return { from: b.e.at, to: b.e.inside, chain: chain.map(x => x.who), by: { author: b.who, ...(b.when ? { date: b.when } : {}), ...(b.up ? { reply_to: b.up.who } : {}) } }; })];
 }
 // the blocks of a page, each under the one who wrote it
 export function spoken(blocks, html) {
@@ -25,5 +29,10 @@ export function spoken(blocks, html) {
   for (const b of blocks) { const at = b.pos; delete b.pos; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
     // a heading inside the comment stays below the name
     const path = b.path || []; let own = 0; while (own < path.length && heads.some(h => h.at > v.from && h.text === path.at(-1 - own))) own++; if (b.kind === 'h') heads.push({ at, text: b.text }); if (heads.length > 50) heads.shift();
-    const top = path.length - own; b.by = v.by; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
+    const top = path.length - own; b.by = v.by; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
+}
+// the one of those who write here whom the question names. of two, the first: "what did ann reply to bo" asks for ann's words
+export function authorIn(B, q) {
+  let best = null; const seen = new Set(); for (const b of B) { const a = b.by?.author; if (!a || seen.has(a)) continue; seen.add(a); const at = new RegExp(`(?<![\\p{L}\\p{N}])${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').exec(q); if (at && (!best || at.index < best.at || at.index === best.at && a.length > best.a.length)) best = { a, at: at.index }; }
+  return best?.a || null;
 }

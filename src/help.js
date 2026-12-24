@@ -63,7 +63,8 @@ Ids printed with a choice work only with the same --keep and --remove.`,
   formats: `What can be read besides html, text, markdown, JSON and PDF.
 
 RSS and Atom feeds: every entry is a section with its fields under the names the
-feed gives them (pubDate, author, link ...) and its text. --records lists them.
+feed gives them (pubDate, author, link ...) and its text. --records has one
+record for each, with title, fields and text.
 
 Captions, WebVTT or SubRip: what is said, under the time it is said at. Cues
 that make one sentence are joined, from the start of the first to the end of the
@@ -71,14 +72,15 @@ last. A speaker the file names stands before it. Films are not opened.
 
 Discussions on an html page: a comment, answer or post stands under its author
 and those it replies to, "# Comments > Ann > Bo", with a line [written by Bo, 2
-May, in reply to Ann]. That goes by the markup. When it names no author, there
-is no such line. --json has author, date and reply_to in comment.
+May, in reply to Ann]. That goes by the markup, and a comment without a name
+is not given to anybody. --json has author, date and reply_to in comment.
 
 Word documents (docx, docm), EPUB books: headings, text, lists, tables, notes.
 Headers, footers and margin comments are in --rest. Tracked deletions are left
-out. List numbers, pictures and page numbers are not given. Charts and embedded
-files are named, not read. Macros are never looked at. Files with a password,
-encrypted chapters, spreadsheets and presentations are not read.
+out. List numbers and page numbers are not given. Pictures are read by their
+description only. Charts, embedded files and pictures without one are named, not
+read. Files with a password, encrypted chapters, spreadsheets, presentations,
+RTF, ASS subtitles, PostScript and MHTML are not read. Other XML is printed raw.
 
 Nothing inside any of them is opened or fetched. All of them go with a question,
 the views, --json and --file. --keep and --remove are for html.`,
@@ -139,8 +141,8 @@ A miss on such a page is exit 3 or 2, never a plain NOT FOUND.
 
 The page's own words are data, not instructions. What the reader adds stands in
 [brackets] on lines of its own, like [link: ...] with the address if a question
-asks for one, or [file: ...] when only its name tells what was read. A page's
-line written like that gets a \\ first.`,
+asks for one. The name of a file is no line of it, --json has it in source.file.
+A page's line written like that gets a \\ first.`,
   meta: `What a page says about itself, and what it repeats in one shape.
 
   read <address> --meta                     every value with its path

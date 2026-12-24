@@ -20,7 +20,7 @@ bun read.js "https://www.iana.org/help/example-domains" "Are example domains ava
 
 To get less instead, add `--max 500` to a question. When you read a page without a question, use `--limit` for that. [More on `--max`](#keep-an-answer-short).
 
-Use the page’s language and keep names, identifiers and units exact. English and Czech have dedicated matching rules. For two facts, ask for both explicitly, joined with “and” or as two questions. The reader can split them and show evidence from different sections. It can fail to split a longer list with commas. It does not translate or write a summary.
+Use the page’s language and keep names, identifiers and units exact. English and Czech have dedicated matching rules. For two facts, ask for both explicitly, joined with “and” or as two questions. The reader can split them and show evidence from different sections. It can fail to split a longer list with commas, and then end with exit 3 beside an answer it did print. It does not translate or write a summary.
 
 ## Read the evidence and the exit code
 
@@ -36,8 +36,10 @@ The result goes to stdout, including warnings. Check the last line even on succe
 
 The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It can pick a sentence that only shares a similar word with your question. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
 
-* **Exact names**. Put a name in quotes if a similar one could stand beside it, such as `"Lake"` next to Lake+. The reader then looks for exactly that name.
+* **Exact names**. Put a name in quotes if a similar one could stand beside it, such as `"Lake"` next to Lake+. The reader then looks for exactly that name. A method works with or without its brackets, such as `Buffer.canAppend()`.
 * **Amounts between two others**. Ask what a 3 kg parcel costs, and it can print the row for “2 to 5 kg”. Check that the range and unit fit.
+* **Places in a list**. Ask for the last field of a form, the second step or what comes after a step, and a line such as `[“Phone” is the last, 3 of 3 under “Contact details”]` shows how the reader counted. **The count itself can be wrong.** In one form it called City “2 of 2”, although Postal code was second, because a line of help text stood between the first label and its box. It can also skip boxes without a visible label, count a dropdown as a text field, or take a packing list for the fields of a form. If the order matters, check it with or without a count. Use `--text` for a list and `--source` for a form, because `--text` can leave fields out. JSON doesn’t have the count, but gives the item the role `answer`.
+* **Units and headings**. An answer can lose what a figure belongs to and still end with exit 0. One gave `Medium | 23` without the sentence above the table that said Canadian dollars per month. Another printed two battery lives without the product names above them. Add `--more` to look for the unit. For the headings use `--markdown`, or `--json`, where each passage has them in `path`.
 * **Addresses**. Ask for a link, a URL or a download address, and an extra line such as `[link: summer → https://…]` gives it.
 * **Comments and forum posts**. [Check who wrote each sentence](#discussions).
 
@@ -50,14 +52,14 @@ A berth costs 40 euros a night.
 [note: the page breaks off in a sentence, so something may be missing at its end]
 ```
 
-You can use the answer, but the missing part could hold an exception or a newer price. Say that the source was incomplete. The note can also name a script that couldn’t run, a PDF page that gave no text, a part of a document it doesn’t read, or a login form. With `--json` it is in `notes`. No note doesn’t prove that the page is whole.
+You can use the answer, but the missing part could hold an exception or a newer price. Say that the source was incomplete. The note can also name a script that couldn’t run, a PDF page that gave no text, a part of a document it doesn’t read, such as a chart or a big picture, or a login form. With `--json` it is in `notes`. No note doesn’t prove that the page is whole.
 
 ### When the answer falls short
 
 Start with what the last line suggests. These steps use the saved copy when there is one.
 
 * **The answer was cut**. Repeat the command with `--more`, or with a larger `--max` if you set one.
-* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself. For example, if a page gives a price only per month and you ask for the monthly and the yearly price, you get exit 3 and a note that it is “given per month, not per year”.
+* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself. For example, if a page gives a price only per month and you ask for the monthly and the yearly price, you get exit 3 and a note that it is “given per month, not per year”. The same happens if you ask for a price with lunch and the page only has one without.
 * **Nothing was found**. The last line can name the nearest sections. Open those first. Then search for exact words, or list the headings. Both print IDs you can open.
 
 ```sh
@@ -215,10 +217,10 @@ bun read.js --file lease.docx --markdown
 
 | What | What you get | What you don’t get |
 | --- | --- | --- |
-| RSS and Atom feeds | Each entry as its own section, with its text, date, author and links under the names the feed uses. `--records` lists those fields without the text | The full article, if the feed only has a summary. Open its link for that |
-| WebVTT and SubRip captions | The words under their time, and the speaker if the file names one | The film. `--find` prints no time, so open the ID it gives with `--section` |
-| Word, `.docx` and `.docm` | Headings, text, lists, tables and notes. `--rest` has headers, footers, margin comments and hidden text | Pictures, list numbers and page numbers. Text deleted with tracked changes is left out |
-| EPUB books | The chapters in reading order | Pictures, and links between chapters |
+| RSS and Atom feeds | Each entry as its own section, with its text, date, author and links under the names the feed uses. `--records` has one record for each entry, with `title`, the fields the feed gives and `text` | The full article, if the feed only has a summary. Open its link for that |
+| WebVTT and SubRip captions | The words under their time, and the speaker if the file names one. Two speakers in one caption each get their own words, under the same time | The film. `--find` prints no time, so open the ID it gives with `--section` |
+| Word, `.docx` and `.docm` | Headings, text, lists, tables and notes. The description of a picture can answer a question, and `--media` lists it. `--rest` has headers, footers, margin comments and hidden text | What a picture shows, list numbers and page numbers. Text deleted with tracked changes is left out |
+| EPUB books | The chapters in reading order. One without a heading goes by its name in the contents, or its own title. Descriptions of pictures, as in Word | What a picture shows, and links between chapters |
 
 Captions that make up one sentence are joined, from the start of the first to the end of the last:
 
@@ -228,9 +230,11 @@ Anna Berg: Welcome. The old bridge was closed in 1987.
 ```
 
 * **Nothing inside is opened**. Links, films, macros and embedded files stay closed. A document is unpacked in memory only. One part may take up to 25 MB unpacked and all parts together 40 MB. Anything bigger ends with exit 2.
-* **What isn’t read**. Charts, embedded files and encrypted chapters are named. A view then ends with exit 3, and an answer has [a note](#exit-0-with-a-note). **Pictures in a Word document are not named**, so text inside one goes missing without a warning.
+* **What isn’t read**. Charts, embedded files, encrypted chapters, book pages with only a picture and big Word pictures without a description are named. A view then ends with exit 3, and an answer has [a note](#exit-0-with-a-note).
+* **Smaller pictures**. One without a description gets a line in a view and after no match, but the exit code stays the same. **A complete answer doesn’t mention it**, and a very small one is never mentioned. Open the document if a picture could matter.
+* **Long feeds**. `--records` cuts a long list only between entries, so one long entry prints whole, even past the limit.
 * **Broken files**. A damaged document ends with exit 2. A feed, caption file or document whose text breaks off gives you what came before, with exit 3 for a view.
-* **Not supported**. Old `.doc` files, spreadsheets, presentations, OpenDocument files, files with a password and fully encrypted books end with exit 2. RTF, other XML and other subtitle formats are printed as raw text with exit 0, so don’t take that as a proper read.
+* **Not supported**. Old `.doc` files, spreadsheets, presentations, OpenDocument files, RTF, ASS and SSA subtitles, PostScript, MHTML, files with a password and fully encrypted books end with exit 2. **Other XML and other text formats print as they are, with exit 0**. A last line often says so for XML, but not always, and never for a subtitle format such as LRC. Don’t take that as a proper read.
 * **Options**. `--keep`, `--remove` and `--cleaned` are for HTML only. `--source` works for feeds and captions, not for documents. `--meta` has the title of all of them, and the author and dates a document gives. For the author of a feed entry, use `--records`.
 * **From the web**. The site has to send a fitting file type, or the address has to end in `.docx`, `.docm` or `.epub`. Otherwise you get exit 2.
 
@@ -245,12 +249,15 @@ Marek Dub 2 February 2026
   - I stay below 180 degrees.
 ```
 
-The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If the markup doesn’t name the writers, you get neither.
+The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If a reply inside another comment has no name, the line says “written by somebody the page does not name”, and `author` is `null`. If the markup names no writer, or only one, you get neither.
 
-**Exit 0 is not enough here.** Check two things before you quote someone:
+To get one person’s words, ask with the full name as the page writes it. That helps, but the answer can still include somebody else. “What was the price of Ema Marsh’s bus ride?” also printed Fin Marsh’s comment. A first name alone can do the same. Read the name above each comment.
 
-* **Whose words they are**. Ask about Jo Pike, and the reader can print Lena Fox’s sentence, then only Jo Pike’s name, and still end with exit 0. Take only the words under the right name. If there are none, read the thread with `--text`.
-* **Whether others disagree**. It can print one person’s advice and leave out a comment that says the opposite. Read the whole thread before you call something agreed.
+**Exit 0 is not enough here.** Check three things before you quote someone:
+
+* **Whether the words answer**. Ask what temperature Jo Pike uses, and you can get Jo Pike’s comment about red paint with exit 0. Ask how long somebody waited for the ferry, and you can get what they paid for it. The name is right, but the answer isn’t there.
+* **Comments without a name**. One can print right below somebody else’s words with no writer line of its own, and “Who says …?” can still end with exit 0. Don’t give it to the name above it.
+* **Whether others disagree**. If named people give different figures, you can get exit 3 and a last line such as “2 people write about it and give different figures”. Don’t count on it. Two people had paid 9 and 4 EUR for the same bus. “How much does the bus cost?” brought the warning, but “What was the bus fare?” printed both comments with exit 0 and no warning. It can also be missing if one of the comments has no name, or if people disagree in words only, such as “sand it” and “never sand it”. Read the thread with `--text` before you call something agreed.
 
 ## Look at the markup
 
@@ -315,7 +322,7 @@ It takes one file of up to 25 MB: HTML, plain text, Markdown, JSON, a text PDF, 
 * **Nothing is fetched**. No link is opened, no script is run and no copy is kept. That is why `--follow`, `--fresh`, `--login`, `--stop` and an address end with exit 64. If another program downloads the page for you, the reader’s limits don’t apply to that download.
 * **IDs**. They work as long as the content stays the same.
 * **Pages built by a script**. A file that is empty without its script ends with exit 2. So does a missing, empty or unreadable file. If a sparse file has some text beside its script, the reader uses that text. Views, and answers with exit 1 or 3, note that the script may add more. A complete answer doesn’t.
-* **What is printed**. Views and JSON include the full path of the file. Remove it before you share the output if it is private. If the file has no title of its own, an answer starts with a line such as `[file: notes.txt]`. That name is not part of its text.
+* **What is printed**. Views and JSON include the full path of the file. Remove it before you share the output if it is private. If the file has no title of its own, a printed answer starts with the text and doesn’t name the file. With `--json`, `source.file` has the name and `title` is empty. For standard input, `source.file` is empty too.
 
 Only the command line can read files. The import and the MCP server can’t.
 
@@ -460,4 +467,4 @@ Rerunning setup normally downloads both inputs again. It reuses `tokenizer.json`
 
 [Agent instructions](SKILL.md) · [Dependency licenses and comparison credits](LICENSES.md)
 
-The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js), [lost text checks](test/loss.test.js), [feed, caption, discussion and document checks](test/formats.test.js), [table and address checks](test/structure.test.js) and [wording checks](test/proof.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.
+The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js), [lost text checks](test/loss.test.js), [feed, caption, discussion and document checks](test/formats.test.js), [table and address checks](test/structure.test.js), [wording checks](test/proof.test.js) and [position, method and file type checks](test/find.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.

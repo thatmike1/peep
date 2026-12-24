@@ -11,6 +11,9 @@ import { line, bullet, guard } from './view.js';
 import { vacant } from './claim.js';
 import { stem, WORD, KINDS, NEG, sentences } from './lex.js';
 import { proof, labels, holdsLabel } from './proof.js';
+import { authorIn } from './thread.js';
+import { position } from './nth.js';
+import { anchored } from './anchor.js';
 import { sizeAsked, byBand, deed, sizeIn, dayTold, turned, doer, ageIn, byAge, onceSaid, figures } from './frame.js';
 
 const RANK = { full: 2, partial: 1, none: 0 };
@@ -65,8 +68,10 @@ function related(ix, part, ev) {
   // in captions the time stands over what is said: "at what time is the museum mentioned"
   if (ev.state !== 'full' && SPOKEN.test(b.label || '') && /^(?:time|date|either)$/.test(part.kind || '') && MENTION.test(part.text) && part.match(own).every((x, k) => x >= .7 || part.terms[k].soft || part.terms[k].light || part.terms[k].byKind || part.terms[k].role === 'verb' || MENTION.test(part.terms[k].word))) { ev.state = 'full'; ev.gaps = []; ev.doubts = undefined; }
   // who says so in a discussion stands over the comment
-  if (ev.state !== 'full' && b.by && VOICE.test(part.text) && part.match(own).every((x, k) => x >= .7 || part.terms[k].soft || part.terms[k].light || part.terms[k].byKind || VOICE.test('who ' + part.terms[k].word) || /^(?:who|person|author|people)$/i.test(part.terms[k].word))) { ev.state = 'full'; ev.gaps = []; ev.doubts = undefined; }
+  if (ev.state !== 'full' && b.by?.author && VOICE.test(part.text) && part.match(own).every((x, k) => x >= .7 || part.terms[k].soft || part.terms[k].light || part.terms[k].byKind || VOICE.test('who ' + part.terms[k].word) || /^(?:who|person|author|people)$/i.test(part.terms[k].word))) { ev.state = 'full'; ev.gaps = []; ev.doubts = undefined; }
   if (part.link && ev.state === 'full' && ![...ev.lines.keys()].some(j => ix.links.has(j))) less('a link');
+  if (part.author && b.by && !b.cells) { // words of somebody else do not come along as if they belonged to it
+    for (const j of [...ev.lines.keys()]) if (j !== ev.at && ix.B[j].by && ix.B[j].by.author !== part.author && b.by.author === part.author && ix.B[j].kind !== 'h') ev.lines.delete(j); if (b.by.author === part.author && !b.byline) ev.score += .8; }
   if (ev.state === 'full') { const no = proof(ix, part, ev); if (no) less('', no); }
   if (ev.state === 'full' && lent(ix, part, ev)) less('', `it is about “${b.label.slice(0, 80)}”, and the question names something else`);
   return ev;
@@ -85,7 +90,7 @@ function aged(ix, part, ev) {
 }
 // every passage worth a look for one part of the question
 function tryAll(ix, part, room) {
-  part.tried = []; part.rows = entries(ix.B, part.text); part.lent = undefined;
+  part.tried = []; part.rows = entries(ix.B, part.text); part.lent = undefined; part.match ||= matcher(ix, part); part.spot = position(ix, part);
   // "not found" may be the name of a thing, and then nothing is denied
   if (part.neg) for (const x of part.rows.values()) if (x.is === 'named' && NEG.test(x.name) && !NEG.test(part.text.toLowerCase().replace(x.name.toLowerCase(), ' '))) part.neg = false;
   // a child of 12 is one of those "under 16"
@@ -96,7 +101,8 @@ function tryAll(ix, part, room) {
   const names = labels(part.text); part.quoted = names; const exact = names.length ? ix.B.map((b, i) => i).filter(i => !ix.B[i].hidden && ix.B[i].kind !== 'h' && !ix.B[i].head && names.some(n => holdsLabel(n, ix.B[i].text))).sort((a, z) => (ix.B[a].text.length > 300) - (ix.B[z].text.length > 300)).slice(0, 16) : [];
   const said = /^(?:time|date|either)$/.test(part.kind || '') ? ix.B.map((b, i) => i).filter(i => !ix.B[i].hidden && !ix.B[i].edge && part.terms.some(t => !t.soft && dayTold(t.word, ix.B[i].text))).slice(0, 4) : [];
   const lead = part.who ? ix.B.map((b, i) => i).filter(i => !ix.B[i].hidden && !ix.B[i].edge && does(part, ix.B[i].text)).slice(0, 3) : [];
-  if (!part.gone.length) for (const i of new Set([...shortlist(ix, part), ...lead, ...said, ...exact, ...[...part.rows].filter(([, x]) => x.is === 'named').map(([i]) => i).slice(0, 6)])) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(aged(group?.get(i) === 'in' ? ix : null, part, related(ix, part, ev))); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
+  part.author = authorIn(ix.B, part.text); const theirs = part.author ? ix.B.map((b, i) => i).filter(i => ix.B[i].by?.author === part.author && !ix.B[i].byline && !ix.B[i].hidden && ix.B[i].kind !== 'h').slice(0, 12) : [];
+  if (!part.gone.length) for (const i of new Set([...shortlist(ix, part), ...theirs, ...lead, ...said, ...exact, ...[...part.rows].filter(([, x]) => x.is === 'named').map(([i]) => i).slice(0, 6)])) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(aged(group?.get(i) === 'in' ? ix : null, part, related(ix, part, ev))); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
   return part;
 }
 // two things asked in one breath are usually answered in one place: march and september in the same table, a setting and its
@@ -112,9 +118,10 @@ function settle(ix, parts, before) {
 function closest(ix, f, room) {
   // a near miss without any figure, where a figure was asked for, has to stand up to it as well
   const bare = f.state === 'partial' && f.part.kind && f.part.strict && ![...f.ev.lines.values(), ...(f.ev.also || []).flatMap(e => [...e.lines.values()])].some(l => isKind(f.part, l));
-  if (f.state !== 'none' && !bare || f.gone || f.part.side) return f; const c = contest(ix, f.part); f.near = c.near; if (!c.winners.length || bare && c.winners.some(i => f.ev.lines.has(i))) return f;
+  if (f.state !== 'none' && !bare || f.gone || f.spot || f.part.side) return f; const c = contest(ix, f.part); f.near = c.near; if (!c.winners.length && f.state === 'none') { const a = anchored(ix, f.part); if (a) c.winners = a.at, c.gaps = a.gaps, c.sure = a.sure, c.doubt = a.doubt; } if (!c.winners.length || bare && c.winners.some(i => f.ev.lines.has(i))) return f;
   const evs = c.winners.map(i => f.part.tried?.find(e => e.at === i) || gather(ix, f.part, i, room)).filter(Boolean); if (!evs.length) return f;
-  const said = evs.flatMap(e => [...e.lines.values()]).join('\n'), guess = f.part.terms.filter(t => t.asked && !said.includes(t.asked)).map(t => `it does not say “${t.asked}”`), [best, ...also] = evs.map(e => ({ ...e, state: 'partial', doubts: [...new Set([...(e.doubts || []), ...guess])] })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
+  if (c.sure && !proof(ix, f.part, evs[0])) { const ev = { ...evs[0], state: 'full', gaps: [], doubts: [], also: [] }; return whole(ix, { part: f.part, ...ev, ev }); }
+  const said = evs.flatMap(e => [...e.lines.values()]).join('\n'), guess = f.part.terms.filter(t => t.asked && !said.includes(t.asked)).map(t => `it does not say “${t.asked}”`), [best, ...also] = evs.map(e => ({ ...e, state: 'partial', doubts: [...new Set([...(c.doubt ? [c.doubt] : e.doubts || []), ...guess])] })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
 }
 // "in 1790 surveyors put it at 4,350 m, a later map at 4,180 m" is what was once found, and the table of facts on the same page
 // says what it is. a passage of such reports is no plain answer, and the row with another figure goes before it
@@ -127,6 +134,8 @@ function nowadays(ix, part, best) {
   return S.length > 1 && said.size > 2 ? { ...best, state: 'partial', doubts: [...(best.doubts || []), 'the page gives more than one figure, each as it was once reported'] } : best;
 }
 function result(ix, part, best) {
+  const spot = part.spot; if (spot?.none) return { part, state: 'none', gaps: [], says: spot.none, spot: true };
+  if (spot?.at >= 0) { const ev = { at: spot.at, lines: new Map(spot.show.map(j => [j, line(ix.B[j])])), side: new Set(spot.show.filter(j => !(spot.all || [spot.at]).includes(j))), cut: '', path: ix.B[spot.at].path, score: 2, covered: 1, anchor: 1, state: spot.doubt ? 'partial' : 'full', gaps: [], doubts: spot.doubt ? [spot.doubt] : [] }; return whole(ix, { part, ...ev, ev, says: spot.says, order: spot.of && { ...(spot.n ? { n: spot.n } : {}), of: spot.of } }); }
   if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
   if (!best) return { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
   const { B } = ix, near = e => e.score + (e.pull || 0); best = nowadays(ix, part, best);
@@ -136,7 +145,12 @@ function result(ix, part, best) {
   // when other passages come close, the best one is a guess: print them too, as far as they are short
   const also = []; if (best.state !== 'none' && !best.cell) { let left = CLOSE.room - total(best); const seen = new Set(best.lines.keys());
     for (const e of part.tried.sort((a, b) => near(b) - near(a))) { if (e === best || also.length >= CLOSE.more || near(e) < near(best) - CLOSE.gap || !onIt(e)) continue; if (e.state !== best.state || [...e.lines.keys()].some(j => seen.has(j)) || [...seen].some(j => B[j].text === B[e.at].text)) continue; const n = total(e); if (n > left) continue; left -= n; for (const j of e.lines.keys()) seen.add(j); also.push(e); } }
-  best.also = also; return whole(ix, { part, ...best, ev: best });
+  best.also = also;
+  // what one of many writes is an opinion. where another one gives another figure for the same thing, both are told
+  if (best.state === 'full' && B[best.at].by && !part.author && part.kind && part.strict && !VOICE.test(part.text)) { const mine = figures(best.lines.get(best.at) || ''), who = new Set([B[best.at].by.author]), more = [];
+    for (let i = 0; i < B.length && more.length < 4; i++) { const b = B[i]; if (!b.by || who.has(b.by.author) || b.byline || b.hidden || b.kind === 'h' || !isKind(part, b.text) || [...figures(b.text)].every(x => mine.has(x))) continue; const e = part.tried.find(e => e.at === i) || related(ix, part, gather(ix, part, i, 600) || { state: 'none', lines: new Map() }); const h = part.match(b.text), g = part.match(best.lines.get(best.at) || ''); if (e.at === undefined || e.state === 'none' && !part.terms.every((t, k) => t.soft || t.light || h[k] >= g[k] - .2)) continue; who.add(b.by.author); more.push(e); }
+    if (more.length) return whole(ix, { part, ...best, state: 'partial', gaps: [], doubts: [`${more.length + 1} people write about it and give different figures`], ev: { ...best, state: 'partial', doubts: [`${more.length + 1} people write about it and give different figures`], also: more.map(e => ({ ...e, lines: new Map([[e.at, line(B[e.at])]]) })) } }); }
+  return whole(ix, { part, ...best, ev: best });
 }
 // a statement is never printed without what the page says to correct, limit or explain it. when that is more than fits, the
 // answer is not a full one
@@ -303,7 +317,7 @@ const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); ret
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)
-const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, ...(B[e.at].picture >= 0 ? { picture: B[e.at].picture } : {}), place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
+const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, ...(f.order ? { position: f.order } : {}), missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, ...(B[e.at].picture >= 0 ? { picture: B[e.at].picture } : {}), place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
 // why a passage is not the answer. a word that stands in the passage for all to see is never called missing
 function reasons(f) {
   const text = [...(f.ev?.lines.values() || [])].join('\n'), low = text.toLowerCase(), gaps = [...new Set(f.gaps || [])], hit = f.part.match && text ? f.part.match(text) : [];
@@ -326,26 +340,26 @@ function write(doc, ix, found, more, all, room, max) {
   if (!hits.length) {
     const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
-    return { found: false, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length ? ' No mention of: ' + gone.join(', ') + '.' : ' No passage matches the question.'}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
+    return { found: false, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length && !found.some(f => f.says) ? ' No mention of: ' + gone.join(', ') + '.' : found.some(f => f.says) ? '' : ' No passage matches the question.'}${found.some(f => f.says) ? ' ' + found.filter(f => f.says).map(f => f.says).join('; ') + '.' : ''}${found.some(f => f.part.foreign) ? '\n[the page is in ' + (ix.lang === 'cs' ? 'Czech' : 'English') + ', the question is not: ask in the page\'s language to be sure]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }
   // the passages are completed before anything is printed or handed out, so text and data hold the same lines
   const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };
   // --more reads on around each passage, inside its section
   let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
   // a cut that saves less than two lines is not worth making
-  for (const e of hits.flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h'; while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
+  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
   if (max) fitted(B, hits, max);
   const cap = all || max ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
   for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }
   for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }
-  let text = doc.named ? `[file: ${title}]` : guard(title), place = null, prev = -2, by = null;
+  let text = doc.named ? '' : guard(title), place = null, prev = -2, by = null;
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
     const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !(doc.title || '').startsWith(h)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
     // the names stand in the line of the place, the one replied to before the one who replies
-    if (B[j].by !== by && B[j].by && (B[j].by.date || B[j].by.reply_to)) text += `\n[written by ${[short(B[j].by.author) + (B[j].by.date ? ', ' + short(B[j].by.date) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
+    if (B[j].by !== by && B[j].by && (B[j].by.date || B[j].by.reply_to)) text += `\n[written by ${[(B[j].by.author ? short(B[j].by.author) : 'somebody the page does not name') + (B[j].by.date ? ', ' + short(B[j].by.date) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
     place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + guard(lines.get(j));
   }
   const notes = [], many = found.length > 1, say = f => many ? ` for ${f.part.text.replace(/\?$/, '')}` : '';
@@ -357,6 +371,7 @@ function write(doc, ix, found, more, all, room, max) {
     else if (f.cut && !f.gaps.length) notes.push(`PARTIAL: ${f.cut}${more ? '' : ', --more'}`);
     else notes.push(`UNCERTAIN${say(f)}: closest passage${reasons(f).map(r => ', ' + r).join('') || ', it does not answer all of the question'}`);
   }
+  for (const f of hits) if (f.says) notes.push(f.says);
   if (!open.length) for (const f of found) if (f.usual?.length) { notes.push(`the page does not say "${f.usual.join(', ')}", at least not in ${f.usual.length > 1 ? 'those words' : 'that word'}`); break; }
-  return { found: true, exit: open.length ? 3 : 0, status: !open.length ? 'answered' : notes.some(n => n.startsWith('PARTIAL')) ? 'partial' : 'uncertain', units: units(B, found), debug, text: text + (notes.length ? '\n[' + [...new Set(notes)].join('; ') + ']' : '') };
+  return { found: true, exit: open.length ? 3 : 0, status: !open.length ? 'answered' : notes.some(n => n.startsWith('PARTIAL')) ? 'partial' : 'uncertain', units: units(B, found), debug, text: (text + (notes.length ? '\n[' + [...new Set(notes)].join('; ') + ']' : '')).replace(/^\n/, '') };
 }

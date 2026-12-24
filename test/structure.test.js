@@ -35,7 +35,7 @@ describe('tables and lists', () => {
 describe('addresses and names of files', () => {
   test('a question for an address gets it', async () => { const r = await w.all('maps', { question: 'What is the URL of the summer map?' }); expect(r.exits).toEqual([0, 0, 0, 0]); for (const t of r.printed) { expect(t).toMatch(/\[link: summer → http:\/\/localhost:\d+\/m\/s\.pdf/); expect(t).not.toContain('w.pdf'); } expect(JSON.stringify(r.json.parts)).toContain('/m/s.pdf'); });
   test('and none where the page has none', async () => { expect((await w.all('maps', { question: 'What is the URL of the autumn map?' })).exits.every(e => e === 1 || e === 3)).toBe(true); expect((await w.cli('maps', { question: 'How much is the summer hat?' })).out).not.toContain('[link'); });
-  test('the name of a file is no line of it', async () => { const r = await w.all('notes.txt', { question: 'How much does the boiler hold?' }); expect(r.exits).toEqual([0, 0, 0, 0]); for (const t of r.printed) expect(t.split('\n')[0]).toBe('[file: notes.txt]'); });
+  test('the name of a file is no line of it', async () => { const r = await w.all('notes.txt', { question: 'How much does the boiler hold?' }); expect(r.exits).toEqual([0, 0, 0, 0]); for (const t of r.printed) { expect(t.split('\n')[0]).toBe('The boiler holds 80 litres.'); expect(t).not.toContain('notes.txt'); } expect([r.json.source.file, r.json.source.title]).toEqual(['notes.txt', '']); });
 });
 describe('what a page says of itself', () => {
   test('is there also when its body is empty', async () => { const c = await w.cli('app', { view: 'meta', meta: 'author' }); expect([c.exit, c.out.includes('"Ann"')]).toEqual([0, true]); });

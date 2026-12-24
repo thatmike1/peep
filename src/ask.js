@@ -62,12 +62,17 @@ function kindOf(q) {
   if (/\bhow long (?:can|may|should|must)\b(?! (?:i|you|we|they|he|she|someone|a person|people)\b).*\bbe\b/i.test(q)) return { kind: 'length', strict: true };
   if (m('\\bhow long\\b')) return m('\\bhow long (?:is|are) (?:the|a|an|its)?\\s*[\\w -]+\\??$') && !m('\\b(kept|stored|valid|open|retained|saved|held|cached|supported|available|trial|period|wait|delay|warranty|session|timeout|flight|trip|movie|film|video|song|course|process)\\b') ? { kind: 'either', of: ['length', 'duration', 'number'], strict: true } : { kind: 'duration', strict: true };
   if (/^\s*(?:and |so )?(?:what|which)(?:'s| is| are| was| would be)? (?:\S+ ){0,4}?(?:price|cost|fee|fare|rent|subscription)s? (?:per|for (?:a|one|each|every)|a|an|each|every) (?:hour|day|night|week|month|year|seat|user|person|unit)\b/i.test(q)) return { kind: 'money', strict: true };
+  // "how old may Fern be": things that carry a version are as old as that
+  if (/^\W*[Hh]ow (?:old|new|recent|early|late) (?:can|may|must|should|does|do|has|have)\s+(?:(?:my|the|our)\s+)?(?!I\s)\p{Lu}.*\sbe\W*$/u.test(q)) return { kind: 'either', of: ['age', 'version'], strict: true, attr: 'old' };
   if (m('\\bhow old\\b')) return { kind: 'age', strict: true };
+  if (m('\\bhow (?:early|late)\\b(?! (?:is|was) (?:the|a|an)\\b)')) return { kind: 'either', of: ['time', 'duration', 'date'], strict: true, attr: 'early' };
   if (m('\\bhow (?:quickly|soon|promptly)\\b|\\b(?:outside|within|in) (?:what|which) (?:time )?window\\b|\\bjak (?:rychle|brzy)\\b')) return { kind: 'duration', strict: true };
   if (m('\\bhow (?:often|frequently|regularly)\\b|\\bjak často\\b')) return { kind: 'either', of: ['often', 'duration'], strict: true };
   if (m('\\bhow many times (?:a|per|each|every|in a)\\b|\\bkolikrát (?:za|denně|týdně|ročně|měsíčně)')) return { kind: 'often', strict: true };
   if (m('\\bhow (many|much|big|large|small|fast)\\b|\\bkolik\\b|\\bjak (velk|rychl)')) return { kind: 'number', strict: true, most: /\b(?:can|may|allowed|maximum|limit|at most|max)\b|může|lze/i.test(q), prefer: /\bhow (?:big|large|small)\b|\bjak velk/i.test(q) ? ['bytes', 'length', 'weight'] : null, count: /\bhow many\b|\bhow much\b(?!\s+(?:does|do|did|can|could|will|would|may|must|should)\b)|\bkolik\b/i.test(q) };
-  if (/^\s*(?:since |until |from )?(when|kdy)\b/i.test(q)) return { kind: 'date', strict: /^\s*(?:when\s+(?:was|were|did|had|\p{L}+ed|wrote|made|built|won)(?!\p{L})|kdy\s+(?:byl|vznik|zem|se\s+(?:stal|narod)))/iu.test(q) };
+  // "when is x() true" asks for what has to hold, not for a day
+  if (/^\s*(?:when|kdy)\b.*(?<!\p{L})(?:true|false|null|nil|undefined|pravda|nepravda|an? (?:error|exception)|\p{Lu}\p{L}+(?:Error|Exception))\W*$/iu.test(q)) return { kind: null };
+  if (/^\s*(?:since |until |from |by )?(when|kdy)\b/i.test(q)) return { kind: 'date', strict: /^\s*(?:when\s+(?:was|were|did|had|\p{L}+ed|wrote|made|built|won)(?!\p{L})|kdy\s+(?:byl|vznik|zem|se\s+(?:stal|narod)))/iu.test(q) };
   if (/\b(?:what|which|how much)\b.*\buptime\b/i.test(q)) return { kind: 'either', of: ['percent', 'duration'], strict: true };
   // the noun asked for: "what is the storage limit", "which rust version", "at what altitude"
   if (/\b(?:which|what) nationality\b|\bwhat (?:is|was) \S+ nationality\b/i.test(q)) return { kind: 'country', strict: true, attr: 'nationality' };
@@ -120,7 +125,7 @@ function wordsOf(q, inherited = []) {
   for (const x of lits) if (!seen.has(x.toLowerCase())) { seen.add(x.toLowerCase()); terms.push({ word: x, key: x.toLowerCase(), lit: true, w: 1.1 }); }
   let rest = q; for (const x of quant) { rest = rest.replace(x, ' '); const k = x.toLowerCase().replace(/\s/g, ''); terms.push({ word: x, key: k, qty: true, name: true, w: 1 }); seen.add(k); }
   for (const raw of rest.split(/\s+/)) {
-    const w = raw.replace(/^["'“‘(`]+|["'”’)`?!.,;:]+$/g, '').replace(/\(\)$/, '').replace(/['’]s$/, '');
+    const w = raw.replace(/^["'“‘(`]+|["'”’)`?!.,;:]+$/g, '').replace(/\(\)?$/, '').replace(/['’]s$/, '');
     if (!w) continue;
     if (/^\p{L}$/u.test(w) && new RegExp(`\\b${w}\\s+(?:flag|option|mode|modifier|switch|suffix)\\b|\\b(?:flag|option|mode|modifier|switch|suffix)\\s+['"“‘\`]?${w}(?![\\p{L}\\p{N}])`, 'u').test(rest)) { if (!seen.has(w)) { seen.add(w); terms.push({ word: w, key: w, id: true, strict: true, cased: true, w: 1 }); } continue; }
     // "zone B", "vitamin A"
@@ -149,7 +154,8 @@ function wordsOf(q, inherited = []) {
   for (const t of terms) if (/^(?:maximum|max|highest|high|most|largest|limit|upper|maximální|nejvyšší)$/i.test(t.word) && !t.id) t.bound = MOST; else if (/^(?:minimum|min|lowest|least|minimální)$/i.test(t.word)) t.bound = LEAST;
     else if (/^(?:greater|more|larger|above|exceeds?)$/i.test(t.word)) t.unit ||= />|≥|\b(?:more|over|above|exceed)/i; else if (/^(?:less|fewer|below|smaller)$/i.test(t.word)) t.unit ||= /<|≤|\b(?:less|under|below|fewer)/i; else if (/^(?:equals?|equal)$/i.test(t.word)) t.unit ||= /=/;
   // some things show what they are by their form: a file by its ending, an option by its dashes, a share by its sign
-  for (const t of terms) if (!t.id && !t.name) { const form = /^(?:file|filename|soubor)$/.test(t.key) ? /(?<![\w@./])[\w-]+\.(?!\d)[a-z]\w{0,4}(?![\w/])/ : /^(?:option|flag|switch|přepínač)$/.test(t.key) ? /(?<![\w-])--?[a-z][\w-]*/i : /^(?:share|percentag|proportion|podíl)$/.test(t.key) ? /\d\s?%|\bper ?cent\b/i : null; if (form && new RegExp(`\\b(?:which|what|kter\\p{L}+|jak\\p{L}+)\\s+(?:\\p{L}+\\s+)?${t.word}`, 'iu').test(q)) t.unit ||= form; }
+  for (const t of terms) if (/^UR[LI]s?$/.test(t.word)) { t.id = t.strict = t.name = false; t.key = 'url'; }
+  for (const t of terms) if (!t.id && !t.name) { const form = /^(?:file|filename|soubor)$/.test(t.key) ? /(?<![\w@./])[\w-]+\.(?!\d)[a-z]\w{0,4}(?![\w/])/ : /^(?:option|flag|switch|přepínač)$/.test(t.key) ? /(?<![\w-])--?[a-z][\w-]*/i : /^(?:share|percentag|proportion|podíl)$/.test(t.key) ? /\d\s?%|\bper ?cent\b/i : /^(?:urls?|path|rout|endpoint|address|call|request|cest)e?$/.test(t.key) ? /(?<![\w.\/])\/[a-z][\w{}:.\/-]*|https?:\/\/\S/i : /^(?:method|verb|metod)$/.test(t.key) ? /(?<![\p{L}\d])(?:get|post|put|patch|delete|head|options)\s*(?:\|\s*)?\/|(?<=\w)\(\)/iu : null; if (form && new RegExp(`\\b(?:which|what|kter\\p{L}+|jak\\p{L}+)\\s+(?:\\p{L}+\\s+(?:and\\s+)?)?${t.word}`, 'iu').test(q)) t.unit ||= form; }
   // "how many people work there": here the small word is the whole point
   const does = /\bhow (?:many|much)\s+(?:\p{L}+\s+){1,2}?(\p{L}+)\s+(?:at|in|for|on|with|as|under|per)\b/iu.exec(q)?.[1]; for (const t of terms) if (does && t.key === stem(does) && t.light && !t.opt) { t.light = false; t.w = .9; }
   terms.deny = deny; terms.nth = !!(nth && asks);
@@ -168,7 +174,7 @@ function part(q, inherited) {
   // "per night", "for the day": how it is counted, not what is counted
   for (const m of q.matchAll(/(?<!\p{L})(?:per|each|every|an?|for the|za|na)\s+(night|day|week|month|year|hour|minute|person|noc|den|týden|měsíc|rok|hodinu|osobu)(?!\p{L})/giu)) { const t = terms.find(t => t.key === stem(m[1])); if (t) { t.light = t.per = true; t.w = Math.min(t.w, .3); } }
   for (const t of terms) { t.role = role.get(t.word.toLowerCase()) || 'noun'; if (t.role === 'clause' && !t.id && !t.num) t.w *= .5; if (t.role === 'adverb' && /^(?:in|for|at|by|on|as)$/i.test(new RegExp(`(\\p{L}+)\\s+${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}(?![\\p{L}])`, 'iu').exec(q)?.[1] || '')) t.w = Math.min(t.w, .3); }
-  const may = MAY.test(q) && !k.kind && (/^\s*(?:can|may|could)\s+(?:i|you|we|one|they|my|our|people|children|visitors|guests|members|students)(?!\p{L})|allowed|permitted|^\s*sm[íi]/iu.test(q) ? 'person' : 'thing'); if (may) { for (const t of terms) if (/^(?:allow|permit|forbid|forbidden|prohibit|bann?|legal|accept|welcom|zakázáno|ok|okay)$/.test(t.key)) t.status = true; else if (CARRY.test(t.key) && !t.name) { t.opt = 'verb'; t.w *= .3; } }
+  const may = MAY.test(q) && !k.kind && (/^\s*(?:can|may|could)\s+(?:i|you|we|one|they|my|our|people|children|visitors|guests|members|students)(?!\p{L})|allowed|permitted|^\s*sm[íi]/iu.test(q) ? 'person' : 'thing'); if (may) { for (const t of terms) if (/^(?:allow|permit|forbid|forbidden|prohibit|bann?|legal|accept|welcom|zakázáno|ok|okay)$/.test(t.key)) { t.status = true; t.id = t.strict = t.name = false; } else if (CARRY.test(t.key) && !t.name) { t.opt = 'verb'; t.w *= .3; } }
   for (let i = terms.length - 1; i >= 0; i--) if (may && MODALS.test(terms[i].word)) terms.splice(i, 1);
   // the words right after "how many" or "what" are what gets counted or named
   const m = /\b(?:how many|how much|what|which|kolik|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)\s+(?:(?:is|are|was|were|will)\s+)?(?:(?:the|a|an|be|its)\s+)*((?:[\p{L}\p{N}_-]+\s*){1,4})/iu.exec(q);
@@ -195,8 +201,9 @@ function part(q, inherited) {
   const idea = { weight: 'weight', length: /m(?:ě|e)ř/i.test(q) ? 'výška' : /\b(high|tall)\b/i.test(q) ? 'height' : /\bdeep\b/i.test(q) ? 'depth' : /\bwide\b/i.test(q) ? 'width' : 'length', age: 'age' }[k.kind];
   if (idea && !terms.some(t => t.key === stem(idea) || (k.kind === 'weight' && /^weigh/.test(t.key)))) terms.push({ word: idea, key: stem(idea), w: .45, soft: true, implied: true, want: !attrs.size });
   // the word that asks how much of it is answered by the figure
+  if (k.of?.includes('version')) for (const t of terms) if (/^(?:old|new|recent|early|earli|late|lat)$/.test(t.key)) t.byKind = true;
   if (k.kind) for (const t of terms) if (t.opt === 'measure' || (k.kind === 'duration' && /^(?:period|interval|timefram|timespan|window)$/.test(t.key)) || (k.kind === 'reason' && t.key === 'reason')) t.byKind = true;
-  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|zaplat|plat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(dat|when|day|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
+  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob|early|earli|late|lat)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|zaplat|plat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(due|dat|when|day|month|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
   // "version 4.2" may stand on the page as 4.2
   for (const t of terms) if (/^(?:version|release|verze?)$/i.test(t.word) && new RegExp(t.word + '\\s+v?\\d+\\.\\d', 'i').test(q)) t.soft = true;
   if (verb) for (const t of terms) if (verb.test(t.key)) t.byKind = true;
@@ -248,6 +255,9 @@ const FLUFF = /^(?:main|key|major|big|biggest|real|practical|essential|basic|cor
 const mainly = ts => ts.filter(t => (t.name || t.id) && !t.soft);
 export function parseQuestion(question) {
   question = plainly(question);
+  // "looking at the prerequisites, how old ...": where to look is said first, as a sentence of its own. a figure or a name in it is a condition
+  const lead = /^\s*((?:looking|going|judging|reading|checking|according|based|referring|turning)\s+(?:(?:at|by|from|to|on|through|over|up|in)\s+)*(?:the|its|their|this|that|these|those)\s+[^,.?\d]{2,60}),\s+(?=\p{L})/iu.exec(question), told_ = lead && !/\s\p{Lu}/u.test(lead[1]) ? (question = question.slice(lead[0].length), lead[1].replace(/^\S+(?:\s+(?:at|by|from|to|on|through|over|up|in))*\s+/i, '')) : '';
+  question = question.replace(/(?<!\p{L})a second time(?!\p{L})/giu, 'twice');
   const { ask, side } = request(question), parts = []; let q = ask;
   // "where and how do I return it" is two questions, and so is "who made it, and when?"
   q = q.replace(new RegExp(`^\\s*(${QW})\\s*(?:,|and|or|&|a|nebo)\\s+(?:and\\s+)?(${QW})\\s+(.*?)[?.]*$`, 'iu'), (m, a, b, rest) => /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(b) || /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(a) ? m : `${a} ${rest}\u2060? ${b} ${rest}\u2060?`);
@@ -289,6 +299,7 @@ export function parseQuestion(question) {
   if (side) for (const t of wordsOf(side)) if ((t.name && !t.num && !new RegExp(`(?:^|[.!?]\\s+)${t.word}`, 'u').test(side)) || t.id || closed(t.key) && !t.num) for (const p of parts) for (const x of [p, ...(p.each || [])]) if (x.terms.length && !x.terms.some(y => y.key === t.key)) x.terms.push({ ...t, w: t.w * .6, role: 'scene' });
   // and what was told may help to find the place, as long as nothing depends on it
   if (side) { const told = wordsOf('x ' + side).filter(t => t.key !== 'x' && !t.light && !t.soft && !t.num && !t.name && !t.id).slice(0, 8); for (const p of parts) for (const x of [p, ...(p.each || [])]) for (const t of told) if (x.terms.length && !x.terms.some(y => y.key === t.key)) x.terms.push({ ...t, w: t.w * .2, soft: true, told: true, role: 'scene' }); }
+  if (told_) for (const t of wordsOf('x ' + told_).filter(t => t.key !== 'x' && !t.light && !t.soft)) for (const p of parts) for (const x of [p, ...(p.each || [])]) if (x.terms.length && !x.terms.some(y => y.key === t.key)) x.terms.push({ ...t, w: t.w * .2, soft: true, told: true, lead: true, role: 'scene' });
   // "my tent arrived broken, what am i supposed to do": then what was told is the question
   for (const p of parts) if (!p.terms.some(t => !t.soft && !t.light)) for (const t of p.terms) if (t.told) { t.told = t.soft = false; t.w *= 5; t.role = 'noun'; }
   // a part that is nothing but filler ("and why") leans on the words of the part before it

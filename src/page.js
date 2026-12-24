@@ -1,5 +1,6 @@
 import { unprinted } from './lex.js';
-import { spoken } from './thread.js';
+import { spoken, NAMES } from './thread.js';
+import { otherwise } from './formats.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
 ['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
@@ -12,11 +13,12 @@ export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|
 }) : s;
 const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr', 'faceplate-number', 'faceplate-timeago', 'img', 'input']);
+const CONTROL = /<(?:select|textarea|input(?![^>]*\stype\s*=\s*["']?(?:hidden|checkbox|radio|submit|button|reset|image)))\b/i;
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'path', 'use']);
 const EDGE = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'button']);
 // a heading counts until the box it stands in is closed, so a sidebar title never names the text after it.
 // a section that ends with its heading was only the wrapping of that heading
-const BOX = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'template', 'article', 'section', 'details']);
+const BOX = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'template', 'article', 'section', 'details', 'fieldset']);
 const STRUCK = /\ue000[^\ue001]*\ue001/g;
 const dense = s => s.replace(/\s+/g, '').length;
 const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
@@ -39,9 +41,9 @@ export function mathText(html) {
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
-  let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+  let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
-    if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
+    if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
     const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; }
@@ -77,7 +79,7 @@ export function fromHtml(html) {
       return;
     }
     if (kind === 'dt') { const d = terms.at(-1); if (d) { d.names.push(text); } }
-    if (kind === 'summary' && boxes.at(-1)?.tag === 'details') { push({ kind, text }); boxes.at(-1).label = text.slice(0, 200); return; }
+    if (kind === 'summary' && boxes.at(-1)?.tag === 'details' || kind === 'legend' && boxes.at(-1)?.tag === 'fieldset') { kind = 'summary'; push({ kind, text }); boxes.at(-1).label = text.slice(0, 200); return; }
     // a whole document inside one <pre> (an rfc) is really many paragraphs
     if (kind === 'pre' && text.length > 1500 && /\n\s*\n/.test(text) && !codeLike(text)) {
       // in a manual page an option stands on its own line and what it does is set further in
@@ -89,8 +91,11 @@ export function fromHtml(html) {
     }
     // the first line of a list item is the item, also when the page wraps it in a paragraph
     const it = lists.at(-1); if (kind === 'li' && it) it.item = false; if (kind === 'p' && it?.item) { kind = 'li'; it.item = false; }
+    if (kind === 'legend') kind = 'p'; if (field) { choice = text; field = 0; push({ kind: 'p', text, field: true }); return; }
     push({ kind, text, link: links / (dense(raw) || 1), ...(full ? { raw: full } : {}), ...(kind === 'pre' && lang ? { lang } : {}) });
   };
+  // what one can choose stands under the name of the field
+  const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
   const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
@@ -158,6 +163,8 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (!m) { if (html[lt + 1] !== '!' && html[lt + 1] !== '?') { buf += '<'; i = lt + 1; } else i = e + 1; continue; }
     const close = !!m[1], tag = m[2].toLowerCase(); if (e >= n) torn = 'in a tag';
     i = e + 1;
+    // a name and a time set side by side are two things, also where only the style sheet keeps them apart
+    if (/[\p{L}\p{N}\])]$/u.test(buf) && (tag === 'time' ? !close || /^(?:<[^<>]*>)*[\p{L}\p{N}]/u.test(html.slice(i, i + 200)) : !close && html[lt - 1] === '>' && INLINE.has(tag) && NAMES(html.slice(lt, Math.min(i, lt + 400))))) buf += ' ';
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
@@ -169,10 +176,15 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
     if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e), sheet); collect(tag, html.slice(lt, e), i); hidden = was; }
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
+    // the label of a field in a form is a thing of its own, and so is each choice of a list that opens
+    if (tag === 'label' && !hidden && !pre && !(tables.at(-1) && !tables.at(-1).loose) && !/^(?:h[1-6]|dt|summary|legend)$/.test(kind)) {
+      if (!close) { const end = findClose(html, 'label', i), inner = html.slice(i, end); if (CONTROL.test(inner) || html.slice(end, end + 400).replace(/^<\/label\s*>(?:\s|<br\s*\/?>|<\/?(?:div|span|p)\b[^>]*>)*/i, '').search(CONTROL) === 0) { flush(); field = 1; choices = []; choice = ''; } }
+      else if (field) { flush(); field = 0; offer(); }
+    }
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
-      const end = findClose(html, tag, i); if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
+      const end = findClose(html, tag, i); if (tag === 'select' && !hidden && (field || choice)) { choices = [...html.slice(i, end).matchAll(/<option\b([^>]*)>([^<]*)/gi)].filter(m => !/\s(?:disabled|hidden|value\s*=\s*(?:""|''))(?=[\s>=]|$)/i.test(m[1])).map(m => tidy(m[2])).filter(Boolean); if (choices.length > 40) choices = []; if (!field) offer(); } if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
       if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
       if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
       if (tag === 'math') { if (/<m(?:over|under|underover|multiscripts|enclose|table|phantom|longdiv|stack)\b/i.test(html.slice(i, end)) && !/\balttext="|application\/x-tex/.test(attrs + html.slice(i, end))) lossy++; const alt = /\balttext="([^"]*)"/.exec(attrs)?.[1] ?? formula(html.slice(i, end), html.slice(Math.max(0, lt - 200), lt)); if (alt) buf += ' ' + alt + ' '; }
@@ -220,7 +232,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
     if (tag === 'dt' && !close && terms.length) { const d = terms.at(-1); d.in = false; if (d.used) { d.names = []; d.used = false; } }
     if (BOX.has(tag) || EDGE.has(tag)) {
-      if (!close) { const apart = tag === 'template' || tag === 'dialog'; boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
+      if (!close) { const apart = tag === 'template' || tag === 'dialog' || tag === 'section' && /\sdata-chapter(?=[\s=>])/i.test(html.slice(lt, e)); boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
       else if (boxes.some(b => b.tag === tag)) for (let b; (b = boxes.pop());) { if (b.outer) path.splice(0, path.length, ...b.outer); else if (!(/^(?:section|article)$/.test(b.tag) && path.length && said === headed)) path.length = Math.min(path.length, b.depth); if (EDGE.has(b.tag)) edge--; if (b.tag === tag) break; }
     }
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
@@ -426,7 +438,8 @@ export function refusal(page, doc) {
   if (page.refused) return page.refused;
   const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
   if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
-  if (page.type !== 'html') return doc.blocks.length ? '' : page.type === 'pdf' ? 'sent a PDF without any text in it, probably a scan' : 'sent an empty file';
+  const other = !doc.form && page.type !== 'pdf' && otherwise(page.body || ''); if (other) return `sent ${other}, and this reader does not take those`;
+  if (page.type !== 'html') { return doc.blocks.length ? '' : page.type === 'pdf' ? 'sent a PDF without any text in it, probably a scan' : page.type === 'docx' ? `sent a Word document without any text in it${page.pictures || page.unread ? ', only pictures or other parts that are not read' : ''}` : page.type === 'epub' ? 'sent a book without any text in it' : 'sent an empty file'; }
   if (page.wall || (doc.size < 1500 && walled(doc)) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';
   return '';
 }

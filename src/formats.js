@@ -41,21 +41,29 @@ export function contained(html, below = 2) {
 }
 
 // a feed, by what it says it is
-const FEED = /^<(rss|feed|rdf:RDF)(?=[\s>])/i;
+const FEED = /^<((?:[\w.-]+:)?feed|rss|rdf:RDF)(?=[\s>])/i;
 function rootOf(s) {
   let i = s[0] === '\ufeff' ? 1 : 0;
   for (;;) {
     while (/\s/.test(s[i] || '')) i++; let z = 0; const after = (mark, from = i) => { const at = s.indexOf(mark, from); return at < 0 ? 0 : at + mark.length; };
     if (s.startsWith('<?', i)) z = after('?>'); else if (s.startsWith('<!--', i)) z = after('-->');
     else if (/^<!doctype(?!\s+html)/i.test(s.slice(i, i + 20))) { const end = after('>'), own = after('['); z = own && own < end ? after('>', after(']', own)) : end; }
-    else return FEED.exec(s.slice(i, i + 12))?.[1].toLowerCase() || '';
+    else return FEED.exec(s.slice(i, i + 60))?.[1].toLowerCase() || '';
     if (z <= i) return ''; i = z;
   }
 }
 const TITLE = /^(?:title|media:title)$/, BODY = /^(?:content:encoded|content|description|summary|itunes:summary)$/, LEFT = /^(?:guid|id|generator|docs|ttl|cloud|textInput|skipHours|skipDays|sy:.*|atom:link|atom10:link|image|logo|icon|items?|entry|thr:in-reply-to)$/;
+// a prefix is only a name for the vocabulary behind it. what belongs to the format itself loses it, the well-known others get their usual one
+const ATOM = 'http://www.w3.org/2005/Atom', USUAL = { 'http://purl.org/dc/elements/1.1/': 'dc:', 'http://purl.org/rss/1.0/modules/content/': 'content:', 'http://www.itunes.com/dtds/podcast-1.0.dtd': 'itunes:', 'http://search.yahoo.com/mrss/': 'media:', 'http://purl.org/rss/1.0/': '', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#': 'rdf:' };
+function plainNames(root) {
+  const open = [[root, {}, false]]; while (open.length) { const [e, known, atom] = open.pop(); let k = known; for (const [a, v] of Object.entries(e.a)) if (a.startsWith('xmlns:')) k = { ...k, [a.slice(6)]: v };
+    const at = e.n.indexOf(':'), space = at > 0 ? k[e.n.slice(0, at)] : undefined, own = e.n.slice(at + 1), feed = atom || space === ATOM && own === 'feed' || e.n === 'feed'; if (space === ATOM) e.n = feed ? own : 'atom:' + own; else if (space !== undefined && Object.hasOwn(USUAL, space)) e.n = USUAL[space] + own;
+    for (const x of e.k) if (typeof x === 'object') open.push([x, k, feed]); }
+}
 export function feedOf(body) {
   const head = body.slice(0, 8000), kind = rootOf(head); if (!kind || kind === 'rdf:rdf' && !/purl\.org\/rss/i.test(head)) return null;
-  const { root, broken } = tree(body), top = kids(root).find(e => /^(?:rss|feed|rdf:RDF)$/i.test(e.n)); if (!top) return null; const channel = kids(top, 'channel')[0] || top, entries = [...kids(channel).filter(e => /^(?:item|entry)$/.test(e.n)), ...(channel === top ? [] : kids(top, 'item'))];
+  if (kind.includes(':feed') && !head.includes(ATOM)) return null;
+  const { root, broken } = tree(body); plainNames(root); const top = kids(root).find(e => /^(?:rss|feed|rdf:RDF)$/i.test(e.n)); if (!top) return null; const channel = kids(top, 'channel')[0] || top, entries = [...kids(channel).filter(e => /^(?:item|entry)$/.test(e.n)), ...(channel === top ? [] : kids(top, 'item'))];
   // words are given as text, as escaped markup, or as markup
   const plain = e => { let t = textIn(e); if (/^(?:text\/)?html$/.test(e.a.type || '') || e.n !== 'title' || /&(?:amp|lt|gt|quot|#\d+|#x[\da-f]+);/i.test(t)) t = decode(t.replace(/<[a-z/!][^<>]*>/gi, ' ')); return tidy(t); };
   const rich = e => { const t = kids(e).length ? e.k.map(back).join('') : textIn(e); return !t.trim() ? '' : e.a.type === 'text' || !kids(e).length && !/<[a-z!/]|&(?:#?\w+);/i.test(t) ? `<p>${esc(t.trim()).replace(/\n\s*\n/g, '</p><p>')}</p>` : contained(t); };
@@ -81,14 +89,20 @@ export function captionsOf(body) {
   for (const p of vtt ? parts.map((x, i) => i ? x : x.replace(/^WEBVTT.*\n?/, '')) : parts) {
     const L = p.split('\n').filter(l => l.trim()); if (!L.length || vtt && /^(?:NOTE|STYLE|REGION)(?=\s|$)/.test(L[0])) continue; const at = L.findIndex(l => l.includes('-->')); if (at < 0) { if (cues.length || !vtt) bad++; continue; }
     const m = at < 2 && CUE.exec(L[at]); if (!m) { bad++; continue; }
-    const lines = L.slice(at + 1).map(l => { let who = ''; const t = decode(l.replace(/<v(?:\.[^\s>]*)?\s+([^>]+)>/g, (_, w) => { who ||= w.trim(); return ''; }).replace(/<\/?(?:c|i|b|u|v|ruby|rt|lang|font)(?:[.\s][^<>]*)?>|<\d[\d:.]*>|\{\\[^}]*\}/gi, '')); return { who, t: tidy(t) }; }).filter(l => l.t);
+    // two voices on one line are two that speak. what stands outside of them has no name
+    const lines = L.slice(at + 1).flatMap(l => l.split(/(?=<v(?:\.[^\s>]*)?\s[^>]*>)|(?<=<\/v>)/)).map(l => { let who = ''; const t = decode(l.replace(/<v(?:\.[^\s>]*)?\s+([^>]+)>/g, (_, w) => { who ||= w.trim(); return ''; }).replace(/<\/?(?:c|i|b|u|v|ruby|rt|lang|font)(?:[.\s][^<>]*)?>|<\d[\d:.]*>|\{\\[^}]*\}/gi, '')); return { who, t: tidy(t) }; }).filter(l => l.t);
     if (lines.length) cues.push({ from: m[1], to: m[2], lines }); }
-  if (!cues.length) return null; const out = []; let last = '';
+  if (!cues.length) return null; const out = []; let last = null;
   for (const c of cues) { // captions that roll repeat the line above
-    const L = c.lines.length > 1 && c.lines[0].t === last ? c.lines.slice(1) : c.lines.length === 1 && c.lines[0].t === last ? [] : c.lines; last = c.lines.at(-1).t; if (!L.length) { if (out.length) out.at(-1).to = c.to; continue; }
+    // the same words from somebody else, or after a pause, are said again
+    const rolls = last && c.lines[0].t === last.t && (!c.lines[0].who || c.lines[0].who === last.who) && Math.abs(secs(c.from) - secs(last.to)) <= .5; const L = rolls ? c.lines.slice(1) : c.lines, z = c.lines.at(-1); last = { t: z.t, who: z.who || (c.lines.length === 1 && rolls ? last.who : ''), to: c.to }; if (!L.length) { if (out.length) out.at(-1).to = c.to; continue; }
     for (const [i, l] of L.entries()) { const o = out.at(-1), on = o && !o.done && (!l.who || l.who === o.who) && !/^\s*[-–—]\s/.test(l.t) && secs(c.from) - secs(o.to) < 3 && secs(c.from) >= secs(o.from) && o.t.length < 240;
       if (on) { o.t += ' ' + l.t; o.to = c.to; } else out.push({ from: c.from, to: c.to, who: l.who, t: l.t }); out.at(-1).done = /[.!?…]["”’)\]]*$/.test(l.t); } }
   const html = `<title>${esc(title)}</title><main>${title ? `<h1>${esc(title)}</h1>` : ''}<dl>${out.map(o => `<dt>${o.from} --&gt; ${o.to}</dt><dd>${o.who ? esc(o.who) + ': ' : ''}${esc(o.t)}</dd>`).join('')}</dl></main>`;
   return { form: 'captions', html, cut: bad ? 'inside its captions' : '', count: cues.length };
 }
+// files that are text to look at and something else in truth. printed as they are they would pass for a page
+const OTHERS = [[/^\s*\{\\rtf\d?/, 'an RTF document'], [/^\s*\[Script Info\]/i, 'a subtitle file of the ASS or SSA kind'], [/^%!PS/, 'a PostScript file'], [/^(?:[\w-]+:[^\n]*\n(?:[ \t][^\n]*\n)*){0,30}Content-Type:\s*multipart\/related/i, 'a saved web archive (MHTML)'], [/^\s*(?:<\?xml[^>]*>\s*)?(?:<\?mso-application[^>]*>\s*)<(?:w:wordDocument|pkg:package|Workbook)\b/, 'an Office document in one XML file']];
+export const otherwise = body => OTHERS.find(([re]) => re.test(body.slice(0, 6000)))?.[1] || '';
+export const isXml = body => /^\s*<\?xml\s/.test(body.slice(0, 200)) || /^\s*<([a-z][\w.-]*:)?[a-z][\w.-]*\s[^<>]*\bxmlns(?::\w+)?\s*=/i.test(body.slice(0, 2000));
 export const formOf = body => feedOf(body) || captionsOf(body);

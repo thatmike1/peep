@@ -249,7 +249,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
       tie = kindOk ? 1 : 0;
     } else for (const s of (L => L.some(s => isKind(part, s)) ? L : [main])(all.split('\n').flatMap(l => sentences(l)))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || part.kind === 'version' && things.length > 0 && things.every(k => title[k] >= .8) && terms.some((t, k) => (t.name || t.id) && title[k] < .7 && h[k] >= .8) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
     // "when can I delete it": once something else has happened
-    if (part.when && !kindOk && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(main)) kindOk = true, tie = 1;
+    if (part.when && !kindOk && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když|(?:true|false|null)\s+(?:only\s+|exactly\s+)?(?:within|during|for|on|with|while|in|at|unless))(?!\p{L})/iu.test(main)) kindOk = true, tie = 1;
     if (part.kind === 'reason') { tie = kindOk ? 1 : 0; if (!kindOk && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) kindOk = true, tie = 1; }
     if (part.strict && kindOk && !tie) kindOk = false;
   }
@@ -263,8 +263,10 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   // which sort of thing it is ("which command") may go unsaid, the last only when the rest of the question is there
   // how it was put, not what it is about: a verb or an adverb the page never uses. a figure that fits all the rest still
   // answers, and the reader is told which words are not on the page
-  const unsaid = k => cov[k] < .7 && !terms[k].said && !terms[k].status && !terms[k].want && !terms[k].id && (terms[k].role === 'adverb' || terms[k].role === 'scene' || (terms[k].role === 'verb' && part.strict && kindOk && tie >= .7 && !EVENTS.some(g => g.has(terms[k].key))));
-  const firm = hard.filter(k => !terms[k].opt && title[k] < .8), rest3 = firm.filter(k => cov[k] >= .7).length, settled = k => unsaid(k) || cov[k] < .55 && !!terms[k].opt && (terms[k].opt !== 'sort' || rest3 === firm.length && (rest3 >= 2 || (rest3 > 0 && hard.filter(j => !terms[j].opt && m[j] >= .7).length >= 3)));
+  // "was painted in 2001" says what was done, and "when was it repaired" is another matter
+  const done = [...main.matchAll(/(?<!\p{L})(?:was|were|been|got)\s+(?:\p{L}+ly\s+)?(\p{L}{2,}(?:ed|en|wn|ght|lt|pt|ut|id|orn|ung))(?!\p{L})/giu)].map(x => x[1]).some(w => !/^(?:used|called|named|set|held|given|located|situated|required|allowed|needed|included|priced|valued|done|been|open|seen)$/i.test(w) && !part.match(w).some(x => x >= .55));
+  const unsaid = k => !(done && terms[k].role === 'verb') && cov[k] < .7 && !terms[k].said && !terms[k].status && !terms[k].want && !terms[k].id && (terms[k].role === 'adverb' || terms[k].role === 'scene' || (terms[k].role === 'verb' && part.strict && kindOk && tie >= .7 && !EVENTS.some(g => g.has(terms[k].key))));
+  const firm = hard.filter(k => !terms[k].opt && title[k] < .8), rest3 = firm.filter(k => cov[k] >= .7).length, settled = k => unsaid(k) || cov[k] < .55 && !!terms[k].opt && !(terms[k].opt === 'measure' && !part.kind && !/\d/.test(main)) && (terms[k].opt !== 'sort' || rest3 === firm.length && (rest3 >= 2 || (rest3 > 0 && hard.filter(j => !terms[j].opt && m[j] >= .7).length >= 3)));
   // when all that is left is what the whole page is about, the smaller words are the question
   const kept = hard.filter(k => !settled(k)), needed = kept.some(k => title[k] < .8 && !terms[k].light && !terms[k].wide) || !hard.some(k => settled(k)) ? kept : hard, whole = needed.reduce((a, k) => a + terms[k].weight, 0) || 1;
   // the page is about it: a passage that says the name once more is no better for it
@@ -423,7 +425,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (part.entries?.size) { const at = [b.label || '', ...b.path.slice(-2)].flatMap(x => x.split(/ > |, /)).map(entry); if (at.some(x => part.entries.has(x))) score += .4; else if (b.label) score -= .4; }
   score -= clash.length * .3 + (cited ? .5 : 0);
   score += cell * .7 + exact * .45 + (part.kind && kindOk ? beside(part, main, b.cells ? hard.filter(k => title[k] >= .8 || (ev.heads || []).some(h => part.match(h.text)[k] >= .7)) : []) * .8 + (part.prefer?.some(k => KINDS[k](main)) ? .3 : 0) : 0) + (part.named && properNear(part, main) ? .35 : 0);
-  return Object.assign(ev, { state, score, gaps, doubts, cell: cell > .9, covered, anchor, usual: terms.filter((t, k) => !t.told && !(t.role === 'adverb' && t.w <= .3 && !t.usual) && ((cov[k] < .55 && t.usual) || unsaid(k))).map(t => t.word) });
+  return Object.assign(ev, { state, score, gaps, doubts, cell: cell > .9, covered, anchor, usual: terms.filter((t, k) => (!t.told || t.lead) && !(t.role === 'adverb' && t.w <= .3 && !t.usual) && ((cov[k] < .55 && (t.usual || t.lead)) || unsaid(k))).map(t => t.word) });
 }
 // the contents of a data file rather than sentences
 const noise = t => { const w = t.split(/\s+/); return w.length > 12 && w.filter(x => /[\^={}<>\\]|\w_\w/.test(x)).length > w.length * .2; };

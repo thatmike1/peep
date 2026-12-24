@@ -1,7 +1,11 @@
 // what a page repeats in one shape, as records: a row of a table with each value under the name of its column, the terms of a list
 // with what is said of them, and a list whose items all read "name: value". nothing is guessed: a value without a name has none
 const clear = s => (s || '').replace(/\s+/g, ' ').trim();
-export function recordsOf(B) {
+export function recordsOf(B, feed) {
+  // an entry of a feed is a record, however little it says: its title, its fields, its text
+  if (feed) { const L = []; for (let i = 0; i < B.length; i++) { if (B[i].kind !== 'h' || B[i].level > 2) continue; const fields = [{ name: 'title', value: clear(B[i].text), at: i }], text = []; let j = i + 1, at = -1; for (; j < B.length && !(B[j].kind === 'h' && B[j].level <= 2); j++) { if (B[j].kind === 'dt') { fields.push({ name: clear(B[j].text), value: '', at: j }); if (at < 0) at = j; } else if (B[j].dl !== undefined && fields.length > 1 && B[j].label) { const f = fields.at(-1); f.value += (f.value ? '\n' : '') + clear(B[j].text); } else { text.push(clear(B[j].text)); if (at < 0) at = j; } }
+      if (B[i].level === 1 && fields.length < 2) continue;
+      if (text.length) fields.push({ name: 'text', value: text.join('\n'), at: i }); L.push({ at: at < 0 ? i : at, group: { kind: 'terms', caption: '' }, fields }); } return L; }
   const out = [], done = new Set(), put = (at, group, fields, more = {}) => { if (fields.some(f => f.value)) out.push({ at, group, fields, ...more }); };
   for (let i = 0; i < B.length; i++) { const b = B[i]; if (done.has(i) || b.data) continue;
     if (b.kind === 'tr') { const rows = []; for (let j = i; j < B.length; j++) if (B[j].kind === 'tr' && B[j].table === b.table) { rows.push(j); done.add(j); }

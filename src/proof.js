@@ -64,8 +64,41 @@ function longer(q, s, kind) {
 }
 
 const SUBJECT = /^\W*(?:the|our|your)\s+((?:\p{Ll}[\p{L}'’-]*\s+){1,3}?)(?:is|are|was|were|opens?|closes?|starts?|begins?|ends?|runs?)(?!\p{L})/iu;
+// a sentence may tell two things of two subjects. each clause answers for its own
+export const clauses = s => s.split(/(?<=[.!?](?:\[[^\]]{1,20}\])+)\s+(?=\p{Lu})/u).flatMap(clausesOf);
+const clausesOf = s => s.split(/[ěščřžýáíéúůďťň]/i.test(s) ? /\s*;\s+|,?\s+(?:ale|zatímco|kdežto|a|nebo)\s+/iu : /\s*;\s+|,?\s+(?:but|while|whereas|and|or(?!\s+(?:older|over|more|above|younger|under|less|later|earlier)))\s+|,\s+(?=(?:the|a|an)\s)/iu).filter(c => /\p{L}|\d/u.test(c));
+const FILL = /^(?:the|an?|on|in|at|from|to|of|for|by|it|its|they|their|this|that|these|those|also|then|only|both|all|our|your|we|you|and|or|but|is|are|was|were|be|will|can|not|every|each|na|v|ve|je|jsou|od|do|za|se)$/i;
+function bound(part, s, q, title) {
+  // "coats and patterns", "Pride and Prejudice": a piece that tells nothing by itself belongs to what stands beside it
+  const verbs = part.terms.map((t, k) => k).filter(k => part.terms[k].role === 'verb' || part.terms[k].verb), says = m => /^\d/.test(m) || verbs.some(k => part.match(m)[k] >= .7) || EVENT.concat(MEASURE).flat().some(e => has(e, m)), tells = c => isKind(part, c) || (c.match(/\p{L}[\p{L}\p{N}'’+#-]*/gu) || []).some(says);
+  const C = []; let at = 0, open = false; for (const c of clauses(s)) { const from = s.indexOf(c, at), to = from + c.length; if (open || C.length && !tells(c)) C[C.length - 1] = s.slice(s.indexOf(C.at(-1), 0), to); else C.push(c); open = !tells(C.at(-1)); at = to; }
+  if (C.length < 2) return opposed(q, s, part.kind); const V = C.map((c, i) => ({ c, i })).filter(({ c }) => isKind(part, c)); if (!V.length) return opposed(q, s, part.kind);
+  // what the whole page is about is the subject of every clause
+  const whole = part.match(title), subj = part.terms.map((t, k) => k).filter(k => whole[k] < .7 && !verbs.includes(k) && !part.terms[k].soft && !part.terms[k].byKind && !part.terms[k].num && !daysOf(part.terms[k].word));
+  // what stands before the verb or the figure
+  const lead = c => { const W = [...c.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’+#-]*/gu)], z = W.findIndex(m => says(m[0])); return z < 0 ? c : c.slice(0, W[z].index); };
+  let first = ''; for (const { c, i } of V) {
+    let no = opposed(q, c, part.kind); if (!no) { const L = lead(c), own = (L.match(WORD) || []).filter(w => w.length > 2 && !FILL.test(w) && !/^\d/.test(w) && !daysOf(w)), here = part.match(c); // "leaves Brodick at 9:20 and Ardrossan at 11:05": a clause with no other name in it than the asked one goes on with the same subject
+      if (own.length && !own.every(w => part.match(w).some(x => x >= .7)) && !/(?<!\p{L})(?:it|them|they|he|she|this|these)(?!\p{L})/iu.test(c)) { const lost = subj.find(k => here[k] < .55 && C.some((x, j) => j !== i && part.match(lead(x))[k] >= .7)); if (lost !== undefined) no = `it tells that of “${L.trim().slice(0, 80)}”`; } }
+    if (!no) return ''; first ||= no; }
+  return first;
+}
+// "with lunch" and "without lunch" are two prices
+const WITH = /(?<!\p{L})(with(?:out)?|including|includes?|excluding|excludes?|incl\.?|excl\.?|s|se|bez|včetně)\s+(?:(?:the|an?|any|your)\s+)?(\p{L}{3,})/giu, OUT = /^(?:without|exclud|excl|bez)/i;
+function apartFrom(q, s) {
+  // "can i pay with cash" is answered by "no cash" as well
+  if (/^\W*(?:can|could|may|is|are|do|does|did|must|should|will|lze|můžu|mohu|je|jsou|musím)(?!\p{L})/iu.test(q)) return '';
+  for (const m of q.matchAll(WITH)) { const w = stem(m[2]), wants = !OUT.test(m[1]), said = clauses(s).flatMap(c => { const W = [...c.matchAll(/\p{L}[\p{L}'’-]*/gu)], at = W.findIndex(x => stem(x[0]) === w); if (at < 0) return []; const before = c.slice(0, W[at].index).split(/\s+/).slice(-5).join(' '), after = c.slice(W[at].index + W[at][0].length);
+      return [!(/(?<!\p{L})(?:without|exclud\p{L}*|excl\.?|no|not|minus|except|bez|kromě)(?!\p{L})[^.;]*$/iu.test(before) || /^\s+(?:(?:is|are|costs?|comes?)\s+)?(?:not\s+includ|exclud|extra(?!\p{L})|sold separately|separate)/iu.test(after))]; });
+    if (said.length && !said.includes(wants)) return wants ? `it is told without ${m[2]}` : `it is told with ${m[2]}`; }
+  return '';
+}
 export function proof(ix, part, ev) {
   const { B } = ix, q = part.text, b = B[ev.at], lines = [...ev.lines].filter(([j]) => B[j].kind !== 'h'), all = [...lines.map(([, l]) => l), ...ev.path, b.label || '', ix.title].join('\n');
+  // in a discussion the words count for the one who wrote them
+  if (part.author && b.by && !new RegExp(NOT + esc(part.author) + END, 'iu').test(b.text)) { if (b.by.author !== part.author) return b.by.author ? `${b.by.author} wrote it, not ${part.author}` : `the page does not say who wrote it`; }
+  if (part.author && b.byline && b.by?.author === part.author && !/^(?:date|time|either)$/.test(part.kind || '')) return `it has only the name of ${part.author}`;
+  if (b.by && !b.by.author && /^\W*(?:who|whose|kdo)(?!\p{L})/iu.test(q)) return 'the page does not say who wrote it';
   // a name that has to be right to the letter, and that the page has
   for (const l of labels(q)) if (!holdsLabel(l, all) && B.some(x => holdsLabel(l, x.text))) return `it does not name “${l}”`; else if (/[+#]$/.test(l) && !holdsLabel(l, all)) return `it does not name “${l}”`;
   // "a child of 9" is not met by "$9"
@@ -83,7 +116,7 @@ export function proof(ix, part, ev) {
   const mine = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && part.terms[k].role !== 'verb'), others = s => { const m = SUBJECT.exec(s.text); if (!m || s.cells || !strict || !/^(?:time|date|either)$/.test(part.kind)) return ''; const near = part.match([B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n')), own = part.match(s.text); return !part.match(m[1]).some((x, k) => x >= .5 && !part.terms[k].soft) && mine.some(k => own[k] < .55 && near[k] < .55) ? `it is told of “${m[1].trim()}”` : ''; };
   const wants = unitsOf(q), pays = paid(q), days = daysOf(q); let first = '';
   const why = s => {
-    const near = [B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n'), own = s.text + '\n' + s.over, no = longer(q, s.text, part.kind) || others(s) || turnedRound(q, s.text) || opposed(q, s.text, part.kind); if (no) return no;
+    const near = [B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n'), own = s.text + '\n' + s.over, no = longer(q, s.text, part.kind) || others(s) || turnedRound(q, s.text) || apartFrom(q, s.text) || ((strict || /^(?:date|time|either)$/.test(part.kind || '')) && !s.cells ? bound(part, s.text, q, ix.title) : opposed(q, s.text, part.kind)); if (no) return no;
     if (wants.size && /^(?:money|number|bytes)$/.test(part.kind || '')) { const bare = unitsOf(own.replace(PAID, ' ')), said = bare.size ? bare : unitsOf(own); for (const w of wants) { const t = SPAN.test(w), same = [...said].filter(u => SPAN.test(u) === t); if (same.length && !same.includes(w)) return `it is given per ${same.join(' and per ')}, not per ${w}`; } }
     // how old one has to be is not how old somebody is
     if (part.kind === 'age' && /(?<!\p{L})(?:must|have to|has to|should|need to) be (?:at least |over |under |older than )?\d/iu.test(s.text) && !/(?<!\p{L})(?:must|have|has|need|should|can|may|allowed|minimum|required)(?!\p{L})/iu.test(q)) return 'it tells how old one has to be';
