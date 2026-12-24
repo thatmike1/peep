@@ -3,6 +3,7 @@
 import { read, readAll, check } from '../api.js';
 import { readAll as several, usage } from './reader.js';
 import { say } from './say.js';
+import { plainError } from './tell.js';
 
 const end = new AbortController(), tell = x => { if (!say(JSON.stringify(x))) process.exit(0); };
 async function answer({ what, page, pages, given }) {
@@ -11,5 +12,5 @@ async function answer({ what, page, pages, given }) {
 }
 let line = '', begun = false; const decoder = new TextDecoder();
 for await (const chunk of Bun.stdin.stream()) { if (begun) continue; line += decoder.decode(chunk, { stream: true }); const at = line.indexOf('\n'); if (at < 0) continue; begun = true;
-  (async () => answer(JSON.parse(line.slice(0, at))))().then(result => { tell({ type: 'end', result }); process.exit(0); }, e => { tell({ type: 'error', message: String(e?.message || e).slice(0, 500) }); process.exit(1); }); }
+  (async () => answer(JSON.parse(line.slice(0, at))))().then(result => { tell({ type: 'end', result }); process.exit(0); }, e => { tell({ type: 'error', message: plainError(e) }); process.exit(1); }); }
 end.abort(); process.exit(130);

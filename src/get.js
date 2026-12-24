@@ -7,6 +7,8 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSyn
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within, pageAt, bare } from './site.js';
+import { mutates } from './acts.js';
+import { shown } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
@@ -67,7 +69,9 @@ export function textOf(b, type) {
   const cs = /charset=["']?([\w-]+)/i.exec(type)?.[1] || /<meta[^>]+charset=["']?([\w-]+)/i.exec(new TextDecoder('latin1').decode(b.subarray(0, 2048)))?.[1] || 'utf-8';
   try { return new TextDecoder(cs).decode(b); } catch { if (!Bun.which('iconv')) return new TextDecoder('windows-1252').decode(b); const c = Bun.spawnSync(['iconv', '-c', '-f', cs, '-t', 'utf-8'], { stdin: b }); return c.success ? c.stdout.toString() : new TextDecoder().decode(b); }
 }
-const away = (to, from) => siteOf(to) === siteOf(from) ? (to.protocol === 'http:' && from.startsWith('https:') ? `sends the reader on to an unencrypted address, ${to.origin}${to.pathname}, and is not followed there` : `sends the reader on to another port, ${to.origin}, and is not followed there`) : `sends the reader on to another site, ${to.origin}${to.pathname}, and is not followed there`;
+// a page that was asked for by its address is one thing, and what it sends the reader on to is another: nobody asked for that
+const deed = to => shown(`sends the reader on to ${to.origin}${to.pathname}, an address that may change something, and is not followed there. Give that address yourself if you mean it`);
+const away = (to, from) => shown(siteOf(to) === siteOf(from) ? (to.protocol === 'http:' && from.startsWith('https:') ? `sends the reader on to an unencrypted address, ${to.origin}${to.pathname}, and is not followed there` : `sends the reader on to another port, ${to.origin}, and is not followed there`) : `sends the reader on to another site, ${to.origin}${to.pathname}, and is not followed there`);
 
 // cookie(address): what to send to that address of what the user handed over for it, or null where it may not go
 // step: one request of a walk through a site. a redirect is told and not followed, so that whoever walks can look where it leads first;
@@ -86,7 +90,7 @@ export async function plain(url, { limit = 10e3, resolve, cookie, lang, step } =
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
       r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
       const next = new URL(to, at); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
-      if (!within(at, next)) return fail(away(next, at), r.status);
+      if (!within(at, next)) return fail(away(next, at), r.status); if (mutates(next.href) && !mutates(url)) return fail(deed(next), r.status);
       at = next.href; if (place) spot = place;
     }
     const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
@@ -150,7 +154,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0, fonts = 0; const no = new Map(); const asked = new Set();
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(); const asked = new Set();
   // nothing waits past the end of the visit
   const say = (method, params = {}, to = session, most = 1e9) => new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); });
   try { await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error()); setTimeout(bad, left(3000)); }); } catch { g.close(); return none('Chrome did not answer'); }
@@ -161,12 +165,13 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (d.method === 'Fetch.requestPaused') {
       const kind = p.resourceType, main = kind === 'Document' && p.frameId === target, to = (() => { try { return new URL(p.request.url); } catch { return null; } })();
       const own = !to || !/^https?:$/.test(to.protocol) || within(url, to), sends = kind === 'Document' && p.request.method !== 'GET';
+      const does = own && to && /^(?:Document|XHR|Fetch)$/.test(kind) && mutates(to.href) && !mutates(url); if (does) { deeds++; if (main) gone ||= to; }
       if (!own) { blocked.add(to.hostname); if (main) gone ||= to; } else if (sends && main) held = true; if (kind === 'Image') pictures++;
       // a form that a script sends off on its own is sent nowhere. the page stays as it was, and no error page takes its place
       // a frame that said no a few minutes ago is not asked again either
       const shut = kind === 'Document' && !main && own ? opened(key(bare(p.request.url))) : null; if (shut?.refused && shut.status >= 400) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
       if (kind === 'Font') fonts++;
-      if (!own || sends || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
+      if (!own || sends || does || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }
     if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
     if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
@@ -189,7 +194,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
   await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: 0, error, body: '', via: 'browser' });
-  if (gone) return quit(away(gone, url));
+  if (gone) return quit(within(url, gone) ? deed(gone) : away(gone, url));
   if (nav.errorText) return quit(g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));
   const ask = async (expression, most = 2000, contextId) => { const r = await say('Runtime.evaluate', { expression, returnByValue: true, ...(contextId ? { contextId } : {}) }, session, most); return r.exceptionDetails ? undefined : r.result?.value; };
   // done when the visible text has stopped growing, or when nothing is loading any more and nothing changes
@@ -217,12 +222,12 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   const world = halt() ? 0 : (await say('Page.createIsolatedWorld', { frameId: target, worldName: 'rows' }, session, 1500)).executionContextId, note = () => world ? ask(ROWS, 3000, world) : null; await note();
   if (scroll && !halt()) { bottom = false; let same = 0, high = -1; while (scrolled < scroll && time() && !halt()) { const v = await down(); if (!v) break; scrolled++; await note(); if (v.end && v.high === high) { if (++same > 1) { bottom = true; break; } } else same = 0; high = v.high; } if (!bottom && !halt()) { const v = await ask(SCROLL, 2000); bottom = !!v?.end && v.high === high; } }
   if (typeof wait === 'string' && wait !== 'ready' && !halt()) { const q = `(${SHOWN})(${JSON.stringify(wait)})`; let v; while ((v = await ask(q)) === false && time() && !halt()) await Bun.sleep(90); if (v === undefined) unready = `the browser does not take “${wait.slice(0, 80)}” as a selector`; else if (!v && !halt()) unready = `nothing that matches “${wait.slice(0, 80)}” came up within ${secs()}`; else if (v) settled = await settle(1500) || settled; }
-  if (gone) return quit(away(gone, url)); if (g.full) return done({ status, via: 'browser', ...big(90e6) });
+  if (gone) return quit(within(url, gone) ? deed(gone) : away(gone, url)); if (g.full) return done({ status, via: 'browser', ...big(90e6) });
   const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), still_ = halt() ? { due: -1, busy: 0 } : await soon(), later = Math.max(-1, still_.due ?? -1), waiting = asked.size, y = shot || scroll ? await ask('Math.round(scrollY)') : 0;
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
   // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
   // of the page itself are not loaded, so their places are empty
   async function picture(kind) {

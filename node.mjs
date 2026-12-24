@@ -14,6 +14,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export class ReaderError extends Error { constructor(code, message, cause) { super(message, cause === undefined ? undefined : { cause }); this.name = 'ReaderError'; this.code = code; } }
+// what a program said on its way out may quote the call
+const quiet = s => String(s).replace(/\S*(?::\/|@)\S*/g, '…');
 const HERE = fileURLToPath(new URL('.', import.meta.url)), BRIDGE = fileURLToPath(new URL('./src/bridge.js', import.meta.url));
 
 // every page as it comes, and at the end the result
@@ -24,10 +26,10 @@ async function* call(message, { signal, bun = process.env.WEB_READER_BUN || 'bun
   const child = spawn(bun, [BRIDGE], { cwd: HERE, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }), ready = []; let wake = () => {}, over = null, rest = '', said = '', off = false;
   const put = x => { ready.push(x); wake(); }, close = () => { if (over || off) return; off = true; child.stdin.end(); const t = setTimeout(() => child.kill('SIGKILL'), 2000); t.unref(); child.once('close', () => clearTimeout(t)); }, abort = () => { close(); put({ type: 'cancelled' }); };
   child.on('error', e => { over = over || new ReaderError(child.pid === undefined ? 'NO_BUN' : 'FAILED', child.pid === undefined ? `Bun could not be started as ${bun} (${e.code || e.message}). Install it from bun.sh, or name it in WEB_READER_BUN` : e.message, e); wake(); });
-  child.on('close', (code, by) => { over = over || new ReaderError('FAILED', `the reader ended without an answer (${by || `exit ${code}`})${said ? ': ' + said.trim().slice(-500) : ''}`); wake(); }); child.stdin.on('error', () => {});
+  child.on('close', (code, by) => { over = over || new ReaderError('FAILED', `the reader ended without an answer (${by || `exit ${code}`})${said ? ': ' + quiet(said.trim()).slice(-500) : ''}`); wake(); }); child.stdin.on('error', () => {});
   child.stderr.setEncoding('utf8').on('data', s => { said = (said + s).slice(-2000); }); child.stdout.setEncoding('utf8').on('data', s => { rest += s; const L = rest.split('\n'); rest = L.pop(); for (const l of L) { let x; try { x = JSON.parse(l); } catch { x = { type: 'error', message: 'the reader answered with something that is no JSON' }; } put(x); } });
   signal?.addEventListener('abort', abort, { once: true }); child.stdin.write(line + '\n');
-  try { for (;;) { while (ready.length) { if (signal?.aborted) throw gone(); const x = ready.shift(); if (x.type === 'page') yield x.page; else if (x.type === 'end') return x.result; else if (x.type === 'error') throw new ReaderError('FAILED', x.message); } if (signal?.aborted) throw gone(); if (over) throw over; await new Promise(ok => { wake = ok; if (ready.length || over) ok(); }); } } finally { signal?.removeEventListener('abort', abort); close(); }
+  try { for (;;) { while (ready.length) { if (signal?.aborted) throw gone(); const x = ready.shift(); if (x.type === 'page') yield x.page; else if (x.type === 'end') return x.result; else if (x.type === 'error') throw new ReaderError('FAILED', quiet(x.message)); } if (signal?.aborted) throw gone(); if (over) throw over; await new Promise(ok => { wake = ok; if (ready.length || over) ok(); }); } } finally { signal?.removeEventListener('abort', abort); close(); }
 }
 const last = async g => { for (;;) { const x = await g.next(); if (x.done) return x.value; } };
 export const read = (page, given, how) => last(call({ what: 'read', page: page instanceof URL ? page.href : page, given }, how));

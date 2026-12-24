@@ -10,7 +10,7 @@ const LOCAL = args.includes('--allow-local'), VERSIONS = ['2025-11-25', '2025-06
 
 const text = (description, more = {}) => ({ type: 'string', description, ...more }), yes = description => ({ type: 'boolean', description });
 const WHAT = { question: text('What to find out, in the language of the page. Returns only the passages that answer it, word for word.'), view: text('Instead of a question: the page itself', { enum: VIEWS.filter(v => v !== 'changes') }), find: text('With view find: exact words to look for'), field: text('For JSON, with view field: the path of a field, like plans[1].price, or plans[].price for all. View fields lists every path'), meta: text('With view meta: the path of one value, like author or data[0].name. Without it view meta lists all') };
-const PART = { keep: text('For HTML: read only the elements that match these simple selectors, like "main, #fees tr". When none does, nothing is read'), remove: text('For HTML: leave out the elements that match these simple selectors') };
+const PART = { keep: text('For HTML: read only the elements that match these simple selectors, like "main, #fees tr". When none does, nothing is read'), remove: text('For HTML: leave out the elements that match these simple selectors'), rows: text('For HTML, with view cards: a selector for the elements that are rows, like .card'), col: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 40, description: 'With rows: the columns, like name=h3, price=.price or page=a@href' } };
 const MAX = { max: { type: 'integer', minimum: 100, maximum: 100000, description: 'With a question: at most so many characters of page text' } };
 const SIZE = { limit: { type: 'integer', minimum: 200, maximum: 100000, description: 'Characters per page for a view, 20000 if left out' }, fresh: yes('Fetch again instead of using a copy up to 15 minutes old') };
 const HOW = { browser: text('How to open it: auto runs the page\'s script only when it is empty without it, or when it does not answer and has a frame of its own site', { enum: ['never', 'auto', 'always'] }), lang: text('Languages to ask the site for, best first, like cs or en-GB,en'), timeout: { type: 'integer', minimum: 1, maximum: 300, description: 'Seconds for the whole call' } };
@@ -26,7 +26,7 @@ const TOOLS = [
 function faulty(schema, given) {
   if (!given || typeof given !== 'object' || Array.isArray(given)) return 'the arguments have to be an object';
   for (const k of schema.required || []) if (given[k] === undefined) return `${k} is missing`;
-  for (const [k, v] of Object.entries(given)) { const s = Object.hasOwn(schema.properties, k) && schema.properties[k]; if (!s) return `there is no argument ${k.slice(0, 40)}: it takes ${Object.keys(schema.properties).join(', ') || 'none'}`;
+  for (const [k, v] of Object.entries(given)) { const s = Object.hasOwn(schema.properties, k) && schema.properties[k]; if (!s) return `there is ${/^[a-z][a-z_-]{0,24}$/i.test(k) ? 'no argument ' + k : 'an argument too many'}: it takes ${Object.keys(schema.properties).join(', ') || 'none'}`;
     const kind = Array.isArray(v) ? 'array' : Number.isInteger(v) ? 'integer' : typeof v; if (kind !== s.type) return `${k} has to be of type ${s.type}`; if (s.enum && !s.enum.includes(v)) return `${k} is one of ${s.enum.join(', ')}`;
     if (s.minimum !== undefined && (v < s.minimum || v > s.maximum)) return `${k} is between ${s.minimum} and ${s.maximum}`; if (s.items && (v.length < s.minItems || v.length > s.maxItems || v.some(x => typeof x !== s.items.type))) return `${k} takes ${s.minItems} to ${s.maxItems} texts`; }
   return '';
@@ -54,8 +54,8 @@ async function handle(line) {
   if (method === 'ping') return send({ id, result: {} });
   if (method === 'initialize') { if (typeof params.protocolVersion !== 'string') return bad(id, -32602, 'protocolVersion is missing'); return send({ id, result: { protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'web-reader', version: '0.1.0' }, instructions: 'Reads public web pages. Ask read_page a question first: it returns the few passages that answer it, word for word. Use a view when the status is not answered.' } }); }
   if (method === 'tools/list') return send({ id, result: { tools: TOOLS } });
-  if (method !== 'tools/call') return bad(id, -32601, `no method ${method.slice(0, 60)}`);
-  const tool = TOOLS.find(t => t.name === params.name); if (!tool) return bad(id, -32602, `no tool ${String(params.name).slice(0, 60)}`); if (open.has(id)) return bad(id, -32600, 'this id is still in use');
+  if (method !== 'tools/call') return bad(id, -32601, 'no such method');
+  const tool = TOOLS.find(t => t.name === params.name); if (!tool) return bad(id, -32602, 'no such tool'); if (open.has(id)) return bad(id, -32600, 'this id is still in use');
   const why = faulty(tool.inputSchema, params.arguments ?? {}); if (why) return send({ id, result: wrap(usage(why)) });
   const mine = { off: false }; open.set(id, mine); await turn(); try { const r = mine.off ? null : await call(tool.name, params.arguments ?? {}).catch(fault); if (!mine.off) send({ id, result: wrap(r) }); } finally { open.delete(id); free(); }
 }

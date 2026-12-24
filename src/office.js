@@ -7,6 +7,8 @@ import { attrs } from './page.js';
 
 const ROOM = 40e6, PART = 25e6, NAMES = 5000, no = why => { throw Object.assign(new Error(why), { own: true }); };
 const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'), tidy = s => s.replace(/\s+/g, ' ').trim();
+// where a picture stands that nobody described. it is never shown or listed, only said to be there beside an answer
+const MUTE = '<img data-mute>';
 export const isZip = b => b.length > 30 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4;
 
 // the parts of a zip file by name, each unpacked when it is asked for
@@ -30,7 +32,7 @@ function word(zip) {
   const targets = new Map(), rels = xml('word/_rels/document.xml.rels'); if (rels) for (const r of all(rels, 'Relationship')) if (/\/hyperlink$/.test(r.a.Type || '') && /^https?:\/\//i.test(r.a.Target || '')) targets.set(r.a.Id, r.a.Target);
   // a picture is told by the text its author gave it. without one, a big one may well be what the document is about, a small one
   // is counted, and what is there for looks or no bigger than a stamp is left alone
-  let seen = 0, big = 0; const picture = x => { if (!all(x, 'blip').length || all(x, 'decorative').some(on)) return ''; const alt = tidy(attr(all(x, 'docPr')[0], 'descr') || ''), e = all(x, 'extent')[0], size = (+(attr(e, 'cx') || 0) / 914400) * (+(attr(e, 'cy') || 0) / 914400); if (!alt && size < 1) return ''; if (!alt) size >= 12 ? big++ : seen++; return alt ? `<img alt="${esc(alt)}">` : ''; };
+  let seen = 0, big = 0; const picture = x => { if (!all(x, 'blip').length || all(x, 'decorative').some(on)) return ''; const alt = tidy(attr(all(x, 'docPr')[0], 'descr') || ''), e = all(x, 'extent')[0], size = (+(attr(e, 'cx') || 0) / 914400) * (+(attr(e, 'cy') || 0) / 914400); if (!alt && size < .1) return ''; if (!alt && size >= 1) size >= 12 ? big++ : seen++; return alt ? `<img alt="${esc(alt)}">` : MUTE; };
   // the words of a paragraph. what was struck out while changes were tracked is no longer there, and what an app would show twice is taken once
   const runs = (e, boxes, veiled) => { let out = ''; for (const x of e.k) { if (typeof x === 'string') continue; const n = local(x.n);
     if (n === 't') out += esc(textIn(x)); else if (n === 'tab') out += ' '; else if (n === 'br' || n === 'cr') out += attr(x, 'type') ? ' ' : '<br>'; else if (n === 'noBreakHyphen') out += '-'; else if (n === 'sym') out += ' ';
@@ -67,7 +69,7 @@ function book(zip) {
     // chapters point at each other and at pictures inside the book, and none of that has an address here
     const text = contained(body, 0), said = tidy(text.replace(/<[^>]*>/g, ' ')), own = named(page); if (!said) { if (/<(?:img|image|svg)\b/i.test(body) && x !== spine[0]) drawn++; continue; }
     const first = /^(?:\s|<(?!h[1-6]\b)[^>]*>)*<h[1-6]\b/i.test(text), title = first ? '' : toc.get(name) || (own && own.toLowerCase() !== (told('title')[0] || '').toLowerCase() ? own : '');
-    html += '<section data-chapter>' + (title ? `<h1>${toc.get(name) ? esc(title) : title}</h1>` : '') + text.replace(/<img\b[^>]*>/gi, t => { const a = attrs(t), alt = tidy(a.alt || ''); if (!alt && +(a.width || 999) < 100 || a.alt === '' || a.role === 'presentation') return ''; if (!alt) seen++; return alt ? `<img alt="${esc(alt)}">` : ''; }).replace(/\s(?:href|src|cite)="(?!https?:\/\/)[^"]*"/gi, '').replace(/\sid="[^"]*"/gi, '') + '</section>'; if (html.length > PART) no('is bigger once unpacked than this reader takes'); }
+    html += '<section data-chapter>' + (title ? `<h1>${toc.get(name) ? esc(title) : title}</h1>` : '') + text.replace(/<img\b[^>]*>/gi, t => { const a = attrs(t), alt = tidy(a.alt || ''); if (!alt && +(a.width || 999) < 100 || a.alt === '' || a.role === 'presentation') return ''; if (!alt) seen++; return alt ? `<img alt="${esc(alt)}">` : MUTE; }).replace(/\s(?:href|src|cite)="(?!https?:\/\/)[^"]*"/gi, '').replace(/\sid="[^"]*"/gi, '') + '</section>'; if (html.length > PART) no('is bigger once unpacked than this reader takes'); }
   if (missing === spine.length) no('is a protected EPUB: its chapters are encrypted'); const title = told('title')[0] || '';
   return { type: 'epub', body: `<html${told('language')[0] ? ` lang="${esc(told('language')[0])}"` : ''}><head>${meta(title, { author: told('creator').join(', '), 'dc.date': told('date')[0] || '' })}</head><body><main>${html}</main></body></html>`, ...(missing || drawn ? { unread: [...(missing ? [`${missing} chapter${missing > 1 ? 's' : ''} that ${missing > 1 ? 'are' : 'is'} encrypted or not in the file`] : []), ...(drawn ? [`${drawn} page${drawn > 1 ? 's' : ''} with only a picture`] : [])] } : {}), ...(seen ? { pictures: seen } : {}), ...(broken ? { broken } : {}) };
 }

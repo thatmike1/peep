@@ -11,7 +11,7 @@ Ask in the page's language, of one address or several. --more prints more,
   --links, --media        its links or pictures. --follow ID opens a link
   --fields, --field PATH  json: all its fields, or one, like plans[].price
   --keep, --remove CSS    only these elements, or all but these (--help select)
-  --meta, --records, --source, --cleaned    author and dates, rows, markup
+  --meta, --records, --cards, --form, --thread, --source    (--help cards)
   --json    any of the above as data        --fresh  fetch again (copies last
   --stop    close the headless browser      15 minutes). More: --help request
   --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
@@ -31,6 +31,7 @@ export const TOPICS = {
   json       --json, and evidence: what it holds for a question
   data       JSON pages: fields and values
   meta       author, dates and records       source   the markup
+  cards      repeated boxes, own columns, forms, discussions
   links      links, pictures, --follow       select   only some elements
   parts      what is left out, hidden or cut off
   formats    feeds, captions, Word, EPUB
@@ -50,9 +51,11 @@ a search service. A second command does that, and only when it is called:
                                          one request there, the words stay here
   bun search.js --help                   the rest
 
-It prints titles, addresses and what stands beside them, and opens none. To read
-what was found, give an address to this command. A list of them goes on like
-this, with the first 5 read as each is ready:
+Words that begin with a dash: bun search.js -- -- --word. Bun keeps the first --
+for itself, so after a single one --clear would still clear the saved searches.
+
+It prints titles, addresses and what stands beside them, and opens none. A list
+of them goes on like this, the first 5 read as each is ready:
 
   bun search.js --in links.md "join" --max 5 --json > found.json
   jq -r '.results[].url' found.json | read --list - "question" --stream`,
@@ -77,6 +80,26 @@ there is no result a ReaderError is thrown, and its code says why:
 
 Every call starts Bun once, without a shell, and ends with it. No port is
 opened, nothing is installed, and files, lists and site walks are not offered.`,
+  cards: `What the markup of an html page repeats, asks for or answers, as data.
+
+  read <address> --cards          boxes of one kind, each part under the name
+                                  its markup gives it. A gap is (empty)
+  read <address> --rows ".card" --col "name=h3" --col "price=.price"
+                 --col "page=a@href"      your own rows and columns. After @
+                                  href src alt title datetime. @href alone is
+                                  the row itself, --rows alone names no column
+  read <address> --form           fields a visitor sees: name, kind, choices,
+                                  required. Never what is typed in, a password
+                                  field, a hidden one or where the form goes
+  read <address> --thread         comments with author, date and the one they
+                                  answer. Quoted words stand after a >
+
+They read tags, not meaning, and run nothing. What is hidden is left out, as far
+as the page itself says so: what an outside style sheet hides is still in it.
+Lines the markup gives no name are together under "text". --json says for each
+value which element it came from. A column that fits nowhere, replies still to
+load or a parent that is not on the page end with exit 3.
+--keep and --remove choose the part to look in, --limit and --from go on.`,
   data: `A page, a file or standard input that is JSON, or one JSON value a line.
 
   read https://api.example/plans "What does the Team plan cost?"
@@ -103,11 +126,13 @@ exit 64: --meta has what html says about itself.`,
 
   read <address> --keep "#fees" "How much is a canoe?"
   read <address> --text --remove ".ad, aside"
-  read --file page.html --keep "main > section tr.open" --json
+  read <address> --regions --keep main --remove .ad   what was kept, cut out
+                            or hidden, and how many words, never which ones
 
-Selectors are a tag, .class, #id, [name], [name=value] (also ~= |= ^= $= *=),
-joined as in "ul.menu li" or "ul > li", several with commas. Anything else, like
-:hover or a + b, is exit 64.
+Selectors are a tag, .class, #id, [name], [name=value] (~= |= ^= $= *=, i),
+joined by a space, > + ~ and commas, with :not() :is() :where() :has() :empty
+:first-child :last-child :only-child :nth-child(2n+1) and the same -of-type.
+Anything else, like :hover, is exit 64.
 
 It goes with a question and every view. --remove is taken out of what --keep
 chose. When nothing matches --keep nothing is read, exit 1: the rest of the page
@@ -423,6 +448,9 @@ Exit 0  a page answers, or all in scope was read     2  nothing could be read
 
   read <address> "question" --out answer.txt        the printed text
   read <address> --markdown --out page.md           or any view, --json too
+  read <address> "question" --as quote              quoted, with its source
+  read <address> --cards --as csv                   also --records, --rows.
+                                                    Warnings go to stderr
   read <address> --screenshot top.png               the window, 1280 x 900
   read <address> --full-page all.png                top to bottom, at most 15000
                                                     pixels high
@@ -436,11 +464,9 @@ found or could not be read (exit 1 and 2) makes no file.
 
 A picture or PDF answers no question, so it goes with none. It opens the page in
 the headless browser once, always anew, with --wait, --scroll, --lang, --timeout
-and --space. The page's own pictures, films and web fonts are not loaded: their
-places are empty and other fonts may show. What did not load, was cut off or
-stands in a frame that could not be read is named, and is exit 3 where it was
-meant to be there. A list that drops rows while it scrolls shows only the last.
-None of these go with --login. The pictures do not go with --file.`,
+and --space. Its pictures, films and web fonts are not loaded. What did not
+load, was cut off or could not be read is named, exit 3 if it was meant to be
+there. None go with --login, and pictures not with --file.`,
   settings: `Settings, all optional, read from the environment
 
   WEB_READER_HOME          where saved pages are kept (~/.cache/web-reader)

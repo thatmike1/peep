@@ -1,5 +1,6 @@
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
+import { sheetOf, concealed } from './css.js';
 import { otherwise } from './formats.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
@@ -134,11 +135,11 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'source') { if (media.at(-1)?.open) media.at(-1).files.push({ src: a.src || '', type: a.type || '' }); else if (a.srcset) sources.push({ set: variants(a.srcset), type: a.type || '', when: a.media || '' }); return; }
     if (tag === 'track') { media.at(-1)?.open && media.at(-1).tracks.push({ src: a.src || '', kind: a.kind || 'subtitles', label: a.label || '', language: a.srclang || '' }); return; }
     const caption = figure && from < figure.end ? figure.text : '';
-    if (tag === 'img') { const late = a['data-src'] || a['data-original'] || '', src = a.src && !(late && /^data:/.test(a.src)) ? a.src : late || a.src || ''; note(media, { kind: 'image', src, text: a.alt ?? null, caption, variants: [...variants(a.srcset || a['data-srcset'] || ''), ...sources.flatMap(s => s.set.map(v => ({ ...v, ...(s.type ? { type: s.type } : {}), ...(s.when ? { when: s.when } : {}) })))], ...(a.width && a.height ? { size: a.width + 'x' + a.height } : {}) }); sources = []; return; }
+    if (tag === 'img' && 'data-mute' in a) { note(media, { kind: 'image', mute: true, src: '', text: null, caption: '', variants: [] }); return; } if (tag === 'img') { const late = a['data-src'] || a['data-original'] || '', src = a.src && !(late && /^data:/.test(a.src)) ? a.src : late || a.src || ''; note(media, { kind: 'image', src, text: a.alt ?? null, caption, variants: [...variants(a.srcset || a['data-srcset'] || ''), ...sources.flatMap(s => s.set.map(v => ({ ...v, ...(s.type ? { type: s.type } : {}), ...(s.when ? { when: s.when } : {}) })))], ...(a.width && a.height ? { size: a.width + 'x' + a.height } : {}) }); sources = []; return; }
     if (tag === 'video' || tag === 'audio') { note(media, { kind: tag, src: a.src || '', text: a['aria-label'] || a.title || null, caption, poster: a.poster || '', files: [], tracks: [], open: true }); return; }
     if (tag === 'iframe' || tag === 'embed' || tag === 'object') { const src = a.src || a['data-src'] || a.data || ''; if (src) note(media, { kind: 'embed', src, text: a.title || a['aria-label'] || null, caption }); }
   }
-  let torn = ''; const n = html.length, sheet = hidingRules(html);
+  let torn = ''; const n = html.length, sheet = sheetOf(html);
   // the panel of a button that says it opens something is folded up, like a closed <details>
   const opened = new Set([...html.matchAll(/<(?:button|a|summary|div|li|span)\b[^>]*\saria-controls\s*=\s*["']?([^"'>]+)/gi)].flatMap(m => /aria-haspopup/i.test(m[0]) ? [] : m[1].trim().split(/\s+/)));
   const folds = (lt, e) => opened.has(/\sid\s*=\s*["']?([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]) || /<button\b[^>]*\saria-expanded\b[^>]*>(?:(?!<button)[^])*<\/button>\s*(?:<\/(?:h[1-6]|div|span|dt)>\s*){0,3}$/i.test(html.slice(Math.max(0, lt - 800), lt));
@@ -180,13 +181,13 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
-    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
+    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
     if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
     // text that is struck out has been taken back
     if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
-    if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e), sheet); collect(tag, html.slice(lt, e), i); hidden = was; }
+    if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e), sheet, lt); collect(tag, html.slice(lt, e), i); hidden = was; }
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
     // the label of a field in a form is a thing of its own, and so is each choice of a list that opens
     if (tag === 'label' && !hidden && !pre && !(tables.at(-1) && !tables.at(-1).loose) && !/^(?:h[1-6]|dt|summary|legend)$/.test(kind)) {
@@ -292,26 +293,6 @@ function nameTerms(blocks) {
     if (b.kind === 'li' && n?.kind === 'p' && n.list === b.list && b.text.length < 120 && !/[.!?:;,]$/.test(b.text)) { b.asks = true; name = b.text; list = b.list; return; }
     if (list && (b.list !== list || b.kind === 'li')) name = null;
     if (name && !b.label && b.kind !== 'tr') b.label = name; });
-}
-// why nobody sees an element until something is done about it. a closed <details> is not hidden: it shows what to click. html and
-// body are left out, because pages blank themselves for the moment until their styles arrive
-function concealed(tag, text, sheet) {
-  if (tag === 'template') return /\sshadowrootmode\b/i.test(text) ? '' : 'template'; const ruled = sheet && sheet.may.test(text); if (tag !== 'dialog' && !ruled && !sheet?.tags.has(tag) && !/hidden|display|popover/i.test(text) || tag === 'html' || tag === 'body') return '';
-  const a = attrs(text); if (tag === 'dialog') return 'open' in a ? '' : 'closed dialog'; if ('hidden' in a) return /^until-found$/i.test(a.hidden) ? 'until found' : 'hidden attribute'; if ('popover' in a) return 'closed popover';
-  const last = name => [...(a.style || '').matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+)', 'gi'))].at(-1)?.[1].toLowerCase(); const own = ruled || sheet?.tags.has(tag) ? sheet.of(tag, a) : {}, said = (name) => /!\s*important/.test(own[name] || '') ? own[name] : last(name) || own[name] || ''; return /^none/.test(said('display')) ? 'display:none' : /^hidden/.test(said('visibility')) ? 'visibility:hidden' : '';
-}
-// the rules of the page's own <style> that hide something, as far as they name an element by itself: ".old", "p.note", "#x". a
-// rule that depends on what stands around it, on a state or on the kind of screen is left alone, and so are outside stylesheets
-function hidingRules(html) {
-  if (!/<style\b/i.test(html) || !/display\s*:\s*none|visibility\s*:\s*hidden/i.test(html)) return null; const rules = []; let css = '';
-  for (const m of html.matchAll(/<script\b[^>]*>[^]*?<\/script\s*>|<style\b([^>]*)>([^]*?)<\/style\s*>/gi)) { if (m[2] === undefined) continue; const media = attrs('<style' + m[1]).media; if (!media || /^\s*(?:all|screen)\s*$/i.test(media)) css += m[2] + '\n'; } css = css.replace(/\/\*[^]*?\*\//g, ' ').replace(/<!--|-->/g, ' ');
-  // the blocks of @media and the like are taken out whole
-  let flat = '', deep = 0, at = false; for (let i = 0; i < css.length && i < 1e6; i++) { const c = css[i]; if (!deep && c === '@') at = true; if (c === '{') { deep++; } if (!at) flat += c; if (c === '}') { deep = Math.max(0, deep - 1); if (!deep) at = false; } else if (c === ';' && !deep) at = false; }
-  for (const m of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { const set = {}; for (const name of ['display', 'visibility']) { const v = [...m[2].matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+(?:\\s*!\\s*important)?)', 'gi'))].at(-1)?.[1].toLowerCase(); if (v) set[name] = v; } if (!Object.keys(set).length) continue;
-    for (const s of m[1].split(',').map(x => x.trim())) { if (!/^(?:[a-z][a-z0-9]*)?(?:[.#][\w-]+)*$/i.test(s) || !s) continue; const tag = /^[a-z][a-z0-9]*/i.exec(s)?.[0].toLowerCase() || '', classes = [...s.matchAll(/\.([\w-]+)/g)].map(x => x[1]), ids = [...s.matchAll(/#([\w-]+)/g)].map(x => x[1]); if (/^(?:html|body)$/.test(tag)) continue; rules.push({ tag, classes, ids, set, rank: ids.length * 1e4 + classes.length * 100 + (tag ? 1 : 0) }); } }
-  const hides = rules.filter(r => r.set.display?.startsWith('none') || r.set.visibility?.startsWith('hidden')); if (!hides.length) return null;
-  const names = [...new Set(hides.flatMap(r => [...r.classes, ...r.ids]))]; rules.sort((a, b) => a.rank - b.rank);
-  return { tags: new Set(hides.filter(r => !r.classes.length && !r.ids.length).map(r => r.tag)), may: names.length ? new RegExp('(?<![\\w-])(?:' + names.join('|') + ')(?![\\w-])') : /$^/, of(tag, a) { const own = (a.class || '').split(/\s+/), out = {}; for (const r of rules) if ((!r.tag || r.tag === tag) && r.classes.every(c => own.includes(c)) && r.ids.every(i => i === a.id)) for (const [k, v] of Object.entries(r.set)) if (!/important/.test(out[k] || '') || /important/.test(v)) out[k] = v; return out; } };
 }
 // where an element ends: at its own closing tag, or where html closes it by itself. [the end of its content, the place after it]
 const ENDS = { li: ['li', 'ul|ol|menu'], dt: ['dt|dd', 'dl'], dd: ['dt|dd', 'dl'], tr: ['tr|tbody|tfoot|thead', 'table'], td: ['td|th|tr|tbody|tfoot', 'table'], th: ['td|th|tr|tbody|tfoot', 'table'], tbody: ['tbody|tfoot|thead', 'table'], thead: ['tbody|tfoot|thead', 'table'], tfoot: ['tbody|tfoot|thead', 'table'], p: ['p|div|ul|ol|dl|table|section|article|aside|nav|header|footer|main|form|fieldset|details|pre|blockquote|figure|hr|h[1-6]', ''] }, BLOCKS = /^(?:p|div|ul|ol|li|dl|dt|dd|table|tr|td|th|section|article|aside|nav|header|footer|main|h[1-6])$/i;

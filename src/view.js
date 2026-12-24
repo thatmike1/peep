@@ -1,6 +1,7 @@
 // the page itself, printed from the same blocks the answers come from: whole as text or markdown, its outline, one section, or
 // every place where a literal text stands. each block has an id that holds as long as the saved copy does.
 import { within } from './site.js';
+import { shown } from './tell.js';
 import { spotOf } from './page.js';
 // the number of an item as its list counts it
 const count = b => (b.sign || b.n) + '. ', pad = b => '  '.repeat(Math.min(b.depth || 0, 6));
@@ -145,14 +146,15 @@ export const record = (B, i, id, isMain) => { const b = B[i], h = b.kind === 'h'
 // where every link leads, worked out from the address the page really came from and its own <base>
 export function linksOf(doc, final) {
   const base = baseOf(doc, final), here = final.replace(/#.*$/, '');
-  return (doc.links || []).map(l => { const u = to(l.href, base); if (!u) return { ...l, address: l.href, kind: 'none' };
+  return (doc.links || []).map(l => kindOf(l)).map(l => { const s = shown(l.address); return s === l.address ? l : { ...l, address: s, secret: true }; });
+  function kindOf(l) { const u = to(l.href, base); if (!u) return { ...l, address: l.href, kind: 'none' };
     if (u.hash && u.href.replace(/#.*$/, '') === here) return { ...l, address: u.href, kind: 'here', target: spotOf(doc.page, u.hash.slice(1)) };
-    if (!/^https?:$/.test(u.protocol)) return { ...l, address: u.href, kind: 'none' }; return { ...l, address: u.href, kind: /^file:/.test(final) ? 'other_site' : within(final, u) && !u.username && !u.password ? 'page' : 'other_site' }; });
+    if (!/^https?:$/.test(u.protocol)) return { ...l, address: u.href, kind: 'none' }; return { ...l, address: u.href, kind: /^file:/.test(final) ? 'other_site' : within(final, u) && !u.username && !u.password ? 'page' : 'other_site' }; }
 }
 const to = (href, base) => { try { return new URL(href, base); } catch { return null; } }, baseOf = (doc, final) => (doc.base && to(doc.base, final)?.href) || final;
 export function mediaOf(doc, final) {
-  const base = baseOf(doc, final), go = s => !s ? '' : /^data:/i.test(s) ? `${s.slice(0, 40).split(/[;,]/)[0]} (inside the page, ${s.length} characters)` : to(s, base)?.href || s, all = L => L.map(({ src, ...v }) => ({ address: go(src), ...v }));
-  return (doc.media || []).map(m => ({ ...m, address: go(m.src), ...(m.variants?.length ? { variants: all(m.variants) } : { variants: undefined }), ...(m.poster ? { poster: go(m.poster) } : { poster: undefined }), ...(m.files?.length ? { files: all(m.files) } : { files: undefined }), ...(m.tracks?.length ? { tracks: all(m.tracks) } : { tracks: undefined }) })).map(m => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)));
+  const base = baseOf(doc, final), go = s => !s ? '' : /^data:/i.test(s) ? `${s.slice(0, 40).split(/[;,]/)[0]} (inside the page, ${s.length} characters)` : shown(to(s, base)?.href || s), all = L => L.map(({ src, ...v }) => ({ address: go(src), ...v }));
+  return (doc.media || []).filter(m => !m.mute).map(m => ({ ...m, address: go(m.src), ...(m.variants?.length ? { variants: all(m.variants) } : { variants: undefined }), ...(m.poster ? { poster: go(m.poster) } : { poster: undefined }), ...(m.files?.length ? { files: all(m.files) } : { files: undefined }), ...(m.tracks?.length ? { tracks: all(m.tracks) } : { tracks: undefined }) })).map(m => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)));
 }
 // where a block can be opened in a browser: the address of the page, at the nearest anchor of its section
 const anchor = (B, h, address) => { const a = h >= 0 && B[h].ids?.at(-1); return address.replace(/#.*$/, '') + (a ? '#' + encodeURI(a) : ''); };

@@ -14,7 +14,7 @@ test('what a selector takes', () => {
 });
 for (const mode of MODES) describe(mode.name, () => {
 const get = from(apart(mode).read);
-test('a selector that is not understood is refused', async () => { for (const s of ['a:hover', 'a + b', 'a ~ b', '', 'a >', '> a', '.', 'a,,b', '[x', 'p::before', 'a{}', '*|a', 'a>>b']) { expect([s, selector(s)]).toEqual([s, null]); if (s) expect([s, (await get({ question: q, keep: s })).exit]).toEqual([s, 64]); } for (const s of ['*', 'h1', '.a.b', 'x-y', 'a[b]', "a[b='c d'] > *", '#a .b,c']) expect([s, !!selector(s)]).toEqual([s, true]); });
+test('a selector that is not understood is refused', async () => { for (const s of ['a:hover', 'a:nth-child(x)', 'a:not(', 'a:not(b:hover)', 'a:contains(b)', '+ b', 'a ~', '', 'a >', '> a', '.', 'a,,b', '[x', 'p::before', 'a{}', '*|a', 'a>>b']) { expect([s, selector(s)]).toEqual([s, null]); if (s) expect([s, (await get({ question: q, keep: s })).exit]).toEqual([s, 64]); } for (const s of ['*', 'h1', '.a.b', 'x-y', 'a[b]', "a[b='c d'] > *", '#a .b,c']) expect([s, !!selector(s)]).toEqual([s, true]); });
 test('nothing chosen is nothing read', async () => {
   for (const o of [{ question: q }, { view: 'text' }, { find: 'canoe' }, { view: 'links' }]) { const r = await get({ ...o, keep: '.nope' }); expect([o, r.exit, r.status, r.text.includes('€')], r.text).toEqual([o, 1, 'not_found', false]); }
   const r = await get({ question: q, keep: 'nav' }); expect([r.exit, r.text.includes('only what matches --keep nav was read')]).toEqual([1, true]); const n = await get({ question: q, remove: '.nope' }); expect([n.exit, n.text.includes('nothing matches --remove .nope')]).toEqual([0, true]);

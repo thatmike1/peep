@@ -259,7 +259,7 @@ function each(q) {
   // "Cedar and Cedar Plus" are two names, and "Plus" belongs to the second one alone
   const tail = right.length > left.length && left.length === 1 && right[0].toLowerCase() !== left[0].toLowerCase() ? right.slice(1) : [];
   const say = x => [...l, ...x, ...r].join(' ');
-  const names = [...items, right.slice(0, right.length - tail.length || 1)].map(x => x.join(' ').toLowerCase());
+  const names = [...items, right.slice(0, right.length - tail.length || 1)].map(x => x.join(' ').toLowerCase().replace(/["“”„«»]/g, '').replace(/^(?:the|an?)\s+/, ''));
   const within = a => names.filter(b => b !== a && (' ' + b + ' ').includes(' ' + a + ' '));
   return { nested: names.some(a => within(a).length), names: names.map(a => ({ name: a, longer: within(a) })), phrase: (left.join(' ') + m[0] + right.slice(0, right.length - tail.length || 1).join(' ')).toLowerCase().trim(), texts: [...items.map(x => ({ text: say([...x, ...tail]), tail: [...tail, ...act] })), { text: say(right), tail: [...tail, ...act] }] };
 }

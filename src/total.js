@@ -1,6 +1,7 @@
 // "how many lifts does the station have" asks for all of them. two lifts that were repaired, 14 seats that are reserved, 20 g of the
 // flour for dusting are some of them: the number is right and answers something else. where the page also says how many there are, that
 // is the answer. nothing is ever added up here
+import { otherName } from './names.js';
 import { sentences, stem, WORD, KINDS } from './lex.js';
 
 const SMALL = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|eighteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|a dozen|jeden|jedna|jedno|dva|dvě|tři|čtyři|pět|šest|sedm|osm|devět|deset', NUM = String.raw`(?<![\p{L}\d.,-])(?:\d[\d.,]*|(?:${SMALL})(?:-(?:one|two|three|four|five|six|seven|eight|nine))?)(?![\p{L}\d-])`;
@@ -23,7 +24,7 @@ function thing(ix, part) {
   const words = m[1].match(WORD) || [], last = part.terms.find(t => t.key === stem(words.at(-1))); if (!last || last.id) return null; const mine = words.slice(0, -1).map(w => part.terms.find(t => t.key === stem(w))).filter(t => t && !t.soft);
   const is = w => { const s = stem(w); return s === last.key || (last.near?.get(s) || 0) >= .8; };
   // the rest of the question may name the place the page is about, and nothing else
-  const others = part.terms.filter(t => t !== last && !mine.includes(t) && !t.soft && !t.light && !t.byKind && !THERE.test(t.word)), k = t => part.terms.indexOf(t); return { last, mine, is, others, titled: t => part.inTitle?.[k(t)] >= .7, k };
+  const others = part.terms.filter(t => t !== last && !mine.includes(t) && !t.soft && !t.light && !t.byKind && !THERE.test(t.word) && !/^(?:board|site|total|stock)$/i.test(t.word)), k = t => part.terms.indexOf(t); return { last, mine, need: words.slice(0, -1).filter(w => !LITTLE.test(w) && !THERE.test(w) && !/^(?:many|much|different|separate|individual)$/i.test(w)).map(w => stem(w)), is, others, titled: t => part.inTitle?.[k(t)] >= .7, k };
 }
 const spots = (s, is) => [...s.matchAll(WORD)].filter(m => is(m[0]));
 // is the number in this sentence one of some of them? returns the words that say so
@@ -35,13 +36,40 @@ function some(s, x) {
     if (new RegExp(`${NUM}\\s+${MORE}(?:\\p{L}+\\s+)?$`, 'iu').test(before)) return 'further ones'; const d = new RegExp(DID + NUM + `\\s+(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(before); if (d && !SUM.test(s)) return `“${d[0].trim().split(/\s+/)[0]}”`; }
   const r = MEANT.exec(s); if (r && !SUM.test(s) && spots(s, x.is).length) return `“${r[0]}”`; return '';
 }
+// what else in the sentence keeps the number to some of them: the part of the place it stands in, a time, a kind, a use, or somebody else
+// it is said of. sure: it does. not sure: it may, and another sentence that says it without that is the better one
+const TYPE = /^(?:single|double|triple|twin|family|accessible|adapted|wheelchair|disabled|electric|heated|covered|private|shared|free|paid|staff|guest|student|adult|child|children|ladies|gents|women|men|male|female|upper|lower|outdoor|indoor|emergency|spare|reserve|standing|front|back|left|right|north|south|east|west|northern|southern|eastern|western|former|temporary|seasonal|part-time|full-time|volunteer|jednolůžkov\p{L}*|dvoulůžkov\p{L}*|bezbariérov\p{L}*)$/iu;
+const COMMON = /^(?:it|we|they|you|he|she|here|there|this|that|which|who|and|also|now|today|currently|total|all|hotel|inn|house|building|site|place|property|premises|venue|facility|complex|centre|center|company|organi[sz]ation|firm|business|institution|shop|team|area|grounds?|board|stock|use|operation|service|offer|average|disposal|collection|fleet|network|estate|campus|request|site|page|fact|guests?|visitors?|public|everyone|everybody|rent|hire|sale|present|moment|year|budova|dům|areál|místo|celek)$/iu;
+const LITTLE = /^(?:the|a|an|its|our|your|their|his|her|my|this|that|these|those|of|in|on|at|for|to|and|or|by|with|from|as|very|so|just|only|about|over|some|around|more|than|nearly|almost|exactly|up|out|v|ve|na|s|se|z|ze|a|i)$/iu;
+const SEASON = /(?<!\p{L})(?:in (?:the )?(?:summer|winter|spring|autumn|fall|morning|evening|afternoon)|at (?:night|weekends?|christmas|easter)|on (?:week(?:days|ends)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)|during [^.,;]+|(?:all|every|each) (?:night|day|summer|winter)|v (?:létě|zimě|noci))(?!\p{L})/iu;
+const THEN = /(?<!\p{L})(?:used to|once|originally|formerly|at first|back then|last (?:year|month|summer|winter|season)|until|in those days|původně|dříve|loni)(?!\p{L})/iu, YEAR = /(?<!\p{L})(?:in|by|before|until|since|around)\s+(?:the\s+)?(?:1[5-9]|20)\d\ds?(?!\d)/iu, PAST = /(?<!\p{L})(?:had|was|were|held|housed|seated|contained|měl\p{L}*|byl\p{L}*)(?!\p{L})/iu;
+const EACH = new RegExp(`(?<!\\p{L})(?:all|both|every|each|several|various|different|(?:${SMALL})|\\d+)(?!\\p{L})`, 'iu');
+function limited(ix, part, s, m, x) {
+  const own = w => part.terms.some((t, k) => (t.key === stem(w) || (t.near?.get(stem(w)) || 0) >= .8) && !THERE.test(w)) || (ix.titleWords ||= new Set((ix.title.match(WORD) || []).map(stem))).has(stem(w)), news = t => (t.match(WORD) || []).filter(w => !LITTLE.test(w) && !COMMON.test(w) && !own(w) && !x.is(w) && !/^\d/.test(w) && !THERE.test(w)), yes = why => ({ sure: true, why: `“${why.trim().slice(0, 60)}”` }), maybe = { sure: false };
+  const before = s.slice(0, m.index), after = s.slice(m.index + m[0].length), count = new RegExp(`(?:(?<!\\p{L})(the|our|its|all|these|those|their)\\s+)?(${NUM})${MEASURE}\\s+(?:of\\s+)?((?:\\p{L}[\\p{L}'’-]*\\s+){0,2})$`, 'iu').exec(before); if (!count) return null;
+  const lead = before.slice(0, count.index), only = /(?<!\p{L})(only|just|pouze|jen)\s+$/iu.exec(lead); if (THEN.test(s)) return yes(THEN.exec(s)[0]); if (YEAR.test(s) && PAST.test(s)) return yes(YEAR.exec(s)[0]); if (SEASON.test(s)) return yes(SEASON.exec(s)[0]);
+  const kind = count[3].match(WORD)?.find(w => TYPE.test(w) && !own(w)); if (kind) return yes(kind);
+  // "in the annexe", "for groups". floors, buildings and halls that are counted themselves are all of them
+  const place = t => { const g = /^\s*(?:,\s*)?(?:(?:are|is|located|situated|found|available)\s+){0,2}(in|on|at|near|by|beside|behind|under|above|below|along|outside|inside|within|across|between|for|from|to|with|v|ve|na|pro)\s+((?:the|a|an|its|our|this|that)\s+)?([^.,;:()]+?)(?=\s+(?:and|or|but|are|is|have|has|had|that|which|where|who|with|there|we|you|it|run|a|nebo)(?!\p{L})|\s*[.,;:()]|\s*$)/iu.exec(t); if (!g || EACH.test(g[3])) return null; const N = news(g[3]); if (!N.length) return null; return g[2] && !/^with$/i.test(g[1]) || /^(?:for|pro)$/i.test(g[1]) ? yes(`${g[1]} ${g[2] || ''}${g[3]}`) : maybe; };
+  const there = place(after); if (there?.sure) return there; if (/^\s+(?:that|which|where|who)(?!\p{L})/iu.test(after) && !EACH.test(after)) return yes(after.split(/\s+/).slice(1, 6).join(' '));
+  // who has them
+  const first = /^\s*((?:in|on|at|under|v|ve|na)\s+[^,]*?)(?:,|\s+(?=(?:there|the|we|it|you)\s))/iu.exec(lead); if (first) { const g = place(first[1]); if (g?.sure) return g; }
+  const who = /^\W*([^,;:]*?)(?:,[^]*?)?(?<!\p{L})(?:has|have|had|contains?|includes?|holds?|offers?|keeps?|uses?|owns?|features?|seats?|houses?|boasts?|sleeps?|má|mají|nabízí)(?!\p{L})[^]*$/iu.exec(lead)?.[1];
+  if (who) { const N = news(who); if (/(?<!\p{L})(?:sister|other|second|neighbouring|neighboring|nearby|next|old|former|another)(?!\p{L})/iu.test(who) && !own('sister')) return yes(who); if (N.length && !(who.match(WORD) || []).some(w => own(w) || /^(?:it|we|they|here|there)$/i.test(w))) return /(?:^|\s)(?:the|our|its|this)\s+\p{Ll}/iu.test(' ' + who) && !/\p{Lu}\p{Ll}/u.test(who.replace(/^\W*\p{L}+/u, '')) ? yes(who) : maybe; }
+  const deal = /(?<!\p{L})(?:lends?|lent|rents?(?: out)?|lets?(?: out)?|hires? out|loans?|sells?|půjčuj\p{L}*|pronajím\p{L}*)\s+(?:only\s+|about\s+)?$/iu.exec(lead); if (deal) return yes(deal[0]);
+  // "eight desks are by a window": nobody says that there are no more
+  if (!count[1] && /^\W*(?:only|just|about|some|around|over|pouze|jen)?\s*$/iu.test(lead)) { const rest = after.replace(/^\s+(?:in|on|at|of|from)\s+(?:the\s+|our\s+)?(?:(?!are|is|have|has|run|can|will)\p{L}+\s+){1,4}?(?=(?:are|is|have|has|run|runs|can|will|\p{L}+)(?!\p{L}))/iu, ' '), v = /^\s+(are|is|have|can|may|must|\p{L}{3,})\s+(\p{L}+)/iu.exec(rest); if (v && !/^(?:serve|await|stand|make|line|welcome|and|or|in|on|at|for|with|over|across|under|total)$/i.test(v[1]) && !(/^(?:are|is)$/i.test(v[1]) && /^(?:available|located|spread|divided|there|offered|waiting|ready|arranged|in|on|at|housed|enough|provided|needed|required)$/i.test(v[2]))) return yes(v[0].trim() + after.slice(after.indexOf(v[0]) + v[0].length).split(/\s+/).slice(0, 4).join(' ')); }
+  if (only) return yes(only[1]); return there || null;
+}
 // a sentence or a row that says how many there are
 const HAS = /(?<!\p{L})(?:there (?:are|is)|has|have|had|contains?|includes?|holds?|offers?|keeps?|uses?|needs?|requires?|owns?|features?|runs?|carr(?:y|ies)|seats?|provides?|operates?|consists? of|comprises?|houses?|counts?|boasts?|with|stands?|serves?|sleeps?|grows?|employs?|má|mají|je|jsou|obsahuje|nabízí|stojí)(?!\p{L})/iu;
 const bareRow = (cells, x) => { if (cells?.length !== 2) return ''; const head = cells[0].replace(REF, '').replace(/\([^)]*\)/g, ' '), W = head.match(WORD) || []; return W.length && W.length < 6 && W.some(x.is) && W.every(w => x.is(w) || x.mine.some(t => t.key === stem(w)) || /^(?:number|no|nr|of|total|the|all|count|and|or|počet|celkem)$/i.test(w) || head.includes('/')) && new RegExp(`^\\W*(?:(?:about|approx\\S*|some|total|celkem)\\s+)?${NUM}${MEASURE}\\+?\\W*(?:\\([^)]*\\))?\\W*$`, 'iu').test(cells[1].replace(REF, '')) ? valueOf(cells[1]) : ''; };
-function says(ix, b, x) {
-  if (b.cells) return bareRow(b.cells, x); const m = /^\W*([^:–|]{3,60}?)\s*[:–]\s*([^:]{1,40})$/u.exec(b.text); if (m) { const v = bareRow([m[1], m[2]], x); if (v) return v; }
-  if (b.kind === 'li') { const l = new RegExp(`^\\W*(${NUM}${MEASURE})\\s+(?:of\\s+)?((?:\\p{L}[\\p{L}-]*\\s*){1,3})(?:[,(][^]*)?$`, 'iu').exec(b.text); if (l && x.is((l[2].match(WORD) || []).at(-1) || '')) return valueOf(l[1]); }
-  for (const s of sentences(b.text)) { if (/\?\s*$/.test(s) || some(s, x) || /(?<!\p{L})(?:originally|formerly|used to|once|at first|until|původně|dříve|planned|will|would|if|up to|at least|every|each|per)(?!\p{L})/iu.test(s)) continue; for (const m of spots(s, x.is)) { const near = new RegExp(`(${NUM}${MEASURE})\\s+(?:of\\s+)?(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(s.slice(0, m.index)) || new RegExp(`^\\s+(?:about\\s+|up to\\s+)?(${NUM}${MEASURE})`, 'iu').exec(s.slice(m.index + m[0].length)); if (near && (SUM.test(s) || HAS.test(s))) return valueOf(near[1]); } } return '';
+// every number a block gives for them: of all of them (whole), of some (part, with the words that say so), or without a word on that
+function counts(ix, part, b, x) {
+  const all = v => v ? [{ v, is: 'whole' }] : null; if (b.cells) return all(bareRow(b.cells, x)) || []; const m = /^\W*([^:–|]{3,60}?)\s*[:–]\s*([^:]{1,40})$/u.exec(b.text); if (m) { const v = all(bareRow([m[1], m[2]], x)); if (v) return v; }
+  if (b.kind === 'li') { const l = new RegExp(`^\\W*(${NUM}${MEASURE})\\s+(?:of\\s+)?((?:\\p{L}[\\p{L}-]*\\s*){1,3})(?:[,(][^]*)?$`, 'iu').exec(b.text); if (l && x.is((l[2].match(WORD) || []).at(-1) || '')) return all(valueOf(l[1])); }
+  const out = []; for (const s of sentences(b.text)) { if (/\?\s*$/.test(s)) continue; const part_ = some(s, x); for (const m of spots(s, x.is)) { const near = new RegExp(`(${NUM}${MEASURE})\\s+(?:of\\s+)?(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(s.slice(0, m.index)) || new RegExp(`^\\s+(?:about\\s+|up to\\s+)?(${NUM}${MEASURE})`, 'iu').exec(s.slice(m.index + m[0].length)); if (!near || x.need.length && !x.need.every(n => (s.match(WORD) || []).some(w => stem(w) === n || x.mine.some(t => t.key === n && (t.near?.get(stem(w)) || 0) >= .8)))) continue; const v = valueOf(near[1]), lim = part_ ? { sure: true, why: part_ } : limited(ix, part, s, m, x);
+      out.push(lim?.sure ? { v, is: 'part', why: lim.why } : lim || /(?<!\p{L})(?:planned|will|would|if|up to|at least|every|each|per)(?!\p{L})/iu.test(s) || !(SUM.test(s) || HAS.test(s.replace(/(?<=\p{L}\s[^]*)(?<!\p{L})with(?!\p{L})(?=[^]*\d+\s?(?:g|kg|ml|l|dl|oz|cups?|tbsp|tsp)(?!\p{L}))/giu, ' ')) || /(?<!\p{L})(?:the|our|its|all)\s+$/iu.test(s.slice(0, m.index).slice(0, near.index))) ? { v, is: 'loose' } : { v, is: 'whole' }); } } return out;
 }
 
 // "2.4 Lifts" in a table of contents counts chapters. and the heading a row stands under in its table
@@ -53,11 +81,15 @@ const over = (B, j) => { for (let k = j; k >= 0 && B[k].table === B[j].table && 
 export function totals(ix, f) {
   const { part } = f, { B } = ix, x = thing(ix, part); if (!x) return null;
   const held = (t, b) => { const h = part.match([b.text, b.label || '', over(B, B.indexOf(b)), ...(b.path || [])].join('\n')); return h[x.k(t)] >= .7; }; if (!x.others.every(t => x.titled(t) || B.some(b => (b.kind === 'h' || b.group || b.kind === 'caption') && part.match(b.text)[x.k(t)] >= .7))) return null;
-  const mine = f.ev && f.state !== 'none' ? [...f.ev.lines].filter(([j]) => !f.ev.side?.has(j) && B[j].kind !== 'h').flatMap(([j, l]) => B[j].cells ? [] : sentences(l)).filter(s => spots(s, x.is).length) : [], chapter = !!f.ev && f.state !== 'none' && numbered(B, f.ev.at), partly = chapter ? ['the number of a chapter'] : mine.map(s => some(s, x)), only = chapter || mine.length > 0 && partly.every(Boolean);
-  if (f.state === 'full' && !only) return null;
-  const L = B.map((b, j) => j).filter(j => { const b = B[j]; return b.kind !== 'h' && !b.hidden && !b.edge && !b.data && !b.by && !numbered(B, j) && (!b.head || b.cells?.length === 2) && b.text.length < 1500 && x.others.every(t => x.titled(t) || held(t, b)); }).map(j => ({ j, v: says(ix, B[j], x) })).filter(c => c.v);
-  if (L.length) { const set = new Set(L.map(c => c.v)); return { at: set.size > 1 ? [...new Map(L.map(c => [c.v, c.j])).values()].slice(0, 3) : [L[0].j], doubt: set.size > 1 ? 'the page gives different numbers for them' : '' }; }
-  return only ? { doubt: chapter ? 'its number is that of a chapter' : `it tells of some (${partly[0]}), and not how many there are in all` } : null;
+  const shown = f.ev && f.state !== 'none', chapter = !!shown && numbered(B, f.ev.at), fits = j => { const b = B[j]; return b.kind !== 'h' && !b.hidden && !b.edge && !b.data && !b.by && !numbered(B, j) && (!b.head || b.cells?.length === 2) && b.text.length < 1500 && x.others.every(t => x.titled(t) || held(t, b)); };
+  const mine = shown && !chapter ? [...f.ev.lines].filter(([j]) => !f.ev.side?.has(j) && B[j].kind !== 'h' && !B[j].by).flatMap(([j, l]) => counts(ix, part, B[j].cells ? B[j] : { ...B[j], text: l.replace(/^\s*- /, '') }, x)) : [], some_ = chapter || mine.length > 0 && !mine.some(c => c.is === 'whole'), only = chapter || some_ && mine.every(c => c.is === 'part');
+  if (f.state === 'full' && !chapter && !mine.length) return null;
+  // "Swift Two carries 90" is no second number for Swift
+  const another = j => !!otherName(ix, { state: 'full', part, ev: { at: j, lines: new Map([[j, B[j].text]]), side: new Set(), path: B[j].path } });
+  const L = B.flatMap((b, j) => fits(j) && !another(j) ? counts(ix, part, b, x).filter(c => c.is === 'whole').map(c => ({ j, v: c.v })) : []), set = new Set(L.map(c => c.v));
+  // another number for all of them, in a place that is about the same thing
+  if (L.length && (f.state !== 'full' || some_ || set.size > 1)) return { at: set.size > 1 ? [...new Map(L.map(c => [c.v, c.j]).reverse()).values()].reverse().slice(0, 3) : [L[0].j], doubt: set.size > 1 ? 'the page gives different numbers for them' : '' };
+  return only ? { doubt: chapter ? 'its number is that of a chapter' : `it tells of some (${mine[0].why}), and not how many there are in all` } : null;
 }
 
 // ---- there and back. a page that says when the train arrives has not said when it leaves
