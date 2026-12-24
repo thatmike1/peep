@@ -27,7 +27,7 @@ export const isId = w => /^-|[_./]|\p{Ll}\p{Lu}|\p{L}\p{N}|\p{Lu}{2,}/u.test(w);
 
 // attribute words and the kind of answer they ask for
 const ATTR = [
-  ['money', 'price|cost|fee|charge|pricing|rate|salary|cena|poplatek'], ['weight', 'weight|mass|hmotnost|váha'], ['bytes', 'storage|bandwidth|traffic|disk|memory|ram'],
+  ['money', 'price|cost|fee|charge|pricing|rate|salary|fare|toll|rent|tuition|surcharge|postage|deposit|cena|poplatek|jízdné|vstupné|nájemné|kauce'], ['weight', 'weight|mass|hmotnost|váha'], ['bytes', 'storage|bandwidth|traffic|disk|memory|ram'],
   ['length', 'dimensions|rozměry|height|altitude|elevation|length|width|depth|distance|diameter|výška|délka|šířka'], ['duration', 'duration|lifespan|lifetime|timeout|retention|period|interval|timeframe|timespan'],
   ['percent', 'percentage|percent|share'], ['temperature', 'temperature|teplota'], ['version', 'version|verze'], ['license', 'license|licence|licensing'],
   ['date', 'date|year|month|deadline|birthday|datum|rok|roce|měsíc'], ['colour', 'colour|color|colours|colors|barva'], ['phone', 'phone|telephone|telefon'], ['email', 'email|e-mail'],
@@ -136,7 +136,7 @@ function wordsOf(q, inherited = []) {
       if (UN.test(p) && asks) { p = p.replace(UN, ''); deny = true; }
       const l = p.toLowerCase(), k = stem(p), name = /^\p{Lu}/u.test(p) && !first.startsWith(raw), num = /^\d/.test(p); if ((STOP.has(l) && !(name && CS.has(l))) || (l.length < 2 && !/\d/.test(l)) || seen.has(k)) continue;
       // "how much does an adult weigh" asks for the usual figure, "does she need an adult" for a person
-      const usual = USUAL.has(k) && (k !== 'adult' || /\bhow (?:much|big|large|tall|high|heavy|long|old)\b|\b(?:weight|height|size|length)\b/i.test(q));
+      const usual = USUAL.has(k) && !/^owners?$/i.test(w) && (k !== 'adult' || /\bhow (?:much|big|large|tall|high|heavy|long|old)\b|\b(?:weight|height|size|length)\b/i.test(q));
       seen.add(k);
       terms.push({ word: said.get(l) || p, key: k, w: SELF.has(k) ? .1 : usual ? .2 : LIGHT.has(k) && !name ? .3 : 1, soft: SELF.has(k) || usual, usual, light: LIGHT.has(k) && !name, name: name || num, num });
       const why = loose.get(k); if (why && !name) { const t = terms.at(-1); t.opt = why; if (why === 'place') { t.w = .15; t.soft = true; } }
@@ -183,7 +183,7 @@ function part(q, inherited) {
   for (const t of terms) t.want = attrs.has(t.key) || t.key === k.attr; loosen(q, terms);
   // "the maximum number of bitcoins" asks about bitcoins
   if (/\b(?:number|amount|total|count|maximum|minimum|size)\s+of\s+(?:the\s+)?([\p{L}-]+)/iu.test(q)) { const x = stem(RegExp.$1); for (const t of terms) if (t.key === x) t.want = true; }
-  // "which pip command installs it", "what multipliers does step 3 show": the noun names the sort of answer. a page that gives
+  // "which pip command installs it", "what fees does part 2 list": the noun names the sort of answer. a page that gives
   // the answer need not use it, as long as the rest of the question is there. "what warranty does it have" is about the warranty
   const np = /^\s*(?:(?:at|in|on|for|by|from|with|to|under)\s+)?(?:what|which|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)\s+(?!(?:is|are|was|were|will|does|do|did|je|jsou|byl\p{L}*)\s)((?:[\p{L}\p{N}_./-]+\s+){1,5}?)(?=(?:is|are|was|were|will|does|do|did|can|could|should|must|may|has|have|to|in|on|for|of|je|jsou|má|mají|(?:not\s+)?\p{L}{3,}[^s\s]s(?!\s+(?:is|are|was|were|does|do|did|can|could|should|must|may|has|have|will|identify|denote|represent|mean|indicate|apply|of|for|in|to|not|work|exist|allow|support|need|require|\p{L}+s\s)))\s|(?:identify|denote|represent|mean|indicate|apply|exist|find|allow|support|need|require|work)\s)/iu.exec(q);
   if (np && !/\b(?:has|have|offers?|includes?|comes?|carr(?:y|ies)|má|mají)\b/iu.test(q)) for (const h of np[1].split(/\s+(?:and|or)\s+/)) { const x = stem((h.match(WORD) || []).at(-1) || ''); for (const t of terms) if (t.key === x && !t.name && !t.id && !t.opt && !t.soft && !attrKind(t.word)) t.opt = 'sort'; }
@@ -289,7 +289,8 @@ export function parseQuestion(question) {
     } else {
       const both = /^(how (?:much|heavy|tall|long).*?)\b(weigh|cost)\s+and\s+(?:how (?:much|tall|long)\s+)?(weigh|cost)\b(.*)$/i.exec(piece);
       if (both) for (const v of [both[2], both[3]]) parts.push(part(both[1] + v + both[4], topic)); else {
-        const p = part(piece, topic), e = each(piece); parts.push(p);
+        // "how old may quill and reed be at most": what is said of both comes after them, and goes with each
+        const most = /^(\W*how old (?:can|may|must|should)\s.*\sbe)(\s+at (?:the )?most)(?!\p{L})(.*)$/iu.exec(piece), p = part(piece, topic), e = each(most ? most[1] : piece); if (most && e) e.texts = e.texts.map(x => ({ ...x, text: x.text + most[2] + most[3] })); parts.push(p);
         if (e) { p.phrase = e.phrase; p.each = e.texts.map(x => { const o = part(x.text, topic); for (const w of x.tail) { const t = o.terms.find(t => t.key === stem(w)); if (t && !t.soft && !t.byKind) t.opt = 'tail'; } if (p.kind && !o.kind) Object.assign(o, { kind: p.kind, of: p.of, strict: p.strict }); return o; }); }
       }
     }

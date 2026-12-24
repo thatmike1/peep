@@ -2,7 +2,7 @@
 // every word of "can i cancel a ticket by phone" and says nothing of it. so one single statement has to hold what the question ties
 // together. where a word of the question is missing from it, the place of that word in the sentence is looked at: is it empty, then
 // the text around may fill it, or does something else stand there, another part, another act, another means. then it is told of that
-import { stem, sentences } from './lex.js';
+import { stem, sentences, counted } from './lex.js';
 import { isVerb } from './core.js';
 
 const TOKEN = /[\p{L}\p{N}][\p{L}\p{N}'’+#-]*/gu, DET = /^(?:the|an?|my|your|our|their|its|his|her|this|that|these|those|any|some|all|every|each|both|no|one|two|three|only|also|just|not|own|new|whole)$/i, PREP = /^(?:by|with|via|through|for|from|to|at|in|on|into|under|over|of|without|after|before|near|against|between|during|until|about|as|per|than)$/i;
@@ -56,7 +56,7 @@ const close0 = (u, a, b) => a && b && /^\s*$/.test(u.slice(a.end, b.at)), at = (
 export function bind(part, lines, title, typed) {
   const over = part.match(title), K = part.terms.map((t, k) => k).filter(k => { const t = part.terms[k]; return !t.soft && !t.light && !t.byKind && !t.opt && !t.implied && !t.num && !t.qty && !t.status && over[k] < .55; }), lent = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && !part.terms[k].name && over[k] >= .55); if (K.length < 1) return '';
   const asked = tokens(part.text); let first = '';
-  const U = lines.flatMap(([text, top]) => { let last = ''; return sentences(text).flatMap(s => s.split(ENDED)).flatMap(s => { const L = split(s); return L.map((u, i) => { const x = { u, top, back: REFERS.test(u) || i && !acts(u).length ? last : '' }; last = (x.back ? x.back + ' ' : '') + u; return x; }); }); });
+  const U = lines.flatMap(([text, top]) => { let last = ''; return sentences(text).flatMap(counted).flatMap(s => s.split(ENDED)).flatMap(s => { const L = split(s); return L.map((u, i) => { const x = { u, top, back: REFERS.test(u) || i && !acts(u).length ? last : '' }; last = (x.back ? x.back + ' ' : '') + u; return x; }); }); });
   const fit = U.filter(x => typed(x.u)), list = fit.length ? fit : U; if (!list.length) return '';
   const rate = list.map(x => { const m = part.match([x.u, x.top, x.back].join('\n')); const own = part.match(x.u + '\n' + x.back); return { ...x, lost: K.filter(k => m[k] < .55), set: [...K.filter(k => m[k] >= .55), ...lent].filter(k => own[k] < .55), v: K.reduce((a, k) => a + (m[k] >= .55 ? part.terms[k].weight : 0), 0) }; }), top = Math.max(...rate.map(x => x.v));
   // a heading says what it is all about. what a sentence names itself in the place of it goes first: "introduces the guests", under workshops

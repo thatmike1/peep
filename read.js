@@ -8,16 +8,24 @@ import { HELP, TOPICS } from './src/help.js';
 
 let json = false, secret = false, twice = false;
 const out = async (s, code = 0) => { await Bun.write(Bun.stdout, s + '\n'); process.exit(code); };
-const show = r => out(json ? JSON.stringify(r.data) : r.text, r.exit), wrong = why => show(usage(why));
+let keep = null;
+const show = r => { if (keep) r = kept(r); return out(json ? JSON.stringify(r.data) : r.text, r.exit); }, wrong = why => show(usage(why));
 // an uncaught error would exit with 1, and that means "not found"
 const trouble = e => { const r = fault(secret ? 'something went wrong while reading with a login' : e); console.log(json ? JSON.stringify(r.data) : r.text); process.exit(2); };
 process.on('uncaughtException', trouble); process.on('unhandledRejection', trouble);
 
-const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta)$/, VALUE = /^--(find|field|keep|remove|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|meta(?==))(?:=([^]*))?$/;
+// what was asked for goes into the new file, whole or cut, with its last lines. here stands where it went and how far to trust it. what was
+// not found or not read leaves no file
+function kept(r) {
+  const { path, put, shot } = keep, whole = r.exit === 0 || r.exit === 3; keep = null; if (!whole || shot && !r.file) return { ...r, text: r.exit === 64 ? r.text : r.text + '\n[no file was written]', data: { ...r.data, saved: null } };
+  const w = put(path, shot ? r.file : (json ? JSON.stringify(r.data) : r.text) + '\n'); if (w.error) return { exit: 2, data: { ...(shot ? r.data : { format: r.data.format, source: r.data.source }), status: 'not_saved', exit: 2, error: w.error, saved: null }, text: 'NOT SAVED: ' + w.error };
+  const saved = { path, bytes: w.bytes, status: r.data.status, exit: r.exit }, last = shot ? '' : r.exit === 3 ? r.text.split('\n').filter(l => /^\[/.test(l)).slice(-2).join('\n') : ''; return { exit: r.exit, data: shot ? { ...r.data, saved } : { format: r.data.format, status: r.data.status, exit: r.exit, ...(r.data.source ? { source: r.data.source } : {}), ...(r.data.question ? { question: r.data.question } : {}), ...(r.data.view ? { view: r.data.view } : {}), notes: r.data.notes || [], saved }, text: shot ? `${r.text}\n[saved to ${path}, ${w.bytes} bytes. It answers no question]` : `[saved to ${path}, ${w.bytes} bytes, ${r.data.status} (exit ${r.exit})]${last ? '\n' + last : ''}` };
+}
+const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta)$/, VALUE = /^--(find|field|keep|remove|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|screenshot|full-page|pdf|meta(?==))(?:=([^]*))?$/;
 const args = process.argv.slice(2), flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
 for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
-  // "read <address> what does --json do": between the words of a question an option is one of its words
-  const next = args[i + 1] ?? '', asked = words.slice(1).filter(w => !isWeb(w)).length, inside = asked > 0 && !given.find && args.slice(i + 1).some(plainWord) && (!v ? NEW.test(a) : v[2] === undefined && (/^(?:find|field|keep|remove|login|file|browser|wait|lang|cache|space)$/.test(v[1]) ? asked > 1 || (args.length > i + 2 && plainWord(args[i + 2])) : !/\d/.test(next)));
+  // "read <address> what does --json do": between the words of a question an option is one of its words. one that came in quotes is whole
+  const next = args[i + 1] ?? '', asked = words.slice(1).filter(w => !isWeb(w)).length, inside = asked > 0 && !words.slice(1).some(w => /\s/.test(w.trim())) && !given.find && args.slice(i + 1).some(plainWord) && (!v ? NEW.test(a) : v[2] === undefined && (/^(?:find|field|keep|remove|login|file|browser|wait|lang|cache|space|out|screenshot|full-page|pdf)$/.test(v[1]) ? asked > 1 || (args.length > i + 2 && plainWord(args[i + 2])) : !/\d/.test(next)));
   // --meta stands alone, or before the path of one value
   if (a === '--meta' && !inside && (words.length || 'file' in given) && next && !/^-/.test(next) && !isWeb(next) && (!/\s/.test(next) || /[["]/.test(next))) { given.meta = next; i++; continue; }
   if (KNOWN.test(a) || (NEW.test(a) && !inside)) flags.add(a); else if (v && !inside) { if (v[1] === 'file' && 'file' in given) twice = true; given[v[1]] = v[2] ?? args[++i]; if (given[v[1]] === undefined) given[v[1]] = ''; } else words.push(a); }
@@ -35,14 +43,20 @@ if (has('clear')) {
 const local = 'file' in given; let n = words.length && !local ? 1 : 0; if (local && words.some(isWeb)) await wrong('--file reads what is on this machine, so it takes no address'); while (n && n < words.length && isWeb(words[n])) n++;
 const urls = words.slice(0, n), rest = words.slice(n), question = rest.join(' ').trim(), odd = rest.some(a => /\s/.test(a.trim())) && rest.find(a => /^--?[a-z][\w-]*$/i.test(a));
 if (odd) await wrong(`unknown option ${odd}, see --help`);
-const views = ['text', 'markdown', 'outline', 'links', 'media', 'fields', 'find', 'field', 'meta', 'records', 'source', 'cleaned', 'changes', 'section'].filter(v => has(v) || v in given), bare = json && (urls.length || local) && !question && !views.length && !has('rest') && !('from' in given) && !('follow' in given);
-if ((!urls.length && !local) || (!question && !views.length && !has('rest') && !['from', 'follow', 'keep', 'remove'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
+const views = ['text', 'markdown', 'outline', 'links', 'media', 'fields', 'find', 'field', 'meta', 'records', 'source', 'cleaned', 'changes', 'section'].filter(v => has(v) || v in given), bare = json && (urls.length || local) && !question && !views.length && !has('rest') && !('from' in given) && !('follow' in given) && !['screenshot', 'full-page', 'pdf'].some(k => k in given);
+if ((!urls.length && !local) || (!question && !views.length && !has('rest') && !['from', 'follow', 'keep', 'remove', 'screenshot', 'full-page', 'pdf'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
 if (has('text') && has('markdown')) await wrong('either --text or --markdown');
 const only = views.filter(v => v !== 'text' && !(v === 'markdown' && 'section' in given)); if (only.length > 1 || (only.length && has('text') && !('section' in given))) await wrong(`one view at a time: --${views.join(' or --')}`);
 const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : 'section' in given && has('text') && question ? 'text' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, fresh: has('fresh') || undefined };
 for (const k of ['find', 'field', 'meta', 'keep', 'remove', 'section', 'from', 'limit', 'max', 'follow', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space']) if (k in given) request[k] = given[k];
 
-const priv = { all: json };
+const priv = { all: json }, shots = ['screenshot', 'full-page', 'pdf'].filter(k => k in given), file = shots[0] || ('out' in given ? 'out' : '');
+if (shots.length > 1 || shots.length && 'out' in given) await wrong(`one file a call: --${[...shots, ...('out' in given ? ['out'] : [])].join(' or --')}`);
+if (file) {
+  if (has('stop')) await wrong(`--${file} does not go with --stop`); if (secret) await wrong(`--login keeps nothing of the page, so it does not go with --${file}`);
+  if (shots.length) { if (local) await wrong(`--${file} opens an address in the browser, and with --file nothing is opened or run`); if (question) await wrong(`--${file} makes a picture of the page and answers nothing. ask in a call of its own`); if (urls.length > 1) await wrong(`--${file} is of one page, so it goes with one address`); const with_ = views[0] || ['rest', 'more'].find(has) || ['from', 'follow', 'limit', 'max', 'keep', 'remove', 'cache'].find(k => k in given); if (with_) await wrong(`--${file} is of the page as the browser shows it, so it does not go with --${with_}`); if (given.browser === 'never') await wrong(`--${file} needs the browser, and --browser never rules it out`); priv.shot = { screenshot: 'view', 'full-page': 'full', pdf: 'pdf' }[file]; Object.assign(request, { view: 'text', browser: 'always', fresh: true }); }
+  const { placeFor, put } = await import('./src/keep.js'), at = placeFor(given[file], { screenshot: 'png', 'full-page': 'png', pdf: 'pdf' }[file]); if (at.error) await wrong(`--${file} ${at.error}`); keep = { path: at.path, put, shot: shots.length > 0 };
+}
 if (local) {
   if (twice) await wrong('one --file at a time: each file takes a call of its own');
   const clash = ['login', 'follow', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space'].find(k => k in given) || ['fresh', 'stop'].find(has); if (clash) await wrong(`--${clash} is about reading from the web, and with --file nothing is fetched`); if (!given.file) await wrong('--file needs a path, or - for standard input');

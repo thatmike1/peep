@@ -15,8 +15,9 @@ import { vacant } from './claim.js';
 import { stem, WORD, KINDS, NEG, sentences } from './lex.js';
 import { proof, labels, holdsLabel } from './proof.js';
 import { authorIn } from './thread.js';
-import { position } from './nth.js';
+import { position, bounds } from './nth.js';
 import { anchored } from './anchor.js';
+import { amounts } from './amounts.js';
 import { sizeAsked, byBand, deed, sizeIn, dayTold, turned, doer, ageIn, byAge, onceSaid, figures } from './frame.js';
 
 const RANK = { full: 2, partial: 1, none: 0 };
@@ -141,6 +142,8 @@ function nowadays(ix, part, best) {
 function result(ix, part, best) {
   const spot = part.spot; if (spot?.none) return { part, state: 'none', gaps: [], says: spot.none, spot: true };
   if (spot?.at >= 0) { const ev = { at: spot.at, lines: new Map(spot.show.map(j => [j, line(ix.B[j])])), side: new Set(spot.show.filter(j => !(spot.all || [spot.at]).includes(j))), cut: '', path: ix.B[spot.at].path, score: 2, covered: 1, anchor: 1, state: spot.doubt ? 'partial' : 'full', gaps: [], doubts: spot.doubt ? [spot.doubt] : [] }; return whole(ix, { part, ...ev, ev, says: spot.says, order: spot.of && { ...(spot.n ? { n: spot.n } : {}), of: spot.of } }); }
+  const lim = best?.state === 'full' && !best.doubts?.length && /\d/.test(best.lines.get(best.at) || '') ? null : bounds(ix, part); if (lim) { const ev = { at: lim.at, lines: new Map(lim.show.map(j => [j, line(ix.B[j])])), side: new Set(lim.show.filter(j => j !== lim.at)), cut: '', path: ix.B[lim.at].path, score: 2, covered: 1, anchor: 1, state: lim.doubt ? 'partial' : 'full', gaps: [], doubts: lim.doubt ? [lim.doubt] : [] }; return whole(ix, { part, ...ev, ev, ...(lim.says ? { says: lim.says } : {}) }); }
+  if (part.unplaced && best?.state === 'full') { best.state = 'partial'; best.doubts = [...(best.doubts || []), part.unplaced]; }
   // the document on itself: its cover goes before a sentence somewhere inside that has the same words
   const own = imprint(ix, part); if (own && !own.none) { const full = best?.state === 'full', there = full && own.show.some(j => best.lines.has(j)), about = own.ask.doc || own.ask.bare, said = full ? best.lines.get(best.at) || '' : '', same = own.text && said.includes(own.text), says = full && tells(said, own.ask);
     const title = (ix.title || '').split(/\s+[|–—-]\s+/)[0].toLowerCase(), rival = !about && there && title.length > 2 ? ix.B.findIndex((b, i) => !own.show.includes(i) && !b.hidden && b.kind !== 'h' && sentences(b.text).some(s => { const x = s.toLowerCase().indexOf(title); return x >= 0 && /(?<!\p{L})(?:by|od)\s+\p{Lu}\p{L}+/u.test(s.slice(x)); })) : -1;
@@ -330,6 +333,8 @@ function once(doc, question, { more, all, cap, max } = {}) {
     const extra = dataBlocks(doc); if (extra.length) { const before = { found, parts, ix }, blocks = doc.blocks; doc.blocks = [...blocks, ...extra]; const p2 = run(); const sum = f => f.reduce((a, x) => a + RANK[x.state], 0); if (sum(found) <= sum(before.found)) { ({ found, ix } = before); parts = before.parts; doc.blocks = blocks; } else parts = p2; }
   }
   found = found.map(f => closest(ix, f, room));
+  // two sums for two subjects: one place that has both, or else nothing here is the whole answer
+  if (parts.length < 3 && !parts.some(p => p.side) && found.length < 3 && !found.some(f => f.cell || f.ev && ix.B[f.ev.at].cells && f.state === 'full')) { const a = amounts(ix, parts, question); if (a?.at >= 0 && !(!a.doubt && found.length && found.every(f => f.state === 'full' && f.ev.at === a.at && !f.ev.also?.length))) { const evs = [a.at, ...a.also].map(i => ({ at: i, lines: new Map([[i, line(ix.B[i])]]), side: new Set(), cut: '', path: ix.B[i].path, score: 3, covered: 1, anchor: 1, state: a.doubt ? 'partial' : 'full', gaps: [], doubts: a.doubt ? [a.doubt] : [] })); evs[0].also = evs.slice(1); found = [whole(ix, { part: { ...parts[0], text: question.trim() }, ...evs[0], ev: evs[0] })]; } else if (a && a.at < 0) for (const f of found) if (f.state === 'full') { f.state = 'partial'; f.doubts = [...(f.doubts || []), a.doubt]; } }
   // the file ends in the middle of this very passage: what it still had to say is not known
   if (doc.cut) for (const f of found) if (f.ev && f.state !== 'none' && [...f.ev.lines.keys()].some(j => ix.B[j].torn)) { if (f.state === 'full') f.state = 'partial'; f.doubts = [...(f.doubts || []), `the page breaks off ${doc.cut} right there`]; }
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
@@ -360,7 +365,7 @@ function fitted(B, hits, max) {
 }
 function write(doc, ix, found, more, all, room, max) {
   const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
-  const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}`) })) };
+  const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}${e.state === 'full' ? '' : ` | open: ${[...(e.gaps || []), ...(e.doubts || [])].join('; ').slice(0, 160)}`}`) })) };
   if (!hits.length) {
     const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);

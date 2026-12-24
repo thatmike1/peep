@@ -2,11 +2,11 @@
 // a longer name, a price for another unit, the closing time instead of the opening one, the weekdays instead of the weekend, the one
 // who gives instead of the one who gets. so what the question demands is taken apart, and one single printed statement has to meet
 // every demand by itself. what a statement leaves open is no matter here, only what it says otherwise. returns why it fails, or ''
-import { sentences, WORD, stem, sameFamily } from './lex.js';
+import { sentences, WORD, stem, sameFamily, KINDS, counted } from './lex.js';
 import { lemma } from './core.js';
 import { isKind } from './rank.js';
 import { daysOf } from './frame.js';
-import { bind, ofPart } from './bind.js';
+import { acts, bind, ofPart } from './bind.js';
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), NOT = '(?<![\\p{L}\\p{N}])', END = '(?![\\p{L}\\p{N}+#])';
 // names that are only right to the letter: whatever stands in quotes, and a name with a sign in it, like lake+ or c#
@@ -96,6 +96,14 @@ function apartFrom(q, s) {
   return '';
 }
 const QUANTITY = [[/^pressures?$/i, /\d\s?(?:m?bar|psi|[khm]?pa|atm|mmhg)(?![\p{L}])/iu, 'pressure'], [/^voltages?$/i, /\d\s?(?:[mk]?v|volts?)(?!\p{L})/iu, 'voltage'], [/^(?:power|wattage)$/i, /\d\s?(?:[mk]?w|watts?|kilowatts?|hp|horsepower)(?!\p{L})/iu, 'power'], [/^(?:frequency|frequencies)$/i, /\d\s?[kmg]?hz(?!\p{L})|(?<!\p{L})(?:every|each|per|daily|weekly|hourly|monthly)(?!\p{L})/iu, 'frequency'], [/^speeds?$/i, /\d\s?(?:km\/h|kmh|kph|mph|m\/s|knots?|kn|[kmg]bit|[kmg]b\/s|[kmg]bps|rpm)(?!\p{L})/iu, 'speed']];
+// "how many crates", and there it only says how heavy, how long or how dear. a figure with a measure to it counts no things, unless the
+// measure itself is what is counted
+const MEASURES = ['weight', 'length', 'duration', 'bytes', 'percent', 'temperature', 'currency', 'time'], measured = t => MEASURES.find(k => KINDS[k](t)), SORT_OF = { weight: 'a weight', length: 'a length', duration: 'a stretch of time', bytes: 'a size', percent: 'a share', temperature: 'a temperature', currency: 'a price', time: 'a time' };
+function uncounted(q, L) {
+  const m = /(?<!\p{L})(?:how many|number of|kolik)\s+((?:\p{L}+\s+){0,2}?\p{Ll}{3,})(?!\p{L})/iu.exec(q); if (!m || m[1].split(/\s+/).some(w => measured('5 ' + w) || /^(?:times?|kolikrát|hour|minut|day)/i.test(w))) return '';
+  const said = L.flatMap(t => [...t.matchAll(/(?:\p{Sc}\s?)?(?<![\p{L}\d.,:])(?:\d[\d.,:]*(?:\s?(?:\p{L}+\.?(?:\/\p{L}+)?|\p{Sc}|%|°\p{L}?))?|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|dozen|several|unlimited|none|no)(?:\s+\p{L}+)?(?!\p{L}))/giu)].map(x => measured(x[0].replace(/^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|dozen)/i, '5'))));
+  return said.length && said.every(Boolean) ? `it gives ${SORT_OF[said[0]]}, not how many` : '';
+}
 const MADE_OF = /(?<!\p{L})(?:made|built)\s+(?:out\s+)?(?:of|from)\W*$/iu, MADE = /(?<!\p{L})(?:made|built|consists?|materials?|composed|comprises?|\p{L}{3,}en(?=\s+\p{L}))(?!\p{L})/iu;
 export function proof(ix, part, ev) {
   const { B } = ix, q = part.text, b = B[ev.at], lines = [...ev.lines].filter(([j]) => B[j].kind !== 'h'), all = [...lines.map(([, l]) => l), ...ev.path, b.label || '', ix.title].join('\n');
@@ -105,6 +113,8 @@ export function proof(ix, part, ev) {
   if (b.by && !b.by.author && /^\W*(?:who|whose|kdo)(?!\p{L})/iu.test(q)) return 'the page does not say who wrote it';
   // a name that has to be right to the letter, and that the page has
   for (const l of labels(q)) if (!holdsLabel(l, all) && B.some(x => holdsLabel(l, x.text))) return `it does not name “${l}”`; else if (/[+#]$/.test(l) && !holdsLabel(l, all)) return `it does not name “${l}”`;
+  // "how much is rapid", and it stands under "rapid one", while the page has a place of its own for rapid
+  { const top = b.path.at(-1) || '', low = top.toLowerCase(); for (const n of capital(q.replace(/^\s*\S+/, ''))) { const l = n.toLowerCase(); if (!low.startsWith(l + ' ') || low === l || new RegExp(NOT + esc(top) + END, 'iu').test(q) || !/^\p{Lu}|^\d|^\+/u.test(top.slice(n.length + 1)) || holdsLabel(n, [...ev.lines].filter(([j]) => B[j].kind !== 'h').map(([, x]) => x).join('\n').replace(new RegExp(esc(top), 'giu'), ' '))) continue; if (B.some(x => x.kind === 'h' && x.text.trim().toLowerCase() === l)) return `it is about “${top}”, and “${n}” has a section of its own`; } }
   // "a child of 9" is not met by "$9"
   const coin = n => new RegExp(`\\p{Sc}\\s?${esc(n)}(?![\\d]|[.,]\\d)|(?<![\\d.,])${esc(n)}\\s?(?:\\p{Sc}|(?:EUR|USD|GBP|CZK|Kč|euros?|dollars?|pounds?|crowns?|cents?|korun\\p{L}*)(?!\\p{L}))`, 'giu');
   for (const t of part.terms) if (t.num && /^\d+$/.test(t.word) && !coin(t.word).test(q)) { const rest = all.replace(coin(t.word), ' '); if (rest !== all && !new RegExp(`(?<![\\d.,])${t.word}(?!\\d|[.,]\\d)`).test(rest)) return `it has ${t.word} only as a price`; }
@@ -114,7 +124,7 @@ export function proof(ix, part, ev) {
   // the statement that has most of what was asked for is the one that has to hold
   const best = L => { const n = L.map(s => part.match(s.text + '\n' + s.over).reduce((a, h, k) => a + (h >= .7 && !part.terms[k].soft ? part.terms[k].weight : 0), 0)), top = Math.max(...n, 0); return L.filter((s, i) => top && n[i] >= top * .95); };
   const strict = part.kind && part.strict && part.kind !== 'reason', heads = b.cells && ev.heads?.length ? ev.heads : [], S = [];
-  for (const [j, l] of lines) { const x = B[j]; if (x.head || x.group || x.kind === 'dt' || x.kind === 'summary' || x.kind === 'caption' || x.asks) continue; if (x.cells) { if (b.cells && x.table !== b.table) continue; S.push({ j, text: l, over: x.cells.map((c, k) => heads.map(h => h.cells[k] || '').join(' ')).join('\n'), cells: x.cells }); } else for (const s of x.kind === 'pre' && !x.prose ? [l] : sentences(l)) S.push({ j, text: s, over: '' }); }
+  for (const [j, l] of lines) { const x = B[j]; if (x.head || x.group || x.kind === 'dt' || x.kind === 'summary' || x.kind === 'caption' || x.asks) continue; if (x.cells) { if (b.cells && x.table !== b.table) continue; S.push({ j, text: l, over: x.cells.map((c, k) => heads.map(h => h.cells[k] || '').join(' ')).join('\n'), cells: x.cells }); } else for (const s of x.kind === 'pre' && !x.prose ? [l] : sentences(l).flatMap(counted)) S.push({ j, text: s, over: '' }); }
   const able = strict ? S.filter(s => isKind(part, s.text) || s.cells) : best(S); if (!able.length) return '';
   // "the sauna is open daily" says nothing about the gym, which only the title of the page names
   const mine = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && part.terms[k].role !== 'verb'), others = s => { const m = SUBJECT.exec(s.text); if (!m || s.cells || !strict || !/^(?:time|date|either)$/.test(part.kind)) return ''; const near = part.match([B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n')), own = part.match(s.text); return !part.match(m[1]).some((x, k) => x >= .5 && !part.terms[k].soft) && mine.some(k => own[k] < .55 && near[k] < .55) ? `it is told of “${m[1].trim()}”` : ''; };
@@ -130,6 +140,13 @@ export function proof(ix, part, ev) {
     return ''; };
   // "what pressure" is answered by so many bar, and by no other figure
   const asked = /^\W*(?:(?:at|with|under|on)\s+)?(?:what|which)\s+(?:\p{L}+\s+)??(\p{L}+)\s+(?:do|does|did|is|are|was|were|can|could|may|must|should|will|has|have)(?!\p{L})/iu.exec(q)?.[1] || '', sort = !part.kind && QUANTITY.find(([re]) => re.test(asked)); if (sort && !sort[1].test(all) && !(all.match(WORD) || []).some(w => sort[0].test(w))) return `it gives no ${sort[2]}`;
+  { const no = part.kind === 'number' && !b.cells ? uncounted(q, able.map(s => s.text)) : ''; if (no) return no; }
+  // "survey date: march 2012" does not say when it was submitted: a date under a name of its own tells of that, and one by itself of nothing
+  if (part.kind === 'date' && !b.cells && /(?<!\p{L})(?:was|were|did|byl\p{L}?)(?!\p{L})/iu.test(q)) { const verb = part.terms.find(t => (t.verb || t.role === 'verb') && !t.said && !t.df && !t.soft && !t.light); if (verb && able.length && able.every(s => { const at = s.text.search(/\p{Lu}\p{Ll}{2,}\.?\s+(?:\d{1,2},?\s+)?(?:1[5-9]|20)\d\d|\d/u), before = s.text.slice(0, Math.max(0, at)); return /\p{L}[^:]{0,60}:\s*$/u.test(before) || !acts(s.text).length; })) return `it does not say when it was ${verb.word}`; }
+  // "what is the owner of it": what was asked for is nowhere on the page, under that word or a like one
+  const head = !part.kind && /^\W*(?:what|who)(?:['’]s|\s+(?:is|are|was|were))\s+(?:(?:the|an?|its|their)\s+)?(\p{L}[\p{L}\p{N}'’ +-]*?)(?:\s+(?:for|of|on|at|in|from|to|with|by|per|during|after|before|under|over|when|if|and|or)(?!\p{L})[^]*)?\W*$/iu.exec(q)?.[1].match(WORD)?.at(-1), t = head && part.terms.find(t => t.word.toLowerCase() === head.toLowerCase()); if (t && !t.said && !t.df && !t.soft && !t.name && !t.id && !t.num && !holdsLabel(t.word, all)) return `it does not say “${t.word}”`;
+  // the box that asks for a password does not tell it
+  { const asked_ = /^\W*(?:what|which)(?:['’]s|\s+(?:is|are|was|were))\s+(?:(?:the|an?|my|your|its)\s+)?([\p{L}\p{N}'’ -]+?)\W*$/iu.exec(q)?.[1]; if (b.field && asked_ && lines.every(([j]) => B[j].field || B[j].kind === 'summary') && (b.text.match(WORD) || []).some(w => stem(w) === stem((asked_.match(WORD) || ['']).at(-1)))) return 'that is a field to fill in, and not what stands in it'; }
   // "what is the case made of", and it only tells what the case weighs
   if (MADE_OF.test(q) && !S.some(s => MADE.test(s.text) && part.match(s.text + '\n' + ix.title).some((h, k) => h >= .7 && !part.terms[k].soft && !part.terms[k].light)) && !b.cells) return 'it does not say what it is made of';
   // the words have to be told in one statement, of one another

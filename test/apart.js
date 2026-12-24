@@ -11,10 +11,11 @@ export const installed = existsSync(TABLE), OFF = { WEB_READER_NO_MODEL: '1' }, 
 export const MODES = [{ name: 'words only', table: false, env: OFF }, ...(installed ? [{ name: 'word table', table: true, env: ON }] : [])];
 
 if (import.meta.main) {
-  const { hasModel } = await import('../src/words.js'), { read } = await import('../src/reader.js'), { fromHtml } = await import('../src/page.js'), { answer } = await import('../src/answer.js');
+  const { hasModel } = await import('../src/words.js'), { read } = await import('../src/reader.js'), { fromHtml, fromPlain } = await import('../src/page.js'), { answer } = await import('../src/answer.js');
   const DO = {
     table: () => hasModel(), read,
-    answer: (html, question, size) => { const d = fromHtml(html); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.size = size; const { exit, text, units, near } = answer(d, question); return { exit, text, units, near }; },
+    plain: (text, question, size) => DO.answer(text, question, size, t => fromPlain(t, true)),
+    answer: (html, question, size, make = fromHtml) => { const d = make(html); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.size = size; const { exit, text, units, near } = answer(d, question); return { exit, text, units, near }; },
   };
   process.on('message', async ({ id, what, args }) => { try { process.send({ id, value: await DO[what](...args) }); } catch (e) { process.send({ id, error: String(e?.stack || e) }); } });
   // a run that is stopped early never gets to its last test, so the process also cleans up after itself
@@ -28,5 +29,5 @@ export function apart(mode) {
   const call = (what, ...args) => new Promise((ok, no) => { if (!child) start(); open.set(++n, { ok, no }); child.send({ id: n, what, args }); });
   let sure; const ask = async (...a) => { const is = await (sure ||= call('table')); if (is !== mode.table) throw Error(`asked to read ${mode.table ? 'with' : 'without'} the word table, and it reads ${is ? 'with' : 'without'} it`); return call(...a); };
   afterAll(async () => { if (!child) return; child.kill(); await child.exited; rmSync(home, { recursive: true, force: true }); });
-  return { table: () => call('table'), read: (request, priv) => ask('read', request, priv), answer: (html, question, size = 9e3) => ask('answer', html, question, size) };
+  return { table: () => call('table'), read: (request, priv) => ask('read', request, priv), answer: (html, question, size = 9e3) => ask('answer', html, question, size), plain: (text, question, size = 9e3) => ask('plain', text, question, size) };
 }

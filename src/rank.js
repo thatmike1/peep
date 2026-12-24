@@ -120,7 +120,7 @@ function near(t, set, low) {
   return m;
 }
 export const matcher = (ix, part) => text => { const set = ix.wordSet(text), low = text.toLowerCase(); return part.terms.map(t => find(t, set, low, text)); };
-// "what multipliers for children under 17": 17 came with the question and is not the answer
+// "what fee for boats over 12 m": 12 came with the question and is not the answer
 // "no longer opens at 7": from the words that say so to the end of the clause, nothing is a figure that holds today
 const OVER = new RegExp(LAPSED.source + '.*?(?=\\s+(?:but|and now)\\s|[,;)]|[.!?](?:\\s|$)|\\n|$)', 'giu');
 // "in one region" does not count regions, unless the question is how few or how many there may be

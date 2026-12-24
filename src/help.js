@@ -3,19 +3,19 @@ export const HELP = `read <address> "<question>"   prints the text on that page 
 
   bun read.js https://sqlite.org/limits.html "How many tables can one join use?"
 
-Ask in the page's language if you can. Several addresses may stand before the
-question. --more prints more, --max N less. --file PATH reads a saved page.
-The page itself, without a question (--help views, links, formats):
+Ask in the page's language, of one address or several. --more prints more,
+--max N less, --file PATH a saved page. Without a question (--help views):
   --text or --markdown    the main part. --rest prints menus, forms, footers
   --outline, --find "words"         its headings, or where words stand, with ids
   --section ID            the section of that id. A question may follow
-  --links, --media        its links, or its pictures. --follow ID opens a link
+  --links, --media        its links or pictures. --follow ID opens a link
   --fields, --field PATH  json: all its fields, or one, like plans[].price
   --keep, --remove CSS    only these elements, or all but these (--help select)
   --meta, --records, --source, --cleaned    author and dates, rows, markup
   --json    any of the above as data        --fresh  fetch again (copies last
   --stop    close the headless browser      15 minutes). More: --help request
   --changes      what differs since the last --changes (--help cache)
+  --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
 
 Exit 0  the printed text answers all of it, or the view is complete
      3  part of it, or only close: the last line says what is missing
@@ -295,24 +295,26 @@ reader is not asked again with a login. Other calls never use the file.`,
   request: `How a page is got. All of it is settled before the first request.
 
   --browser never     only what the server sends, no script is run
-            auto      the browser only for a page that is empty without its
-                      script (what you get without this option)
+            auto      (or nothing) the browser only for a page empty without its
+                      script, or with no answer and a frame of its own site
             always    the page as a visitor sees it
   --wait SELECTOR     until that is on the page
-  --wait ready|2s     until nothing loads any more, or so long after it came
+  --wait ready        until nothing loads and nothing is set for later (15 s)
+  --wait 2s           so long after it came
   --scroll N          down N screens first, for what loads on the way
   --lang cs,en        the languages to ask for, best first
   --timeout SECONDS   for the whole call: redirects, browser, waits, all pages
 
 --wait and --scroll open the browser. It reads open shadow roots and frames of
-the same site. What did not come, is closed or stands on another site is named,
-and then a missing answer is exit 3, not 1. Images, films, fonts, downloads and
+the same site, and keeps the rows a list drops while it scrolls. What did not
+come, is closed, is set for later or is on another site is named, and then a
+missing answer is exit 3, not 1. When what --wait names did not come, an answer
+is exit 3 too: it may be the old text. Pictures, films, fonts, downloads and
 forms are never loaded or sent, and nothing off the page's site is asked.
 
 A page got one way never answers for another way. A refusal holds for every way,
 for 15 minutes, and no option asks again. --debug tells each step and why.
-Copies, --cache, --space and --clear: --help cache. The answer names a language
-that was asked for, and the one the page says it is in when that differs.`,
+Copies: --help cache. The answer names the language you asked for.`,
   cache: `Copies of pages, kept on this machine for 15 minutes of use.
 
   --fresh             ask again and replace the copy
@@ -329,11 +331,34 @@ wait or browser option made the copy, as long as that copy is there.
   read ADDRESS --changes
                       ask now, keep a dated snapshot of the main part, and show
                       the lines that went and came since the last one that
-                      differs. Two are kept. --cache only compares those two
+                      differs. Two are kept. --cache only compares those two,
+                      also when the last read was not a whole page
 
 Copies are readable by you alone. A refusal is kept once for all places, without
 the address in it, and --clear leaves it: it stands for 15 minutes.
 A page read with --login is never kept.`,
+  save: `A new file with what was read. Only the command line has this.
+
+  read <address> "question" --out answer.txt        the printed text
+  read <address> --markdown --out page.md           or any view, --json too
+  read <address> --screenshot top.png               the window, 1280 x 900
+  read <address> --full-page all.png                top to bottom, at most 15000
+                                                    pixels high
+  read <address> --pdf page.pdf                     laid out for paper, at most
+                                                    100 pages
+
+The folder has to be there. A file or link of that name is never replaced: exit
+64, and nothing is fetched. Only you can read the new file. The screen says
+where it went, how big it is and the exit code of what is in it. What was not
+found or could not be read (exit 1 and 2) makes no file.
+
+A picture or PDF answers no question, so it goes with none. It opens the page in
+the headless browser once, always anew, with --wait, --scroll, --lang, --timeout
+and --space. The page's own pictures, films and web fonts are not loaded: their
+places are empty and other fonts may show. What did not load, was cut off or
+stands in a frame that could not be read is named, and is exit 3 where it was
+meant to be there. A list that drops rows while it scrolls shows only the last.
+None of these go with --login. The pictures do not go with --file.`,
   settings: `Settings, all optional, read from the environment
 
   WEB_READER_HOME          where saved pages are kept (~/.cache/web-reader)

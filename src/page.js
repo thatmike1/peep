@@ -40,11 +40,18 @@ export function mathText(html) {
   // letters and figures side by side are multiplied, and a sign stands between blanks
   const join = k => k.filter(Boolean).join(' ').replace(/([([]) /g, '$1').replace(/ ([)\],])/g, '$1'); return say(root).replace(/\s+/g, ' ').trim();
 }
+// what a field for a number starts with and how far it goes. that is the page's own word, given in its markup and seen in the field. a
+// value that may be somebody's own is never shown, and neither is any of a field that is not for a plain amount
+const OWN_VALUE = /pass|pin|code|token|secret|card|cvc|cvv|iban|account|phone|tel|mobil|fax|birth|born|year|age|dob|ssn|social|tax|salary|income|wage|earn|weight|height|zip|post|house|street|address|user|login|member|customer|patient|order.?(?:no|number|id)|(?:^|[^a-z])(?:id|no|nr)(?:[^a-z]|$)|balance|heslo|telefon|naroz|věk|vek|plat|příjem|prijem|číslo|cislo|psč|psc/i;
+function boundsOf(tag, label) {
+  const a = attrs(tag); if (!/^(?:number|range)$/i.test(a.type || '')) return null; const fig = x => /^-?\d{1,7}(?:\.\d{1,4})?$/.test((x || '').trim()) ? x.trim() : '', min = fig(a.min), max = fig(a.max), names = [label, a.name, a.id, a.autocomplete, a.placeholder, a['aria-label']].filter(Boolean).join(' '), own = OWN_VALUE.test(names.replace(/\p{L}*(?:p|stor|mess|ver|ack|gar|ill|olt|mile|gu|im)ages?/giu, ' ')) || a.autocomplete && !/^(?:on|off)$/i.test(a.autocomplete), value = own || !min && !max && !a.step ? '' : fig(a.value);
+  const kept = !value && fig(a.value) ? { kept: true } : {}; return min || max || value ? { ...kept, ...(value ? { value } : {}), ...(min ? { min } : {}), ...(max ? { max } : {}) } : null;
+}
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
-  const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
+  const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
   let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
@@ -99,6 +106,7 @@ export function fromHtml(html) {
     push({ kind, text, link: links / (dense(raw) || 1), ...(full ? { raw: full } : {}), ...(kind === 'pre' && lang ? { lang } : {}) });
   };
   // what one can choose stands under the name of the field
+  const bounded = (tag, label) => { const L = tag && blocks.at(-1)?.field && boundsOf(tag, label); if (L) push({ kind: 'p', text: `[${['value', 'min', 'max'].filter(k => L[k]).map(k => k + ' ' + L[k]).join(', ')}]`, label, limits: L }); };
   const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
   const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
@@ -182,15 +190,15 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
     // the label of a field in a form is a thing of its own, and so is each choice of a list that opens
     if (tag === 'label' && !hidden && !pre && !(tables.at(-1) && !tables.at(-1).loose) && !/^(?:h[1-6]|dt|summary|legend)$/.test(kind)) {
-      if (!close) { const end = findClose(html, 'label', i), inner = html.slice(i, end), own = inputs.get(attrs(html.slice(lt, e)).for), gap = /^<\/label\s*>(?:\s|<br\s*\/?>|<\/?(?:div|span|p)\b[^>]*>)*/i.exec(html.slice(end, end + 400))?.[0].length ?? 0, at = own ? own.at : CONTROL.test(inner) ? i + inner.search(CONTROL) : html.slice(end + gap, end + gap + 400).search(CONTROL) === 0 ? end + gap : -1; if (at >= 0) { flush(); field = 1; choices = []; choice = ''; claimed.add(at); as = controlOf(html.slice(at, at + 2000).split('>')[0] + '>'); } }
-      else if (field) { flush(); field = 0; offer(); }
+      if (!close) { const end = findClose(html, 'label', i), inner = html.slice(i, end), own = inputs.get(attrs(html.slice(lt, e)).for), gap = /^<\/label\s*>(?:\s|<br\s*\/?>|<\/?(?:div|span|p)\b[^>]*>)*/i.exec(html.slice(end, end + 400))?.[0].length ?? 0, at = own ? own.at : CONTROL.test(inner) ? i + inner.search(CONTROL) : html.slice(end + gap, end + gap + 400).search(CONTROL) === 0 ? end + gap : -1; if (at >= 0) { flush(); field = 1; choices = []; choice = ''; claimed.add(at); ctl = html.slice(at, at + 2000).split('>')[0] + '>'; as = controlOf(ctl); } }
+      else if (field) { flush(); field = 0; bounded(ctl, choice); offer(); }
     }
     if (tag === 'form') { if (form && nameless.length && form.last) form.last.after = nameless; nameless = []; form = close ? null : { many: (html.slice(i, findClose(html, 'form', i)).match(new RegExp(CONTROL.source, 'gi')) || []).length > 1 }; }
     // a field without a label in sight: it goes by the name it has for a screen reader, or by the hint inside it. one without any
     // name is still a field, and the ones after it do not move up
     if (!close && form?.many && !hidden && !field && (tag === 'input' || tag === 'select' || tag === 'textarea') && !claimed.has(lt) && !(tables.at(-1) && !tables.at(-1).loose) && CONTROL.test(html.slice(lt, e + 1))) {
       const a = attrs(html.slice(lt, e)); if (a.id && labels.get(a.id)) choice = labels.get(a.id); else { const by = (a['aria-labelledby'] || '').split(/\s+/).filter(Boolean).map(id => { const m = new RegExp(`<(\\w+)\\b[^>]*\\sid\\s*=\\s*["']?${id.replace(/[^\w-]/g, '\\$&')}(?=["'\\s>])[^>]*>`, 'i').exec(html); return m ? flatText(html.slice(m.index + m[0].length, findClose(html, m[1].toLowerCase(), m.index + m[0].length))).trim() : ''; }).filter(Boolean).join(' '), name = tidy(by || a['aria-label'] || a.title || a.placeholder || '');
-        flush(); if (name) { choice = name; push({ kind: 'p', text: name, field: true, control: controlOf(html.slice(lt, e + 1)), ...(nameless.length ? { nameless } : {}) }); nameless = []; form.last = blocks.at(-1); } else { nameless.push(controlOf(html.slice(lt, e + 1))); choice = ''; } }
+        flush(); if (name) { choice = name; push({ kind: 'p', text: name, field: true, control: controlOf(html.slice(lt, e + 1)), ...(nameless.length ? { nameless } : {}) }); nameless = []; form.last = blocks.at(-1); bounded(html.slice(lt, e + 1), name); } else { nameless.push(controlOf(html.slice(lt, e + 1))); choice = ''; } }
     }
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
@@ -467,6 +475,12 @@ export function wantsLogin(page, doc) {
 // nothing for a reader to read: no text, or only a word about loading and scripts
 export const blank = doc => !doc.blocks.some(b => !b.hidden && !b.edge && b.kind !== 'h' && /[\p{L}\p{N}]/u.test(b.text) && b.text !== doc.title && !(b.text.length < 200 && /javascript|(?<!\p{L})(?:loading|načítá\p{L}*|please wait|moment)(?!\p{L})/iu.test(b.text)));
 // 2: a page that is nothing until its script runs. 1: so little text that the script may add some. 0: a page
+// the frames a visitor sees in a page, by their markup. one that is hidden, tiny or without an address shows nothing to read
+export function framesOf(html) {
+  const out = []; if (!/<i?frame\b/i.test(html)) return out; const bare = html.replace(/<!--[^]*?-->|<(script|noscript|template|style|textarea)\b[^]*?<\/\1\s*>/gi, ' ');
+  for (const m of bare.matchAll(/<(?:iframe|frame)\b[^>]*>/gi)) { const a = attrs(m[0]), src = decode((a.src || a['data-src'] || '').trim()), small = x => /^\s*\d+(?:px)?\s*$/.test(x || '') && parseInt(x) <= 40, css = a.style || ''; if (!src && !a.srcdoc || /^(?:about:|javascript:|data:|blob:)/i.test(src) && !a.srcdoc || 'hidden' in a || a['aria-hidden'] === 'true' || small(a.width) || small(a.height) || /display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w])(?:width|height)\s*:\s*[0-3]?\d(?:px)?\s*(?:;|$)/i.test(css)) continue; out.push({ src, ...(a.srcdoc ? { inside: true } : {}) }); }
+  return out;
+}
 export function shell(page, doc) {
   // a page that asks for a password is finished: what is behind it is not for a browser to fetch either
   if (page.type !== 'html' || doc.size >= 2500 || PASSWORD.test(page.body)) return 0; const scripts = (page.body.match(/<script\b(?![^>]*json)/gi) || []).length; if (!scripts) return 0;

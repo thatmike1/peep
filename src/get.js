@@ -7,7 +7,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSyn
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within } from './site.js';
-import { SHOWN, SCROLL, INSIDE, plainly } from './inside.js';
+import { SHOWN, SCROLL, INSIDE, plainly, DUE, TIMERS, ROWS, LISTS } from './inside.js';
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
 const UA = 'Mozilla/5.0 (compatible; web-reader/0.1; local reading tool)', KEEP = 15 * 60e3, LANG = 'en,cs;q=0.8';
@@ -84,6 +84,12 @@ export async function plain(url, { limit = 10e3, resolve, cookie, lang } = {}) {
   } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { g.close(); }
 }
 
+// chrome puts the weights to a list of languages itself
+// where the element whose inside begins at `from` ends
+const closing = (h, tag, from) => { const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi'); re.lastIndex = from; let deep = 1; for (let m; (m = re.exec(h));) if (!(deep += m[1] ? -1 : /\/>$/.test(m[0]) ? 0 : 1)) return m.index; return h.length; };
+// how much of a page one picture or one print holds
+const TALL = 15000, PAGES = 100;
+const tongues = l => l.split(',').map(x => x.split(';')[0].trim()).filter(Boolean).join(',');
 const PLAIN = plainly(MOST.page);
 const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used', PID = HOME + '/chrome.pid';
 // the process that owns the browser, when it is really ours: a number alone may belong to somebody else by now
@@ -96,6 +102,13 @@ async function endpoint() {
 }
 const CHROMES = [process.env.WEB_READER_CHROME, 'google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
 export const chrome = () => { for (const c of CHROMES) { const p = c && (c.includes('/') ? existsSync(c) && c : Bun.which(c)); if (p) return p; } return null; };
+// why it did not come up, as far as it said so itself
+function because() {
+  let t = ''; try { t = readFileSync(HOME + '/chrome.why', 'utf8'); } catch {} if (!t) return '';
+  if (/running as root without/i.test(t)) return ': it does not run as root, and its sandbox stays on here. run the reader as an ordinary user'; if (/no usable sandbox|sandbox.{0,80}(?:not permitted|failed|denied)|clone\(\)|unprivileged user namespace/i.test(t)) return ': this system gives it no sandbox (user namespaces are off, in a container for example), and it is not run without one';
+  if (/socket path too long|ProcessSingleton|profile appears to be in use/i.test(t)) return ': its profile folder is in use, or the path of the folder for temporary files is too long (TMPDIR)'; const lib = /error while loading shared libraries: ([^:\s]+)/i.exec(t)?.[1]; if (lib) return `: ${lib} is missing on this system`;
+  const last = t.trim().split('\n').filter(l => /ERROR|FATAL|cannot|failed/i.test(l)).at(-1)?.replace(/^\[[^\]]*\]\s*/, '').replace(/\/[^\s:]+/g, '…').slice(0, 140); return last ? ': ' + last : '';
+}
 let starting = null;
 async function launch(most) {
   const by = Date.now() + most, bin = chrome(); let ep = null; if (!bin) return { error: 'no Chrome or Chromium was found (WEB_READER_CHROME can name one)' };
@@ -106,32 +119,42 @@ async function launch(most) {
   while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
   if (ep) return { ep };
   // one that did not come up in time is not left behind
-  await put_down(keeper.pid); return { error: Date.now() >= by ? 'Chrome did not start in time' : 'Chrome did not start' };
+  await put_down(keeper.pid); return { error: Date.now() >= by ? 'Chrome did not start in time' : 'Chrome did not start' + because() };
 }
 // the page as the browser shows it. wait: a selector that has to be there, 'ready' for a page that is done loading, or a number of ms.
 // scroll: how many screens to go down for what loads late. forced: the caller chose the browser, the page need not call for it
-export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced } = {}) {
+// shot: 'view', 'full' or 'pdf', a picture or a print of the page as it stands at the end
+export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot } = {}) {
   const end = Date.now() + limit, left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); let ep = await endpoint();
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0;
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0; const asked = new Set();
   // nothing waits past the end of the visit
   const say = (method, params = {}, to = session, most = 1e9) => new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); });
   try { await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error()); setTimeout(no, left(3000)); }); } catch { g.close(); return none('Chrome did not answer'); }
   ws.onmessage = m => { const d = JSON.parse(m.data), p = d.params;
     if (d.id) { pending.get(d.id)?.(d.result || { errorText: d.error?.message || 'failed' }); pending.delete(d.id); return; }
     if (!session || d.sessionId !== session) return;
+    if (d.method === 'Fetch.requestPaused' && (p.responseStatusCode !== undefined || p.responseErrorReason)) return void lettered(p);
     if (d.method === 'Fetch.requestPaused') {
       const kind = p.resourceType, main = kind === 'Document' && p.frameId === target, to = (() => { try { return new URL(p.request.url); } catch { return null; } })();
       const own = !to || !/^https?:$/.test(to.protocol) || within(url, to), sends = kind === 'Document' && p.request.method !== 'GET';
-      if (!own) { blocked.add(to.hostname); if (main) gone ||= to; }
-      // a form that a script sends off on its own is sent nowhere
-      if (!own || sends || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
+      if (!own) { blocked.add(to.hostname); if (main) gone ||= to; } else if (sends && main) held = true; if (kind === 'Image') pictures++;
+      // a form that a script sends off on its own is sent nowhere. the page stays as it was, and no error page takes its place
+      if (!own || sends || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }
-    if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) open++;
-    if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; bytes += p.encodedDataLength || 0; }
+    if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
+    if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
     if (d.method === 'Network.responseReceived' && p.type === 'Document') { if (p.frameId !== target) said.set(p.frameId, p.response.status); else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
+  // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
+  // that names another set keeps it
+  async function lettered(p) {
+    const H = p.responseHeaders || [], type = H.find(h => /^content-type$/i.test(h.name)), go = () => say('Fetch.continueResponse', { requestId: p.requestId });
+    if (p.responseErrorReason || p.responseStatusCode >= 300 && p.responseStatusCode < 400 || type && (/charset\s*=/i.test(type.value) || !/html|text\/plain/i.test(type.value))) return go(); const r = await say('Fetch.getResponseBody', { requestId: p.requestId }, session, 5000); if (r.body === undefined) return go();
+    const b = Buffer.from(r.body, r.base64Encoded ? 'base64' : 'utf8'), named = /<meta[^>]+charset\s*=/i.test(b.subarray(0, 4096).toString('latin1')) || b[0] === 0xef && b[1] === 0xbb || b[0] === 0xff || b[0] === 0xfe; if (named || !b.some(x => x > 127)) return go(); try { new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return go(); }
+return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode, responseHeaders: [...H.filter(h => h !== type && !/^content-(?:encoding|length)$|^transfer-encoding$/i.test(h.name)), { name: 'content-type', value: (type?.value || 'text/html').replace(/;\s*$/, '') + '; charset=utf-8' }], body: b.toString('base64') });
+  }
   // the boundary holds twice: each request is checked before it is sent, and every visit gets its own empty profile whose
   // only way out is the gate, which also stops workers, sockets and preconnects. chrome lets loopback pass a proxy unless told not to
   const { browserContextId } = await say('Target.createBrowserContext', { proxyServer: g.address, proxyBypassList: '<-loopback>', disposeOnDetach: true });
@@ -140,7 +163,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   session = (await say('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
   const done = async page => { await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
-  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: lang || LANG }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] })]);
+  await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: 0, error, body: '', via: 'browser' });
   if (gone) return quit(away(gone, url));
   if (nav.errorText) return quit(g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));
@@ -157,13 +180,28 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   const halt = () => gone || g.full || status >= 400;
   if (typeof wait === 'number' && !halt()) { const most = left(wait + 700) - 700; await Bun.sleep(Math.max(0, most)); if (most < wait - 50) unready = `the wait of ${wait / 1000} s was cut short after ${secs()}`; }
   else if (wait === 'ready' && !halt()) { let calm = 0; while (time() && calm < 8 && !halt()) { await Bun.sleep(70); calm = open <= 0 && await ask('document.readyState') === 'complete' ? calm + 1 : 0; } if (calm < 8 && !halt()) unready = `the page was still loading after ${secs()}`; }
+  // what the page has set itself for the next moments is waited for, and only on a page that has set something. later than that is told
+  const until = async most => { const by = Date.now() + most; let n = 0; for (let d; n < 40 && time() && !halt() && (d = await ask(`window.${DUE}?.()`)) >= 0 && Date.now() + d <= by; n++) { await Bun.sleep(d + 40); await settle(700); } return n; };
+  if (!halt() && typeof wait !== 'number' && (wait === 'ready' || wait === undefined)) await until(wait === 'ready' ? Math.min(15e3, left(15e3)) : 3000);
   // scroll before the selector is looked for: it may only come into being further down
   let scrolled = 0, bottom = true; const down = async () => { const v = await ask(SCROLL, 2000); await Bun.sleep(120); for (let n = 0; n < 25 && open > 0 && time(); n++) await Bun.sleep(80); return v; };
-  if (scroll && !halt()) { bottom = false; let same = 0, high = -1; while (scrolled < scroll && time() && !halt()) { const v = await down(); if (!v) break; scrolled++; if (v.end && v.high === high) { if (++same > 1) { bottom = true; break; } } else same = 0; high = v.high; } if (!bottom && !halt()) { const v = await ask(SCROLL, 2000); bottom = !!v?.end && v.high === high; } }
+  const world = halt() ? 0 : (await say('Page.createIsolatedWorld', { frameId: target, worldName: 'rows' }, session, 1500)).executionContextId, note = () => world ? ask(ROWS, 3000, world) : null; await note();
+  if (scroll && !halt()) { bottom = false; let same = 0, high = -1; while (scrolled < scroll && time() && !halt()) { const v = await down(); if (!v) break; scrolled++; await note(); if (v.end && v.high === high) { if (++same > 1) { bottom = true; break; } } else same = 0; high = v.high; } if (!bottom && !halt()) { const v = await ask(SCROLL, 2000); bottom = !!v?.end && v.high === high; } }
   if (typeof wait === 'string' && wait !== 'ready' && !halt()) { const q = `(${SHOWN})(${JSON.stringify(wait)})`; let v; while ((v = await ask(q)) === false && time() && !halt()) await Bun.sleep(90); if (v === undefined) unready = `the browser does not take “${wait.slice(0, 80)}” as a selector`; else if (!v && !halt()) unready = `nothing that matches “${wait.slice(0, 80)}” came up within ${secs()}`; else if (v) settled = await settle(1500) || settled; }
   if (gone) return quit(away(gone, url)); if (g.full) return done({ status, via: 'browser', ...big(90e6) });
-  const got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), later = halt() || typeof wait === 'string' && wait !== 'ready' && !unready ? -1 : Math.max(-1, await ask(`window.${DUE}?.()`) ?? -1), waiting = asked.size;
+  const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
+  if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
+  if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
+  // of the page itself are not loaded, so their places are empty
+  async function picture(kind) {
+    if (kind === 'pdf') { const r = await say('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, transferMode: 'ReturnAsStream', pageRanges: '1-' + PAGES }, session, 20e3); if (!r.stream) return { error: r.errorText || 'nothing came back' }; const parts = []; let n = 0, over = false; for (;;) { const c = await say('IO.read', { handle: r.stream, size: 1 << 20 }, session, 5000); if (c.data === undefined) return { error: c.errorText || 'it broke off' }; const b = Buffer.from(c.data, c.base64Encoded ? 'base64' : 'latin1'); n += b.length; if (n > 60e6) { over = true; break; } parts.push(b); if (c.eof) break; } await say('IO.close', { handle: r.stream }, session, 500); if (over) return { error: 'it is over 60 MB' }; const data = Buffer.concat(parts), pages = (data.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length; return { data, pages, ...(pages >= PAGES ? { cut: `only the first ${PAGES} pages` } : {}) }; }
+    const m = await say('Page.getLayoutMetrics', {}, session, 2000), box = m.cssContentSize || m.contentSize; if (!box) return { error: m.errorText || 'nothing came back' }; const view = m.cssLayoutViewport || m.layoutViewport, wide = Math.min(Math.ceil(kind === 'full' ? Math.max(box.width, view.clientWidth) : view.clientWidth), 4000), tall = Math.min(Math.ceil(kind === 'full' ? Math.max(box.height, view.clientHeight) : view.clientHeight), TALL);
+    const r = await say('Page.captureScreenshot', { format: 'png', ...(kind === 'full' ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: wide, height: tall, scale: 1 } } : {}) }, session, 15e3); if (!r.data) return { error: r.errorText || 'nothing came back' };
+    return { data: Buffer.from(r.data, 'base64'), width: wide, height: tall, of: Math.ceil(box.height), ...(kind === 'full' && (box.height > TALL || box.width > 4000) ? { cut: `the top ${tall} of ${Math.ceil(box.height)} pixels` + (box.width > 4000 ? ', and 4000 across' : '') } : {}) };
+  }
   // the markup with everything a visitor sees in it: open shadow roots in place, and frames of the same site after the spot they stand at
   async function whole(top) {
     const first = await ask(PLAIN, 4000); if (!first) return null; const [at, odd, html] = JSON.parse(first); if (!odd || html === null) return { at, html, unread: [], closed: 0 };

@@ -309,12 +309,14 @@ export function judge(ix, part, ev, { near, up, label, title }) {
     return at.some(fits) || !b.cells.some((_, x) => !at.includes(x) && fits(x)) ? '' : `“${over[at[0]]}” does not give it in this row`;
   }
   // the figure has to stand with what it is about: in its sentence, or in the name, heading or line that sentence goes on from
-  const loose = part.kind && part.strict && kindOk && !b.cells && part.kind !== 'reason' ? stray() : [];
+  let loose = part.kind && part.strict && kindOk && !b.cells && part.kind !== 'reason' ? stray() : [];
   function stray() {
     const L = [...ev.lines.keys()].sort((x, y) => x - y).flatMap(j => B[j].kind === 'pre' ? [ev.lines.get(j)] : sentences(ev.lines.get(j))), hits = L.map(l => part.match(l)), ks = needed.filter(k => !terms[k].byKind && !terms[k].light && !terms[k].opt && !terms[k].verb && title[k] < .7 && label[k] < .7 && near[k] < .7 && up[k] < .7);
     let best = null; const lead = [...ev.side].filter(j => j < ev.at && (b.list && B[j].kind === 'p' || B[j].text.length < 60 && !/[.!?]$/.test(B[j].text))).map(j => B[j].text), intro = lead.map(x => part.match(x)), some = part.count && L.some(l => isKind(part, l) && tied(part, l)); L.forEach((l, i) => { if (!isKind(part, l) || (some && !tied(part, l))) return; const open = ks.filter(k => hits[i][k] < .55 && !intro.some(h => h[k] >= .55) && !(BACK.test(l.replace(/^[-…\s]+/, '')) && (hits[i - 1]?.[k] || 0) >= .55) && !(l.length < 60 && Math.max(hits[i - 1]?.[k] || 0, hits[i + 1]?.[k] || 0) >= .55)); if (part.cap && !hits[i].some((h, k) => terms[k].bound && h >= .7) && !MOST.test(l) && !MOST.test((b.label || '') + ' ' + (b.path.at(-1) || '')) && !lead.some(x => MOST.test(x))) open.push(-1); if (part.least && !hits[i].some((h, k) => terms[k].bound && h >= .7) && !LEAST.test(l) && !LEAST.test((b.label || '') + ' ' + (b.path.at(-1) || '')) && !lead.some(x => LEAST.test(x))) open.push(-2); if (!best || open.length < best.length) best = open; });
     return best || [];
   }
+  // the oldest quill that will do is the one named in "quill 2.0 or later"
+  if (part.attr === 'old' && part.of?.includes('version') && KINDS.version(main) && !KINDS.age(main) && /(?<!\p{L})(?:or (?:later|newer|above|higher|up)|at least|minimum|required?s?|needs?)(?!\p{L})|\d\+/iu.test(main)) loose = loose.filter(k => k >= 0);
   for (const k of loose) gaps.push(k === -2 ? 'a minimum' : k < 0 ? 'a maximum' : terms[k].word);
   // "Saturn allows 75 MB. Jupiter has a new logo.": the figure belongs to somebody else
   const alien = part.kind && part.strict && kindOk && !b.cells && part.kind !== 'reason' ? hard.filter(k => (terms[k].name || terms[k].strict) && !terms[k].num && !terms[k].topic && cov[k] >= .7 && title[k] < .7 && label[k] < .7 && near[k] < .7 && up[k] < .7 && !belongs(ix, part, k, [...ev.lines.keys()].sort((x, y) => x - y).map(j => ev.lines.get(j)).join('\n'))) : []; for (const k of clash) if (!missing.includes(k)) gaps.push(terms[k].word); if (shaky) gaps.push(...weak.map(k => terms[k].word)); if (!says) gaps.push('“not”');
