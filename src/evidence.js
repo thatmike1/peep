@@ -60,7 +60,7 @@ export function gather(ix, part, i, room) {
   const { B } = ix, b = B[i]; if (!b || b.kind === 'summary') return null;
   if (b.kind === 'h') return headline(ix, part, i, room);
   const ev = { at: i, lines: new Map(), side: new Set(), cut: '', path: b.path };
-  const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h' && !!B[j].hidden === !!b.hidden, akin = j => same(j) && B[j].label === b.label && B[j].kind !== 'dt' && !B[j].asks && B[j].table === b.table;
+  const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h' && !!B[j].hidden === !!b.hidden && B[j].by === b.by, akin = j => same(j) && B[j].label === b.label && B[j].kind !== 'dt' && !B[j].asks && B[j].table === b.table;
   const put = (j, text = row(B[j]), side = true) => { if (!ev.lines.has(j)) { ev.lines.set(j, text); if (side) ev.side.add(j); } };
   // rows laid out as a list: the line over them names the columns, "Version Status Released End of support"
   const captions = (j, i) => { if (/[.!?:]\W*$/.test(B[j].text)) return false; const h = part.match(B[j].text), own = part.match(B[i].text); return part.terms.some((t, k) => !t.soft && h[k] >= .7 && own[k] < .55); };

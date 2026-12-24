@@ -51,11 +51,14 @@ const RATED = /[$€£¥]\s?\d|\d\s?(?:%|€|£|\$|Kč|USD|EUR|GBP|am|pm)(?!\p{L
 // they, it, and what they must or may not do
 const THEY = /(?<!\p{L})(?:they|them|it|its|their|he|she|this|these|ony?|je|ho|ji|jim|tyto)(?!\p{L})/iu, BOUND = /(?<!\p{L})(?:must|may not|cannot|can only|can['’]t|mustn['’]t|not|no|never|only|except|unless|until|outside|forbidden|banned|prohibited|closed|not allowed|have to|has to|musí|nesmí|smí jen|jen|pouze|kromě|zakázán\p{L}*|zavřeno)(?!\p{L})/iu, MANY = /^\W*(?!(?:in|on|at|from|during|between|please|bring|your|our|the|a|an|we|you|take|keep|do|don)(?!\p{L}))\p{L}+s\s+(?:are|can|may|must|have|need|cost)(?!\p{L})/iu;
 const topics = s => new Set((s.replace(/^[-•*\s]+/, '').match(WORD) || []).filter(w => !SMALL.test(w)).slice(0, 4).map(stem));
+// a line that says in what the figures of a table are given
+const MONEY = 'prices?|costs?|rates?|fees?|charges?|fares?|tariffs?|premiums?|salar(?:y|ies)|cen[ay]|poplatk\\p{L}*|sazb\\p{L}*', IN = /[$€£¥]|(?<!\p{L})(?:dollars?|euros?|pounds?|crowns?|francs?|yen|kron\p{L}+|korun\p{L}*|kč|[A-Z]{3}(?=\s|[.,;)]|$)|per\s+(?:\p{L}+)|(?:hourly|daily|weekly|monthly|yearly|annual(?:ly)?)|(?:in|v)\s+(?:\p{L}+\s+)?(?:thousands?|millions?|billions?|hundreds?|tisíc\p{L}*|milion\p{L}*|percent|(?:kilo|centi|milli)?(?:met(?:re|er)s?|grams?|lit(?:re|er)s?)|inches|feet|miles|tonnes?|tons|hours?|minutes?|seconds?|days?|kg|g|mg|cm|mm|m|km|ml|l|lbs?|oz|[kmgt]i?b)|vat|tax(?:es)?|dph)(?!\p{L})/u;
+const figuresIn = (s, heads) => { const m = new RegExp(`^\\W*(?:(?:all|the|these|our|listed|shown|všechny|uvedené)\\s+)*(?:\\p{L}+\\s+)?(?:(${MONEY})|(figures?|amounts?|values?|numbers?|units?|measurements?|dimensions?|údaje|hodnoty|částky)|(\\p{L}{4,}))(?:\\s+(?:in the table|below|above|listed|shown))?\\s*(?:are|is|in|per|include|exclude|shown|given|quoted|jsou|v|:)(?!\\p{L})`, 'iu').exec(s); if (!m || !IN.test(s.slice(m.index + m[0].length - 3))) return false; return m[2] ? true : m[1] ? !heads || new RegExp(`(?<!\\p{L})(?:${MONEY})(?!\\p{L})`, 'iu').test(heads) || !/\p{L}/u.test(heads) : (heads.match(WORD) || []).some(w => stem(w) === stem(m[3])); };
 // everything that has to be read with block i. each entry: { at, how }
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
-  if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h', len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
+  if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
   // where the run of blocks this one is part of begins and ends: a list or a table is announced and qualified as a whole
   const outer = b.lists?.[0], mate = x => b.table ? x.table === b.table : outer !== undefined && x.lists?.[0] === outer;
   let a = i, z = i; while (same(a - 1) && mate(B[a - 1])) a--; while (same(z + 1) && mate(B[z + 1])) z++;
@@ -65,6 +68,8 @@ export function belongings(B, i) {
   if (b.table) { const c = B.findIndex(x => x.of === (b.root || b.table)); if (c >= 0) add(c, 'caption'); }
   // "maxSize | 25" and in the same place "unit | MB": the figure is not whole without it
   if (b.cells?.length === 2 && /^\W*-?\d[\d.,\s]*(?:e[+-]?\d+)?\W*$/i.test(b.cells[1])) { const seat = s => s.replace(/[^.]*$/, ''); for (let j = a; j <= z; j++) if (B[j].cells?.length === 2 && UNIT.test(B[j].cells[0]) && seat(B[j].cells[0]) === seat(b.cells[0]) && /\S/.test(B[j].cells[1])) add(j, 'unit'); }
+  // "all prices are in dollars per month", right over a table of bare figures: that is what the figures mean
+  if (b.table && !b.head && b.cells?.some(c => /^\W*\d[\d.,\s]*\W*$/.test(c))) { const top = B[a - 1]?.kind === 'caption' ? a - 2 : a - 1, heads = B.slice(a, z + 1).filter(x => x.head).map(x => x.text).join('\n'); for (const j of [top, z + 1]) if (same(j) && plain(B[j]) && !B[j].table && B[j].text.length < 300 && sentences(B[j].text).some(s => figuresIn(s, heads))) add(j, 'unit'); }
   // before it: "the following claim is false."
   const p = B[a - 1]; if (same(a - 1) && plain(p) && (/:\W*$/.test(p.text) || (AHEAD.test(p.text) && DENIES.test(p.text)))) { const s = sentences(p.text).at(-1); if (/:\W*$/.test(p.text) || AHEAD.test(s)) add(a - 1, DENIES.test(s) ? 'denied' : 'announced'); }
   // a statement that leans on the one before it is not read without it

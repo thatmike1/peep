@@ -2,9 +2,11 @@
 // a longer name, a price for another unit, the closing time instead of the opening one, the weekdays instead of the weekend, the one
 // who gives instead of the one who gets. so what the question demands is taken apart, and one single printed statement has to meet
 // every demand by itself. what a statement leaves open is no matter here, only what it says otherwise. returns why it fails, or ''
-import { sentences, WORD, stem } from './lex.js';
+import { sentences, WORD, stem, sameFamily } from './lex.js';
+import { lemma } from './core.js';
 import { isKind } from './rank.js';
 import { daysOf } from './frame.js';
+import { bind, ofPart } from './bind.js';
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), NOT = '(?<![\\p{L}\\p{N}])', END = '(?![\\p{L}\\p{N}+#])';
 // names that are only right to the letter: whatever stands in quotes, and a name with a sign in it, like lake+ or c#
@@ -35,7 +37,7 @@ function opposed(q, s, kind) {
 // who does it to whom. "which club does ridge sponsor" wants ridge in front of the verb, "who sponsors ridge" behind it
 const capital = t => [...t.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’-]*(?:\s+\p{Lu}[\p{L}\p{N}'’-]*)*/gu)].map(m => m[0]);
 function sides(s, verb) {
-  const W = [...s.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)], at = W.flatMap((m, i) => i > 0 && stem(m[0]) === verb ? [m] : []);
+  const W = [...s.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)], at = W.flatMap((m, i) => i > 0 && (stem(m[0]) === verb || sameFamily(stem(m[0]), verb) || lemma(m[0]) && stem(lemma(m[0])) === verb) ? [m] : []);
   // where the verb comes twice, each has its own part of the sentence
   return at.map((m, i) => { const from = i ? at[i - 1].index + at[i - 1][0].length : 0, before = s.slice(from, m.index), cut = i ? Math.max(0, ...[...before.matchAll(/[;,]\s|(?<!\p{L})(?:and|but|while|whereas|a|ale)\s/giu)].map(x => x.index + x[0].length)) : 0; return side(before.slice(cut), m[0], s.slice(m.index + m[0].length, at[i + 1]?.index)); });
 }
@@ -43,7 +45,7 @@ function side(a, word, z) {
   const by = /^\s+(?:\p{L}+ly\s+)?by\s+/iu.exec(z); return by && /(?<!\p{L})(?:is|are|was|were|be|been|being)(?:\s+\p{L}+ly)?\s+$/iu.test(a) || by && /(?:ed|en|wn|nt|pt|ld)$/iu.test(word) ? { doer: z.slice(by[0].length), done: a } : { doer: a, done: z };
 }
 function roles(q) {
-  let m = /(?<!\p{L})(?:does|do|did)\s+((?:the\s+)?\p{Lu}[\p{L}\p{N}'’ -]*?)\s+(\p{Ll}{3,})\W*(?:$|\s)/u.exec(q); if (m) return { name: m[1].replace(/^the\s+/i, ''), verb: stem(m[2]), side: 'doer' };
+  let m = /(?<!\p{L})(?:[Dd]oes|[Dd]o|[Dd]id)\s+((?:the\s+)?\p{Lu}[\p{L}\p{N}'’ -]*?)\s+(\p{Ll}{3,})\W*(?:$|\s)/u.exec(q); if (m) return { name: m[1].replace(/^the\s+/i, ''), verb: stem(m[2]), side: 'doer' };
   m = /^\W*(?:who|(?:which|what)\s+\p{Ll}+(?:\s+\p{Ll}+)?)\s+(\p{Ll}{3,})\s+(?:the\s+)?(\p{Lu}[\p{L}\p{N}'’ -]*?)\W*$/iu.exec(q); if (m && /^\p{Lu}/u.test(m[2]) && !/^(?:is|are|was|were|can|could|will|would|does|did|has|have|must|may|should)$/i.test(m[1])) return { name: m[2], verb: stem(m[1]), side: 'done' }; return null;
 }
 function turnedRound(q, s) {
@@ -93,6 +95,8 @@ function apartFrom(q, s) {
     if (said.length && !said.includes(wants)) return wants ? `it is told without ${m[2]}` : `it is told with ${m[2]}`; }
   return '';
 }
+const QUANTITY = [[/^pressures?$/i, /\d\s?(?:m?bar|psi|[khm]?pa|atm|mmhg)(?![\p{L}])/iu, 'pressure'], [/^voltages?$/i, /\d\s?(?:[mk]?v|volts?)(?!\p{L})/iu, 'voltage'], [/^(?:power|wattage)$/i, /\d\s?(?:[mk]?w|watts?|kilowatts?|hp|horsepower)(?!\p{L})/iu, 'power'], [/^(?:frequency|frequencies)$/i, /\d\s?[kmg]?hz(?!\p{L})|(?<!\p{L})(?:every|each|per|daily|weekly|hourly|monthly)(?!\p{L})/iu, 'frequency'], [/^speeds?$/i, /\d\s?(?:km\/h|kmh|kph|mph|m\/s|knots?|kn|[kmg]bit|[kmg]b\/s|[kmg]bps|rpm)(?!\p{L})/iu, 'speed']];
+const MADE_OF = /(?<!\p{L})(?:made|built)\s+(?:out\s+)?(?:of|from)\W*$/iu, MADE = /(?<!\p{L})(?:made|built|consists?|materials?|composed|comprises?|\p{L}{3,}en(?=\s+\p{L}))(?!\p{L})/iu;
 export function proof(ix, part, ev) {
   const { B } = ix, q = part.text, b = B[ev.at], lines = [...ev.lines].filter(([j]) => B[j].kind !== 'h'), all = [...lines.map(([, l]) => l), ...ev.path, b.label || '', ix.title].join('\n');
   // in a discussion the words count for the one who wrote them
@@ -118,11 +122,18 @@ export function proof(ix, part, ev) {
   const why = s => {
     const near = [B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n'), own = s.text + '\n' + s.over, no = longer(q, s.text, part.kind) || others(s) || turnedRound(q, s.text) || apartFrom(q, s.text) || ((strict || /^(?:date|time|either)$/.test(part.kind || '')) && !s.cells ? bound(part, s.text, q, ix.title) : opposed(q, s.text, part.kind)); if (no) return no;
     if (wants.size && /^(?:money|number|bytes)$/.test(part.kind || '')) { const bare = unitsOf(own.replace(PAID, ' ')), said = bare.size ? bare : unitsOf(own); for (const w of wants) { const t = SPAN.test(w), same = [...said].filter(u => SPAN.test(u) === t); if (same.length && !same.includes(w)) return `it is given per ${same.join(' and per ')}, not per ${w}`; } }
+    if (!s.cells) { const x = ofPart(part, s.text, ix.title); if (x) return x; }
     // how old one has to be is not how old somebody is
     if (part.kind === 'age' && /(?<!\p{L})(?:must|have to|has to|should|need to) be (?:at least |over |under |older than )?\d/iu.test(s.text) && !/(?<!\p{L})(?:must|have|has|need|should|can|may|allowed|minimum|required)(?!\p{L})/iu.test(q)) return 'it tells how old one has to be';
     if (pays.size) { const said = paid(own); if (said.size && ![...pays].some(p => said.has(p))) return `it is paid by the ${[...said].join(' or ')}, not by the ${[...pays].join(' or ')}`; }
     if (days && !/(?<!\p{L})(?:except|excluding|other than|apart from|but not|kromě|mimo)(?!\p{L})/iu.test(own)) { const said = daysOf(own) || daysOf(near); if (said && ![...days].every(d => said.has(d))) return 'it is told of other days'; }
     return ''; };
+  // "what pressure" is answered by so many bar, and by no other figure
+  const asked = /^\W*(?:(?:at|with|under|on)\s+)?(?:what|which)\s+(?:\p{L}+\s+)??(\p{L}+)\s+(?:do|does|did|is|are|was|were|can|could|may|must|should|will|has|have)(?!\p{L})/iu.exec(q)?.[1] || '', sort = !part.kind && QUANTITY.find(([re]) => re.test(asked)); if (sort && !sort[1].test(all) && !(all.match(WORD) || []).some(w => sort[0].test(w))) return `it gives no ${sort[2]}`;
+  // "what is the case made of", and it only tells what the case weighs
+  if (MADE_OF.test(q) && !S.some(s => MADE.test(s.text) && part.match(s.text + '\n' + ix.title).some((h, k) => h >= .7 && !part.terms[k].soft && !part.terms[k].light)) && !b.cells) return 'it does not say what it is made of';
+  // the words have to be told in one statement, of one another
+  if (!b.cells && !(b.kind === 'pre' && !b.prose)) { const no = bind(part, S.filter(s => !s.cells).map(s => [B[s.j].kind === 'pre' && !B[s.j].prose ? s.text : B[s.j].text, [B[s.j].label || '', ...B[s.j].path].join('\n')]).filter(([t], i, L) => L.findIndex(x => x[0] === t) === i), ix.title, s => (!strict || isKind(part, s)) && (!MADE_OF.test(q) || MADE.test(s))); if (no) return no; }
   for (const s of able) { const no = why(s); if (!no) return ''; first ||= no; }
   return first;
 }

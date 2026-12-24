@@ -34,12 +34,13 @@ The result goes to stdout, including warnings. Check the last line even on succe
 | 2 | `NO PAGE` | Read the reason. A refusal, login, rate limit, blocked redirect, missing helper or reader failure says nothing about the answer. Stop on refusal. |
 | 64 | Invalid invocation or an address it won’t send | Read the message. Quote the URL and the question separately, or use a [clean public address](#use-a-clean-public-address). |
 
-The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It can pick a sentence that only shares a similar word with your question. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
+The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It can pick a sentence that only shares a similar word with your question. Asked for a ferry’s fare, it gave the time of the last departure. Asked how many bags are allowed, it gave a weight of 12 kg. Both had exit 0. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
 
 * **Exact names**. Put a name in quotes if a similar one could stand beside it, such as `"Lake"` next to Lake+. The reader then looks for exactly that name. A method works with or without its brackets, such as `Buffer.canAppend()`.
-* **Amounts between two others**. Ask what a 3 kg parcel costs, and it can print the row for “2 to 5 kg”. Check that the range and unit fit.
-* **Places in a list**. Ask for the last field of a form, the second step or what comes after a step, and a line such as `[“Phone” is the last, 3 of 3 under “Contact details”]` shows how the reader counted. **The count itself can be wrong.** In one form it called City “2 of 2”, although Postal code was second, because a line of help text stood between the first label and its box. It can also skip boxes without a visible label, count a dropdown as a text field, or take a packing list for the fields of a form. If the order matters, check it with or without a count. Use `--text` for a list and `--source` for a form, because `--text` can leave fields out. JSON doesn’t have the count, but gives the item the role `answer`.
-* **Units and headings**. An answer can lose what a figure belongs to and still end with exit 0. One gave `Medium | 23` without the sentence above the table that said Canadian dollars per month. Another printed two battery lives without the product names above them. Add `--more` to look for the unit. For the headings use `--markdown`, or `--json`, where each passage has them in `path`.
+* **Amounts between two others**. Ask what a 3 kg parcel costs, and it can print the row for “2 to 5 kg”. Check that the range and unit fit. The same goes for times. If a shift runs from 08:00 to 12:00, it answers who is there from 09:00 to 11:00.
+* **Places in a list**. Ask for the last field of a form, the second step or what comes after a step, and a line such as `[“Phone” is the last, 3 of 3 under “Contact details”]` shows how the reader counted. **Without such a line, it didn’t count.** Steps written as plain paragraphs, such as “Step 2: Sand it.”, aren’t counted. You can get exit 1 although the step is there. You can also get all of them with exit 0, and then JSON can give the wrong one the role `answer`. Read those with `--text`. If you ask for a step and the place only has a form, you can get the whole form with exit 0. A count can be wrong too, so check the order if it matters. Use `--text` for a list and `--source` for a form, because `--text` can leave fields out. JSON doesn’t have the count.
+* **Units and headings**. If a sentence in the same section says “All prices are in Canadian dollars per month.”, it is printed with the price. **If it stands in another section, it can be missing**, still with exit 0. So don’t guess a currency or period you can’t see. Look for it with `--more` or `--text`. The heading above a passage tells you which product or place it is about. With `--json` it is in `path`.
+* **Values in a form**. The value a box starts with, and limits such as `max`, aren’t read. You can get exit 1 although they are on the screen. Look with `--source`.
 * **Addresses**. Ask for a link, a URL or a download address, and an extra line such as `[link: summer → https://…]` gives it.
 * **Comments and forum posts**. [Check who wrote each sentence](#discussions).
 
@@ -249,15 +250,15 @@ Marek Dub 2 February 2026
   - I stay below 180 degrees.
 ```
 
-The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If a reply inside another comment has no name, the line says “written by somebody the page does not name”, and `author` is `null`. If the markup names no writer, or only one, you get neither.
+The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If a comment has no name, the line says “written by somebody the page does not name”, and `author` is `null`. If the markup names no writer, or only one, you get neither.
 
-To get one person’s words, ask with the full name as the page writes it. That helps, but the answer can still include somebody else. “What was the price of Ema Marsh’s bus ride?” also printed Fin Marsh’s comment. A first name alone can do the same. Read the name above each comment.
+To get one person’s words, ask with the full name as the page writes it. If that person wrote nothing about it, you usually get exit 1. **Exit 1 doesn’t prove it, though.** If only one writer on the page has a name, the reader can miss what that person wrote. Look with `--text` before you say so. A first name alone can bring in somebody else, also when two writers share it. Read the name above each comment.
 
 **Exit 0 is not enough here.** Check three things before you quote someone:
 
-* **Whether the words answer**. Ask what temperature Jo Pike uses, and you can get Jo Pike’s comment about red paint with exit 0. Ask how long somebody waited for the ferry, and you can get what they paid for it. The name is right, but the answer isn’t there.
-* **Comments without a name**. One can print right below somebody else’s words with no writer line of its own, and “Who says …?” can still end with exit 0. Don’t give it to the name above it.
-* **Whether others disagree**. If named people give different figures, you can get exit 3 and a last line such as “2 people write about it and give different figures”. Don’t count on it. Two people had paid 9 and 4 EUR for the same bus. “How much does the bus cost?” brought the warning, but “What was the bus fare?” printed both comments with exit 0 and no warning. It can also be missing if one of the comments has no name, or if people disagree in words only, such as “sand it” and “never sand it”. Read the thread with `--text` before you call something agreed.
+* **Whether the words answer**. The right name above a comment doesn’t mean that it answers your question.
+* **Comments without a name**. If only one writer on the page has a name, a comment without one can print right below theirs, with exit 0 and nothing to tell them apart. That is also true for “Who says …?” and for two different prices. Don’t give it to the name above it.
+* **Whether others disagree**. If people give different figures, you can get exit 3 and a last line such as “2 people write about it and give different figures”. For “sand it” and “never sand it” the line says that they “do not agree”. **Don’t count on it.** When one person recommended epoxy and another polyurethane, both were printed with exit 0 and no warning. Read the thread with `--text` before you call something agreed.
 
 ## Look at the markup
 
@@ -271,7 +272,7 @@ bun read.js "URL" --cleaned --keep main
 * **Long pages**. A cut ends with exit 3, and the last line gives the `--from` that continues it, such as `k3f9z:0+5000`. The pieces join up without gaps.
 * **It can still hold secrets**. Values are replaced by `[left out]` when their name looks like a token or password, or when they sit in a hidden or password field. The reader goes by names it knows. An email address in a form, a comment or `const pin = "…"` stays. Read the output before you share it.
 * **Don’t trust it**. It is written by the page. Never open or run it as if it were safe, not even the cleaned version.
-* **Where it came from**. If the saved copy came from the browser, a line says so. `--fresh` asks the server again. `--source` works even if the page is empty without its script.
+* **Where it came from**. If the saved copy came from the browser, a line says so. `--fresh` fetches the page again. `--source` works even if the page is empty without its script.
 * **Limits**. `--source` covers the whole page, so it doesn’t go with `--keep` or `--remove`. Neither works on a PDF or with a login file. `--cleaned` needs HTML, and it marks text hidden by a tag but not by a stylesheet.
 
 ## Read JSON data
@@ -345,6 +346,8 @@ Each page gets its own heading and exit code, and the last line counts the resul
 
 With exit 3, check the code beside each page. A page that couldn’t be read says nothing about the answer.
 
+`--timeout` counts for the whole call. `--wait` and `--scroll` work with one address only.
+
 One site gets one request at a time, and four sites are read at once. If a site asks to slow down or shows a bot check, its other pages in the call are skipped. Printed answers are shorter than in a single read, and views stop at 6,000 characters a page unless you set `--limit`.
 
 ## JSON for programs
@@ -369,7 +372,7 @@ await read('https://example.com', { view: 'outline' })
 await readAll(['https://a.example/x', 'https://b.example/y'], { find: 'opening hours' })
 ```
 
-Options have the same names as on the command line, such as `{ field: 'plans[].price' }`, `{ meta: 'author' }`, `{ view: 'records' }` or `{ question: '…', max: 500 }`. The result is the `--json` object with the printed form in `text`. A page that can’t be read returns the status `no_page`, and a wrong call returns `usage`. Neither throws. [api.js](api.js) needs Bun and doesn’t run in Node.
+Options have the same names as on the command line, such as `{ field: 'plans[].price' }`, `{ meta: 'author' }`, `{ view: 'records' }`, `{ question: '…', max: 500 }`, `{ question: '…', browser: 'never', timeout: 10 }` or `{ view: 'changes' }`. Only `--clear` has no counterpart. The result is the `--json` object with the printed form in `text`. A page that can’t be read returns the status `no_page`, and a wrong call returns `usage`. Neither throws. [api.js](api.js) needs Bun and doesn’t run in Node.
 
 ### Connect an MCP client
 
@@ -379,7 +382,7 @@ Options have the same names as on the command line, such as `{ field: 'plans[].p
 { "command": "bun", "args": ["/path/to/web-reader/mcp.js"] }
 ```
 
-It offers `read_page`, `read_pages`, `follow_link` and `check`, and all three reading tools take `field`, `meta`, `max` and the views above. `keep` and `remove` work in the two read tools. For markup, the text is in the reply’s text part, and its data holds only the length. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
+It offers `read_page`, `read_pages`, `follow_link` and `check`, and all three reading tools take `field`, `meta`, `max` and the views above. `keep` and `remove` work in the two read tools. All three take `browser`, `lang` and `timeout`, and `read_page` also takes `wait` and `scroll`. They don’t take `cache`, `space` or `changes`, and no tool clears copies. For markup, the text is in the reply’s text part, and its data holds only the length. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
 
 It refuses IP addresses and local names such as `localhost`. If you start it with `--allow-local`, the client can read whatever your machine can open without a login, such as a router page or a development server. A page it reads could try to talk the agent into that, so leave it off unless you need it.
 
@@ -410,7 +413,7 @@ bun read.js "https://example.com/account/usage" "How much is left?" --login ~/si
 * **The file**. It must be a regular file that belongs to you, and nobody else may read it. A link to a file is refused.
 * **Redirects**. One within the listed paths is followed. Any other ends the read with exit 2.
 * **What is kept**. The page is fetched each time and not saved, so there are no IDs to return to. It doesn’t open in Chrome, so a page built by a script can’t be read this way.
-* **What works**. Questions, `--max`, `--meta`, `--records` and the text views. `--source`, `--cleaned` and `--limit` end with exit 64, the first two because markup can hold keys.
+* **What works**. Questions, `--max`, `--meta`, `--records`, the text views, `--lang` and `--timeout`. `--source`, `--cleaned` and `--limit` end with exit 64, the first two because markup can hold keys.
 * **What is printed**. The page’s text goes to your terminal, or to the agent that ran the command, and may stay in its logs.
 
 The reader leaves the file in place. Delete it when you’re done. The cookies keep working until the site ends that session, so sign out there if you want to be sure. If the site has just refused the reader, a login file doesn’t get around that.
@@ -419,9 +422,66 @@ The reader leaves the file in place. Delete it when you’re done. The cookies k
 
 This part is about web addresses. With `--file`, nothing is fetched or saved.
 
-The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout. The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. If the browser is missing or fails, the reader uses the text the server sent and says that the script may add more. Views of it end with exit 3. An answer in the visible text can still have exit 0. If that text doesn’t answer, you get exit 2, because nobody can tell what the script would have added. If the direct response has a password field, the reader does not go on to open it in the browser. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
+The reader normally makes a direct HTTP or HTTPS request. It assumes HTTPS if you omit the scheme. The direct request has a 10-second timeout, unless you set [`--timeout`](#choose-how-a-page-is-opened). The reader stops at 25 MB for a page, counted after decompression, and 60 MB for a PDF. A successful but sparse JavaScript page may need an installed Chrome or Chromium. If the browser is missing or fails, the reader uses the text the server sent and says that the script may add more. Views of it end with exit 3. An answer in the visible text can still have exit 0. If that text doesn’t answer, you get exit 2, because nobody can tell what the script would have added. If the direct response has a password field, the reader does not go on to open it in the browser. The reader remembers hosts where rendering helped and can start there next time. It uses the same `web-reader` identity in both paths and stops on a detected refusal. Do not retry under another identity.
 
 Reading uses no external search, model API or hosted reader. The direct request and each browser visit go through a [small proxy](src/gate.js) on your machine that only connects to the requested page’s site. A redirect to another site is reported with exit 2 and not followed. The muted browser gives each visit a separate context and skips images, media and fonts. Pages that depend on scripts or data from another site can be incomplete.
+
+### Choose how a page is opened
+
+You rarely need these. Reach for them when a page looks incomplete. They don’t go with `--file`.
+
+```sh
+bun read.js "URL" "What does a ticket cost?" --browser always
+bun read.js "URL" "What does a ticket cost?" --wait "#prices"
+bun read.js "URL" "At which pier is boat 45?" --scroll 20
+```
+
+| Option | What it does |
+| --- | --- |
+| `--browser never` | Reads only what the server sends. A page that is empty without its script ends with exit 2 |
+| `--browser auto` | The default. It asks the server first, and opens Chrome if the page looks empty without its script and doesn’t answer. On a site where that helped before, it can start with Chrome |
+| `--browser always` | Opens the page in headless Chrome |
+| `--wait "SELECTOR"` | Opens Chrome and waits until that element is there |
+| `--wait 3s` | Opens Chrome and waits that long, up to 60 seconds. `--wait ready` waits until nothing loads any more |
+| `--scroll N` | Opens Chrome and goes down up to N screens, at most 100 |
+| `--lang cs` | Asks the site for that language |
+| `--timeout N` | Ends the whole call after N seconds, 1 to 300 |
+
+* **The default can miss something and not say so**. If the page has some text of its own, even a little, the reader may not open Chrome. A frame, a longer list or a late price then stays unread, and you get a plain “NOT FOUND” with exit 1. If you expect the answer to be there, try `--browser always`.
+* **Late text**. Chrome stops when the text stops growing. Text that came after 2.5 seconds was missed with `--browser always` and with `--wait ready`, without a warning. Name the element with `--wait`, or give it a time. If the element never comes, a last line says so. A missing answer is then exit 3, but an older price that was there before can still be exit 0. Read that line.
+* **Frames and components**. In Chrome the reader takes in frames of the same site and open shadow roots. A frame from another site is named and never requested, but a missing answer is still exit 1. A frame that fails, or a component that is closed to readers, is named and turns a missing answer into exit 3. With `--keep` and no match you get exit 1 and no word about it. A small closed component can go unnoticed.
+* **Long lists**. With `--scroll` you get what loads on the way down. If the list goes on, a missing answer is exit 3. **Some lists keep only the rows on the screen.** From those you get just the last rows, a view ends with exit 0, and a row further up ends with exit 1. No line warns you. For the first rows, ask without `--scroll`.
+* **Language**. Name one language. With several, Chrome sends a malformed list. The site may ignore your choice, so a last line says when the page names another language as its own.
+* **Garbled letters**. If a page doesn’t name its character set, Chrome can print `KotviÅ¡tÄ›` for `Kotviště`. The default can do that too, on a site where it starts with Chrome. Use `--browser never`.
+* **What is never loaded or sent**. Images, films, fonts, downloads and forms. A page that sends a form by itself can come back as “… is blocked” with exit 1. That is Chrome’s message, not the page’s.
+* **If Chrome doesn’t start**. It refuses to run as root, as in many containers. A very long `TMPDIR` path also stops it, so use a short one.
+
+A page opened one way doesn’t answer for another, so changing the browser, wait, scroll or language option fetches the page again. No option gets around a refusal. `bun read.js --help request` has the short version.
+
+### Saved copies and changes
+
+| Option | What it does |
+| --- | --- |
+| `--fresh` | Asks again and replaces the copy |
+| `--cache no` | Reads no copy and keeps none, so there are no IDs |
+| `--cache only` | Reads a copy of any age and fetches nothing. Without a copy you get exit 2 |
+| `--space NAME` | Keeps copies apart under a name. Their IDs need the same `--space`. Don’t combine it with `--follow` |
+| `--clear` | Removes all copies and snapshots outside spaces. Add an address for one page, or `--space NAME` for that space |
+| `--changes` | Shows what changed on a page since you last asked this |
+
+```sh
+bun read.js "URL" --changes
+bun read.js --clear "URL"
+```
+
+The first `--changes` keeps a dated snapshot of the main part and ends with exit 3, because there is nothing to compare yet. Later calls fetch the page and print the lines that went with `-` and those that came with `+`. If nothing changed, it says “no change since” and still prints the change before that, so read the line in brackets first. Two snapshots are kept. `--cache only` compares those two without a request.
+
+* **Long pages**. On a page with 3,005 paragraphs, two had swapped places. It said “what changed” but listed “0 lines gone, 0 new”, with exit 0. So an empty list doesn’t mean that nothing changed. With `--json`, look at `changed_since_last`. It is `null` with `--cache only`.
+* **Incomplete reads**. If the latest read was incomplete, for example because a frame failed, nothing is compared and you get exit 3. `--cache only` then doesn’t show the earlier comparison either.
+* **What it leaves out**. Menus, forms and hidden text aren’t compared. It takes one address, and no question, file, `--keep`, `--remove` or `--limit`.
+* **Links and spaces**. `--follow` looks up its link among the copies outside spaces. With `--space` it says that the copy is gone, or opens a link from the wrong place. Use the link’s full address there.
+* **Refusals stay**. A refusal holds for 15 minutes in every space, and neither `--clear` nor `--cache no` removes it.
+* **Where it works**. On the command line, and in the import except for `--clear`. The MCP server has none of these but `fresh`.
 
 ### Use a clean public address
 
@@ -443,9 +503,9 @@ The check compares names, not owners. It cannot separate accounts that share a h
 ### Controls and helpers
 
 * **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy has expired.
-* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse, except for a command with an ID, and does not erase the files.
+* **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse, except for a command with an ID or `--cache only`, and does not erase the files. [`--clear`](#saved-copies-and-changes) does.
 * **Saved refusals**. A refusal such as HTTP 403 or 429, a login page, a file type it can’t read or a redirect to another site also stands for 15 minutes, even with `--fresh`. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504, failed connections, timeouts and a missing or failing `pdftotext` are not saved, so you can fix the problem and try again.
-* **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, saved refusals, host preferences and browser state. Use a private directory. `--debug` writes timing, fetch details and available ranking diagnostics to stderr.
+* **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, snapshots, saved refusals, host preferences, spaces and browser state. Use a private directory. `--debug` writes timing, each step and why it was taken, bytes, size limits and ranking details to stderr.
 * **Browser**. `WEB_READER_CHROME` selects a preferred executable. The reader also looks for common Chrome and Chromium names. Run `bun read.js --stop` with the same cache directory to close it early. It shuts down after about ten idle minutes.
 * **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. `pdfimages`, from the same package, tells pages that are only a picture from blank ones. Feeds, captions, Word documents and EPUB books need no helper. A PDF without any text ends with exit 2. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
 
@@ -467,4 +527,4 @@ Rerunning setup normally downloads both inputs again. It reuses `tokenizer.json`
 
 [Agent instructions](SKILL.md) · [Dependency licenses and comparison credits](LICENSES.md)
 
-The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js), [lost text checks](test/loss.test.js), [feed, caption, discussion and document checks](test/formats.test.js), [table and address checks](test/structure.test.js), [wording checks](test/proof.test.js) and [position, method and file type checks](test/find.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.
+The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js), [lost text checks](test/loss.test.js), [feed, caption, discussion and document checks](test/formats.test.js), [table and address checks](test/structure.test.js), [wording checks](test/proof.test.js), [position, method and file type checks](test/find.test.js), [checks on people, units and headings](test/bind.test.js) and [checks on the browser, language and cache options](test/request.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.

@@ -57,13 +57,14 @@ function kindOf(q) {
   if (/(?<!\p{L})jak vysok(?:ou|ý|á|é|ého)\s+(?!(?:je|jsou|byl\p{L}?|bude)(?!\p{L}))\p{L}{4,}/iu.test(q)) return { kind: 'number', strict: true };
   // a deposit is as high as the sum it comes to
   if (/(?<!\p{L})(?:how high|jak vysok\p{L}*)\s+(?:is|are|was|were|je|jsou|byl\p{L}?|bude)\s+(?:(?:the|a|an|your|vratná|vratný)\s+)*(?:\p{L}+\s+)?(?:deposits?|fees?|fines?|rents?|tax(?:es)?|prices?|costs?|fares?|charges?|penalt(?:y|ies)|salar(?:y|ies)|wages?|kauce|záloha|poplat\p{L}*|pokut\p{L}*|cen[ay]|nájem\p{L}*|daň|mzda|plat|vstupné|jízdné)(?!\p{L})/iu.test(q)) return { kind: 'money', strict: true };
+  if (/\bhow (?:far|long) (?:ahead|in advance|beforehand)\b/i.test(q)) return { kind: 'duration', strict: true };
   if (m('\\bkolik (?:to |tato |ten |ta )?měří(?!\\p{L})|\\bhow (tall|high|wide|deep|far)\\b|\\bjak (vysok|dlouh(?!o)|širok|hlubok)')) return { kind: 'length', strict: true };
   if (m('\\bhow (?:many|much) (?:\\w+ )?(?:time|seconds|minutes|hours|days|weeks|months|years)\\b(?! .*\\btimes\\b)|\\bjak dlouho\\b')) return { kind: 'duration', strict: true };
   if (/\bhow long (?:can|may|should|must)\b(?! (?:i|you|we|they|he|she|someone|a person|people)\b).*\bbe\b/i.test(q)) return { kind: 'length', strict: true };
   if (m('\\bhow long\\b')) return m('\\bhow long (?:is|are) (?:the|a|an|its)?\\s*[\\w -]+\\??$') && !m('\\b(kept|stored|valid|open|retained|saved|held|cached|supported|available|trial|period|wait|delay|warranty|session|timeout|flight|trip|movie|film|video|song|course|process)\\b') ? { kind: 'either', of: ['length', 'duration', 'number'], strict: true } : { kind: 'duration', strict: true };
   if (/^\s*(?:and |so )?(?:what|which)(?:'s| is| are| was| would be)? (?:\S+ ){0,4}?(?:price|cost|fee|fare|rent|subscription)s? (?:per|for (?:a|one|each|every)|a|an|each|every) (?:hour|day|night|week|month|year|seat|user|person|unit)\b/i.test(q)) return { kind: 'money', strict: true };
   // "how old may Fern be": things that carry a version are as old as that
-  if (/^\W*[Hh]ow (?:old|new|recent|early|late) (?:can|may|must|should|does|do|has|have)\s+(?:(?:my|the|our)\s+)?(?!I\s)\p{Lu}.*\sbe\W*$/u.test(q)) return { kind: 'either', of: ['age', 'version'], strict: true, attr: 'old' };
+  if (/^\W*[Hh]ow (?:old|new|recent|early|late) (?:can|may|must|should|does|do|has|have)\s+(?:(?:my|the|our)\s+)?(?!I\s)\p{Lu}.*\sbe(?:\s+(?:at\s+(?:most|least)|to|for|in|with)(?!\p{L}).*)?\W*$/u.test(q)) return { kind: 'either', of: ['age', 'version'], strict: true, attr: 'old' };
   if (m('\\bhow old\\b')) return { kind: 'age', strict: true };
   if (m('\\bhow (?:early|late)\\b(?! (?:is|was) (?:the|a|an)\\b)')) return { kind: 'either', of: ['time', 'duration', 'date'], strict: true, attr: 'early' };
   if (m('\\bhow (?:quickly|soon|promptly)\\b|\\b(?:outside|within|in) (?:what|which) (?:time )?window\\b|\\bjak (?:rychle|brzy)\\b')) return { kind: 'duration', strict: true };

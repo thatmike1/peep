@@ -14,6 +14,8 @@ export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|
 const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr', 'faceplate-number', 'faceplate-timeago', 'img', 'input']);
 const CONTROL = /<(?:select|textarea|input(?![^>]*\stype\s*=\s*["']?(?:hidden|checkbox|radio|submit|button|reset|image)))\b/i;
+// what sort of a field it is, told from the tag that opens it
+const controlOf = tag => { const t = /^<(\w+)/.exec(tag)[1].toLowerCase(), type = /\stype\s*=\s*["']?([\w-]+)/i.exec(tag)?.[1].toLowerCase(); return t === 'select' ? 'select' : t === 'textarea' || !type || /^(?:text|email|tel|url|password|search)$/.test(type) ? 'text' : /^(?:date|datetime-local|month|week|time)$/.test(type) ? 'date' : type; };
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr', 'path', 'use']);
 const EDGE = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'button']);
 // a heading counts until the box it stands in is closed, so a sidebar title never names the text after it.
@@ -41,6 +43,8 @@ export function mathText(html) {
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
+  // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
+  const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
   let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
@@ -91,7 +95,7 @@ export function fromHtml(html) {
     }
     // the first line of a list item is the item, also when the page wraps it in a paragraph
     const it = lists.at(-1); if (kind === 'li' && it) it.item = false; if (kind === 'p' && it?.item) { kind = 'li'; it.item = false; }
-    if (kind === 'legend') kind = 'p'; if (field) { choice = text; field = 0; push({ kind: 'p', text, field: true }); return; }
+    if (kind === 'legend') kind = 'p'; if (field) { choice = text; field = 0; push({ kind: 'p', text, field: true, control: as, ...(nameless.length ? { nameless } : {}) }); nameless = []; if (form) form.last = blocks.at(-1); return; }
     push({ kind, text, link: links / (dense(raw) || 1), ...(full ? { raw: full } : {}), ...(kind === 'pre' && lang ? { lang } : {}) });
   };
   // what one can choose stands under the name of the field
@@ -178,8 +182,15 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
     // the label of a field in a form is a thing of its own, and so is each choice of a list that opens
     if (tag === 'label' && !hidden && !pre && !(tables.at(-1) && !tables.at(-1).loose) && !/^(?:h[1-6]|dt|summary|legend)$/.test(kind)) {
-      if (!close) { const end = findClose(html, 'label', i), inner = html.slice(i, end); if (CONTROL.test(inner) || html.slice(end, end + 400).replace(/^<\/label\s*>(?:\s|<br\s*\/?>|<\/?(?:div|span|p)\b[^>]*>)*/i, '').search(CONTROL) === 0) { flush(); field = 1; choices = []; choice = ''; } }
+      if (!close) { const end = findClose(html, 'label', i), inner = html.slice(i, end), own = inputs.get(attrs(html.slice(lt, e)).for), gap = /^<\/label\s*>(?:\s|<br\s*\/?>|<\/?(?:div|span|p)\b[^>]*>)*/i.exec(html.slice(end, end + 400))?.[0].length ?? 0, at = own ? own.at : CONTROL.test(inner) ? i + inner.search(CONTROL) : html.slice(end + gap, end + gap + 400).search(CONTROL) === 0 ? end + gap : -1; if (at >= 0) { flush(); field = 1; choices = []; choice = ''; claimed.add(at); as = controlOf(html.slice(at, at + 2000).split('>')[0] + '>'); } }
       else if (field) { flush(); field = 0; offer(); }
+    }
+    if (tag === 'form') { if (form && nameless.length && form.last) form.last.after = nameless; nameless = []; form = close ? null : { many: (html.slice(i, findClose(html, 'form', i)).match(new RegExp(CONTROL.source, 'gi')) || []).length > 1 }; }
+    // a field without a label in sight: it goes by the name it has for a screen reader, or by the hint inside it. one without any
+    // name is still a field, and the ones after it do not move up
+    if (!close && form?.many && !hidden && !field && (tag === 'input' || tag === 'select' || tag === 'textarea') && !claimed.has(lt) && !(tables.at(-1) && !tables.at(-1).loose) && CONTROL.test(html.slice(lt, e + 1))) {
+      const a = attrs(html.slice(lt, e)); if (a.id && labels.get(a.id)) choice = labels.get(a.id); else { const by = (a['aria-labelledby'] || '').split(/\s+/).filter(Boolean).map(id => { const m = new RegExp(`<(\\w+)\\b[^>]*\\sid\\s*=\\s*["']?${id.replace(/[^\w-]/g, '\\$&')}(?=["'\\s>])[^>]*>`, 'i').exec(html); return m ? flatText(html.slice(m.index + m[0].length, findClose(html, m[1].toLowerCase(), m.index + m[0].length))).trim() : ''; }).filter(Boolean).join(' '), name = tidy(by || a['aria-label'] || a.title || a.placeholder || '');
+        flush(); if (name) { choice = name; push({ kind: 'p', text: name, field: true, control: controlOf(html.slice(lt, e + 1)), ...(nameless.length ? { nameless } : {}) }); nameless = []; form.last = blocks.at(-1); } else { nameless.push(controlOf(html.slice(lt, e + 1))); choice = ''; } }
     }
     if (SKIP.has(tag) && !close) {
       const attrs = html.slice(lt, e);
@@ -285,7 +296,7 @@ function concealed(tag, text, sheet) {
 // rule that depends on what stands around it, on a state or on the kind of screen is left alone, and so are outside stylesheets
 function hidingRules(html) {
   if (!/<style\b/i.test(html) || !/display\s*:\s*none|visibility\s*:\s*hidden/i.test(html)) return null; const rules = []; let css = '';
-  for (const m of html.matchAll(/<style\b([^>]*)>([^]*?)<\/style\s*>/gi)) { const media = attrs('<style' + m[1]).media; if (!media || /^\s*(?:all|screen)\s*$/i.test(media)) css += m[2] + '\n'; } css = css.replace(/\/\*[^]*?\*\//g, ' ').replace(/<!--|-->/g, ' ');
+  for (const m of html.matchAll(/<script\b[^>]*>[^]*?<\/script\s*>|<style\b([^>]*)>([^]*?)<\/style\s*>/gi)) { if (m[2] === undefined) continue; const media = attrs('<style' + m[1]).media; if (!media || /^\s*(?:all|screen)\s*$/i.test(media)) css += m[2] + '\n'; } css = css.replace(/\/\*[^]*?\*\//g, ' ').replace(/<!--|-->/g, ' ');
   // the blocks of @media and the like are taken out whole
   let flat = '', deep = 0, at = false; for (let i = 0; i < css.length && i < 1e6; i++) { const c = css[i]; if (!deep && c === '@') at = true; if (c === '{') { deep++; } if (!at) flat += c; if (c === '}') { deep = Math.max(0, deep - 1); if (!deep) at = false; } else if (c === ';' && !deep) at = false; }
   for (const m of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)) { const set = {}; for (const name of ['display', 'visibility']) { const v = [...m[2].matchAll(new RegExp('(?:^|;)\\s*' + name + '\\s*:\\s*([a-z-]+(?:\\s*!\\s*important)?)', 'gi'))].at(-1)?.[1].toLowerCase(); if (v) set[name] = v; } if (!Object.keys(set).length) continue;

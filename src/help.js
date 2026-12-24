@@ -13,8 +13,9 @@ The page itself, without a question (--help views, links, formats):
   --fields, --field PATH  json: all its fields, or one, like plans[].price
   --keep, --remove CSS    only these elements, or all but these (--help select)
   --meta, --records, --source, --cleaned    author and dates, rows, markup
-  --json    any of the above as data        --fresh   fetch again (copies and
-  --stop    close the headless browser                refusals last 15 minutes)
+  --json    any of the above as data        --fresh  fetch again (copies last
+  --stop    close the headless browser      15 minutes). More: --help request
+  --changes      what differs since the last --changes (--help cache)
 
 Exit 0  the printed text answers all of it, or the view is complete
      3  part of it, or only close: the last line says what is missing
@@ -72,8 +73,9 @@ last. A speaker the file names stands before it. Films are not opened.
 
 Discussions on an html page: a comment, answer or post stands under its author
 and those it replies to, "# Comments > Ann > Bo", with a line [written by Bo, 2
-May, in reply to Ann]. That goes by the markup, and a comment without a name
-is not given to anybody. --json has author, date and reply_to in comment.
+May, in reply to Ann]. This goes by the markup. A comment marked as one and not
+signed is given to nobody ("somebody the page does not name", in --json author
+null). One without markup is plain text.
 
 Word documents (docx, docm), EPUB books: headings, text, lists, tables, notes.
 Headers, footers and margin comments are in --rest. Tracked deletions are left
@@ -81,7 +83,6 @@ out. List numbers and page numbers are not given. Pictures are read by their
 description only. Charts, embedded files and pictures without one are named, not
 read. Files with a password, encrypted chapters, spreadsheets, presentations,
 RTF, ASS subtitles, PostScript and MHTML are not read. Other XML is printed raw.
-
 Nothing inside any of them is opened or fetched. All of them go with a question,
 the views, --json and --file. --keep and --remove are for html.`,
   file: `A page on this machine: html, text, markdown, JSON, PDF and --help formats.
@@ -205,18 +206,18 @@ give its address yourself. No link sends cookies or says where you came from.
              ok, partial (cut by --limit), not_found (a view)
              no_page, usage, mixed (several addresses that differ)
   exit       the exit code
-  source     requested, final, title, description, type, http, via, fetched,
-             age_seconds, from_copy, copy, followed
+  source     requested, final, title, file, description, type, http, via,
+             fetched, age_seconds, from_copy, copy, followed. file: the last
+             part of the address or path, unless it is html with a title.
+             asked_for, language, frames_read: see --help request
   error      why there is no page, or what was wrong with the call
 
-What a question adds: --help evidence
-
-A view adds view and blocks (id, kind, text, section, and level, label, cells,
-header, parent, depth, number, language, page or anchor where they apply; label
-is the term or item a passage is listed under), or headings, matches, links or
-media, or fields (path, types, count, of, example), or values (path, type,
-value, raw) with omitted, or records, or markup with from and of. source.chosen
-tells what --keep and --remove did.
+What a question adds: --help evidence. A view adds view and blocks (id, kind,
+text, section, and level, label, cells, header, parent, depth, number, language,
+page or anchor where they apply; label is the term or item a passage is listed
+under), or headings, matches, links or media, or fields (path, types, count, of,
+example), or values (path, type, value, raw) with omitted, or records, or markup
+with from and of. source.chosen tells what --keep and --remove did.
 left_out counts what was not printed. next is the id for --from, or null.
 
 JSON holds all the evidence. The printed form stops near 3,400 characters, so it
@@ -250,14 +251,16 @@ when none could be read, 3 for any mix. The last line counts the states.
 Four sites are read at once and one page of a site at a time. When a site asks
 to slow down or shows a bot check, its other pages in the call are not asked.
 Views stop at 6,000 characters a page unless --limit says otherwise.
-Only the addresses you name are read.`,
+Only the addresses you name are read. --timeout counts for all of them together.
+--wait and --scroll go with one address.`,
   mcp: `The same reader for MCP clients, over standard input and output.
 
   {"command": "bun", "args": ["/path/to/mcp.js"]}
 
 Tools: read_page, read_pages, follow_link, check. They take the options of this
-command line without the dashes, and return the printed text together with the
-data of --json. A page that cannot be read comes back with isError.
+command line without the dashes, but not --cache, --space or --file, and return
+the printed text together with the data of --json. A page that cannot be read
+comes back with isError.
 
 It opens no port and has no way to use a login, run a command or read a file.
 Addresses on this machine and its network are refused unless you start it with
@@ -269,6 +272,7 @@ Addresses on this machine and its network are refused unless you start it with
   await read('https://example.com', { view: 'outline' });
   await read(page, { follow: 'k3f9z:L5', question: 'What does it cost?' });
   await readAll([page1, page2], { find: 'opening hours' });
+  await read(page, { question: 'What does it cost?', lang: 'cs', timeout: 10 });
 
 The result is the object of --json, with the printed form in text. A page that
 cannot be read gives status no_page, a senseless call gives status usage. The
@@ -285,8 +289,51 @@ FILE is JSON, belongs to you, and nobody else may read it (chmod 600):
 The cookies go to that exact host and those paths, over https, until expires
 (31 days at most). A redirect to anywhere else ends the call. The page is
 fetched each time, printed, and not kept: no copy, no ids, no --debug, no
---limit. It is not opened in the browser. A site that has just refused the
+--limit. It is not opened in the browser, and of the
+request options it takes --lang and --timeout. A site that has just refused the
 reader is not asked again with a login. Other calls never use the file.`,
+  request: `How a page is got. All of it is settled before the first request.
+
+  --browser never     only what the server sends, no script is run
+            auto      the browser only for a page that is empty without its
+                      script (what you get without this option)
+            always    the page as a visitor sees it
+  --wait SELECTOR     until that is on the page
+  --wait ready|2s     until nothing loads any more, or so long after it came
+  --scroll N          down N screens first, for what loads on the way
+  --lang cs,en        the languages to ask for, best first
+  --timeout SECONDS   for the whole call: redirects, browser, waits, all pages
+
+--wait and --scroll open the browser. It reads open shadow roots and frames of
+the same site. What did not come, is closed or stands on another site is named,
+and then a missing answer is exit 3, not 1. Images, films, fonts, downloads and
+forms are never loaded or sent, and nothing off the page's site is asked.
+
+A page got one way never answers for another way. A refusal holds for every way,
+for 15 minutes, and no option asks again. --debug tells each step and why.
+Copies, --cache, --space and --clear: --help cache. The answer names a language
+that was asked for, and the one the page says it is in when that differs.`,
+  cache: `Copies of pages, kept on this machine for 15 minutes of use.
+
+  --fresh             ask again and replace the copy
+  --cache no          read no copy and keep none. There are no ids then
+  --cache only        read a copy of any age, and fetch nothing
+  --space NAME        a place of its own for copies and what was learned about
+                      hosts. Its ids work with the same --space only
+  read --clear [ADDRESS] [--space NAME]
+                      remove the copies of one address, or all in that place
+
+An id like k3f9z:12 belongs to one copy. It is found again whichever language,
+wait or browser option made the copy, as long as that copy is there.
+
+  read ADDRESS --changes
+                      ask now, keep a dated snapshot of the main part, and show
+                      the lines that went and came since the last one that
+                      differs. Two are kept. --cache only compares those two
+
+Copies are readable by you alone. A refusal is kept once for all places, without
+the address in it, and --clear leaves it: it stands for 15 minutes.
+A page read with --login is never kept.`,
   settings: `Settings, all optional, read from the environment
 
   WEB_READER_HOME          where saved pages are kept (~/.cache/web-reader)
@@ -295,7 +342,8 @@ reader is not asked again with a login. Other calls never use the file.`,
   WEB_READER_MODEL         path of the word table
 
   read --check             what this installation can read (--json too)
-  --debug                  how an answer was chosen, on standard error
+  --debug                  each step and how an answer was chosen, bytes and
+                           limits with it, on standard error
 
 The word table helps when a question uses other words than the page. It is not
 needed and never fetched by itself: bun src/setup.js
