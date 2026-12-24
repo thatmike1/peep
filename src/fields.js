@@ -43,7 +43,7 @@ linen sheet towel bed blanket pillow
 sleep night overnight bed room stay accommodation hotel camp tent
 travel train bus tram metro station stop line transport public ferry route reach
 car park parking garage drive vehicle motor
-bike bicycle cycle rider helmet
+bike bicycle bicycl cycle rider helmet
 walk hike path trail route foot
 swim bath bathe pool beach shore water
 boat ship canoe rowing sail harbour ferry

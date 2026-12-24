@@ -19,9 +19,12 @@ function goesOn(asked, r, text) {
 // about something else, however many words they share with it. { of: block -> 'named' | 'other' }
 export function entries(B, question) {
   const out = new Map(), asked = [...question.matchAll(/[\p{L}\p{N}]+(?:[.'’-][\p{L}\p{N}]+)*/gu)].map(m => ({ word: m[0], key: key(m[0]), from: m.index, end: m.index + m[0].length })), quotes = quotedIn(question), groups = new Map();
+  // "Cedar" is a name of its own where "Cedar Plus" stands beside it, and each of the two is another thing
+  const longer = new Set(), firsts = new Map(); for (const b of B) if (b.cells && !b.head && !b.data) { const n = words(b.cells.find(Boolean) || '').map(key); if (n.length > 1 && n.length < 7) { if (!firsts.has(b.table)) firsts.set(b.table, new Set()); firsts.get(b.table).add(n[0]); } }
+  for (const b of B) if (b.cells && !b.head && !b.data) { const c = b.cells.find(Boolean) || '', n = words(c).map(key); if (n.length === 1 && firsts.get(b.table)?.has(n[0]) && asked.some(a => a.key === n[0] && /^\p{Lu}/u.test(a.word) && /^\p{Lu}/u.test(c))) longer.add(b); }
   B.forEach((b, i) => { if (b.head || b.data) return; const id = b.cells ? 't' + b.table : b.list ? 'l' + b.list : null, own = b.cells ? b.cells : b.list ? [/^([^:\n]{2,70}?)\s*(?::|\s[–—-])\s+\S/.exec(b.text)?.[1]] : []; if (!id) return;
     let best = null; for (const c of own) { if (!c || c.length > 90) continue; const name = words(c).map(key), solid = name.filter(w => !LINK.test(w)); if (!solid.length) continue;
-      const r = run(asked, name); if (r && (solid.length > 1 || quotes.includes(name.join(' '))) && (!best || r.n > best.n)) best = { n: r.n, at: r.at, long: goesOn(asked, r, question), name: c }; }
+      const r = run(asked, name); if (r && (solid.length > 1 || longer.has(b) && c === b.cells.find(Boolean) || quotes.includes(name.join(' '))) && (!best || r.n > best.n)) best = { n: r.n, at: r.at, long: goesOn(asked, r, question), name: c }; }
     if (!groups.has(id)) groups.set(id, []); groups.get(id).push({ i, best }); });
   for (const list of groups.values()) { const all = list.filter(x => x.best).map(x => x.best); if (!all.length) continue; const inner = b => all.some(o => o.n > b.n && o.at <= b.at && o.at + o.n >= b.at + b.n), top = all.reduce((a, b) => b.n > a.n ? b : a); for (const x of list) out.set(x.i, x.best && !inner(x.best) ? { is: x.best.long ? 'shorter' : 'named', name: x.best.name } : { is: 'other', name: top.name }); }
   return out;

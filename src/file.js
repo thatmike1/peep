@@ -1,5 +1,6 @@
 // a page that is already on this machine, from a file or from standard input. nothing here reaches the network: no address is
 // opened, no script is run, no browser is started, and nothing of it is kept in the cache.
+import { scansOf } from './pdf.js';
 import { statSync, realpathSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { textOf } from './get.js';
@@ -24,7 +25,7 @@ export async function pageFrom(path) {
   if (b.subarray(0, 1024).includes('%PDF-')) {
     if (!Bun.which('pdftotext')) fail('it is a PDF and pdftotext is not installed (package poppler or poppler-utils)');
     const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: AbortSignal.timeout(20e3), killSignal: 'SIGKILL' }), text = await bytes(p.stdout, MOST); if (!text) { p.kill('SIGKILL'); fail(`its text ${big}`); }
-    if (await p.exited && !text.length) fail('it is a PDF that pdftotext could not convert'); return { status: 200, type: 'pdf', body: new TextDecoder().decode(text), via: std ? 'stdin' : 'file', url };
+    if (await p.exited && !text.length) fail('it is a PDF that pdftotext could not convert'); const body = new TextDecoder().decode(text), scans = await scansOf(b, body, AbortSignal.timeout(20e3)); return { status: 200, type: 'pdf', body, via: std ? 'stdin' : 'file', url, ...(scans.length ? { scans } : {}) };
   }
   const text = decode(b).replace(/^\ufeff/, ''); if (text.slice(0, 4000).includes('\0')) fail(`${std ? 'standard input' : path} is not text, html or PDF`);
   return { status: 200, type: isHtml(name, text) ? 'html' : 'text', body: text, via: std ? 'stdin' : 'file', url };

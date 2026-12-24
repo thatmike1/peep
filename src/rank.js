@@ -1,6 +1,7 @@
 // finds the words of the question on the page and scores every block for one part of the question. local arithmetic only.
 import { hasModel, vec, cos } from './words.js';
 import { LAPSED } from './unit.js';
+import { countsHeads } from './frame.js';
 import { spelled, WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.js';
 
 const CZ = /[ěřůčžš]|\b(?:jak|kde|kdo|kolik|jsou|který|která|podle|jako|nebo)\b/gi, EN = /\b(?:the|of|and|is|what|which|how|with|for|does)\b/gi;
@@ -28,7 +29,7 @@ export function index(doc) {
   const short = new Map(); for (const b of B) if (b.kind !== 'pre') for (const m of b.text.matchAll(/((?:\p{L}+[ -]){2,5})\((\p{Lu}{2,5})s?\)/gu)) { const ws = m[1].match(WORD).slice(-m[2].length); if (ws.length === m[2].length && ws.every((w, i) => w[0].toUpperCase() === m[2][i])) short.set(stem(m[2]), ws.map(stem)); }
   // the heading a block sits under, and how far below it
   const from = Math.max(0, B.findIndex(b => b.home !== undefined)); let head = -1; B.forEach((b, i) => { if (b.kind === 'h') head = i; b.under = b.kind === 'h' || b.home === undefined ? head : b.home < 0 ? -1 : b.home + from; });
-  doc.lang = langOf(B.filter(b => !b.edge).slice(0, 400).map(b => b.text).join(' ').slice(0, 20000));
+  doc.lang = langOf(B.filter(b => !b.edge).slice(0, 400).map(b => b.text).join(' ').slice(0, 20000)) || (doc.tongue === 'cs' ? 'cs' : '');
   return { B, stems, inner: inner1, wordSet, title: doc.title || '', lang: doc.lang, model: hasModel(), site: doc.site || '', short };
 }
 
@@ -130,6 +131,7 @@ export function phrase(part, text) { if (!part.pairs.length) return 0; const w =
 export const rival = (part, text) => part.terms.some(t => t.asked && unitIn(t.asked) && text.match(QTY)?.some(q => unitIn(q) === unitIn(t.asked)));
 export function tied(part, text) {
   const w = text.match(/[\p{L}\p{N}.,'’]+|[:=|()]/gu) || [], asked = part.terms.some(t => t.want) ? part.terms.filter(t => t.want) : part.terms.filter(t => !t.soft && !t.light), is = x => { const s = stem((x || '').replace(/[.,]+$/, '')); return asked.some(t => (t.near.get(s) || 0) >= .75); };
+  if (part.count && asked.some(t => countsHeads(t.key, text))) return true;
   // "as much as twice the size of the file"
   if (part.count && /\b(?:twice|double|half|triple|\d+ times|dvojnásob\p{L}*|polovin\p{L}*)\b/iu.test(text) && w.some(is)) return true;
   // a default is told by the word default, or by the way it is set

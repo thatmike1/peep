@@ -12,6 +12,8 @@ function tree(s) {
     if (c === '{' || c === '[') { const obj = c === '{', end = obj ? '}' : ']', n = { t: obj ? 'object' : 'array', e: [] }; put(n); i++; ws(); if (s[i] === end) { i++; return; }
       for (;;) { ws(); if (i >= s.length) bad(); let key = n.e.length; if (obj) { if (s[i] !== '"') bad(); key = text().v; ws(); if (s[i] !== ':') bad(); i++; } value(depth + 1, x => n.e.push([key, x])); ws(); if (s[i] === ',') { i++; continue; } if (s[i] === end) { i++; return; } bad(); } }
     for (const [w, t, v] of WORDS) if (s.startsWith(w, i)) { i += w.length; return put({ t, raw: w, v }); } else if (i + w.length > s.length && w.startsWith(s.slice(i))) { i = s.length; bad(); }
+    // "16." at the very end is a number that breaks off, and nobody knows what it would have been
+    if (depth && s.length - i < 400 && /^-?(?:(?:0|[1-9]\d*)(?:\.\d*)?(?:[eE][+-]?\d*)?)?$/.test(s.slice(i))) { i = s.length; bad(); }
     NUM.lastIndex = i; const m = NUM.exec(s); if (!m) bad(); i += m[0].length; if (i >= s.length && depth) bad(); put({ t: 'number', raw: m[0], v: Number(m[0]) }); };
   let root = null; try { value(0, n => { root = n; }); ws(); if (i < s.length) bad(); } catch (e) { if (!(e instanceof Broken)) throw e; return { root, broken: e }; } return { root };
 }

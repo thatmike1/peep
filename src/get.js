@@ -1,6 +1,7 @@
 // gets a page: the saved copy, a plain request, or a visit with the installed Chrome for pages that are built by script.
 // a refusal is final: nothing in this file asks again in another way. and nothing leaves the page's own site: a redirect or
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read.
+import { scansOf } from './pdf.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
@@ -61,7 +62,7 @@ export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
     if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
     // a broken converter is not an empty document
     if (await p.exited && !text.length) return fail('is a PDF that pdftotext could not convert', r.status, true);
-    return { status: r.status, type: 'pdf', body: new TextDecoder().decode(text), via: 'request', url: at };
+    const body = new TextDecoder().decode(text), scans = await scansOf(b, body, till); return { status: r.status, type: 'pdf', body, via: 'request', url: at, ...(scans.length ? { scans } : {}) };
   } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { g.close(); }
 }
 

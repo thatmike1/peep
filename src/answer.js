@@ -7,9 +7,10 @@ import { langOf } from './rank.js';
 import { contest } from './contest.js';
 import { entries, placed, asksWhere, spans, spanName } from './relate.js';
 import { belongings, MOCK, STALE, subject, leans } from './unit.js';
-import { line, bullet } from './view.js';
+import { line, bullet, guard } from './view.js';
 import { vacant } from './claim.js';
-import { stem, WORD, KINDS, sentences } from './lex.js';
+import { stem, WORD, KINDS, NEG, sentences } from './lex.js';
+import { deed, sizeIn, dayTold, turned, doer, ageIn, byAge, onceSaid, figures } from './frame.js';
 
 const RANK = { full: 2, partial: 1, none: 0 };
 // how near a runner-up has to come to be printed as well: at most `gap` behind the best passage, no more than `more` of them, and only while
@@ -18,6 +19,7 @@ const CLOSE = { gap: .3, room: 1300, more: 3 }, total = e => [...e.lines.values(
 const worth = e => e.score + (e.state === 'full' ? .4 : 0);
 const better = (a, b) => !b || ((a.state !== 'none') - (b.state !== 'none') || worth(a) - worth(b)) > 0 ? a : b;
 
+const does = (part, text) => part.terms.some(t => !t.soft && !t.want && doer(t.word, text)) || doer(deed(part.text), text);
 const OWN = /^\W*(?:the|our|your|an?|all|some|both)\s+((?:[\p{L}’'-]+\s+){1,4}?)(?:is|are|was|were|stands?|sits?|lies?|can|has|have|hangs?)(?!\p{L})/iu;
 // a passage that has the words still has to stand in the right relation to the question
 function related(ix, part, ev) {
@@ -34,11 +36,46 @@ function related(ix, part, ev) {
   const asked = part.kind === 'money' || part.kind === 'number' || part.kind === 'bytes' ? spans(part.text) : new Set(); if (asked.size && ev.state === 'full') {
     const S = b.cells ? [own, ...(ev.heads || []).map(h => h.text)] : sentences(own).filter(s => isKind(part, s)), said = new Set(S.flatMap(s => [...spans(s)])), over = spans([...b.path, b.label || '', ...ix.B.filter(x => b.table && x.of === b.table).map(x => x.text), near].join('\n'));
     if (said.size && ![...asked].some(x => said.has(x))) less('', `it is given ${[...said].map(spanName).join(' and ')}, not ${[...asked].map(spanName).join(' and ')}`); else if (!said.size && ![...asked].some(x => over.has(x)) && /(?<!\p{L})(?:hourly|daily|weekly|monthly|yearly|annual(?:ly)?|měsíčně|ročně|denně|týdně)(?!\p{L})/iu.test(part.text)) less([...asked].map(spanName).join(', ')); }
+  // a table of facts about one thing: the length is not its width, and "clearance" may or may not be the height that was asked for. the
+  // fact that goes by the very word of the question is worth a look, also when the question says more
+  if (b.cells?.length === 2 && !(ev.heads || []).length && !b.data && part.strict && isKind(part, b.cells[1])) {
+    const mine = part.match(b.cells[0]), size = sizeIn(part.text), its = sizeIn(b.cells[0]), open = part.terms.filter((t, k) => !t.soft && !t.light && !t.byKind && Math.max(mine[k], part.match(b.path.at(-1) || '')[k], part.inTitle[k]) < .55);
+    if (part.kind === 'length' && size >= 0 && its >= 0 && its !== size) ev.state = 'none', ev.score -= 1; else if (/^(?:length|weight|temperature|speed)$/.test(part.kind) && !mine.some((x, k) => x >= .7)) less('', `the page calls it “${b.cells[0].slice(0, 80)}”`);
+    else if (ev.state === 'none' && row?.is !== 'other' && open.length < 2 && !open.some(t => t.name || t.num || t.id) && part.terms.some((t, k) => mine[k] >= .8 && !t.soft && !t.light && !t.name && t.key !== 'number')) ev.state = 'partial', ev.gaps = open.map(t => t.word); }
+  if (part.who && does(part, own)) { ev.score += 1; const open = part.terms.filter((t, k) => !t.soft && !t.light && Math.max(part.match([own, ...ev.path, ix.title].join('\n'))[k], doer(t.word, own) ? 1 : 0) < .55); if (ev.state === 'none' && open.length === 1 && !open[0].name && !open[0].id && !open[0].num) ev.state = 'partial', ev.gaps = open.map(t => t.word); else if (ev.state === 'none' && !open.length) ev.state = 'full', ev.gaps = []; }
+  // a check in a piece of code compares versions. what the page says it needs goes before that
+  if (part.kind === 'version' && b.kind === 'pre' && !b.prose && !/\b(?:code|check|script|snippet)/i.test(part.text)) ev.score -= .8;
+  // "a path of 21 km leads around the lake" gives no size of the lake: the figure comes with the measure asked for, or after the thing
+  if (ev.state === 'full' && !b.cells && !b.label && /(?<!\p{L})how (?:wide|large|big|long|high|tall|deep)(?: \p{L}+)? (?:is|are|was|were)(?!\p{L})|(?<!\p{L})jak (?:vysok|dlouh|širok|hlubok|velk)\p{L}+ (?:je|jsou|byl)/iu.test(part.text) && /^(?:length|either|number)$/.test(part.kind || '')) {
+    const size = sizeIn(part.text), about = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind), S = sentences(own).filter(s => isKind(part, s)), first = s => s.slice(0, Math.max(0, s.search(/\d/)));
+    if (about.length && S.length && !S.some(s => size >= 0 && sizeIn(s) === size || /^\W*(?:it|they|this|these|je|jsou|měří)(?!\p{L})/iu.test(s) || part.match(first(s)).some((x, k) => about.includes(k) && x >= .7)) && S.some(s => part.match(s.slice(first(s).length)).some((x, k) => about.includes(k) && x >= .7))) less('', 'the figure is told of something else'); }
+  if (ev.state === 'full') { const t = turned(part.text, [b.label || '', ...ev.lines.values()].join('\n')); if (t) less('', t); }
+  if (ev.state === 'full' && lent(ix, part, ev)) less('', `it is about “${b.label.slice(0, 80)}”, and the question names something else`);
   return ev;
+}
+// "how often do i water a fern", on the page of a shop called fern & pot: the name of the page says nothing about the entry on
+// the cactus. entries of one list that all speak of the same matter are told apart by their names alone
+function lent(ix, part, ev) {
+  const { B } = ix, b = B[ev.at]; if (!b.label || b.cells || b.data) return false; const own = part.match(b.text), label = part.match(b.label), near = part.match(b.path.at(-1) || ''), strong = k => !part.terms[k].soft && !part.terms[k].light, ks = part.terms.map((t, k) => k).filter(strong);
+  const only = ks.filter(k => /^(?:noun|name)$/.test(part.terms[k].role) && !part.terms[k].byKind && part.inTitle[k] >= .7 && Math.max(own[k], label[k], near[k], part.match(ev.path.slice(1, -1).join('\n'))[k]) < .55), shared = ks.filter(k => own[k] >= .7); if (!only.length || !shared.length || ks.some(k => label[k] >= .55)) return false;
+  return B.some(x => x !== b && x.label && x.label !== b.label && x.under === b.under && !x.cells && shared.every(k => part.match(x.text)[k] >= .7) && !ks.some(k => part.match(x.label)[k] >= .55));
+}
+// the line for the age that was asked about says so by its figures. whatever else the question names still has to be there
+function aged(ix, part, ev) {
+  if (!ix || ev.state === 'full' || !part.strict || !isKind(part, ev.lines.get(ev.at) || '')) return ev; const said = part.match([...ev.lines.values(), ...ev.path, ix.title].join('\n'));
+  return part.terms.every((t, k) => t.soft || t.light || t.byKind || said[k] >= .7) ? { ...ev, state: 'full', gaps: [], score: ev.score + 1 } : ev;
 }
 // every passage worth a look for one part of the question
 function tryAll(ix, part, room) {
-  part.tried = []; part.rows = entries(ix.B, part.text); if (!part.gone.length) for (const i of shortlist(ix, part)) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(related(ix, part, ev)); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
+  part.tried = []; part.rows = entries(ix.B, part.text); part.lent = undefined;
+  // "not found" may be the name of a thing, and then nothing is denied
+  if (part.neg) for (const x of part.rows.values()) if (x.is === 'named' && NEG.test(x.name) && !NEG.test(part.text.toLowerCase().replace(x.name.toLowerCase(), ' '))) part.neg = false;
+  // a child of 12 is one of those "under 16"
+  const age = ageIn(part.text), group = age === null ? null : byAge(ix.B, age); if (group?.size) { for (const [i, how] of group) part.rows.set(i, { is: how === 'in' ? 'named' : 'other', name: ix.B[i].cells?.find(Boolean) || ix.B[i].text }); for (const t of part.terms) if (/^(?:child|kid|boy|girl|son|daught|person|somebody|someon|teenag|adult|toddl|ag|old|year|věk|dítě|syn|dcer|let|rok|\d+)/.test(t.key) || +t.word === age) { t.light = true; t.num = t.strict = t.qty = t.name = false; t.weight = Math.min(t.weight, .1); } part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || 1; part.gone = part.gone.filter(t => !t.light); }
+  if (part.gone.length) part.gone = part.gone.filter(t => !ix.B.some(b => !b.hidden && dayTold(t.word, b.text)));
+  const said = /^(?:time|date|either)$/.test(part.kind || '') ? ix.B.map((b, i) => i).filter(i => !ix.B[i].hidden && !ix.B[i].edge && part.terms.some(t => !t.soft && dayTold(t.word, ix.B[i].text))).slice(0, 4) : [];
+  const lead = part.who ? ix.B.map((b, i) => i).filter(i => !ix.B[i].hidden && !ix.B[i].edge && does(part, ix.B[i].text)).slice(0, 3) : [];
+  if (!part.gone.length) for (const i of new Set([...shortlist(ix, part), ...lead, ...said, ...[...part.rows].filter(([, x]) => x.is === 'named').map(([i]) => i).slice(0, 6)])) { const ev = gather(ix, part, i, room); if (ev) part.tried.push(aged(group?.get(i) === 'in' ? ix : null, part, related(ix, part, ev))); } const list = part.gone.length ? null : sections(ix, part); if (list) part.tried.push(list);
   return part;
 }
 // two things asked in one breath are usually answered in one place: march and september in the same table, a setting and its
@@ -58,10 +95,20 @@ function closest(ix, f, room) {
   const evs = c.winners.map(i => f.part.tried?.find(e => e.at === i) || gather(ix, f.part, i, room)).filter(Boolean); if (!evs.length) return f;
   const said = evs.flatMap(e => [...e.lines.values()]).join('\n'), guess = f.part.terms.filter(t => t.asked && !said.includes(t.asked)).map(t => `it does not say “${t.asked}”`), [best, ...also] = evs.map(e => ({ ...e, state: 'partial', doubts: [...new Set([...(e.doubts || []), ...guess])] })); best.also = bare ? [...also, f.ev] : also; return whole(ix, { part: f.part, ...best, state: 'partial', gaps: [...new Set(c.gaps)], near: c.near, ev: best });
 }
+// "in 1790 surveyors put it at 4,350 m, a later map at 4,180 m" is what was once found, and the table of facts on the same page
+// says what it is. a passage of such reports is no plain answer, and the row with another figure goes before it
+const OTHER = /(?<!\p{L})(?:length|width|depth|breadth|area|range|distance|span|diameter|height|prominence|isolation|weight|capacity|délka|šířka|hloubka|výška|plocha|průměr|rozpětí|kapacita|hmotnost)(?!\p{L})/iu;
+function nowadays(ix, part, best) {
+  if (best.state === 'none' || part.past || part.year || !part.strict || !/^(?:length|weight|number|money|temperature|age|bytes|percent|area)$/.test(part.kind || '')) return best; const { B } = ix, b = B[best.at]; if (b.cells || b.list || b.kind === 'pre') return best;
+  const S = sentences(best.lines.get(best.at) || '').filter(s => isKind(part, s)), said = new Set(S.flatMap(s => [...figures(s)])); if (!S.length || !S.every(onceSaid)) return best;
+  const rows = part.tried.filter(e => e !== best && B[e.at].cells?.length === 2 && !(e.heads || []).length && !B[e.at].data && !(OTHER.test(B[e.at].cells[0]) && !part.match(B[e.at].cells[0]).some(x => x >= .7)) && isKind(part, B[e.at].cells[1]) && ![...figures(B[e.at].cells[1])].some(x => said.has(x)));
+  if (rows.length) { const e = rows.sort((x, y) => y.score - x.score)[0], hit = part.match(B[e.at].cells[0]), told = part.terms.some((t, k) => (t.want || t.byKind) && hit[k] >= .7), also = `the page also tells of other figures${b.path.at(-1) ? ` under “${b.path.at(-1).slice(0, 80)}”` : ''}`; return told && e.state === 'full' ? e : { ...e, state: 'partial', gaps: [], also: undefined, doubts: [...(e.doubts || []), `the page calls it “${B[e.at].cells[0].slice(0, 80)}”, and ${also.slice(9)}`] }; }
+  return S.length > 1 && said.size > 2 ? { ...best, state: 'partial', doubts: [...(best.doubts || []), 'the page gives more than one figure, each as it was once reported'] } : best;
+}
 function result(ix, part, best) {
   if (part.gone.length) return { part, state: 'none', gaps: part.gone.map(t => t.word), gone: true };
   if (!best) return { part, state: 'none', gaps: part.terms.filter(t => !t.soft && !t.near.size && !t.df).map(t => t.word) };
-  const { B } = ix, near = e => e.score + (e.pull || 0);
+  const { B } = ix, near = e => e.score + (e.pull || 0); best = nowadays(ix, part, best);
   // a figure of the right kind in a sentence that names none of the things asked about is about something else
   const things = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && !part.terms[k].wide && part.match?.(ix.title)[k] < .7), said = (s, least) => { const h = part.match(s); return things.some(k => h[k] >= least); };
   const onIt = e => { const b = B[e.at]; return !part.kind || !part.strict || !things.length || !!b.cells || !!b.list || said([b.path.at(-1) || '', b.label || ''].join('\n'), .7) || sentences(b.text).some((s, j, S) => isKind(part, s) && (said(s, .7) || (j && said(S[j - 1], .7)))); };
@@ -86,7 +133,7 @@ function solve(ix, group, room, before) {
     const p = f.part; if (!p.each) return [f]; const value = p.kind && p.strict;
     for (const x of p.each) tryAll(ix, x, room);
     const sure = value && !f.cell ? settle(ix, p.each, before) : null; if (sure?.every(x => x.state === 'full' && x.cell)) return sure;
-    if (f.state === 'full' && (!value || ix.B.some(b => b.low.includes(p.phrase)) || p.each.every(x => gather(ix, x, f.at, room)?.state === 'full'))) return [f];
+    if (f.state === 'full' && (!value || ix.B.some(b => b.low.includes(p.phrase)) || p.each.every(x => { const e = gather(ix, x, f.at, room); return e && related(ix, x, e).state === 'full'; }))) return [f];
     const apart = settle(ix, p.each, before), n = apart.filter(x => x.state === 'full').length;
     // one of them answered and the other one not is half an answer, not none
     return n === apart.length || (n && value) || (n && f.state === 'none') || (n && p.gone.length) ? apart : [f];
@@ -197,7 +244,7 @@ function borrowed(r, question) {
   return r.units.some(u => u.passages.some(p => { const l = p.lines.find(l => l.role === 'answer'); if (!l) return false; const here = of(l.text + '\n' + (p.place.at(-1) || '')), up = of(p.place.slice(0, -1).join('\n')); if (![...asked].some(w => up.has(w) && !here.has(w))) return false;
     const S = sentences(l.text), told = S.filter(s => /\d/.test(s)); return !(told.length ? told : S).some(s => { const x = subject(s); return !x || /^\d/.test(x) || leans(s) || asked.has(stem(x)) || of(p.place.at(-1) || '').has(stem(x)); }); }));
 }
-function once(doc, question, { more, all, cap } = {}) {
+function once(doc, question, { more, all, cap, max } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
   let ix, found, gross = 0;
@@ -226,7 +273,7 @@ function once(doc, question, { more, all, cap } = {}) {
   found = found.map(f => closest(ix, f, room));
   // the file ends in the middle of this very passage: what it still had to say is not known
   if (doc.cut) for (const f of found) if (f.ev && f.state !== 'none' && [...f.ev.lines.keys()].some(j => ix.B[j].torn)) { if (f.state === 'full') f.state = 'partial'; f.doubts = [...(f.doubts || []), `the page breaks off ${doc.cut} right there`]; }
-  const r = write(doc, ix, found, more, all, cap); if (r.exit !== 1 || !doc.cut) return r;
+  const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
   return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
 }
 
@@ -243,7 +290,16 @@ function reasons(f) {
   const there = gaps.filter(seen), gone = gaps.filter(g => !seen(g));
   return [...(gone.length ? ['it does not mention ' + gone.join(', ')] : []), ...(there.length ? [`it has ${there.join(', ')}, but not in the statement that would answer`] : []), ...(f.doubts || [])];
 }
-function write(doc, ix, found, more, all, room) {
+// an answer in so many characters of page text and no more. whole lines go in, the statement itself first, then what limits it, then
+// what it leans on. a list ends after an item, a table after a row, code after a line. what had to go is said
+function fitted(B, hits, max) {
+  let left = max; const kept = new Set(), lost = new Set(), evs = [...new Set([...hits.map(f => f.ev), ...hits.flatMap(f => f.ev.also || [])])], order = evs.flatMap(e => [...e.lines.keys()].map(j => ({ e, j, r: (hits.some(f => f.ev === e) ? 0 : 10) + (j === e.at ? 0 : B[j].table && B[j].head ? 1 : e.bound?.has(j) ? 2 : 3) }))).sort((a, b) => a.r - b.r || a.j - b.j);
+  for (const { e, j, r } of order) { if (B[j].kind === 'h') continue; const t = e.lines.get(j); if (kept.has(j) && !lost.has(j)) continue; if (t.length + 1 <= left) { left -= t.length + 1; kept.add(j); continue; } lost.add(j); let cut = '';
+    if (r < 10 && (r === 0 || B[j].kind === 'pre') && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = t.slice(0, z) + ' …'; } }
+    if (cut) { e.lines.set(j, cut); left -= cut.length + 1; kept.add(j); } else e.lines.delete(j); }
+  if (lost.size) for (const f of hits) { const mine = [f.ev, ...(f.ev.also || [])], short = mine.some(e => !e.lines.size || order.some(o => o.e === e && lost.has(o.j))); if (!short) continue; f.ev.also = (f.ev.also || []).filter(e => e.lines.size); f.short = !f.ev.lines.has(f.ev.at); if (f.state === 'full') f.state = 'partial', f.gaps = []; f.cut = `cut to ${max} characters of page text`; f.trimmed = true; }
+}
+function write(doc, ix, found, more, all, room, max) {
   const { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
   const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}`) })) };
   if (!hits.length) {
@@ -257,20 +313,22 @@ function write(doc, ix, found, more, all, room) {
   let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
   // a cut that saves less than two lines is not worth making
   for (const e of hits.flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h'; while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
-  const cap = all ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
+  if (max) fitted(B, hits, max);
+  const cap = all || max ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
   for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }
   for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }
-  let text = title, place = null, prev = -2;
+  let text = guard(title), place = null, prev = -2;
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
     const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter(h => !(doc.title || '').startsWith(h)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
-    place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + lines.get(j);
+    place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + guard(lines.get(j));
   }
   const notes = [], many = found.length > 1, say = f => many ? ` for ${f.part.text.replace(/\?$/, '')}` : '';
   const open = found.filter(f => f.state !== 'full' || late.includes(f)), nothing = found.filter(f => f.state === 'none');
   for (const f of open) {
     if (f.state === 'none') notes.push(`PARTIAL: no passage matched${say(f)}${f.gaps?.length ? ' (no ' + [...new Set(f.gaps)].join(', ') + ')' : ''}`);
     else if (late.includes(f)) notes.push(`PARTIAL: the passage${say(f)} did not fit, --more`);
+    else if (f.trimmed) notes.push(`PARTIAL: ${f.cut}, --max prints more${say(f)}${reasons(f).length ? '; ' + reasons(f).join(', ') : ''}`);
     else if (f.cut && !f.gaps.length) notes.push(`PARTIAL: ${f.cut}${more ? '' : ', --more'}`);
     else notes.push(`UNCERTAIN${say(f)}: closest passage${reasons(f).map(r => ', ' + r).join('') || ', it does not answer all of the question'}`);
   }

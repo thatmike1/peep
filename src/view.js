@@ -10,6 +10,10 @@ export const line = b => bullet(b) + (b.kind === 'pre' ? (b.prose ? b.text.repla
 // a page may hold characters that move the cursor or turn the text around. they are not text
 export const clean = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
 
+// notes of the reader stand in brackets of their own. a line of a page that is written like one of them gets a backslash before it, so
+// that no page can speak in the reader's name
+export const guard = s => s.replace(/^(?=[ \t]*(?:\[(?:PARTIAL|UNCERTAIN|note|nearest|left out|to look yourself|open one|copy [a-z\d]|the page (?:does not say|breaks off|is in )|hidden on the page|shown on the page|only what matches|around it)\b|(?:NOT FOUND(?: on "|:)|NO PAGE:)))/gm, '\\');
+
 // what is the page about, and what stands around it: menus, forms, footers, hidden parts, and whatever is outside <main>.
 // a page that is one big form, or that marks next to nothing as its main part, is taken whole
 export function parts(blocks) {
@@ -54,15 +58,20 @@ const slice = (b, from, to) => { if (!b.raw) return said(b).slice(from, to); con
 // what is left of a block that was cut inside
 const rest = (b, from, to) => ({ ...b, kind: b.kind === 'pre' || (!from && !b.cells) ? b.kind : 'p', cells: null, raw: '', lay: '', table: 0, text: slice(b, from, to) });
 const row = (cells, wide) => '| ' + Array.from({ length: wide }, (_, x) => cell(cells[x])).join(' | ') + ' |';
-const ruled = (b, wide, to) => { const own = b.cells.length > 1 && b.text === b.cells[0] ? [b.text] : b.cells, left = [...(to || [])]; if (!left.length || b.raw) return row(own, wide);
-  return '| ' + Array.from({ length: wide }, (_, x) => { const t = own[x] || '', mine = []; for (let p = 0, k; left.length && (k = t.indexOf(left[0].label, p)) >= 0 && left[0].label;) { p = k + left[0].label.length; mine.push(left.shift()); } const s = mine.length && linked({ text: t }, mine, cell); return s ? s(t, 0) : cell(t); }).join(' | ') + ' |'; };
+const ruled = (b, wide, to) => { const own = b.cells.length > 1 && b.text === b.cells[0] ? [b.text] : b.cells; if (!to?.length || b.raw) { for (const l of to || []) l.unplaced = true; return row(own, wide); }
+  // a link of a cell stays in that cell, also when another one reads the same. a table that was written without tags has no such mark
+  const cellOf = l => l.cell !== undefined && b.starts ? b.starts[l.cell] ?? -1 : own.reduce((a, c, x) => (c || '').includes(l.label) ? [...a, x] : a, []).reduce((a, x, _, all) => all.length === 1 ? x : -1, -1), at = to.map(cellOf); to.forEach((l, k) => { if (at[k] < 0) l.unplaced = true; });
+  return '| ' + Array.from({ length: wide }, (_, x) => { const mine = to.filter((_, k) => at[k] === x); return mine.length ? mark(own[x] || '', mine, cell) : cell(own[x]); }).join(' | ') + ' |'; };
 // a term explained inside the explanation of another one is set in under it
 const piece = (b, md, to) => { const s = block(b, md, to); if (!b.deep) return s; const d = Math.min(b.deep, 6); return md && b.kind === 'dt' ? '    '.repeat(d - 1) + '- ' + s : s.replace(/^(?=.)/gm, (md ? '    ' : '  ').repeat(d)); };
-// the links of a passage, in their order, each on the next words that read like it. an address that is none, or that would run something, stays plain text
-const linked = (b, to, put) => { if (!to?.length || b.raw || b.kind === 'pre') return null; const own = b.lay || b.text, marks = []; let from = 0; for (const l of to) { if (!l.label || !/^(?:https?|mailto):/i.test(l.address)) continue; const at = own.indexOf(l.label, from); if (at < 0) continue; marks.push({ at, end: at + l.label.length, l }); from = at + l.label.length; }
-  if (!marks.length) return null; const cells = (t, base) => { let out = '', i = 0; const own = marks.filter(m => m.at >= base && m.end <= base + t.length); own.forEach((m, k) => { out += t.slice(i, m.at - base) + '\ue010' + k + '\ue011'; i = m.end - base; }); out = put(out + t.slice(i)); return out.replace(/\ue010(\d+)\ue011/g, (_, k) => `[${put(own[k].l.label).replace(/[[\]]/g, '\\$&')}](${own[k].l.address.replace(/[()|<>\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})`); }; return cells; };
+// a link belongs on the very words it stood on. where the page had it is counted in signs, and what stands there has to be its label.
+// without that a label that occurs only once is just as sure. any other link is left out here, and the reader is told
+const seat = (text, l) => { if (!l.label || !/^(?:https?|mailto):/i.test(l.address)) return -1; const own = text.indexOf(`[${l.label}](`); if (own >= 0) return own + 1; if (l.pos !== undefined) { let n = 0, i = 0; while (i < text.length && (n < l.pos || /\s/.test(text[i]))) { if (!/\s/.test(text[i])) n++; i++; } if (text.startsWith(l.label, i)) return i; } const at = text.indexOf(l.label); return at >= 0 && text.indexOf(l.label, at + 1) < 0 ? at : -1; };
+const mark = (text, to, put) => { let out = '', i = 0; const own = []; for (const l of to) { let at = seat(text, l), end = at + l.label.length; const raw = at > 0 && text[at - 1] === '[' && /^\]\([^)]*\)/.exec(text.slice(end)); /* written as a link already */ if (raw) at--, end += raw[0].length; if (at < i) { if (/^(?:https?|mailto):/i.test(l.address)) l.unplaced = true; continue; } out += text.slice(i, at) + '\ue010' + own.length + '\ue011'; i = end; own.push(l); }
+  return put(out + text.slice(i)).replace(/\ue010(\d+)\ue011/g, (_, k) => `[${put(own[k].label).replace(/[[\]]/g, '\\$&')}](${own[k].address.replace(/[()|<>\\\s]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))})`); };
 function block(b, md, to) {
-  const links = md && linked(b, to, s => esc(flow(s))), t = full(b); if (links && !b.lay) { const s = links(b.text, 0); return b.kind === 'h' ? '#'.repeat(b.level) + ' ' + s : b.kind === 'li' ? '    '.repeat(Math.min(b.depth || 0, 6)) + (b.n !== undefined ? b.n + '. ' : '- ') + s : /^(?:dt|summary|caption)$/.test(b.kind) ? '**' + s + '**' : (b.list ? '    '.repeat(Math.min(b.depth || 0, 6) + 1) : '') + s; }
+  const t = full(b); if (md && to?.length && (b.raw || b.lay || b.kind === 'pre')) { for (const l of to) l.unplaced = true; to = null; }
+  if (md && to?.length) { const s = mark(b.text, to, s => esc(flow(s))); return b.kind === 'h' ? '#'.repeat(b.level) + ' ' + s : b.kind === 'li' ? '    '.repeat(Math.min(b.depth || 0, 6)) + (b.n !== undefined ? b.n + '. ' : '- ') + s : /^(?:dt|summary|caption)$/.test(b.kind) ? '**' + s + '**' : (b.list ? '    '.repeat(Math.min(b.depth || 0, 6) + 1) : '') + s; }
   if (!md) return b.kind === 'pre' ? b.text : b.kind === 'li' && b.n !== undefined ? pad(b) + count(b) + t : bullet(b) + t;
   if (b.kind === 'h') return '#'.repeat(b.level) + ' ' + esc(flow(t));
   if (b.kind === 'pre') return b.prose ? esc(b.text.replace(/^[ \t]+/gm, '')) : fence(b.text, b.lang);
@@ -85,12 +94,12 @@ export function print(B, ids, { md, limit = Infinity, skip = 0, links = null } =
     } else s = piece(b, md, n || !skip ? links?.get(i) : null);
     // a quotation or a boxed note keeps its frame
     if (md && b.aside) s = s.replace(/^/gm, '> ').replace(/^> $/gm, '>');
-    s = veil + s; const tight = last && !turned && ((b.list && last.list && b.lists?.[0] === last.lists?.[0]) || (b.cells && last.table === b.table) || (!md && (last.kind === 'dt' || last.kind === 'caption'))), sep = !last ? '' : tight ? '\n' : md && b.aside && b.box === last.box && !turned ? '\n>\n' : '\n\n';
+    s = veil + (md && b.kind === 'pre' ? s : guard(s)); const tight = last && !turned && ((b.list && last.list && b.lists?.[0] === last.lists?.[0]) || (b.cells && last.table === b.table) || (!md && (last.kind === 'dt' || last.kind === 'caption'))), sep = !last ? '' : tight ? '\n' : md && b.aside && b.box === last.box && !turned ? '\n>\n' : '\n\n';
     if (out.length + sep.length + s.length > limit) {
       if (out) return { text: out, next: { at: i, skip: 0 }, shown: n };
       // the first one is cut inside, at a space, so that every call gets on
       const all = said(B[i]), end = near(all, skip, Math.max(limit - veil.length, 80)); if (end >= all.length) return { text: s, next: ids[n + 1] === undefined ? null : { at: ids[n + 1], skip: 0 }, shown: 1 };
-      return { text: veil + piece(rest(B[i], skip, end), md), next: { at: i, skip: end }, shown: 1 };
+      return { text: veil + guard(piece(rest(B[i], skip, end), md)), next: { at: i, skip: end }, shown: 1 };
     }
     out += sep + s; last = b;
   }

@@ -5,6 +5,7 @@
 //   if (r.status === 'answered') console.log(r.parts[0].passages[0].lines);
 //
 // the second argument is a question, or the same options the command line has: { view: 'outline' }, { find: 'words' },
+// { meta: 'author' }, { view: 'records' }, { question: '...', max: 500 },
 // { follow: 'k3f9z:L5', question: '...' }. what comes back is the object --json prints, with the printed form in `text`.
 // nothing here throws for a page that cannot be read: status says no_page, and usage for a call that makes no sense.
 import { read as one, readAll as several, usage } from './src/reader.js';

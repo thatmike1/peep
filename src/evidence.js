@@ -4,6 +4,7 @@ import { sentences, NEG, WORD, stem, KINDS, rivals, closed, MOST, LEAST } from '
 import { isKind, tied, phrase, entry } from './rank.js';
 import { claim, trait, vacant } from './claim.js';
 import { line, bullet } from './view.js';
+import { bareStretch, stretch, ENDS, countsHeads, doer, dayTold, holds, HOLD } from './frame.js';
 import { joined, leans, MOCK, STALE } from './unit.js';
 
 const BACK = /^(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they)|in (?:this|that|such) case|then|here|for (?:this|that)|the (?:latter|former|same|default|maximum|minimum|limit)|also|to (?:this|do this|do so)|toto|ta|ten|to|tyto|tím|tato|v tom)\b/i;
@@ -191,6 +192,8 @@ function maker(part, s, act) {
     if (/(?:er|or|ers|ors|author|architect|autor\p{L}*|tel|telka)$/iu.test(x)) return !act && w.some((_, j) => j !== i && name(j));
     let p = i - 1; while (p >= 0 && /ly$|^(?:also|first|then|later|has|had|have)$/i.test(w[p])) p--;
     // for somebody's deed: a name, then the verb itself and not the noun made of it
+    // "memberships run until": more than one of a thing, with the plain verb
+    if (p === 0 && /[^s]s$/.test(w[0]) && T.some(t => t.key === x.toLowerCase() || t.word.toLowerCase() === x.toLowerCase() + 's')) return false;
     if (act && !(p >= 0 && name(p) && /^\p{Lu}\p{Ll}/u.test(w[p]) && !/(?:[ts]ion|ment|ing|[ae]nce|al)$/i.test(x))) return false;
     if (p < 0 || BE.test(w[p]) || !/(?:ed|t|de|w|n|g|k|d|la|l|li)$/iu.test(x)) return false;
     return /^(?:he|she|they|we|I|who)$/i.test(w[p]) || !ours(p) && /\p{L}/u.test(w[p]) && !/^(?:and|or|to|the|a|an|of|in|for|not)$/i.test(w[p]); });
@@ -214,6 +217,17 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   const m = part.match(main), agent = part.who && AGENT.test(main) && sentences(main).some(s => { const g = AGENT.exec(s); return g && terms.some((t, k) => t.verb && !t.soft && part.match(g[1])[k] >= .7); });
   if (part.who && !agent && /(?:^|[.,;:(|–—]\s*|\b(?:written|authored|created|made|built|designed|developed|composed|invented|founded|started|maintained|led)\s+)[Bb]y (?:the )?\p{Lu}\p{L}+/mu.test(main)) terms.forEach((t, k) => { if (t.verb && /^(?:writ|author|creat|mak|build|design|develop|compos|invent|found)$/.test(t.key)) m[k] = Math.max(m[k], .85); });
   const r = part.match(rest), status = !part.may || STATUS.test(main) || STATUS.test(b.path.at(-1) || '') || STATUS.test(rest); if (part.may && status) terms.forEach((t, k) => { if (t.status) m[k] = Math.max(m[k], .9); });
+  // what the form of the statement settles by itself. a heading or a line that names the thing in question, and a stretch of time
+  // with it, tells when that opens and closes. "sleeps 40" counts people. "caps are compulsory" says it of whatever one does with a cap
+  const byForm = new Set();
+  if (/^(?:time|date|either)$/.test(part.kind || '') || part.yes) terms.forEach((t, k) => { if (m[k] < .9 && dayTold(t.word, main)) m[k] = .9, byForm.add(k); });
+  const things0 = terms.map((t, k) => k).filter(k => !terms[k].soft && !terms[k].byKind && !terms[k].light && !terms[k].verb && terms[k].role !== 'verb' && !ENDS.test(terms[k].key) && !ENDS.test(terms[k].word)), named = things0.length > 0 && things0.every(k => Math.max(m[k], near[k], label[k], title[k]) >= .7) && things0.some(k => Math.max(m[k], near[k], label[k]) >= .7), settled0 = ok => terms.forEach((t, k) => { if (!t.name && !t.id && !t.num && m[k] < .85 && ok(t)) m[k] = .85, byForm.add(k); });
+  if (named && /^(?:time|date|either)$/.test(part.kind || '') && stretch(main) && bareStretch(sentences(main), w => part.match(w).some((x, k) => x >= .7 && !terms[k].soft))) settled0(t => ENDS.test(t.key) || ENDS.test(t.word));
+  const room0 = holds(part.text), roomy = !!room0 && !!b.cells && ((ev.heads || []).some(h => h.cells.some((c, x) => x > 0 && room0(c || '') && /\d/.test(b.cells[x] || ''))) || b.cells.length === 2 && room0(b.cells[0]) && /\d/.test(b.cells[1])); if (roomy) settled0(t => HOLD.test(t.key));
+  if (part.count) settled0(t => countsHeads(t.key, main));
+  if (named && part.duty && sentences(main).some(x => /(?<!\p{L})(?:compulsory|mandatory|obligatory|required|must be (?:worn|carried|brought|used|shown|kept on)|povinn\p{L}*|nutn\p{L}*)(?!\p{L})/iu.test(x) && (things0.every(k => title[k] >= .7) || part.match(x).some((h, k) => h >= .7 && things0.includes(k) && title[k] < .7)))) settled0(t => /^(?:wear|bring|hav|us|carr|tak|show|own|nosit|mít|použív)/.test(t.key));
+  // "vedoucí: jana malá" says who leads
+  if (part.who) settled0(t => !t.want && doer(t.word, main));
   const has = trait(part, main); if (has === 'says') m[part.trait.at] = Math.max(m[part.trait.at], .9);
   const all = (over ? over + '\n' : '') + main + '\n' + rest;
   // "group or family": finding one is finding both
@@ -221,7 +235,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   // text that only asks is not an answer
   // a story that quotes a question still tells something
   const told0 = main.replace(/[“"„][^”"“]*(?:[”"“]|$)/gu, ' ').length > 60 ? main.replace(/\?(?=[”"“])/gu, '.') : main, asks = (told0.match(/(?<=[\p{L}\p{N})])\?(?=["”’)]?(?:\s|$|\|))/gu) || []).length; if (asks && asks > (main.match(/[.!?|](?:\s|$|\p{Lu})/gu) || []).length * .5) return Object.assign(ev, { state: 'none', score: 0, gaps: [], covered: 0, anchor: 0, usual: [] });
-  const measured = text => { if (!text) return false; const h = part.match(text); return terms.some((t, k) => (t.want || t.byKind || t.implied) && h[k] >= .7); };
+  const measured = text => { if (!text) return false; if (roomy && room0(text)) return true; const h = part.match(text); return terms.some((t, k) => (t.want || t.byKind || t.implied) && h[k] >= .7); };
   // a date in a piece of sample code dates nothing
   // and the year beside a copyright sign is that of the page
   const marked = part.kind === 'date' && /©|\(c\)|\bcopyright\b/i.test(main) && !/copyright/i.test(part.text);
@@ -233,7 +247,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
       // "Age" over a bare 45
       if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x]) || part.kind === 'money' && priced(h.cells[x])) || (x === 1 && b.cells.length === 2 && (measured(b.cells[0]) || part.kind === 'money' && priced(b.cells[0])))));
       tie = kindOk ? 1 : 0;
-    } else for (const s of (L => L.some(s => isKind(part, s)) ? L : [main])(all.split('\n').flatMap(l => sentences(l)))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
+    } else for (const s of (L => L.some(s => isKind(part, s)) ? L : [main])(all.split('\n').flatMap(l => sentences(l)))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || part.kind === 'version' && things.length > 0 && things.every(k => title[k] >= .8) && terms.some((t, k) => (t.name || t.id) && title[k] < .7 && h[k] >= .8) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
     // "when can I delete it": once something else has happened
     if (part.when && !kindOk && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(main)) kindOk = true, tie = 1;
     if (part.kind === 'reason') { tie = kindOk ? 1 : 0; if (!kindOk && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) kindOk = true, tie = 1; }
@@ -281,9 +295,13 @@ export function judge(ix, part, ev, { near, up, label, title }) {
     const mine = names.some(k => rowHit[0][k] >= .95), other = mine ? undefined : names.find(k => Math.max(...rowHit.map(h => h[k]), ...near.map(h => h[k])) < .85 && B.some(x => x.table === b.table && x !== b && !x.head && x.cells?.[0] && part.match(x.cells[0])[k] >= .95)); if (other !== undefined) return `“${terms[other].word}” is another row of this table`;
     const cols = (ks, from = 0) => over.map((_, x) => x).filter(x => x >= from && over[x] && ks.some(k => hits[x][k] >= .7)), fact = asked.filter(k => terms[k].want || terms[k].byKind || terms[k].verb || terms[k].role === 'verb');
     let at = cols(fact, 1); if (!at.length) at = cols(asked.filter(k => !rowHit[0]?.[k] || rowHit[0][k] < .7), 1);
+    // "high season", beside a column for the low one: the head that has more of the question
+    { const n = x => terms.reduce((a, t, k) => a + (!t.soft && !(rowHit[0]?.[k] >= .7) && hits[x][k] >= .7 ? hits[x][k] : 0), 0) + .2 * new Set((over[x].toLowerCase().match(/\p{L}{3,}|\d+/gu) || []).filter(w => new RegExp(`(?<![\\p{L}\\d])${w}(?![\\p{L}\\d])`, 'iu').test(part.text))).size, top = Math.max(0, ...at.map(n)); if (at.length > 1 && !part.each) at = at.filter(x => n(x) > top - .1); }
     // "Closes |": a table of facts about one thing, with nothing beside the label
     if (!at.length) return b.cells.length > 1 && asked.some(k => rowHit[0][k] >= .7) && b.cells.slice(1).every(empty) ? `“${b.cells[0]}” is left empty` : '';
     if (at.every(x => empty(b.cells[x]))) return `“${over[at[0]]}” is left empty in this row`;
+    // "an adult and a child": each of the columns that are asked for has to say something
+    const bare = asked.filter(k => !terms[k].byKind && !terms[k].light && !(rowHit[0]?.[k] >= .7)).map(k => cols([k], 1).filter(x => !asked.some(j => j !== k && hits[x][j] > hits[x][k]))).find(c => c.length && c.every(x => empty(b.cells[x]))); if (bare) return `“${over[bare[0]]}” is left empty in this row`;
     if (!part.kind || !part.strict || part.kind === 'reason' || part.kind === 'either') return '';
     const fits = x => { const v = b.cells[x], u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(over[x]), unit = u?.[1] || u?.[2] || ''; return !empty(v) && (isKind(part, v) || isKind(part, v + ' ' + unit) || isKind(part, unit + v) || /^\W*\d[\d.,–-]*\W*$/.test(v) || isKind(part, over[x] + ' ' + v)); };
     return at.some(fits) || !b.cells.some((_, x) => !at.includes(x) && fits(x)) ? '' : `“${over[at[0]]}” does not give it in this row`;
@@ -325,7 +343,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (state === 'full' && b.label && b.kind !== 'dt') { const first = s => (s.split(' > ').at(-1).trim().split(/[\s([<,:]/)[0] || '').toLowerCase(), mine0 = first(b.label), named = new Set(B.filter(x => x.kind === 'dt').map(x => first(x.text))), own = terms.findIndex(t => t.word.toLowerCase() === mine0);
     const meant = own < 0 && named.size > 2 && named.has(mine0) ? terms.find((t, k) => !t.soft && named.has(t.word.toLowerCase()) && title[k] < .7 && !b.label.toLowerCase().includes(t.word.toLowerCase()) && !b.low.includes(t.word.toLowerCase())) : null; if (meant) state = 'partial', doubts.push(`it is about “${mine0}”, not “${meant.word}”`); }
   // "how many regions": a figure somewhere in a row that also speaks of a region counts none
-  if (state === 'full' && part.count && b.cells && !part.most) { const noun = /\b(?:how many|number of)\s+(?:[\p{Ll}-]+\s+){0,3}?([\p{L}-]{3,})\s+(?:does|do|did|is|are|were|was|can|will|has|have|in|on|of|per|there)\b/iu.exec(part.text)?.[1], k = noun && !/^(?:times?|kolikrát)$/i.test(noun) ? terms.findIndex(t => t.key === stem(noun)) : -1;
+  if (state === 'full' && part.count && b.cells && !part.most && !roomy) { const noun = /\b(?:how many|number of)\s+(?:[\p{Ll}-]+\s+){0,3}?([\p{L}-]{3,})\s+(?:does|do|did|is|are|were|was|can|will|has|have|in|on|of|per|there)\b/iu.exec(part.text)?.[1], k = noun && !/^(?:times?|kolikrát)$/i.test(noun) ? terms.findIndex(t => t.key === stem(noun)) : -1;
     if (k >= 0) { const has = s => part.match(s || '')[k] >= .7, bare = c => !/[\p{Sc}%]/u.test(c) && /^\W*(?:(?:about|over|up to|approx\S*|~|≈)\s*)?\d[\d.,\s]*\+?\W*$/i.test(c) || FIGURE.test(c.trim()), heads0 = (ev.heads || []).map(h => h.cells || []), counts = c0 => { const c = c0.replace(/(?<!\p{L})(?:in|for|per|to|from|within|v|na|pro)\s+(?:one|a single|each|1|jedn\p{L}+)\s+[\p{L}-]+/giu, ' '); return [...c.matchAll(/(?<![\p{L}\p{N}.,])(?:\d[\d.,]*|\p{L}+)\s+((?:[\p{L}-]+\s+){0,2}[\p{L}-]+)/gu)].some(m => /^\d/.test(m[0]) && has(m[1])) || (FIGURE.test(c.trim().split(/\s/)[0]) && has(c)); };
       if (!b.cells.some(counts) && !b.cells.some((c, x) => bare(c) && (heads0.some(h => has(h[x])) || (x > 0 && has(b.cells[0]) && b.cells[0].split(/\s+/).length < 5)))) state = 'partial', gaps.push('a count of ' + noun); } }
   // in a table the fact is one cell: the row that is asked about, under the column that is asked about
@@ -361,7 +379,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (state === 'full') {
     const heads = b.cells && ev.heads?.length ? part.match(ev.heads.map(h => h.text).join(' | ')) : [], ctx = terms.map((t, k) => Math.max(label[k], near[k], up[k], title[k], heads[k] || 0, t.wide ? .75 : 0, over ? part.match(over)[k] : 0));
     const asked = needed.filter(k => !terms[k].light && terms[k].weight > total * .08 && Math.max(m[k], r[k], ctx[k]) >= .55 && !(terms[k].or && terms.some((x, j) => x.key === terms[k].or && Math.max(m[j], ctx[j]) >= .7)));
-    const c = claim(ix, part, ev, { asked: asked.filter(k => !(has === 'says' && k === part.trait.at) && !(terms[k].byKind && kindOk) && !(terms[k].status && status)), ctx, holds: part.kind && kindOk && !over ? s => isKind(part, s) || trait(part, s) === 'says' || (part.when && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(s)) || (part.kind === 'reason' && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) || !!b.cells : null });
+    const c = claim(ix, part, ev, { asked: asked.filter(k => !byForm.has(k) && !(has === 'says' && k === part.trait.at) && !(terms[k].byKind && kindOk) && !(terms[k].status && status)), ctx, holds: part.kind && kindOk && !over ? s => isKind(part, s) || trait(part, s) === 'says' || (part.when && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(s)) || (part.kind === 'reason' && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) || !!b.cells : null });
     if (c.missing.length || c.why) state = 'partial', gaps.push(...c.missing.map(k => terms[k].word), ...(c.why ? [c.why === 'figure' ? kindName(part) || 'the figure' : c.why] : []));
   }
   if (alien.length) state = 'none';

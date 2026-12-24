@@ -24,10 +24,20 @@ const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!
 const BOXED = /^<(?:div|aside|section|p)\b[^>]*\s(?:role\s*=\s*["']?note\b|class\s*=\s*(?:"|'|)(?:[^"'>]*[\s_-])?(?:admonition|callout|notecard|markdown-alert)(?=["'\s>_-]))/i;
 // a formula without a text of its own: its tex source when the page supplies it, else its signs. katex sets the same formula
 // once more in plain sight right after it
-const formula = (inner, before) => /katex-mathml|mjx-assistive/i.test(before) ? '' : (/<annotation\b[^>]*encoding\s*=\s*["']application\/x-tex["'][^>]*>([^]*?)<\/annotation/i.exec(inner)?.[1] || flatText(inner.replace(/<annotation(?:-xml)?\b[^]*?<\/annotation(?:-xml)?\s*>/gi, ' '))).trim();
+const formula = (inner, before) => /katex-mathml|mjx-assistive/i.test(before) ? '' : (/<annotation\b[^>]*encoding\s*=\s*["']application\/x-tex["'][^>]*>([^]*?)<\/annotation/i.exec(inner)?.[1] || mathText(inner.replace(/<annotation(?:-xml)?\b[^]*?<\/annotation(?:-xml)?\s*>/gi, ' '))).trim();
+// the signs of a formula in one line, with what stands over, under or beside kept apart: 1/2, r^2, (a + b)/(c), sqrt(x)
+export function mathText(html) {
+  const root = { tag: 'mrow', kids: [] }, open = [root]; for (const m of html.matchAll(/<(\/?)([a-z][\w:-]*)([^>]*)>|([^<]+)/gi)) { if (m[4] !== undefined) { const t = decode(m[4]).replace(/[\s\u2061-\u2064]+/g, ' ').trim(); if (t) open.at(-1).kids.push(t); continue; } const tag = m[2].toLowerCase().replace(/^.*:/, ''); if (m[1]) { const k = open.findLastIndex(x => x.tag === tag); if (k > 0) open.length = k; continue; } const n = { tag, kids: [] }; open.at(-1).kids.push(n); if (!/\/\s*$/.test(m[3])) open.push(n); }
+  const whole = s => /^(?:[\p{L}\p{N}.,]+|\([^()]*\)|sqrt\([^()]*\))$/u.test(s) ? s : `(${s})`, say = n => { if (typeof n === 'string') return n; const k = n.kids.map(say), [a = '', b = '', c = ''] = k; switch (n.tag) {
+    case 'mfrac': return `${whole(a)}/${whole(b)}`; case 'msup': return `${whole(a)}^${whole(b)}`; case 'msub': return `${whole(a)}_${whole(b)}`; case 'msubsup': return `${whole(a)}_${whole(b)}^${whole(c)}`;
+    case 'msqrt': return `sqrt(${join(k)})`; case 'mroot': return `root(${a}, ${b})`; case 'munder': return `${whole(a)}_${whole(b)}`; case 'mover': return `${whole(a)}^${whole(b)}`; case 'munderover': return `${whole(a)}_${whole(b)}^${whole(c)}`;
+    case 'mfenced': return `(${k.join(', ')})`; case 'mtr': case 'mlabeledtr': return k.join(', '); case 'mtable': return `[${k.join('; ')}]`; case 'mn': case 'mi': case 'mo': case 'mtext': case 'ms': return k.join(''); default: return join(k); } };
+  // letters and figures side by side are multiplied, and a sign stands between blanks
+  const join = k => k.filter(Boolean).join(' ').replace(/([([]) /g, '$1').replace(/ ([)\],])/g, '$1'); return say(root).replace(/\s+/g, ' ').trim();
+}
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
-  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
+  let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   const push = b => { const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
@@ -84,8 +94,8 @@ export function fromHtml(html) {
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
-    const once = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(null); } };
-    for (const c of row) { carry(); once.push(c.text, ...Array(c.span - 1).fill(null)); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
+    const once = [], starts = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(null); } };
+    for (const c of row) { carry(); starts.push(cells.length); once.push(c.text, ...Array(c.span - 1).fill(null)); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
     carry();
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
@@ -93,13 +103,13 @@ export function fromHtml(html) {
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
 const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
     if (isHead && cells.length > 1) t.named = true;
-    const b = { kind: 'tr', cells, table: t.id, head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
+    const b = { kind: 'tr', cells, starts, table: t.id, head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
   // where links lead and what pictures there are, each with the block it stands in. nothing of it is requested
   const where = () => ({ at: -1, after: blocks.length - 1, home: path.at(-1)?.at ?? -1, boxes: holds.slice(-40).filter(h => h.at === blocks.length), edge: edge > 0, main: main > 0, ...(hidden ? { hidden } : {}) }), note = (list, x) => { x = { ...x, ...where() }; list.push(x); loose.push(x); };
   function collect(tag, text, from) { const a = attrs(text);
     if (tag === 'base') { if (!base && a.href) base = a.href; return; }
-    if (tag === 'a' || tag === 'area') { if (a.href === undefined) return; const inner = tag === 'a' ? html.slice(from, Math.min(findClose(html, 'a', from), from + 6000)) : ''; note(links, { href: a.href.trim(), label: (flatText(inner) || [...inner.matchAll(/<img\b[^>]*>/gi)].map(m => attrs(m[0]).alt || '').join(' ').trim() || a['aria-label'] || a.title || a.alt || '').replace(/\s+/g, ' ').trim().slice(0, 300) }); return; }
+    if (tag === 'a' || tag === 'area') { if (a.href === undefined) return; const inner = tag === 'a' ? html.slice(from, Math.min(findClose(html, 'a', from), from + 6000)) : ''; const T = tables.at(-1), in_ = T && !T.loose && T.cell; note(links, { href: a.href.trim(), ...(tag === 'a' && !hidden ? { pos: dense(tidy((in_ ? buf.slice(T.from) : buf).replace(STRUCK, ' '))), ...(in_ ? { cell: T.row.length } : {}) } : {}), label: (flatText(inner) || [...inner.matchAll(/<img\b[^>]*>/gi)].map(m => attrs(m[0]).alt || '').join(' ').trim() || a['aria-label'] || a.title || a.alt || '').replace(/\s+/g, ' ').trim().slice(0, 300) }); return; }
     if (tag === 'source') { if (media.at(-1)?.open) media.at(-1).files.push({ src: a.src || '', type: a.type || '' }); else if (a.srcset) sources.push({ set: variants(a.srcset), type: a.type || '', when: a.media || '' }); return; }
     if (tag === 'track') { media.at(-1)?.open && media.at(-1).tracks.push({ src: a.src || '', kind: a.kind || 'subtitles', label: a.label || '', language: a.srclang || '' }); return; }
     const caption = figure && from < figure.end ? figure.text : '';
@@ -161,7 +171,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       const end = findClose(html, tag, i); if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
       if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
       if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
-      if (tag === 'math') { const alt = /\balttext="([^"]*)"/.exec(attrs)?.[1] ?? formula(html.slice(i, end), html.slice(Math.max(0, lt - 200), lt)); if (alt) buf += ' ' + alt + ' '; }
+      if (tag === 'math') { if (/<m(?:over|under|underover|multiscripts|enclose|table|phantom|longdiv|stack)\b/i.test(html.slice(i, end)) && !/\balttext="|application\/x-tex/.test(attrs + html.slice(i, end))) lossy++; const alt = /\balttext="([^"]*)"/.exec(attrs)?.[1] ?? formula(html.slice(i, end), html.slice(Math.max(0, lt - 200), lt)); if (alt) buf += ' ' + alt + ' '; }
       i = html.indexOf('>', end); i = i < 0 ? n : i + 1; continue;
     }
     if (tag === 'title') { inTitle = !close && !title; continue; }
@@ -227,7 +237,9 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   for (const x of loose) x.after = blocks.length - 1; settle(false, -1, true); for (const m of media) delete m.open;
   // a table that breaks off may lack rows as well as cells
   if (cut && blocks.length) { const z = blocks.at(-1); for (const b of blocks) if (b === z || z.table && b.table === z.table) b.torn = true; }
-  return { title, desc, blocks, scripts, nojs: tidy(nojs), base, links, media, ...(cut ? { cut } : {}) };
+  // the language it is declared in counts where the text is too short to tell
+  const tongue = /<html\b[^>]*?\slang\s*=\s*["']?([a-z]{2,3})(?![a-z])/i.exec(html.slice(0, 5000))?.[1].toLowerCase() || '';
+  return { title, desc, blocks, scripts, ...(tongue ? { tongue } : {}), nojs: tidy(nojs), base, links, media, ...(lossy ? { lossy } : {}), ...(cut ? { cut } : {}) };
   // does the file end in the middle of something? many pages leave tags open, so an open tag alone proves nothing
   function brokenOff() {
     if (torn) return torn; if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; } if (tables.length) return 'in a table';
@@ -307,7 +319,7 @@ const lineUp = (b, how, once) => (how === 'wide' ? [b.cells[0]] : how === 'head'
 // columns that are empty from top to bottom only make room between the others
 function square(rows) {
   const n = Math.max(0, ...rows.map(r => r[0].cells.length)), bare = Array.from({ length: n }, (_, x) => x).filter(x => rows.every(([b]) => !b.cells[x])); if (!bare.length || rows.length < 2) return;
-  for (const r of rows) { const keep = (_, x) => !bare.includes(x); r[0].cells = r[0].cells.filter(keep); r[0].text = lineUp(r[0], r[1], r[2].filter(keep)); }
+  for (const r of rows) { const keep = (_, x) => !bare.includes(x); r[0].cells = r[0].cells.filter(keep); r[0].starts = r[0].starts?.map(s => s - bare.filter(x => x < s).length); r[0].text = lineUp(r[0], r[1], r[2].filter(keep)); }
 }
 const langIn = a => (/\b(?:language|lang|highlight-source|brush:)[-\s]?([a-z][\w+#-]{0,14})/i.exec(/class\s*=\s*["']([^"']*)/i.exec(a)?.[1] || '')?.[1] || '').toLowerCase();
 function findClose(html, tag, from) {
@@ -371,7 +383,7 @@ export function fromPlain(text, pdf) {
   const blocks = []; let head = [], colon = '';
   text = text.replace(/\r/g, '');
   // markdown keeps its headings, code and bullets
-  if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} )/m.test(text)) return fromMarkdown(text);
+  if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
   // a form feed ends a page
   const paged = text.includes('\f'); let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
@@ -390,7 +402,9 @@ export function fromPlain(text, pdf) {
     blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay });
   }
   count(); homes(blocks);
-  return { title: blocks[0]?.text.slice(0, 120) || '', desc: '', blocks, scripts: [], ...written(blocks) };
+  // the first line is a title when it stands over something. a text of one line has none
+  const first = blocks[0], titled = first && (first.kind === 'h' || blocks.length > 1 && first.text.length < 90 && !/[.!?…:;,]$/.test(first.text));
+  return { title: titled ? first.text.slice(0, 120) : '', desc: '', blocks, scripts: [], ...written(blocks) };
 }
 
 // what kind of reply is this? a refusal ends the visit, an empty shell is the only thing worth opening a browser for.
@@ -438,7 +452,8 @@ function fromMarkdown(text) {
   const blocks = [], path = []; let buf = [], list = 0, ids = 0, title = '';
   // markdown may carry html of its own
   const bare = t => decode(t.replace(/<\/?[a-z][^>]*>/gi, ' ')).replace(/^(?:>\s?)+/, '').replace(/[ \t]+/g, ' ').trim();
-  const push = b => { if (b.kind !== 'pre') { if (/\]\(|:\/\//.test(b.text)) b.source = b.text; b.text = bare(b.text); } if (b.text) blocks.push({ path: path.map(p => p.text), link: 0, main: true, ...b }); };
+  // "[^1]" points at the line that opens with "[^1]:"
+  const push = b => { if (b.kind !== 'pre' && b.text.includes('[^')) { const own = /^\[\^([^\]\s]+)\]:\s*/.exec(b.text); if (own) { b.ids = ['fn:' + own[1]]; } const to = [...b.text.slice(own?.[0].length || 0).matchAll(/\[\^([^\]\s]+)\]/g)].map(m => 'fn:' + m[1]); if (to.length) b.notes = to; } if (b.kind !== 'pre') { if (/\]\(|:\/\//.test(b.text)) b.source = b.text; b.text = bare(b.text); } if (b.text) blocks.push({ path: path.map(p => p.text), link: 0, main: true, ...b }); };
   const flush = () => { const t = buf.join(' ').replace(/\s+/g, ' ').trim(); buf = []; if (t) push({ kind: 'p', text: t }); };
   // how far an item is set in says which one it belongs to
   const deep = [], nest = l => { const at = /^\s*/.exec(l.replace(/\t/g, '    '))[0].length, n = /^\s*(\d+)[.)]/.exec(l)?.[1]; while (deep.length && deep.at(-1).at >= at) deep.pop(); const up = deep.at(-1); deep.push({ at, i: blocks.length }); return { lists: [list, ...deep.slice(1).map((_, d) => list + '.' + (d + 1))], ...(deep.length > 1 ? { depth: deep.length - 1, parent: up.i } : {}), ...(n ? { n: +n } : {}) }; };
@@ -449,6 +464,7 @@ function fromMarkdown(text) {
     if (h) { flush(); list = 0; const level = h[1].length; while (path.length && path.at(-1).level >= level) path.pop(); push({ kind: 'h', level, text: h[2], path: path.map(p => p.text) }); path.push({ level, text: bare(h[2]).slice(0, 140) }); title ||= bare(h[2]); continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { flush(); const table = 'm' + ++ids, from = i; while (/^\s*\|.*\|\s*$/.test(L[i + 1] || '')) i++; for (let j = from; j <= i; j++) { const cells = L[j].trim().slice(1, -1).split('|').map(c => c.trim()); if (cells.every(c => /^:?-+:?$/.test(c))) continue; push({ kind: 'tr', cells, text: cells.join(' | '), table, head: j === from }); } continue; }
     if (li) { flush(); list ||= ++ids; let t = li[1]; while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1])) t += ' ' + L[++i].trim(); push({ kind: 'li', text: t, list, ...nest(l) }); continue; }
+    if (/^\[\^[^\]\s]+\]:/.test(l)) { flush(); list = 0; buf.push(l); while (/^\s{2,}\S/.test(L[i + 1] || '') || L[i + 1]?.trim() && !/^(?:\[\^|#|\s*(?:[-*+]|\d+[.)])\s|\s*[|`~])/.test(L[i + 1])) buf.push(L[++i]); flush(); continue; }
     if (!l.trim()) { flush(); if (!/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1] || '')) list = 0; } else buf.push(l);
   }
   flush(); nameTerms(blocks); homes(blocks);

@@ -1,4 +1,5 @@
 // reads the question: its parts, the words that carry each part, and what kind of answer would settle it.
+import { plainly, loosen } from './frame.js';
 import { request, roles, clause, isVerb } from './core.js';
 import { WORD, stem, NEG, IRREGULAR, closed, unitOf, MOST, LEAST } from './lex.js';
 
@@ -42,13 +43,14 @@ function kindOf(q) {
   const inner = /^\s*(?:(?:at|in|for|about|to|by|from|and|also)\s+)*(?:what|which|who|whose|where|why|does|do|is|are|can|will)\b/i.test(q), m = s => (!inner || !/^\\b\(?how|\bhow/.test(s)) && new RegExp(s, 'iu').test(q);
   // "do i need a phone number" does not ask for one
   const yes = /^\s*(?:do|does|did|is|are|was|were|can|could|must|should|will|has|have|je|jsou|lze|musím|můžu)\s/iu.test(q); if (yes) return { kind: null };
-  const phone = (/\bphone(?: number)?\b/i.test(q) && /number|call/i.test(q)) || /telefonní číslo|jaký je telefon|na jakém (?:telefonu|čísle)/iu.test(q); if (phone) return { kind: 'phone', strict: true };
+  const phone = (/\bphone(?: number)?\b/i.test(q) && /number|call/i.test(q)) || /^\s*(?:what|which) number (?:do|does|should|can|must) \p{L}+ (?:call|ring|dial|phone)(?!\p{L})|telefonní číslo|jaký je telefon|na jak(?:ém|é) (?:telefonu|čísl[eo])/iu.test(q); if (phone) return { kind: 'phone', strict: true };
   if (/\be-?mail address\b/i.test(q)) return { kind: 'email', strict: true };
   if (m('\\b(how (much|heavy)\\b.*\\bweigh|kolik\\b.*\\bváž|how heavy)')) return { kind: 'weight', strict: true };
-  if (m('\\bhow much\\b.*\\b(costs?|pay|charged?|price)\\b|\\bhow (?:much|expensive) (?:is|are|does it|would|will)\\b(?!.*\\b(?:included|allowed|used)\\b)|\\bkolik\\b.*(?:stoj|stát|stál)')) return { kind: 'money', strict: true };
+  if (m('\\bhow much\\b.*\\b(costs?|pay|charged?|price)\\b|\\bhow (?:much|expensive) (?:is|are|does it|would|will)\\b(?!.*\\b(?:included|allowed|used)\\b)|\\bkolik\\b.*(?:stoj|stát|stál|(?<!\\p{L})(?:za)?plat(?:í|ím|íme|it)(?!\\p{L}))')) return { kind: 'money', strict: true };
   if (/\bhow much\b.*\b(?:sell|sold|go|went|fetch|auctioned)\b(?:\s+(?:at auction|for))?\W*$/i.test(q)) return { kind: 'money', strict: true };
   if (/^\s*(?:on |by |until |since )?(?:what|which) (?:week ?)?days?\b(?! (?:hours|rate|ticket|pass|trips?|price))/i.test(q) && !/\bopen\b/i.test(q)) return { kind: 'date', strict: true, attr: 'day' };
   if (/\b(?:opening|business|office|visiting|working|service|check-in|trading) (?:hours|times?)\b|\bwhat hours\b|\bod kolika\b|\bdo kolika\b|otevírací dob|^\s*(?:when|what days?)\b.*\bopen\b|(?<!\p{L})kdy\b.*otev(?:ř|ír)/iu.test(q)) return { kind: 'either', of: ['time', 'date'], strict: true, attr: 'hour' };
+  if (/(?<!\p{L})(?:order|basket|cart|purchase) (?:value|amount|total|sum)(?!\p{L})/iu.test(q) && /^\s*(?:\p{L}+\s+)?(?:what|which)(?!\p{L})/iu.test(q)) return { kind: 'money', strict: true };
   if (/\bwhat time\b|\bv kolik\b/i.test(q)) return { kind: 'time', strict: true, attr: 'tim' };
   if (/\bhow much (?:extra|more) (?:is|does|do|would|will|did)\b(?!.*\b(?:memory|space|time|storage|weight|data|traffic)\b)/i.test(q)) return { kind: 'money', strict: true };
   // "jak vysokou zálohu": how much, not how tall
@@ -169,7 +171,7 @@ function part(q, inherited) {
   // the words right after "how many" or "what" are what gets counted or named
   const m = /\b(?:how many|how much|what|which|kolik|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)\s+(?:(?:is|are|was|were|will)\s+)?(?:(?:the|a|an|be|its)\s+)*((?:[\p{L}\p{N}_-]+\s*){1,4})/iu.exec(q);
   for (const w of (m?.[1] || '').match(WORD) || []) { if (/^(of|for|in|on|to|from|does|do|is|are|was|were|will|can|should|did|if|when|with|at|by|a|an|the)$/i.test(w)) break; attrs.add(stem(w)); }
-  for (const t of terms) t.want = attrs.has(t.key) || t.key === k.attr;
+  for (const t of terms) t.want = attrs.has(t.key) || t.key === k.attr; loosen(q, terms);
   // "the maximum number of bitcoins" asks about bitcoins
   if (/\b(?:number|amount|total|count|maximum|minimum|size)\s+of\s+(?:the\s+)?([\p{L}-]+)/iu.test(q)) { const x = stem(RegExp.$1); for (const t of terms) if (t.key === x) t.want = true; }
   // "which pip command installs it", "what multipliers does step 3 show": the noun names the sort of answer. a page that gives
@@ -192,7 +194,7 @@ function part(q, inherited) {
   if (idea && !terms.some(t => t.key === stem(idea) || (k.kind === 'weight' && /^weigh/.test(t.key)))) terms.push({ word: idea, key: stem(idea), w: .45, soft: true, implied: true, want: !attrs.size });
   // the word that asks how much of it is answered by the figure
   if (k.kind) for (const t of terms) if (t.opt === 'measure' || (k.kind === 'duration' && /^(?:period|interval|timefram|timespan|window)$/.test(t.key)) || (k.kind === 'reason' && t.key === 'reason')) t.byKind = true;
-  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(dat|when|day|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
+  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|pric|fee|charg|pay|pai|rat|zaplat|plat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(dat|when|day|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
   // "version 4.2" may stand on the page as 4.2
   for (const t of terms) if (/^(?:version|release|verze?)$/i.test(t.word) && new RegExp(t.word + '\\s+v?\\d+\\.\\d', 'i').test(q)) t.soft = true;
   if (verb) for (const t of terms) if (verb.test(t.key)) t.byKind = true;
@@ -234,7 +236,8 @@ function each(q) {
   if (right.length === 1 && left.length > 1 && isVerb(left.at(-1)) && isVerb(right[0])) { const lead = [...l, ...left.slice(0, -1)]; return { phrase: (left.at(-1) + m[0] + right[0]).toLowerCase().trim(), texts: [left.at(-1), right[0]].map(v => ({ text: [...lead, v, ...r].join(' '), tail: [] })) }; }
   const items = [left]; while (/,$/.test(l.at(-1) || '')) { const x = [l.pop().replace(/,$/, '')]; while (l.length && x.length < left.length && !EDGE.test(l.at(-1)) && !/,$/.test(l.at(-1))) x.unshift(l.pop()); items.unshift(x); if (items.length > 4) return null; }
   // the words after the last one belong to all of them
-  const tail = right.length > left.length && left.length === 1 ? right.slice(1) : [];
+  // "Cedar and Cedar Plus" are two names, and "Plus" belongs to the second one alone
+  const tail = right.length > left.length && left.length === 1 && right[0].toLowerCase() !== left[0].toLowerCase() ? right.slice(1) : [];
   const say = x => [...l, ...x, ...r].join(' ');
   return { phrase: (left.join(' ') + m[0] + right.slice(0, right.length - tail.length || 1).join(' ')).toLowerCase().trim(), texts: [...items.map(x => ({ text: say([...x, ...tail]), tail })), { text: say(right), tail }] };
 }
@@ -242,6 +245,7 @@ function each(q) {
 const FLUFF = /^(?:main|key|major|big|biggest|real|practical|essential|basic|core|fundamental|important|exact|hlavní|zásadní)$/i;
 const mainly = ts => ts.filter(t => (t.name || t.id) && !t.soft);
 export function parseQuestion(question) {
+  question = plainly(question);
   const { ask, side } = request(question), parts = []; let q = ask;
   // "where and how do I return it" is two questions, and so is "who made it, and when?"
   q = q.replace(new RegExp(`^\\s*(${QW})\\s*(?:,|and|or|&|a|nebo)\\s+(?:and\\s+)?(${QW})\\s+(.*?)[?.]*$`, 'iu'), (m, a, b, rest) => /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(b) || /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(a) ? m : `${a} ${rest}\u2060? ${b} ${rest}\u2060?`);

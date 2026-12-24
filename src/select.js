@@ -7,7 +7,7 @@ const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input'
 // what a start tag closes by itself, up to the element that holds it
 const CELL = ['td', 'th'], ROW = ['tr', ...CELL], PART = ['thead', 'tbody', 'tfoot', 'caption', 'colgroup', ...ROW], ENDS = { li: [['li'], ['ul', 'ol', 'menu']], dt: [['dt', 'dd'], ['dl']], dd: [['dt', 'dd'], ['dl']], td: [CELL, ['table']], th: [CELL, ['table']], tr: [ROW, ['table']], tbody: [PART, ['table']], thead: [PART, ['table']], tfoot: [PART, ['table']], option: [['option'], ['select', 'datalist']], optgroup: [['option', 'optgroup'], ['select']] };
 const ENDS_P = new Set(['address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'main', 'menu', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul']);
-function elements(html) {
+export function elements(html) {
   const all = [], open = [], shut = (k, at) => { while (open.length > k) { const e = open.pop(); e.inside = e.end = at; } }, re = /<!--[^]*?(?:-->|$)|<(\/?)([a-zA-Z][\w:-]*)((?:=\s*"[^"]*"|=\s*'[^']*'|[^>])*)>/g;
   for (let m; (m = re.exec(html));) { if (!m[2]) continue; const tag = m[2].toLowerCase(), at = m.index, past = re.lastIndex;
     if (m[1]) { const k = open.findLastIndex(e => e.tag === tag), wall = open.findLastIndex(e => e.tag === 'table' || e.tag === 'template'); if (k < 0 || k < wall && !/^(?:table|template|body|html)$/.test(tag)) continue; shut(k + 1, at); const e = open.pop(); e.inside = at; e.end = past; continue; }
