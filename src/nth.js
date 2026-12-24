@@ -1,7 +1,7 @@
 // "the last field under contact details", "what comes after unpacking the archive": the place in a run of things is the answer. the
 // page shows its things in order and numbers few of them, so the run is counted here, the whole of it, and what does not exist is
 // told as such: a form of three fields has no fourth
-import { WORD, stem } from './lex.js';
+import { WORD, stem, sentences } from './lex.js';
 import { isVerb } from './core.js';
 
 const NTH = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'], CZ = ['první', 'druh', 'třetí', 'čtvrt', 'pát', 'šest', 'sedm', 'osm', 'devát', 'desát'];
@@ -39,6 +39,21 @@ function runs(B, sort) {
     // step 1 under one heading and step 2 under the next: they go on by their numbers, and what comes after the last of them is not known
     const chain = [], spots = B.map((b, i) => i).filter(i => !B[i].hidden && !B[i].data && !B[i].edge && B[i].kind !== 'li' && numbered(B[i])); for (const i of spots) if (!chain.length || numbered(B[i]) > numbered(B[chain.at(-1)])) chain.push(i); return chain.length > 1 ? [{ at: chain, names: [''], told: true, apart: spots.length > chain.length || numbered(B[chain[0]]) !== 1 ? 'twice' : 'once' }] : []; } return all;
 }
+// "1. open it. 2. take out the tray", all of it in one paragraph, or "first open it. then take out the tray": sentences that carry their
+// place. with numbers they are as good as a list, with words it is only likely where one step ends
+const TOLD = /^\W*(?:(?:first(?:ly)?|to (?:start|begin)|start by|begin by|nejprve|nejdřív\p{L}*|(second(?:ly)?|third(?:ly)?|then|next|after that|afterwards|finally|lastly|last|potom|pak|dále|nakonec))(?!\p{L}))/iu;
+function inline(B) {
+  const seen = b => !b.hidden && !b.data && !b.edge && b.kind !== 'h' && !b.cells && (b.kind !== 'pre' || b.prose), out = [];
+  B.forEach((b, i) => { if (!seen(b)) return; const M = [...b.text.matchAll(/(?<=^|[.;:!?]\s+|\s)(?:(?:step|krok)\s+)?\(?(\d{1,2})[.):]\s+(?=[\p{L}"“„])/giu)]; let run = []; for (const m of M) if (+m[1] === run.length + 1) run.push(m); else if (+m[1] === 1) { if (run.length > 1) break; run = [m]; } if (run.length < 2) return;
+    out.push({ i, names: [b.label || b.path.at(-1) || '', b.path.join('\n')], T: run.map((m, k) => ({ i, text: b.text.slice(m.index, run[k + 1]?.index).trim() })) }); });
+  if (out.length) return out; let run = null; const end = () => { if (run?.T.length > 1) out.push(run); run = null; };
+  B.forEach((b, i) => { if (!seen(b) || b.kind === 'li' && b.n) return end(); if (run && b.under !== run.under) end(); for (const s of sentences(b.text)) { const m = TOLD.exec(s); if (m && !m[1]) { end(); run = { i, under: b.under, words: true, names: [b.label || b.path.at(-1) || '', b.path.join('\n')], T: [{ i, text: s }] }; } else if (m && run) run.T.push({ i, text: s }); } }); end(); return out;
+}
+function spoken(ix, part, n, name) {
+  const { B } = ix, L = named(ix, part, inline(B), name, true); if (!L.length) return null; const fit = L.filter(r => r.T[place(r.T, n)]); if (!fit.length) return { none: `${quote(L[0].names[0] || ix.title)} has ${L[0].T.length} steps` }; if (fit.length > 4) return null;
+  const k = place(fit[0].T, n), at = fit[0].T[k].i, show = [...new Set(fit.flatMap(r => { const i = r.T[place(r.T, n)].i; return [headOf(B, i), i]; }))].filter(i => i >= 0).sort((a, b) => a - b), doubt = fit.length > 1 ? `there are ${fit.length} lists of steps, each with its own` : fit[0].words ? 'the page tells its steps in words and numbers none, so where one ends is a guess' : ''; if (doubt) return { at, show, doubt };
+  return { at, show, says: `${quote(fit[0].T[k].text)} is ${n < 0 ? 'the last, ' : ''}${k + 1} of ${fit[0].T.length} under ${quote(fit[0].names[0] || ix.title)}`, n: k + 1, of: fit[0].T.length };
+}
 // the runs that go by the asked name. the nearest name that holds all of its words counts most
 function named(ix, part, list, name, wide = false) {
   const words = (name.replace(GROUP, ' ').match(WORD) || []).filter(w => w.length > 1 && !/^(?:the|of|in|on|under|and|for|to|my|our|your)$/i.test(w)); if (!words.length) return list;
@@ -61,12 +76,14 @@ export function position(ix, part) {
     // "the first step is to call the office": the page says it in so many words
     const told = B.map((b, i) => i).filter(i => !B[i].hidden && B[i].kind !== 'h' && new RegExp(`(?<!\\p{L})${m[1]}\\s+(?:\\p{L}+\\s+)?${noun}(?!\\p{L})`, 'iu').test(B[i].text));
     if (told.length) { const is = told.filter(i => new RegExp(`(?<!\\p{L})(?:the|its|your)\\s+${m[1]}\\s+${noun}\\s+(?:is|was|:)`, 'iu').test(B[i].text)); return told.length === 1 && is.length === 1 && !m[2] && !content(m[4] || '') ? { at: is[0], show: is } : null; }
-    let list = runs(B, sort); if (!list.length && sort !== 'item') { list = runs(B, 'item'); if (sort === 'step') list = list.filter(r => !B[r.at[0]].option); if (sort === 'field' && (list = list.filter(r => r.names.some(x => FIELDS.test(x)))).length === 0) return { none: 'the page shows no form with fields to fill in' }; } if (!list.length) { if (/^(?:step|field|row)$/.test(sort)) part.unplaced = `the page shows no ${sort}s that could be counted`; return null; }
+    let list = runs(B, sort); if (!list.length && sort === 'step') { const x = m[2] ? null : spoken(ix, part, n, m[4] || ''); if (x) return x; }
+    if (!list.length && sort !== 'item') { list = runs(B, 'item'); if (sort === 'step') list = list.filter(r => !B[r.at[0]].option); if (sort === 'field' && (list = list.filter(r => r.names.some(x => FIELDS.test(x)))).length === 0) return { none: 'the page shows no form with fields to fill in' }; } if (!list.length) { if (/^(?:step|field|row)$/.test(sort)) part.unplaced = `the page shows no ${sort}s that could be counted`; return null; }
     const type = sort === 'field' && TYPES.find(([k, re]) => (re.test(m[2] || '') || re.test(noun)) && (k !== 'number' && k !== 'date' || list.some(r => r.at.some(i => (i.as || B[i].control) === k))))?.[0]; if (type) list = list.map(r => ({ ...r, at: r.at.filter(i => (i.as || B[i].control) === type) }));
     // "the second name field": what is counted has a name of its own, and that is another run
     if (m[2] && !type && !/^(?:form|input|list|table|numbered|bullet|menu)$/.test(m[2])) { const own = named(ix, part, list, m[2]); if (!own.length) return null; list = own; }
     if (sort === 'part' && !OF_PAGE(m[4] || '')) return null; const mine = named(ix, part, list, sort === 'part' ? '' : m[4] || '', sort === 'step' || sort === 'field'); if (!mine.length) return null; // the form as a whole, however many parts it is set in
-    if (mine.length > 1 && sort === 'field' && /^(?:the |this )?(?:whole |entire )?(?:form|page)$/i.test(m[4] || '')) mine.splice(0, mine.length, { at: mine.flatMap(r => r.at), names: [ix.title] }); if (type && mine.length > 1) mine.splice(0, mine.length, ...mine.filter(r => r.at.length)); if (!mine.length) return { none: `the form has no ${m[2] ? m[2] + ' ' : ''}${noun}` }; if (mine.length > 1) return { many: mine.length, what: noun };
+    if (mine.length > 1 && sort === 'field' && /^(?:the |this )?(?:whole |entire )?(?:form|page)$/i.test(m[4] || '')) mine.splice(0, mine.length, { at: mine.flatMap(r => r.at), names: [ix.title] }); if (type && mine.length > 1) mine.splice(0, mine.length, ...mine.filter(r => r.at.length)); if (!mine.length) return { none: `the form has no ${m[2] ? m[2] + ' ' : ''}${noun}` }; // "the second step", and there are two lists that have one: both are given, and the question has to say which
+    if (mine.length > 1) { const has = mine.map(r => [r, r.at.filter(i => !i.as)]).map(([r, at]) => [r, at, place(at, n)]).filter(([, at, k]) => at[k] !== undefined); if (!has.length) return { none: `the page has ${mine.length} lists of ${noun.replace(/s$/, '')}s, and none has that many` }; if (has.length > 5) return { many: mine.length, what: noun }; const show = [...new Set(has.flatMap(([, at, k]) => [headOf(B, at[k]), at[k]]).filter(i => i >= 0))].sort((a, b) => a - b), of = has.map(([r]) => quote(r.names.find(Boolean) || ix.title)); return { at: has[0][1][has[0][2]], show, all: has.map(([, at, k]) => at[k]), doubt: has.length > 1 ? `the page has ${mine.length} lists of ${noun.replace(/s$/, '')}s, under ${[...new Set(of)].join(' and ')}, and the question does not say which` : `only one of ${mine.length} lists has that many, the one under ${of[0]}` }; }
     const run = mine[0].at, own = n >= 0 && run.every((i, j) => B[i] && numbered(B[i]) !== undefined && (!j || numbered(B[i]) > numbered(B[run[j - 1]]))) ? run.map(i => numbered(B[i])) : null, said = own && own.indexOf(n + 1), k = own && said >= 0 ? said : place(run, n), over = mine[0].names.find(Boolean) || ix.title; if (run[k] === undefined) return { none: `${quote(over)} has ${run.length} ${noun.replace(/s$/, '')}${run.length === 1 ? '' : 's'}` };
     // what has no name on the page is told as such, never the next one in its place
     const real = run.filter(i => !i.as), lone = run.length - real.length; if (run[k].as) { const near = real.filter(i => Math.abs(run.indexOf(i) - k) < 2); return near.length ? { at: near[0], show: near, doubt: `the ${w} ${noun} has no name on the page, these are the ones beside it` } : { none: `the ${w} ${noun} has no name on the page` }; }

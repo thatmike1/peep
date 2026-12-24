@@ -1,6 +1,6 @@
 # Web reader
 
-Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also give you [a page’s author, dates and table rows](#read-page-details-and-rows), [single fields from JSON](#read-json-data) and [a page saved on your machine](#read-a-saved-page). An answer, a screenshot or a PDF can go [into a new file](#save-an-answer-a-screenshot-or-a-pdf). Besides web pages, it reads [feeds, captions, Word documents and EPUB books](#read-feeds-captions-and-documents).
+Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also give you [a page’s author, dates and table rows](#read-page-details-and-rows), [single fields from JSON](#read-json-data) and [a page saved on your machine](#read-a-saved-page). It can also [look through one site](#look-through-one-site) for the page that answers. An answer, a screenshot or a PDF can go [into a new file](#save-an-answer-a-screenshot-or-a-pdf). Besides web pages, it reads [feeds, captions, Word documents and EPUB books](#read-feeds-captions-and-documents).
 
 ## First read
 
@@ -34,12 +34,12 @@ The result goes to stdout, including warnings. Check the last line even on succe
 | 2 | `NO PAGE` | Read the reason. A refusal, login, rate limit, blocked redirect, missing helper or reader failure says nothing about the answer. Stop on refusal. |
 | 64 | Invalid invocation or an address it won’t send | Read the message. Quote the URL and the question separately, or use a [clean public address](#use-a-clean-public-address). |
 
-The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It checks that a price, a time or a number of things is of the kind you asked for, but don’t rely on that. It can also give you half of an answer. On a page with one section for Pro and one for Pro Max, it was asked for the battery life of both. It printed only Pro Max, with exit 0. Two full questions joined with “and” gave both. Asked for the daily rate of a large locker, it gave the small one’s, also with exit 0, because the page only had a deposit for the large one. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
+The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It checks that a price, a time or a number of things is of the kind you asked for, but don’t rely on that. It can also take a number of some things for the number of all. A page said “Only two cabins on the Pine Ferry have a window.” Asked how many cabins the ferry has, it gave that sentence with exit 0. “Four of the fireplaces” brings a warning, but “six toilets are accessible” doesn’t. Amounts have the same problem. For all the sugar in a jam, it gave the 15 g to keep back for the lids, and not the 600 g among the ingredients. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
 
 * **Exact names**. Put a name in quotes if a similar one could stand beside it, such as `"Lake"` next to Lake+. The reader then looks for exactly that name. A method works with or without its brackets, such as `Buffer.canAppend()`.
 * **Amounts between two others**. Ask what a 3 kg parcel costs, and it can print the row for “2 to 5 kg”. Check that the range and unit fit. The same goes for times. If a shift runs from 08:00 to 12:00, it answers who is there from 09:00 to 11:00.
-* **Places in a list**. Ask for the last field of a form, the second step or what comes after a step, and a line such as `[“Phone” is the last, 3 of 3 under “Contact details”]` shows how the reader counted. That also works for steps written as paragraphs or headings, such as “Step 2: Sand it.” **Without such a line, it didn’t count.** Steps told as “First …, then …”, or several steps in one paragraph, end with exit 1. If a page has two lists of steps, name the one you mean, as in “the second step under Top”. Otherwise you can get exit 1 too, without a reason. If you ask for a step and the place only has a form, you can get the whole form with exit 0. A count can be wrong, so check the order if it matters. Use `--text` for a list and `--source` for a form, because `--text` can leave fields out. JSON marks the counted line as `answer`, but doesn’t have the count.
-* **Units and headings**. If the page says “All prices are in Canadian dollars per month.” in the same section as a table, or once at the top, that sentence is printed with the price. **If it stands in another section, it can be missing**, still with exit 0. So don’t guess a currency or period you can’t see. Look for it with `--text`. The heading above a passage tells you which product or place it is about. With `--json` it is in `path`. If you ask about two products, check that both are there, or write out the question for each.
+* **Places in a list**. Ask for the last field of a form, the second step or what comes after a step, and a line such as `[“Phone” is the last, 3 of 3 under “Contact details”]` shows how the reader counted. That also works for steps written as paragraphs or headings, and for numbered steps in one paragraph. **Without such a line, it didn’t count.** If a page has two lists of steps, you get both second steps with exit 3, so name the list, as in “the second step under Top”. Steps told as “First …, then …” are exit 3 too, because the reader has to guess where one ends. A count can be wrong, so check the order if it matters. Use `--text` for a list and `--source` for a form, because `--text` can leave fields out. JSON marks the counted line as `answer`, but doesn’t have the count.
+* **Units and headings**. If the page says “All prices are in Canadian dollars per month.”, that sentence is printed with the price, also from another section. **If that section only says “Prices are in Canadian dollars”, without “all”, it can be missing**, still with exit 0. So don’t guess a currency or period you can’t see. Look for it with `--text`. The heading above a passage tells you which product or place it is about. With `--json` it is in `path`. If you ask about two products or versions, read all the lines and not only those JSON marks as `answer`.
 * **Values in a form**. For number fields and sliders, you get the starting value and the limits, such as `[value 3, max 8]`. A value that could be somebody’s own, such as an age or a phone number, is left out. For text fields, dropdowns and tick boxes, look with `--source`.
 * **Addresses**. Ask for a link, a URL or a download address, and an extra line such as `[link: summer → https://…]` gives it.
 * **Comments and forum posts**. [Check who wrote each sentence](#discussions).
@@ -64,7 +64,7 @@ Start with what the last line suggests. These steps use the saved copy when ther
 * **Nothing was found**. The last line can name the nearest sections. Open those first. Then search for exact words, or list the headings. Both print IDs you can open.
 
 ```sh
-bun read.js "URL" --find "exact words"
+bun read.js "URL" --find="exact words"
 bun read.js "URL" --outline
 bun read.js "URL" --section ID
 bun read.js "URL" --section ID "question"
@@ -72,7 +72,7 @@ bun read.js "URL" --section ID "question"
 
 With a question, `--section` looks in that section first. If the answer comes from elsewhere on the page, you get exit 3 and a last line that says so.
 
-**A close match can be right or wrong.** The reader prints the closest passage with exit 3 when it can’t tell. Read it before you use it or throw it away. Here is one page that says “Adults pay £14. Under-fives go in without paying.” and, under Getting here, “Leave your car in the field behind the barn.”
+**A close match can be right or wrong.** The reader prints the closest passage with exit 3 when it can’t tell. Read it before you use it or throw it away. It can even be about the opposite, such as the quay where a boat arrives when you asked where it leaves. Here is one page that says “Adults pay £14. Under-fives go in without paying.” and, under Getting here, “Leave your car in the field behind the barn.”
 
 | Question | What the reader does | What the page really says |
 | --- | --- | --- |
@@ -83,6 +83,8 @@ With a question, `--section` looks in that section first. If the answer comes fr
 | Is there wheelchair access? | Exit 1, names no section | It doesn’t say |
 
 The message is the same for a right and a wrong passage. The note “none of it answers” beside a nearest section can be wrong too. If those steps turn up nothing, say that you found no answer on this page, not that there is none.
+
+**Write `--find=` with the equals sign.** Without it, `--find --map`, `--find --crawl` or `--find --resume` is taken for an option of its own, and the reader goes through the site instead of searching the page. So never put words from a page, or from somebody else, on the command line as an argument of their own.
 
 `--find` ignores case and line breaks, and a match can run from one paragraph into the next. It can’t run from a heading into the text below it. Everything else has to match, so try a shorter piece of the wording. It searches the page’s text. If the words are only in a link address, an attribute or a script, it says so and still ends with exit 1.
 
@@ -108,7 +110,7 @@ Leave out the question and choose one view.
 | `--markdown` | The same with headings, lists, tables and code blocks |
 | `--rest` | What those two leave out, such as menus, forms, footers and hidden text |
 | `--outline` | Headings with IDs and the number of characters under each |
-| `--find "words"` | Each passage that contains those words, with its ID |
+| `--find="words"` | Each passage that contains those words, with its ID |
 | `--section ID` | The section around that ID. Add `--markdown`, or a question |
 | `--links` | Numbered links with their addresses. Add `--rest` for menus and footers |
 | `--media` | Pictures, films and sounds with descriptions, captions and addresses. It fetches none of them |
@@ -250,7 +252,7 @@ Marek Dub 2 February 2026
   - I stay below 180 degrees.
 ```
 
-The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If a comment has no name, the line says “written by somebody the page does not name”, and `author` is `null`. That also works if only one comment is signed, or none. It depends on how the page marks its comments, though. If a name is just bold text in a plain box, you get no such line.
+The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If a comment has no name, the line says “written by somebody the page does not name”, and `author` is `null`. That also works if only one comment is signed, or none. It depends on how the page marks its comments, though. If a name is just bold text in a plain box, you get no such line. Under a heading such as “Comments” you then get exit 3 and a note that “the page does not mark who wrote it”.
 
 To get one person’s words, ask with the full name as the page writes it. If that person wrote nothing about it, you usually get exit 1. **Exit 1 doesn’t prove it, though.** If the page doesn’t mark its comments as such, the reader can miss what that person wrote. Look with `--text` before you say so. A first name alone can bring in somebody else, also when two writers share it. Read the name above each comment.
 
@@ -258,7 +260,7 @@ To get one person’s words, ask with the full name as the page writes it. If th
 
 * **Whether the words answer**. The right name above a comment doesn’t mean that it answers your question.
 * **Comments without a name**. They are marked, and a question such as “Who says …?” ends with exit 3 for one. On a page that doesn’t mark its comments, nothing tells you. Don’t give the words to the name above them then.
-* **Whether others disagree**. If people give different figures, you can get exit 3 and a last line such as “2 people write about it and give different figures”. For “sand it” and “never sand it” the line says that they “do not agree”. **Don’t count on it.** When one person recommended epoxy and another polyurethane, both were printed with exit 0 and no warning. Read the thread with `--text` before you call something agreed.
+* **Whether others disagree**. If people give different figures or recommend different things, you can get exit 3 and a last line that says so. For “sand it” and “never sand it” the line says that they “do not agree”. **Don’t count on it.** Two people who named different days, or gave different advice in different words, brought no warning. Read the thread with `--text` before you call something agreed.
 
 ## Look at the markup
 
@@ -289,16 +291,16 @@ bun read.js "URL" --pdf page.pdf
 
 | Option | What goes into the file |
 | --- | --- |
-| `--out FILE` | What would have been printed for a question or a view. With `--json`, the object. Always name the file, because `--out --json` writes one called `--json` |
-| `--screenshot FILE` | What a browser window of about 1280 by 900 pixels shows, as `.png`. If the page scrolls, the width on the screen or in `--json` can differ a little from the picture’s. After `--scroll`, the line can still say “the top of a page” although the picture is from further down |
-| `--full-page FILE` | The page from top to bottom, at most 15,000 pixels high, as `.png`. If a part of the page scrolls on its own, only what is in sight there is in the picture, with exit 0 and no warning. Check with `--text` |
+| `--out FILE` | What would have been printed for a question or a view. With `--json`, the object. |
+| `--screenshot FILE` | What a browser window of 1280 by 900 pixels shows, as `.png`. The line on the screen says from where to where on a longer page |
+| `--full-page FILE` | The page from top to bottom, at most 15,000 pixels high, as `.png`. A part that scrolls on its own is let out if it is as high as the window. If it can’t be, or if a list keeps only the rows in sight, you get exit 3 and a line that says so |
 | `--pdf FILE` | The page laid out for paper, at most 100 pages, with text you can search |
 
-* **The page’s pictures are missing**. The reader doesn’t load pictures or films, so their places are empty, also in a PDF. A last line counts the pictures. A description can stand there instead. Drawings and pictures inside the markup itself do appear. Web fonts aren’t loaded either, and no line says so. Use a screenshot to check layout and text, not what a photo shows.
+* **The page’s pictures are missing**. The reader doesn’t load pictures or films, so their places are empty, also in a PDF. A last line counts the pictures. A description can stand there instead. Drawings and pictures inside the markup itself do appear. Web fonts aren’t loaded either, and a line says so. Use a screenshot to check layout and text, not what a photo shows.
 * **Read the line on the screen**. It says where the file is and how big. For `--out` it also has the exit code of what’s inside. With exit 3 the file is there but something is missing, for example because the page was too long, or because a frame or the element you waited for didn’t come up. A frame from another site stays empty and is named, with exit 0.
 * **No file**. After exit 1 or 2, nothing is written, and the last line says so.
 * **Nothing is replaced**. If the name is taken, even by a link, or the folder doesn’t exist, you get exit 64 before anything is fetched. Only you can read the new file.
-* **What they need**. `--out` needs nothing more. The other three need Chrome or Chromium and open the page each time. They take `--wait`, `--scroll`, `--lang`, `--timeout` and `--space`. After `--scroll`, a list that drops rows on the way shows only the last ones, and no line says so.
+* **What they need**. `--out` needs nothing more. The other three need Chrome or Chromium and open the page each time. They take `--wait`, `--scroll`, `--lang`, `--timeout` and `--space`.
 * **What they don’t go with**. Screenshots and PDFs answer no question, so ask in a call of its own. They take one web address, and no view, `--file`, `--keep` or `--cache`. `--out` works with `--file` and with several pages, which all go into one file. None of the four works with `--login`.
 
 ## Read JSON data
@@ -375,6 +377,65 @@ With exit 3, check the code beside each page. A page that couldn’t be read say
 `--timeout` counts for the whole call. `--wait` and `--scroll` work with one address only.
 
 One site gets one request at a time, and four sites are read at once. If a site asks to slow down or shows a bot check, its other pages in the call are skipped. Printed answers are shorter than in a single read, and views stop at 6,000 characters a page unless you set `--limit`.
+
+## Look through one site
+
+Use this when you know the site but not the page. Try a single page first, because these options contact the site many times. Only the command line has them.
+
+```sh
+bun read.js --map "https://docs.example.com/"
+bun read.js --crawl "https://docs.example.com/auth/" "How long is a token valid?" --include "/auth/"
+bun read.js --resume ID
+```
+
+`--map` lists addresses, from the page you gave and from the site’s own sitemaps. `--crawl` reads the pages one after another and prints each one when it’s done. It takes a question, a view such as `--markdown`, or neither. Then you get one line for each page.
+
+| Option | What it sets | Usual | Most |
+| --- | --- | --- | --- |
+| `--pages N` | How many pages to read | 20 | 500 |
+| `--depth N` | How many links away from your address | 2, for `--map` 1 | 10 |
+| `--timeout N` | Seconds for the whole call | 120 | 3,600 |
+| `--megabytes N` | How much to load | 20 | 500 |
+| `--pause N` | Seconds between two requests | 1 | 60 |
+| `--urls N` | How many addresses `--map` lists | 500 | 5,000 |
+| `--include`, `--exclude` | Paths to keep to or leave out, such as `"/docs/"` or `"*/old/*,*.pdf$"` | | |
+| `--first` | Stops at the first full answer | | |
+
+`--max`, `--limit`, `--space` and `--json` work too. With `--json` there is one object per line, first the start, then each page, and last the summary. The other options for one page end with exit 64, for example `--lang`, `--out`, `--fresh`, `--wait`, `--keep` and `--login`.
+
+* **What it asks for**. First the site’s `robots.txt`, which it follows, then your address, the sitemaps named in `robots.txt`, and page after page. Pages whose link shares words with your question come first. It makes one request at a time, and waits longer if `robots.txt` asks for that. Copies from the last 15 minutes are used without a request. If you give it a sitemap that `robots.txt` names too, it asks for that one twice.
+* **What it stays within**. The same scheme, host and port. So `www.example.com` and `docs.example.com` are two sites here. A sitemap or redirect that leads elsewhere is named and not followed.
+* **What it leaves out**. Links that `robots.txt` or `nofollow` excludes, links that look like they change something or log in or out, addresses with a session in them, and archives and office files. The last lines count them. It knows a changing link only by common words, so `/logout` is left out but `/account/close` is not. Use `--exclude` for those.
+* **No script is run**. A page that needs one is named as unread. Read it alone with its address.
+* **What a page prints**. A page that is only close gets one line with the reason. **In a view, a page longer than `--limit` prints only its line and none of its text.** Without `--limit` that is 2,000 characters, so set a larger one. `--json` has the start of the text.
+
+| Exit | What it means |
+| --- | --- |
+| 0 | With a question, at least one page answers. **It doesn’t mean that all pages were read.** Without a question, everything within your limits was read |
+| 1 | Everything was read, nothing was left out, and no page answers |
+| 2 | Nothing could be read, for example because `robots.txt` was refused |
+| 3 | Something was not read or listed, or two answers have different figures. The last lines say what |
+
+One link to log in or out, or to an archive such as a `.zip`, is enough for exit 3 instead of 1, also with `--exclude`. In `--json`, the last line has `gaps`, the list of what is missing. Go by that and the exit code, because `whole` stays `true` when `--urls` cut the list.
+
+**Check a “no” from part of a site.** With `--include`, a start page outside that part is read only for its links. If a page inside has the same content, it is skipped, and exit 1 is wrong. So start at an address inside the part, or read the likely page alone.
+
+**Compare the answers yourself.** Different prices bring a warning, but two pages that name different days, places or people can both print with exit 0 and nothing to tell you.
+
+### Stop a crawl and go on
+
+Ctrl-C ends a crawl in order. Its name is in the first line, and `--resume ID` goes on from there. `--pages`, `--timeout` and `--megabytes` count anew. Everything else stays as it was, so you can’t change the question.
+
+* **What is asked again**. The page that was under way when it stopped, and once more each page that failed with a server error or a lost connection. After an hour, `robots.txt` too. Until then the crawl goes by the rules it started with, even if a newer crawl has read stricter ones. If they changed, start a new crawl instead. Pages that were read are not asked for again.
+* **What is printed again**. The answers of the earlier runs, but not their views.
+* **What is kept**. One private file for each unfinished crawl, with your question in it. It goes when the crawl is finished, after 7 days or with `--clear`. Then `--resume` ends with exit 64.
+* **One at a time**. A second crawl of the same site on this machine ends with exit 2 while the first is running.
+
+### When the site says no
+
+A refusal ends the crawl. That is HTTP 401, 402, 403, 429, 451 or 503, or a bot check. For 15 minutes no crawl contacts that site, not even with `--resume` or in another space. After that, `--resume` leaves out the page that refused. If `robots.txt` is refused, broken or sent on to another site, nothing else is asked for.
+
+**This stops crawls only.** If you read another page of that site alone, the reader still asks for it, so stop there yourself. Reading a single page never looks at `robots.txt`.
 
 ## JSON for programs
 
@@ -468,13 +529,13 @@ bun read.js "URL" "At which pier is boat 45?" --scroll 20
 | `--browser auto` | The default. It asks the server first, and opens Chrome if the page doesn’t answer and either looks empty without its script or has a frame of its own site. On a site where an empty page needed Chrome before, it can start there |
 | `--browser always` | Opens the page in headless Chrome |
 | `--wait "SELECTOR"` | Opens Chrome and waits until that element is there. Name one that comes with the answer |
-| `--wait 3s` | Opens Chrome and waits that long, up to 60 seconds. `--wait ready` waits until nothing loads and no timer of the page is about to run, for up to 15 seconds. It doesn’t see timers inside a frame |
+| `--wait 3s` | Opens Chrome and waits that long, up to 60 seconds. `--wait ready` waits until nothing loads and no timer of the page or its frames is about to run, for up to 15 seconds |
 | `--scroll N` | Opens Chrome and goes down up to N screens, at most 100 |
 | `--lang cs,en` | Asks the site for these languages, best first |
 | `--timeout N` | Ends the whole call after N seconds, 1 to 300 |
 
-* **The default can miss something**. If the page has some text of its own, even a little, the reader may not open Chrome. If that text doesn’t answer, it does open Chrome for a frame of the same site. A longer list or a late price can still stay unread, with a plain “NOT FOUND” and exit 1. If you expect the answer to be there, try `--browser always`.
-* **Late text**. Chrome waits for requests and for short timers. Text that a timer brought after 4 seconds was read, but not after 8. A missing answer is then exit 3, and the last line suggests a time, such as `--wait 8s`. **Some late text is still missed without a word**, for example from a timer that repeats, one inside a frame, or one set for more than 20 seconds. The same happens if you name an element that is there before the answer, such as a heading. You then get a plain exit 1, so give `--wait` a time, or an element that only comes with the answer. If you name an element with `--wait` and it never comes, any answer is exit 3, because it may be the old text.
+* **The default can miss something**. If the page has some text of its own, even a little, the reader may not open Chrome. It does open it for a frame of the same site, unless the page already answers in full. A longer list or a late price can still stay unread, with a plain “NOT FOUND” and exit 1. If you expect the answer to be there, try `--browser always`.
+* **Late text**. Chrome waits for requests and for short timers. Text that a timer brought after 4 seconds was read, but not after 8. A missing answer is then exit 3, and the last line suggests a time, such as `--wait 9s`. That also goes for a timer in a frame, for one that repeats and hasn’t written anything yet, and for a wait that ended because the element was there before the answer. **Some late text is still missed without a word**, for example at the end of a counter that shows each number, or after more than two minutes. You then get a plain exit 1, so give `--wait` a time, or an element that only comes with the answer. If you name an element with `--wait` and it never comes, any answer is exit 3, because it may be the old text.
 * **Frames and components**. In Chrome the reader takes in frames of the same site and open shadow roots. A frame from another site is named and never requested. If a frame wasn’t read, or a component is closed to readers, a missing answer is exit 3. After a failed frame, that also goes for a `--keep` that finds nothing. A small closed component can go unnoticed.
 * **Long lists**. With `--scroll` you get what loads on the way down, and the rows that a list drops again while it scrolls. If the page goes on, a missing answer is exit 3. Without `--scroll`, the reader can often tell that a list shows only the rows in sight. A last line then says so, and a missing row is exit 3. A list that loads more only as you go down gives a plain exit 1.
 * **Language**. The site may ignore your choice, so a last line says when the page names another language as its own.
@@ -504,7 +565,7 @@ The first `--changes` keeps a dated snapshot of the main part and ends with exit
 * **Very long pages**. If a long stretch is too different to be lined up, you get exit 3 and a `PARTIAL` line. The same line can then stand there as gone and as new.
 * **Incomplete reads**. If a read was incomplete, for example because a frame failed, it isn’t compared and you get exit 3. `--cache only` still compares the last two whole ones, and says so.
 * **What it leaves out**. Menus, forms and hidden text aren’t compared. It takes one address, and no question, file, `--keep`, `--remove` or `--limit`.
-* **Refusals stay**. A saved refusal holds for 15 minutes in every space, and neither `--clear` nor `--cache no` removes it.
+* **Refusals stay**. A saved refusal holds for 15 minutes in every space, and neither `--clear` nor `--cache no` removes it. [One kind](#controls-and-helpers) isn’t saved with `--cache no`.
 * **Where it works**. On the command line, and in the import except for `--clear`. The MCP server has none of these but `fresh`.
 
 ### Use a clean public address
@@ -529,7 +590,7 @@ The check compares names, not owners. It cannot separate accounts that share a h
 * **More context**. `--more` expands passages using the saved copy when available. It can fetch if the copy has expired.
 * **Freshness**. Copies are reused for 15 minutes by URL, across questions. `--fresh` refreshes a readable copy. Expiry stops reuse, except for a command with an ID or `--cache only`, and does not erase the files. [`--clear`](#saved-copies-and-changes) does.
 * **Saved refusals**. A refusal such as HTTP 403 or 429, a login page, a file type it can’t read or a redirect to another site also stands for 15 minutes, even with `--fresh`. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504, failed connections, timeouts and a missing or failing `pdftotext` are not saved, so you can fix the problem and try again.
-* **A refusal it misses**. The site can send the page and then refuse Chrome, which the reader opened for a frame. You then get exit 3 and a line that the frame “was not opened”, but no word of a refusal. It isn’t saved either, so another question or `--fresh` contacts the site again. Stop there. With `--cache only` you can still read the saved copy, without a request.
+* **A refusal after the page came**. The site can send the page and then refuse Chrome, which the reader opened for a frame. You then get exit 3 and a line that the frame “was not opened: the site refused (403)”. The refusal stands for 15 minutes in every space, and nothing is asked again. The page that came can still be read. `--fresh` gives exit 2. **With `--cache no` that refusal is not kept**, although the line says it holds. Your next call would ask the site again, so stop there yourself.
 * **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, snapshots, saved refusals, host preferences, spaces and browser state. Use a private directory. `--debug` writes timing, each step and why it was taken, bytes, size limits and ranking details to stderr.
 * **Browser**. `WEB_READER_CHROME` selects a preferred executable. The reader also looks for common Chrome and Chromium names. Run `bun read.js --stop` with the same cache directory to close it early. It shuts down after about ten idle minutes.
 * **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. `pdfimages`, from the same package, tells pages that are only a picture from blank ones. Feeds, captions, Word documents and EPUB books need no helper. A PDF without any text ends with exit 2. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.

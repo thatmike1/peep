@@ -28,8 +28,19 @@ export function voices(html) {
   const alone = [...boxes.values()].filter(b => !b.who && !nameless.some(x => x.b === b) && !home(b.e) && (L.length ? L.some(x => beside(x, b)) : REMARK(b) && every.some(x => beside(x, b))) && !L.some(x => x.e.at >= b.e.start && x.e.end <= b.e.end));
   return [...alone.map(b => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...(b.when ? { date: b.when } : {}) } })), ...nameless.map(({ b, p }) => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...(b.when ? { date: b.when } : {}), reply_to: p.who } })), ...L.map(b => { const chain = []; for (let x = b; x && !chain.includes(x) && chain.length < 40; x = x.up) chain.unshift(x); return { from: b.e.at, to: b.e.inside, chain: chain.map(x => x.who), by: { author: b.who, ...(b.when ? { date: b.when } : {}), ...(b.up ? { reply_to: b.up.who } : {}) } }; })];
 }
+// a name in bold, and under it what may be that person's words, box after box in a section called comments. nothing in the markup says so,
+// so it is kept apart from what is known: a hand is only ever a likely one, and told as such
+const TALK = /^\W*(?:\d+\s+)?(?:(?:user|reader|guest|customer|visitor)\s+)?(?:comments?|reviews?|replies|responses|discussion|guest ?book|testimonials|feedback|komentáře|recenze|diskuze|ohlasy)(?:\s*\(\d+\)|\s+\d+)?\W*$/iu, NAME = /^\W*(\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}[\p{L}'’.-]*){0,3})(?:\s+(?:says|said|wrote|writes|píše|napsal\p{L}?))?\s*:?\s*$/u;
+function likely(blocks, html) {
+  const talk = blocks.filter(b => b.pos !== undefined && b.kind !== 'h' && !b.by && !b.cells && (b.path || []).some(h => TALK.test(h))); if (talk.length < 2 || talk.length > 3000 || !talk.some(b => b.text.length < 50 && NAME.test(b.text))) return;
+  const all = elements(html).filter(e => /^(?:div|li|article|section|blockquote)$/.test(e.tag)), box = b => all.filter(e => e.at < b.pos && b.pos <= e.inside).at(-1), rows = new Map(); for (const b of talk) { const e = box(b); if (e) rows.set(e, [...(rows.get(e) || []), b]); }
+  const signed = [...rows].map(([e, L]) => ({ e, L, name: L.length > 1 && L[0].text.length < 50 && NAME.exec(L[0].text)?.[1] || null })), home = signed.find(r => r.name)?.e, same = home ? signed.filter(r => r.e.up === home.up && r.e.tag === home.tag) : []; if (same.length < 2) return;
+  for (const { L, name } of same) { const hand = { name }; L.forEach((b, i) => { b.hand = hand; if (!i && name) b.handle = true; }); }
+}
+export const handIn = (B, q) => B.find(b => b.handle && new RegExp(`(?<![\\p{L}\\p{N}])${b.hand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(q))?.hand || null;
 // the blocks of a page, each under the one who wrote it
 export function spoken(blocks, html) {
+  likely(blocks, html);
   const L = voices(html).sort((a, b) => a.from - b.from), open = [], heads = []; let k = 0;
   for (const b of blocks) { const at = b.pos; delete b.pos; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
     // a heading inside the comment stays below the name

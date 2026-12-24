@@ -7,7 +7,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSyn
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within } from './site.js';
-import { SHOWN, SCROLL, INSIDE, plainly, DUE, TIMERS, ROWS, LISTS } from './inside.js';
+import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
 const UA = 'Mozilla/5.0 (compatible; web-reader/0.1; local reading tool)', KEEP = 15 * 60e3, LANG = 'en,cs;q=0.8';
@@ -27,13 +27,23 @@ const copies = (url, space) => { const own = key(url, { space }), base = own.spl
 // a refusal is kept once for all spaces and all ways of asking, so that none of them is a way around it. only: nothing but that
 export function saved(url, { any, space, how, is, only } = {}) {
   if (is) { for (const f of copies(url, space)) { const c = opened(f, true); if (c && !c.refused && is(c)) return c; } return null; }
-  const no = space || how || only ? opened(key(url)) : null; if (no?.refused) return no; return only ? null : opened(key(url, { space, how }), any);
+  const no = space || how || only ? opened(key(url)) : null; if (no?.refused) { const own = only ? null : opened(key(url, { space, how }), any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
+  // a page that came once and was refused after that: what came is still read, and nothing is asked again
+  const own = opened(key(url, { space, how }), any); return no?.barred ? own ? { ...own, barred: no.barred } : turned(no) : own;
 }
-export function save(url, p, o = {}) { const { body, ...head } = p; const f = key(url, p.refused ? {} : o), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); }
+const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, body: '', saved: true });
+// where a page came and the browser, asking for it once more, was turned away, the page stays readable and the refusal is kept with it.
+// it is kept under the plain address as well, where every space and every way of asking looks first
+export function save(url, p, o = {}) {
+  const aside = o.space || o.how, here = opened(key(url)), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
+  if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
+  if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
+}
+function put(url, p, o = {}) { const { body, saved: _, ...head } = p; const f = key(url, p.refused ? {} : o), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); }
 // the copies of one address, or all of a space. a refusal that still holds stays, or this would be a way around it
 export function clear(url, { space } = {}) {
   const d = room(space) + '/pages/', all = url ? copies(url, space) : readdirSync(d).map(f => d + f); let gone = 0, kept = 0;
-  for (const f of all) { const c = opened(f); if (c?.refused) { kept++; continue; } rmSync(f, { force: true }); gone++; } if (!url) rmSync(SITES(space), { force: true }); return { gone, kept };
+  for (const f of all) { const c = opened(f); if (c?.refused) { kept++; continue; } if (c?.barred) { const { body, saved: _, at, ...h } = turned(c); writeFileSync(f, JSON.stringify(h) + '\n', { mode: 0o600 }); kept++; continue; } rmSync(f, { force: true }); gone++; } if (!url) rmSync(SITES(space), { force: true }); return { gone, kept };
 }
 
 // how much is read: past this it is not a page. counted after decompression, while it comes in
@@ -51,24 +61,26 @@ export function textOf(b, type) {
 const away = (to, from) => siteOf(to) === siteOf(from) ? (to.protocol === 'http:' && from.startsWith('https:') ? `sends the reader on to an unencrypted address, ${to.origin}${to.pathname}, and is not followed there` : `sends the reader on to another port, ${to.origin}, and is not followed there`) : `sends the reader on to another site, ${to.origin}${to.pathname}, and is not followed there`;
 
 // cookie(address): what to send to that address of what the user handed over for it, or null where it may not go
-export async function plain(url, { limit = 10e3, resolve, cookie, lang } = {}) {
+// step: one request of a walk through a site. a redirect is told and not followed, so that whoever walks can look where it leads first;
+// step.most is what one page may weigh, step.left what may still come over the line, and step.signal ends it
+export async function plain(url, { limit = 10e3, resolve, cookie, lang, step } = {}) {
   // passing: the trouble is here or on the way, and the site has refused nothing
-  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), till = AbortSignal.timeout(limit), headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG };
+  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(limit), till = step?.signal ? AbortSignal.any([late, step.signal]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG };
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
-  const g = await gate(url, { resolve }); let r, at = url, spot = '';
+  const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }); let r, at = url, spot = '';
   try {
     for (let hop = 0; ; hop++) {
       const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${new URL(at).origin}${new URL(at).pathname}, which the login file does not cover`, r?.status || 0);
       r = await fetch(at, { headers: own ? { ...headers, cookie: own } : headers, signal: till, redirect: 'manual', proxy: g.address });
       if (g.trouble) return fail(g.trouble);
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
-      r.body?.cancel().catch(() => {}); if (hop > 9) return fail('keeps redirecting', r.status);
+      r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
       const next = new URL(to, at); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
       if (!within(at, next)) return fail(away(next, at), r.status);
       at = next.href; if (place) spot = place;
     }
-    const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = pdf ? MOST.pdf : MOST.page;
+    const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with
     if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at }; }
     const zipped = !pdf && (/officedocument|ms-word\.document|epub/i.test(type) || /octet|zip/.test(type) && /\.(?:docx|docm|epub)(?:$|\?)/i.test(at)); if (!pdf && !zipped && type && !/html|xml|text|json|subrip/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
@@ -81,7 +93,7 @@ export async function plain(url, { limit = 10e3, resolve, cookie, lang } = {}) {
     // a broken converter is not an empty document
     if (await p.exited && !text.length) return fail('is a PDF that pdftotext could not convert', r.status, true);
     const body = new TextDecoder().decode(text), scans = await scansOf(b, body, till); return { status: r.status, type: 'pdf', body, via: 'request', url: at, ...scans };
-  } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { g.close(); }
+  } catch (e) { return fail(step?.signal?.aborted ? 'was stopped' : g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { if (step) step.bytes = g.spent; g.close(); }
 }
 
 // chrome puts the weights to a list of languages itself
@@ -129,10 +141,10 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0; const asked = new Set();
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, bytes = 0, held = false, pictures = 0, fonts = 0; const no = new Map(); const asked = new Set();
   // nothing waits past the end of the visit
   const say = (method, params = {}, to = session, most = 1e9) => new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); });
-  try { await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error()); setTimeout(no, left(3000)); }); } catch { g.close(); return none('Chrome did not answer'); }
+  try { await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error()); setTimeout(bad, left(3000)); }); } catch { g.close(); return none('Chrome did not answer'); }
   ws.onmessage = m => { const d = JSON.parse(m.data), p = d.params;
     if (d.id) { pending.get(d.id)?.(d.result || { errorText: d.error?.message || 'failed' }); pending.delete(d.id); return; }
     if (!session || d.sessionId !== session) return;
@@ -142,11 +154,14 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       const own = !to || !/^https?:$/.test(to.protocol) || within(url, to), sends = kind === 'Document' && p.request.method !== 'GET';
       if (!own) { blocked.add(to.hostname); if (main) gone ||= to; } else if (sends && main) held = true; if (kind === 'Image') pictures++;
       // a form that a script sends off on its own is sent nowhere. the page stays as it was, and no error page takes its place
+      // a frame that said no a few minutes ago is not asked again either
+      const shut = kind === 'Document' && !main && own ? opened(key(p.request.url)) : null; if (shut?.refused && shut.status >= 400) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
+      if (kind === 'Font') fonts++;
       if (!own || sends || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }
     if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
     if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
-    if (d.method === 'Network.responseReceived' && p.type === 'Document') { if (p.frameId !== target) said.set(p.frameId, p.response.status); else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
+    if (d.method === 'Network.responseReceived' && p.type === 'Document') { if (p.frameId !== target) { said.set(p.frameId, p.response.status); if (/^(?:401|402|403|429|451|503)$/.test(p.response.status)) no.set(p.response.url, p.response.status); } else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
   // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
   // that names another set keeps it
   async function lettered(p) {
@@ -161,7 +176,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   if (browserContextId) await say('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }, null);
   target = (await say('Target.createTarget', { url: 'about:blank', browserContextId })).targetId;
   session = (await say('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
-  const done = async page => { await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
+  const done = async page => { for (const [u, s] of no) if (within(url, u)) put(u, { status: s, type: 'text', via: 'browser', refused: `${{ 401: 'asks for a login', 402: 'asks for payment', 429: 'asks to slow down', 503: 'is not available' }[s] || 'refused'} (${s})`, body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
   await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: 0, error, body: '', via: 'browser' });
@@ -180,27 +195,36 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   const halt = () => gone || g.full || status >= 400;
   if (typeof wait === 'number' && !halt()) { const most = left(wait + 700) - 700; await Bun.sleep(Math.max(0, most)); if (most < wait - 50) unready = `the wait of ${wait / 1000} s was cut short after ${secs()}`; }
   else if (wait === 'ready' && !halt()) { let calm = 0; while (time() && calm < 8 && !halt()) { await Bun.sleep(70); calm = open <= 0 && await ask('document.readyState') === 'complete' ? calm + 1 : 0; } if (calm < 8 && !halt()) unready = `the page was still loading after ${secs()}`; }
+  const soon = async () => { try { return JSON.parse(await ask(SOON) || '') || {}; } catch { return { due: -1, busy: 0 }; } };
   // what the page has set itself for the next moments is waited for, and only on a page that has set something. later than that is told
-  const until = async most => { const by = Date.now() + most; let n = 0; for (let d; n < 40 && time() && !halt() && (d = await ask(`window.${DUE}?.()`)) >= 0 && Date.now() + d <= by; n++) { await Bun.sleep(d + 40); await settle(700); } return n; };
-  if (!halt() && typeof wait !== 'number' && (wait === 'ready' || wait === undefined)) await until(wait === 'ready' ? Math.min(15e3, left(15e3)) : 3000);
+  const until = async most => { const by = Date.now() + most; let n = 0; for (let d; n < 40 && time() && !halt() && (d = (await soon()).due) >= 0 && Date.now() + d <= by; n++) { await Bun.sleep(d + 40); await settle(700); } return n; };
+  if (!halt() && typeof wait !== 'number' && (wait === 'ready' || wait === undefined)) { const by = Date.now() + Math.min(15e3, left(15e3)); await until(wait === 'ready' ? by - Date.now() : 3000);
+    // a clock shows at its first stroke that it is one
+    { const b = await soon(); if (b.busy && b.first >= 0 && b.first <= 2000 && time()) { await Bun.sleep(b.first + 60); await settle(500); } }
+    // one that repeats and has not put anything on the page yet is counting down to something
+    if (wait === 'ready') while (Date.now() < by && time() && !halt() && (await soon()).busy) { await Bun.sleep(250); await settle(500); } }
   // scroll before the selector is looked for: it may only come into being further down
   let scrolled = 0, bottom = true; const down = async () => { const v = await ask(SCROLL, 2000); await Bun.sleep(120); for (let n = 0; n < 25 && open > 0 && time(); n++) await Bun.sleep(80); return v; };
   const world = halt() ? 0 : (await say('Page.createIsolatedWorld', { frameId: target, worldName: 'rows' }, session, 1500)).executionContextId, note = () => world ? ask(ROWS, 3000, world) : null; await note();
   if (scroll && !halt()) { bottom = false; let same = 0, high = -1; while (scrolled < scroll && time() && !halt()) { const v = await down(); if (!v) break; scrolled++; await note(); if (v.end && v.high === high) { if (++same > 1) { bottom = true; break; } } else same = 0; high = v.high; } if (!bottom && !halt()) { const v = await ask(SCROLL, 2000); bottom = !!v?.end && v.high === high; } }
   if (typeof wait === 'string' && wait !== 'ready' && !halt()) { const q = `(${SHOWN})(${JSON.stringify(wait)})`; let v; while ((v = await ask(q)) === false && time() && !halt()) await Bun.sleep(90); if (v === undefined) unready = `the browser does not take “${wait.slice(0, 80)}” as a selector`; else if (!v && !halt()) unready = `nothing that matches “${wait.slice(0, 80)}” came up within ${secs()}`; else if (v) settled = await settle(1500) || settled; }
   if (gone) return quit(away(gone, url)); if (g.full) return done({ status, via: 'browser', ...big(90e6) });
-  const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), later = halt() || typeof wait === 'string' && wait !== 'ready' && !unready ? -1 : Math.max(-1, await ask(`window.${DUE}?.()`) ?? -1), waiting = asked.size;
+  const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), still_ = halt() ? { due: -1, busy: 0 } : await soon(), later = Math.max(-1, still_.due ?? -1), waiting = asked.size, y = shot || scroll ? await ask('Math.round(scrollY)') : 0;
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
   // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
   // of the page itself are not loaded, so their places are empty
   async function picture(kind) {
-    if (kind === 'pdf') { const r = await say('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, transferMode: 'ReturnAsStream', pageRanges: '1-' + PAGES }, session, 20e3); if (!r.stream) return { error: r.errorText || 'nothing came back' }; const parts = []; let n = 0, over = false; for (;;) { const c = await say('IO.read', { handle: r.stream, size: 1 << 20 }, session, 5000); if (c.data === undefined) return { error: c.errorText || 'it broke off' }; const b = Buffer.from(c.data, c.base64Encoded ? 'base64' : 'latin1'); n += b.length; if (n > 60e6) { over = true; break; } parts.push(b); if (c.eof) break; } await say('IO.close', { handle: r.stream }, session, 500); if (over) return { error: 'it is over 60 MB' }; const data = Buffer.concat(parts), pages = (data.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length; return { data, pages, ...(pages >= PAGES ? { cut: `only the first ${PAGES} pages` } : {}) }; }
+    // a part that scrolls by itself holds more than a picture or a print of the page shows. a higher window lets it out, where it can grow
+    let inner = kind === 'view' ? null : await ask(PANELS); if (kind === 'full' && inner?.lost) { await say('Emulation.setDeviceMetricsOverride', { width: 1280, height: Math.min(TALL, 900 + inner.most), deviceScaleFactor: 1, mobile: false }); await settle(1200); inner = await ask(PANELS); }
+    const panel = inner?.lost ? `${inner.count > 1 ? inner.count + ' parts of the page scroll by themselves, and what is further down in them is' : 'a part of the page scrolls by itself, and what is further down in it is'} not in the picture`.replace('picture', kind === 'pdf' ? 'print' : 'picture') : '';
+    if (kind === 'pdf') { const r = await say('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, transferMode: 'ReturnAsStream', pageRanges: '1-' + PAGES }, session, 20e3); if (!r.stream) return { error: r.errorText || 'nothing came back' }; const parts = []; let n = 0, over = false; for (;;) { const c = await say('IO.read', { handle: r.stream, size: 1 << 20 }, session, 5000); if (c.data === undefined) return { error: c.errorText || 'it broke off' }; const b = Buffer.from(c.data, c.base64Encoded ? 'base64' : 'latin1'); n += b.length; if (n > 60e6) { over = true; break; } parts.push(b); if (c.eof) break; } await say('IO.close', { handle: r.stream }, session, 500); if (over) return { error: 'it is over 60 MB' }; const data = Buffer.concat(parts), pages = (data.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length; return { data, pages, ...(pages >= PAGES ? { cut: `only the first ${PAGES} pages` } : {}), ...(panel ? { panel } : {}) }; }
     const m = await say('Page.getLayoutMetrics', {}, session, 2000), box = m.cssContentSize || m.contentSize; if (!box) return { error: m.errorText || 'nothing came back' }; const view = m.cssLayoutViewport || m.layoutViewport, wide = Math.min(Math.ceil(kind === 'full' ? Math.max(box.width, view.clientWidth) : view.clientWidth), 4000), tall = Math.min(Math.ceil(kind === 'full' ? Math.max(box.height, view.clientHeight) : view.clientHeight), TALL);
     const r = await say('Page.captureScreenshot', { format: 'png', ...(kind === 'full' ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: wide, height: tall, scale: 1 } } : {}) }, session, 15e3); if (!r.data) return { error: r.errorText || 'nothing came back' };
-    return { data: Buffer.from(r.data, 'base64'), width: wide, height: tall, of: Math.ceil(box.height), ...(kind === 'full' && (box.height > TALL || box.width > 4000) ? { cut: `the top ${tall} of ${Math.ceil(box.height)} pixels` + (box.width > 4000 ? ', and 4000 across' : '') } : {}) };
+    const data = Buffer.from(r.data, 'base64'), size = data.toString('latin1', 1, 4) === 'PNG' ? [data.readUInt32BE(16), data.readUInt32BE(20)] : [wide, tall];
+    return { data, width: size[0], height: size[1], ...(panel ? { panel } : {}), ...(kind === 'view' ? { top: Math.round(y || 0) } : {}), of: Math.ceil(box.height), ...(kind === 'full' && (box.height > TALL || box.width > 4000) ? { cut: `the top ${tall} of ${Math.ceil(box.height)} pixels` + (box.width > 4000 ? ', and 4000 across' : '') } : {}) };
   }
   // the markup with everything a visitor sees in it: open shadow roots in place, and frames of the same site after the spot they stand at
   async function whole(top) {

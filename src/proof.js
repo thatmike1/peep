@@ -3,7 +3,7 @@
 // who gives instead of the one who gets. so what the question demands is taken apart, and one single printed statement has to meet
 // every demand by itself. what a statement leaves open is no matter here, only what it says otherwise. returns why it fails, or ''
 import { sentences, WORD, stem, sameFamily, KINDS, counted } from './lex.js';
-import { lemma } from './core.js';
+import { lemma, isVerb } from './core.js';
 import { isKind } from './rank.js';
 import { daysOf } from './frame.js';
 import { acts, bind, ofPart } from './bind.js';
@@ -104,6 +104,21 @@ function uncounted(q, L) {
   const said = L.flatMap(t => [...t.matchAll(/(?:\p{Sc}\s?)?(?<![\p{L}\d.,:])(?:\d[\d.,:]*(?:\s?(?:\p{L}+\.?(?:\/\p{L}+)?|\p{Sc}|%|°\p{L}?))?|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|dozen|several|unlimited|none|no)(?:\s+\p{L}+)?(?!\p{L}))/giu)].map(x => measured(x[0].replace(/^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|dozen)/i, '5'))));
   return said.length && said.every(Boolean) ? `it gives ${SORT_OF[said[0]]}, not how many` : '';
 }
+// "the deposit for a long kayak", and this is the one for a short kayak: what sorts one of them from another belongs to the thing it stands
+// with. it counts where the page itself tells the asked sort apart somewhere, so a word that only colours the question asks for nothing
+const COUNTED = /^(?:first|second|third|fourth|fifth|next|last|further|additional|extra|single|prvn\p{L}*|druh\p{L}*|třet\p{L}*|další\p{L}*|posledn\p{L}*)$/iu;
+const PLAIN_ = /^(?:the|an?|my|your|our|their|its|his|her|this|that|these|those|any|some|all|every|each|both|no|one|two|three|only|also|just|not|own|new|whole|other|another|same|such|by|with|via|through|for|from|to|at|in|on|into|under|over|of|without|after|before|near|between|during|until|about|as|per|than|and|or|nor|but|if|when|while|so|then|is|are|was|were|be|been|can|could|may|must|should|will|would|do|does|did|has|have|had|how|much|many|what|which|who|where|why|i|you|we|they|he|she|it|there|here|cost\p{L}*|na|v|ve|pro|za|od|do|z|ze|s|se|je|jsou|a|i|nebo|jak\p{L}*|kter\p{L}*|kolik)$/iu;
+const words_ = s => [...s.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’+#-]*/gu)].map(m => ({ w: m[0], at: m.index, end: m.index + m[0].length, key: stem(m[0]) })), beside = (s, W, i) => W[i + 1] && /^[ \u00a0]$/.test(s.slice(W[i].end, W[i + 1].at)) && !PLAIN_.test(W[i].w) && !/^\d/.test(W[i].w);
+export const sortsOf = text => { const W = words_(text); return W.flatMap((w, i) => beside(text, W, i) && !PLAIN_.test(W[i + 1].w) ? [{ by: w, of: W[i + 1] }] : []); };
+function otherSort(ix, part, scopes, whole) {
+  const asked = new Set(words_(part.text).map(x => x.key)), pairs = sortsOf(part.text).filter(({ by, of }) => part.terms.some(t => t.key === of.key && !t.verb && t.role !== 'verb') && (!isVerb(by.w) || /(?<!\p{L})(?:the|an?|your|for|of|per|each|every)\s+$/iu.test(part.text.slice(0, by.at)))); if (!pairs.length) return '';
+  ix.sorts ||= new Map(); const sorts = i => { if (!ix.sorts.has(i)) ix.sorts.set(i, sortsOf(ix.B[i].text)); return ix.sorts.get(i); };
+  for (const { by, of } of pairs) { if (new Set(words_(whole).map(x => x.key)).has(by.key)) { if (!scopes.every(s => !words_(s[0]).some(x => x.key === by.key))) continue; }
+    const other = scopes.map(L => { for (const s of L) { const W = words_(s); if (W.some(x => x.key === by.key)) return null; const x = sortsOf(s).filter(x => x.of.key === of.key); if (x.length) { const y = x.find(y => !asked.has(y.by.key)); // "checked bags" stands over it, so its first bag is a checked one. a fixed pole under "folding poles" is still a fixed one
+      return y && !(COUNTED.test(y.by.w) && L.slice(L.indexOf(s) + 1).some(h => sortsOf(h).some(z => z.by.key === by.key && z.of.key === of.key) && !words_(h).some(z => z.key === y.by.key))) ? y : null; } if (W.some(x => x.key === of.key)) return null; } return null; });
+    if (!other.length || !other.every(Boolean)) continue; if (ix.B.some((b, i) => !b.hidden && b.text.length < 4000 && sorts(i).some(x => x.by.key === by.key && x.of.key === of.key))) return `it is about the “${other[0].by.w} ${other[0].of.w}”, not the “${by.w} ${of.w}”`; }
+  return '';
+}
 const MADE_OF = /(?<!\p{L})(?:made|built)\s+(?:out\s+)?(?:of|from)\W*$/iu, MADE = /(?<!\p{L})(?:made|built|consists?|materials?|composed|comprises?|\p{L}{3,}en(?=\s+\p{L}))(?!\p{L})/iu;
 export function proof(ix, part, ev) {
   const { B } = ix, q = part.text, b = B[ev.at], lines = [...ev.lines].filter(([j]) => B[j].kind !== 'h'), all = [...lines.map(([, l]) => l), ...ev.path, b.label || '', ix.title].join('\n');
@@ -114,7 +129,10 @@ export function proof(ix, part, ev) {
   // a name that has to be right to the letter, and that the page has
   for (const l of labels(q)) if (!holdsLabel(l, all) && B.some(x => holdsLabel(l, x.text))) return `it does not name “${l}”`; else if (/[+#]$/.test(l) && !holdsLabel(l, all)) return `it does not name “${l}”`;
   // "how much is rapid", and it stands under "rapid one", while the page has a place of its own for rapid
-  { const top = b.path.at(-1) || '', low = top.toLowerCase(); for (const n of capital(q.replace(/^\s*\S+/, ''))) { const l = n.toLowerCase(); if (!low.startsWith(l + ' ') || low === l || new RegExp(NOT + esc(top) + END, 'iu').test(q) || !/^\p{Lu}|^\d|^\+/u.test(top.slice(n.length + 1)) || holdsLabel(n, [...ev.lines].filter(([j]) => B[j].kind !== 'h').map(([, x]) => x).join('\n').replace(new RegExp(esc(top), 'giu'), ' '))) continue; if (B.some(x => x.kind === 'h' && x.text.trim().toLowerCase() === l)) return `it is about “${top}”, and “${n}” has a section of its own`; } }
+  { const top = b.path.at(-1) || '', low = top.toLowerCase(); for (const n of capital(q.replace(/^\s*\S+/, ''))) { const l = n.toLowerCase(); if (!low.startsWith(l + ' ') || low === l || new RegExp(NOT + esc(top) + END, 'iu').test(q) || !/^\p{Lu}|^\d|^\+/u.test(top.slice(n.length + 1)) || holdsLabel(n, [...ev.lines].filter(([j]) => B[j].kind !== 'h').map(([, x]) => x).join('\n').replace(new RegExp(esc(top), 'giu'), ' '))) continue; // the two have to stand side by side. what "westland pier" says is said of westland, where it is a part of that
+      const over = B.find(x => x.kind === 'h' && x.text === top && b.path.slice(0, -1).every((h, i) => h === x.path[i])); if (b.path.slice(0, -1).some(h => h.trim().toLowerCase() === l) || top === ix.title) continue; if (B.some(x => x.kind === 'h' && x.text.trim().toLowerCase() === l && (!over || x.level === over.level))) return `it is about “${top}”, and “${n}” has a section of its own`; } }
+  // "structures taller than the arden tower" is a list of others
+  { const heads_ = [...b.path, b.label || '', ...B.filter(x => b.table && x.of === (b.root || b.table)).map(x => x.text)], own_ = lines.map(([, l]) => l).join('\n'); for (const n of capital(q.replace(/^\s*\S+/, ''))) { const re = new RegExp(`(?<!\\p{L})(?:than|besides|other than|unlike|similar to|compared (?:to|with)|except|near|inspired by|než|kromě|podobn\\p{L}* jako)\\s+(?:the\\s+)?${esc(n)}${END}`, 'iu'), h = heads_.find(h => re.test(h)); if (h && !re.test(q) && !holdsLabel(n, own_)) return `it stands under “${h.slice(0, 80)}”, so it is about others`; } }
   // "a child of 9" is not met by "$9"
   const coin = n => new RegExp(`\\p{Sc}\\s?${esc(n)}(?![\\d]|[.,]\\d)|(?<![\\d.,])${esc(n)}\\s?(?:\\p{Sc}|(?:EUR|USD|GBP|CZK|Kč|euros?|dollars?|pounds?|crowns?|cents?|korun\\p{L}*)(?!\\p{L}))`, 'giu');
   for (const t of part.terms) if (t.num && /^\d+$/.test(t.word) && !coin(t.word).test(q)) { const rest = all.replace(coin(t.word), ' '); if (rest !== all && !new RegExp(`(?<![\\d.,])${t.word}(?!\\d|[.,]\\d)`).test(rest)) return `it has ${t.word} only as a price`; }
@@ -151,6 +169,11 @@ export function proof(ix, part, ev) {
   if (MADE_OF.test(q) && !S.some(s => MADE.test(s.text) && part.match(s.text + '\n' + ix.title).some((h, k) => h >= .7 && !part.terms[k].soft && !part.terms[k].light)) && !b.cells) return 'it does not say what it is made of';
   // the words have to be told in one statement, of one another
   if (!b.cells && !(b.kind === 'pre' && !b.prose)) { const no = bind(part, S.filter(s => !s.cells).map(s => [B[s.j].kind === 'pre' && !B[s.j].prose ? s.text : B[s.j].text, [B[s.j].label || '', ...B[s.j].path].join('\n')]).filter(([t], i, L) => L.findIndex(x => x[0] === t) === i), ix.title, s => (!strict || isKind(part, s)) && (!MADE_OF.test(q) || MADE.test(s))); if (no) return no; }
+  // insurance for the junior ones in one line, a day with the adult ones in the next, and asked is insurance for the adult ones: every
+  // word is there, and no line has them together
+  if (strict && !b.cells) { const head = /^\W*(?:what|how much|how many \p{L}+|how long|how old|kolik)\s+(?:does|do|did|is|are|was|were|stojí|je)\s+(?:(?:the|an?|your|its|their)\s+)?(\p{L}{3,})/iu.exec(q)?.[1], k = head ? part.terms.findIndex(t => t.key === stem(head) && !t.soft && !t.light && !t.byKind) : -1;
+    if (k >= 0 && able.every(s => !s.cells && part.match([s.text, B[s.j].label || '', ...B[s.j].path, ix.title].join('\n'))[k] < .55 && !/^\W*(?:it|they|this|these|both|each|all)(?!\p{L})/iu.test(s.text)) && B.some((x, j) => x.under === b.under && Math.abs(j - ev.at) < 30 && !x.cells && !x.hidden && x.kind !== 'h' && sentences(x.text).some(t => isKind(part, t) && part.match(t.slice(0, Math.max(0, t.search(/\d/))))[k] >= .7))) return `“${part.terms[k].word}” is told of something else there`; }
+  { const no = otherSort(ix, part, able.map(s => [s.text, ...(s.cells ? [] : [B[s.j].label || '', ...[...B[s.j].path].reverse()])]), all); if (no) return no; }
   for (const s of able) { const no = why(s); if (!no) return ''; first ||= no; }
   return first;
 }

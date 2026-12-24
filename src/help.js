@@ -14,8 +14,8 @@ Ask in the page's language, of one address or several. --more prints more,
   --meta, --records, --source, --cleaned    author and dates, rows, markup
   --json    any of the above as data        --fresh  fetch again (copies last
   --stop    close the headless browser      15 minutes). More: --help request
-  --changes      what differs since the last --changes (--help cache)
   --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
+  --changes  since last time (--help cache)  --map, --crawl a site (--help site)
 
 Exit 0  the printed text answers all of it, or the view is complete
      3  part of it, or only close: the last line says what is missing
@@ -296,7 +296,7 @@ reader is not asked again with a login. Other calls never use the file.`,
 
   --browser never     only what the server sends, no script is run
             auto      (or nothing) the browser only for a page empty without its
-                      script, or with no answer and a frame of its own site
+                      script, or not fully answering, with a frame of its site
             always    the page as a visitor sees it
   --wait SELECTOR     until that is on the page
   --wait ready        until nothing loads and nothing is set for later (15 s)
@@ -313,8 +313,9 @@ is exit 3 too: it may be the old text. Pictures, films, fonts, downloads and
 forms are never loaded or sent, and nothing off the page's site is asked.
 
 A page got one way never answers for another way. A refusal holds for every way,
-for 15 minutes, and no option asks again. --debug tells each step and why.
-Copies: --help cache. The answer names the language you asked for.`,
+for 15 minutes, and no option asks again. What came before it can still be read.
+--debug tells each step and why. The answer names the language you asked for.
+Copies: --help cache.`,
   cache: `Copies of pages, kept on this machine for 15 minutes of use.
 
   --fresh             ask again and replace the copy
@@ -337,6 +338,28 @@ wait or browser option made the copy, as long as that copy is there.
 Copies are readable by you alone. A refusal is kept once for all places, without
 the address in it, and --clear leaves it: it stands for 15 minutes.
 A page read with --login is never kept.`,
+  site: `One site, page after page. Only the command line has this.
+
+  read --map ADDRESS                  its addresses: links and sitemaps
+  read --crawl ADDRESS "question"     which pages answer. Or a view, or neither
+  read --resume ID                    goes on, with new --pages, --timeout
+
+  --include /docs/   --exclude "*/old/*,*.pdf$"     by path, * is anything
+  --pages 20  --depth 2 (map: 1)  --timeout 120 s  --megabytes 20  --pause 1 s
+  --first     stop at the first full answer      --urls 500   how many to list
+  --max, --limit, --space, --json (a line for each page, the last sums up)
+
+It stays at that scheme, host and port, asks robots.txt first and keeps to it,
+one address at a time. Links with words of the question go first. Each page is
+printed when it is done. No script is run, nothing is sent, and links that may
+change something, log in, or are marked nofollow are left out and counted.
+A refusal (401, 402, 403, 429, 451, 503, bot check) ends it for 15 minutes, and
+that page is never asked again. Ctrl-C ends it in order. A sitemap can be the
+ADDRESS too.
+
+Exit 0  a page answers, or all in scope was read     2  nothing could be read
+     3  some was not read, or pages differ. The last lines say what and why
+     1  every page in scope was read and none of them answers`,
   save: `A new file with what was read. Only the command line has this.
 
   read <address> "question" --out answer.txt        the printed text

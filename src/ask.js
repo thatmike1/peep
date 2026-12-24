@@ -44,6 +44,8 @@ function kindOf(q) {
   // "do i need a phone number" does not ask for one
   const yes = /^\s*(?:do|does|did|is|are|was|were|can|could|must|should|will|has|have|je|jsou|lze|musím|můžu)\s/iu.test(q); if (yes) return { kind: null };
   const phone = (/\bphone(?: number)?\b/i.test(q) && /number|call/i.test(q)) || /^\s*(?:what|which) number (?:do|does|should|can|must) \p{L}+ (?:call|ring|dial|phone)(?!\p{L})|telefonní číslo|jaký je telefon|na jak(?:ém|é) (?:telefonu|čísl[eo])/iu.test(q); if (phone) return { kind: 'phone', strict: true };
+  // "the cutoff for a refund" is told as a day, an hour or a stretch of time
+  { const m_ = /(?<!\p{L})(cut-?offs?|time limits?|time windows?)(?=\W*$|\s+(?:for|to|on|of|after|when|if|is)(?!\p{L}))/iu.exec(q); if (m_) return { kind: 'either', of: ['date', 'duration', 'time'], strict: true, attr: stem(m_[1].split(/\s/).at(-1)) }; }
   if (/\be-?mail address\b/i.test(q)) return { kind: 'email', strict: true };
   if (m('\\b(how (much|heavy)\\b.*\\bweigh|kolik\\b.*\\bváž|how heavy)')) return { kind: 'weight', strict: true };
   if (m('\\bhow much\\b.*\\b(costs?|pay|charged?|price)\\b|\\bhow (?:much|expensive) (?:is|are|does it|would|will)\\b(?!.*\\b(?:included|allowed|used)\\b)|\\bkolik\\b.*(?:stoj|stát|stál|(?<!\\p{L})(?:za)?plat(?:í|ím|íme|it)(?!\\p{L}))')) return { kind: 'money', strict: true };
@@ -155,7 +157,10 @@ function wordsOf(q, inherited = []) {
   for (const t of terms) if (/^(?:maximum|max|highest|high|most|largest|limit|upper|maximální|nejvyšší)$/i.test(t.word) && !t.id) t.bound = MOST; else if (/^(?:minimum|min|lowest|least|minimální)$/i.test(t.word)) t.bound = LEAST;
     else if (/^(?:greater|more|larger|above|exceeds?)$/i.test(t.word)) t.unit ||= />|≥|\b(?:more|over|above|exceed)/i; else if (/^(?:less|fewer|below|smaller)$/i.test(t.word)) t.unit ||= /<|≤|\b(?:less|under|below|fewer)/i; else if (/^(?:equals?|equal)$/i.test(t.word)) t.unit ||= /=/;
   // some things show what they are by their form: a file by its ending, an option by its dashes, a share by its sign
-  for (const t of terms) if (/^UR[LI]s?$/.test(t.word)) { t.id = t.strict = t.name = false; t.key = 'url'; }
+  // "the message is too big": that is all it is about
+  { const too = /(?<!\p{L})too\s+(\p{Ll}{3,})\W*$/iu.exec(q)?.[1]; if (too && !/^(?:much|many)$/.test(too)) for (const t of terms) if (t.word.toLowerCase() === too.toLowerCase()) { t.soft = t.light = false; t.w = Math.max(t.w, .9); } }
+  for (const t of terms) if (/^URIs?$/.test(t.word)) { t.id = t.strict = t.name = false; t.key = 'uri'; }
+  for (const t of terms) if (/^URLs?$/.test(t.word)) { t.id = t.strict = t.name = false; t.key = 'url'; }
   for (const t of terms) if (!t.id && !t.name) { const form = /^(?:file|filename|soubor)$/.test(t.key) ? /(?<![\w@./])[\w-]+\.(?!\d)[a-z]\w{0,4}(?![\w/])/ : /^(?:option|flag|switch|přepínač)$/.test(t.key) ? /(?<![\w-])--?[a-z][\w-]*/i : /^(?:share|percentag|proportion|podíl)$/.test(t.key) ? /\d\s?%|\bper ?cent\b/i : /^(?:urls?|path|rout|endpoint|address|call|request|cest)e?$/.test(t.key) ? /(?<![\w.\/])\/[a-z][\w{}:.\/-]*|https?:\/\/\S/i : /^(?:method|verb|metod)$/.test(t.key) ? /(?<![\p{L}\d])(?:get|post|put|patch|delete|head|options)\s*(?:\|\s*)?\/|(?<=\w)\(\)/iu : null; if (form && new RegExp(`\\b(?:which|what|kter\\p{L}+|jak\\p{L}+)\\s+(?:\\p{L}+\\s+(?:and\\s+)?)?${t.word}`, 'iu').test(q)) t.unit ||= form; }
   // "how many people work there": here the small word is the whole point
   const does = /\bhow (?:many|much)\s+(?:\p{L}+\s+){1,2}?(\p{L}+)\s+(?:at|in|for|on|with|as|under|per)\b/iu.exec(q)?.[1]; for (const t of terms) if (does && t.key === stem(does) && t.light && !t.opt) { t.light = false; t.w = .9; }
@@ -238,9 +243,12 @@ const EDGE = /^(?:the|a|an|its|their|your|my|this|that|these|those|which|what|wh
 const CZECH = /[ěřůčžš]|^(?:jak|kter|kolik|kd[ye]|co|proč)/iu;
 function each(q) {
   const m = (CZECH.test(q) ? /\s(?:a|a také|i|nebo)\s+/iu : /\s(?:and|versus|vs\.?|as well as)\s+(?:(?:the|an?|using|its)\s+)*/iu).exec(q); if (!m || /^\s*(?:how (?:do|to|can|should) |jak )/i.test(q)) return null;
-  const l = q.slice(0, m.index).split(' '), r = q.slice(m.index + m[0].length).replace(/[?.]+$/, '').split(' '), left = [], right = [];
-  while (l.length) { const w = l.at(-1); if (/[,;:]$/.test(w) || (EDGE.test(w) && !(INSIDE.test(w) && left.length && l.length > 1 && !EDGE.test(l.at(-2)) && !/^of$/i.test(w)))) break; left.unshift(l.pop()); }
-  while (r.length) { const w = r[0]; if (EDGE.test(w) && !(INSIDE.test(w) && right.length && r[1] && !/^of$/i.test(w))) break; right.push(r.shift().replace(/[,;:]$/, '')); }
+  // "pro and pro max": what is written like a name inside the question is one, also where the word is a small one elsewhere
+  const edge = (w, first) => EDGE.test(w) && (first || !/^\p{Lu}\p{Ll}/u.test(w));
+  const l = q.slice(0, m.index).split(' '), r = q.slice(m.index + m[0].length).replace(/[?.]+$/, '').split(' '), left = [], right = []; let act = [];
+  while (l.length) { const w = l.at(-1); if (/[,;:]$/.test(w) || (edge(w, l.length === 1) && !(INSIDE.test(w) && left.length && l.length > 1 && !edge(l.at(-2), l.length === 2) && !/^of$/i.test(w)))) break; left.unshift(l.pop()); }
+  while (r.length) { const w = r[0]; if (edge(w) && !(INSIDE.test(w) && right.length && r[1] && !/^of$/i.test(w))) break; // "what do the quill pro and the quill weigh": the act is told of both
+    if (right.length && /^\p{Ll}/u.test(w) && isVerb(w) && /^\W*(?:(?:what|which|how|when|where|why)(?:\s+\p{L}+){0,3}\s+)?(?:do|does|did|can|could|must|may|will|should)\s/iu.test(q)) { act = [w]; break; } right.push(r.shift().replace(/[,;:]$/, '')); }
   if (!left.length || !right.length || left.length > 6 || right.length > 6) return null;
   // "when does it open and close": one thing, two verbs
   if (right.length === 1 && left.length > 1 && isVerb(left.at(-1)) && isVerb(right[0])) { const lead = [...l, ...left.slice(0, -1)]; return { phrase: (left.at(-1) + m[0] + right[0]).toLowerCase().trim(), texts: [left.at(-1), right[0]].map(v => ({ text: [...lead, v, ...r].join(' '), tail: [] })) }; }
@@ -249,7 +257,9 @@ function each(q) {
   // "Cedar and Cedar Plus" are two names, and "Plus" belongs to the second one alone
   const tail = right.length > left.length && left.length === 1 && right[0].toLowerCase() !== left[0].toLowerCase() ? right.slice(1) : [];
   const say = x => [...l, ...x, ...r].join(' ');
-  return { phrase: (left.join(' ') + m[0] + right.slice(0, right.length - tail.length || 1).join(' ')).toLowerCase().trim(), texts: [...items.map(x => ({ text: say([...x, ...tail]), tail })), { text: say(right), tail }] };
+  const names = [...items, right.slice(0, right.length - tail.length || 1)].map(x => x.join(' ').toLowerCase());
+  const within = a => names.filter(b => b !== a && (' ' + b + ' ').includes(' ' + a + ' '));
+  return { nested: names.some(a => within(a).length), names: names.map(a => ({ name: a, longer: within(a) })), phrase: (left.join(' ') + m[0] + right.slice(0, right.length - tail.length || 1).join(' ')).toLowerCase().trim(), texts: [...items.map(x => ({ text: say([...x, ...tail]), tail: [...tail, ...act] })), { text: say(right), tail: [...tail, ...act] }] };
 }
 
 const FLUFF = /^(?:main|key|major|big|biggest|real|practical|essential|basic|core|fundamental|important|exact|hlavní|zásadní)$/i;
@@ -258,12 +268,17 @@ export function parseQuestion(question) {
   question = plainly(question);
   // "looking at the prerequisites, how old ...": where to look is said first, as a sentence of its own. a figure or a name in it is a condition
   const lead = /^\s*((?:looking|going|judging|reading|checking|according|based|referring|turning)\s+(?:(?:at|by|from|to|on|through|over|up|in)\s+)*(?:the|its|their|this|that|these|those)\s+[^,.?\d]{2,60}),\s+(?=\p{L})/iu.exec(question), told_ = lead && !/\s\p{Lu}/u.test(lead[1]) ? (question = question.slice(lead[0].length), lead[1].replace(/^\S+(?:\s+(?:at|by|from|to|on|through|over|up|in))*\s+/i, '')) : '';
+  // who gets their money back has a refund
+  question = question.replace(/(?<!\p{L})(?:(?:my|your|the|our|their|his|her|all)\s+)*money back(?!\p{L})/giu, 'a refund');
+  // "according to the infobox": it says where to look, and is nothing the box itself would say
+  const box = /,?\s*(?<!\p{L})(?:(?:according to|as (?:given|listed|shown|stated) in|(?:given|listed|shown|stated)? ?(?:in|by|from)|per|podle|v|ve) (?:the |its |this )?)(?:info ?box(?:es)?|fact ?box|side ?bar|quick facts|summary (?:box|table)|infobox\p{L}*)(?!\p{L}),?/iu, boxed = box.test(question); if (boxed) question = question.replace(box, ' ').replace(/\s+([?.])/g, '$1').trim();
   question = question.replace(/(?<!\p{L})a second time(?!\p{L})/giu, 'twice');
   const { ask, side } = request(question), parts = []; let q = ask;
   // "where and how do I return it" is two questions, and so is "who made it, and when?"
   q = q.replace(new RegExp(`^\\s*(${QW})\\s*(?:,|and|or|&|a|nebo)\\s+(?:and\\s+)?(${QW})\\s+(.*?)[?.]*$`, 'iu'), (m, a, b, rest) => /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(b) || /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(a) ? m : `${a} ${rest}\u2060? ${b} ${rest}\u2060?`);
   q = q.replace(new RegExp(`^\\s*(${QW})\\s+(.*?),?\\s+(?:and|a)\\s+(when|where|why|how|kdy|kde|proč|jak)[?.]*$`, 'iu'), (m, a, rest, b) => `${a} ${rest}? ${b} ${rest}?`);
-  const pieces = q.split(new RegExp(`(?:\\s*[;?]\\s+(?:and\\s+)?|,?\\s+(?:and|plus|und|a)\\s+(?:also\\s+)?)(?=(?:(?:down |up |out )?(?:at|in|for|from|to|under|by|until|since|with|on|after|before|v|ve|na|o|od|do|za) )?(?:${QW})(?!\\p{L}))`, 'iu')).filter(x => WORD.test(x) && (WORD.lastIndex = 0, true));
+  q = q.replace(/(?<=\p{Ll}.*\s)(Plus|Und)(?=\s)/gu, '$1\u2063');
+  const pieces = q.split(new RegExp(`(?:\\s*[;?]\\s+(?:and\\s+)?|,?\\s+(?:and|plus|und|a)\\s+(?:also\\s+)?)(?=(?:(?:down |up |out )?(?:at|in|for|from|to|under|by|until|since|with|on|after|before|v|ve|na|o|od|do|za) )?(?:${QW})(?!\\p{L}))`, 'iu')).map(x => x.replace(/\u2063/g, '')).filter(x => WORD.test(x) && (WORD.lastIndex = 0, true));
   let topic = [];
   for (const piece of pieces) {
     // "and how must they be written": they are what the part before asked for
@@ -291,7 +306,7 @@ export function parseQuestion(question) {
       if (both) for (const v of [both[2], both[3]]) parts.push(part(both[1] + v + both[4], topic)); else {
         // "how old may quill and reed be at most": what is said of both comes after them, and goes with each
         const most = /^(\W*how old (?:can|may|must|should)\s.*\sbe)(\s+at (?:the )?most)(?!\p{L})(.*)$/iu.exec(piece), p = part(piece, topic), e = each(most ? most[1] : piece); if (most && e) e.texts = e.texts.map(x => ({ ...x, text: x.text + most[2] + most[3] })); parts.push(p);
-        if (e) { p.phrase = e.phrase; p.each = e.texts.map(x => { const o = part(x.text, topic); for (const w of x.tail) { const t = o.terms.find(t => t.key === stem(w)); if (t && !t.soft && !t.byKind) t.opt = 'tail'; } if (p.kind && !o.kind) Object.assign(o, { kind: p.kind, of: p.of, strict: p.strict }); return o; }); }
+        if (e) { p.phrase = e.phrase; p.nested = e.nested; p.each = e.texts.map((x, i) => { const o = part(x.text, topic); if (e.nested && e.names?.[i]?.longer.length) o.name = e.names[i]; for (const w of x.tail) { const t = o.terms.find(t => t.key === stem(w)); if (t && !t.soft && !t.byKind) t.opt = 'tail'; } if (p.kind && !o.kind) Object.assign(o, { kind: p.kind, of: p.of, strict: p.strict }); return o; }); }
       }
     }
     if (refers) for (const p of parts.slice(from)) p.refers = true;
@@ -306,5 +321,6 @@ export function parseQuestion(question) {
   for (const p of parts) if (!p.terms.some(t => !t.soft && !t.light)) for (const t of p.terms) if (t.told) { t.told = t.soft = false; t.w *= 5; t.role = 'noun'; }
   // a part that is nothing but filler ("and why") leans on the words of the part before it
   parts.forEach((p, i) => { if (i && !p.terms.some(t => !t.soft)) p.terms = parts[i - 1].terms.map(t => ({ ...t, want: false })); });
+  if (boxed) for (const p of parts) for (const x of [p, ...(p.each || [])]) x.boxed = true;
   return parts.filter(p => p.terms.length).length ? parts.filter(p => p.terms.length) : [part(q, [])];
 }

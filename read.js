@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // read <address> "<question>": one call, the text on that page that answers it, and an exit code that says how completely.
 // this file only turns the words of a command line into a request and prints what comes back. the reading is in src/reader.js
-import { read, readAll, usage, fault, noFile } from './src/reader.js';
+import { read, readAll, usage, fault, noFile, tidyAll } from './src/reader.js';
 import { stop } from './src/get.js';
 import { clean } from './src/view.js';
 import { HELP, TOPICS } from './src/help.js';
@@ -22,22 +22,37 @@ function kept(r) {
   const saved = { path, bytes: w.bytes, status: r.data.status, exit: r.exit }, last = shot ? '' : r.exit === 3 ? r.text.split('\n').filter(l => /^\[/.test(l)).slice(-2).join('\n') : ''; return { exit: r.exit, data: shot ? { ...r.data, saved } : { format: r.data.format, status: r.data.status, exit: r.exit, ...(r.data.source ? { source: r.data.source } : {}), ...(r.data.question ? { question: r.data.question } : {}), ...(r.data.view ? { view: r.data.view } : {}), notes: r.data.notes || [], saved }, text: shot ? `${r.text}\n[saved to ${path}, ${w.bytes} bytes. It answers no question]` : `[saved to ${path}, ${w.bytes} bytes, ${r.data.status} (exit ${r.exit})]${last ? '\n' + last : ''}` };
 }
 const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta)$/, VALUE = /^--(find|field|keep|remove|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|screenshot|full-page|pdf|meta(?==))(?:=([^]*))?$/;
-const args = process.argv.slice(2), flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
+const args = process.argv.slice(2);
+// a whole site is asked for in so many words, and never by reading a page
+if (args.some(a => /^--(?:map|crawl|resume)(?:=|$)/.test(a)) && !args.some(a => /^(?:--help|-h)$/.test(a))) { const { forSite, siteRequest, walk } = await import('./src/crawl.js'); if (forSite(args)) await site(siteRequest(args), walk); }
+async function site(r, walk) {
+  json = !!r.json; if (r.error) await wrong(r.error); const end = new AbortController(), { writeSync } = await import('fs');
+  // every page is printed when it is finished. whoever stops listening, or stops the call, stops the walk
+  const tell = (text, data) => { const b = Buffer.from((json ? JSON.stringify(tidyAll({ ...data })) : text) + '\n'); for (let at = 0, n = 0; at < b.length;) try { at += writeSync(1, b, at); } catch (e) { if (e.code === 'EAGAIN' && n++ < 5000) Bun.sleepSync(2); else { end.abort(); return; } } };
+  let asked = 0; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (asked++) process.exit(130); end.abort(); });
+  const r_ = await walk(r, { tell, signal: end.signal }); if (r_.told) process.exit(r_.exit); await show(r_);
+}
+const flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
+const NAMES = { out: 'a file name', screenshot: 'a file name', 'full-page': 'a file name', pdf: 'a file name', file: 'a file name', login: 'a file name', follow: 'the id of a link', section: 'an id', from: 'an id' }; let lacks = '';
 for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
   // "read <address> what does --json do": between the words of a question an option is one of its words. one that came in quotes is whole
   const next = args[i + 1] ?? '', asked = words.slice(1).filter(w => !isWeb(w)).length, inside = asked > 0 && !words.slice(1).some(w => /\s/.test(w.trim())) && !given.find && args.slice(i + 1).some(plainWord) && (!v ? NEW.test(a) : v[2] === undefined && (/^(?:find|field|keep|remove|login|file|browser|wait|lang|cache|space|out|screenshot|full-page|pdf)$/.test(v[1]) ? asked > 1 || (args.length > i + 2 && plainWord(args[i + 2])) : !/\d/.test(next)));
   // --meta stands alone, or before the path of one value
   if (a === '--meta' && !inside && (words.length || 'file' in given) && next && !/^-/.test(next) && !isWeb(next) && (!/\s/.test(next) || /[["]/.test(next))) { given.meta = next; i++; continue; }
-  if (KNOWN.test(a) || (NEW.test(a) && !inside)) flags.add(a); else if (v && !inside) { if (v[1] === 'file' && 'file' in given) twice = true; given[v[1]] = v[2] ?? args[++i]; if (given[v[1]] === undefined) given[v[1]] = ''; } else words.push(a); }
+  if (KNOWN.test(a) || (NEW.test(a) && !inside)) flags.add(a); else if (v && !inside) { if (v[1] === 'file' && 'file' in given) twice = true;
+    // "--out --json": the name was forgotten, and the option after it is none. what is looked for on a page may well be an option
+    if (v[2] === undefined && v[1] !== 'find' && (KNOWN.test(next) || NEW.test(next) || VALUE.test(next))) lacks ||= `--${v[1]} needs ${NAMES[v[1]] || 'a value'}, and ${next} is an option${NAMES[v[1]] === 'a file name' ? ` (a file that is really called that is ./${next})` : ''}`;
+    given[v[1]] = v[2] ?? args[++i]; if (given[v[1]] === undefined) given[v[1]] = ''; } else words.push(a); }
 json = flags.has('--json'); secret = 'login' in given;
 const has = f => flags.has('--' + f);
+if (lacks) { json ||= args.includes('--json'); await wrong(lacks); }
 if (has('help') || flags.has('-h')) await out(TOPICS[words[0]] || HELP);
 if (has('check') && !words.length) await show((await import('./src/check.js')).check());
 if (has('stop') && !words.length && !('file' in given)) await out(await stop() ? 'browser closed' : 'no browser was running');
 if (has('clear')) {
   const { addressOf } = await import('./src/reader.js'), other = [...flags].find(f => !/^--(?:clear|json)$/.test(f)) || Object.keys(given).filter(k => k !== 'space').map(k => '--' + k)[0]; if (other || words.length > 1) await wrong(`--clear takes an address or none, and --space, and not ${other || 'a question'}`); if ('space' in given && !/^[a-z\d][\w-]{0,39}$/i.test(given.space)) await wrong('--space needs a short name of letters, digits, - and _');
   let url; if (words.length) try { url = addressOf(words[0]).url; } catch (e) { await wrong(e.message); }
-  const { clear } = await import('./src/get.js'); (await import('./src/changes.js')).forget(url, given.space); const { gone, kept } = clear(url, given.space ? { space: given.space } : {}), what = `${gone} ${gone === 1 ? 'copy' : 'copies'} removed${given.space ? ` from the space ${given.space}` : ''}${kept ? `, ${kept} ${kept === 1 ? 'refusal' : 'refusals'} of the last 15 minutes kept` : ''}`; await show({ exit: 0, text: what, data: { status: 'ok', exit: 0, removed: gone, refusals_kept: kept, ...(given.space ? { space: given.space } : {}) } });
+  const { clear } = await import('./src/get.js'); (await import('./src/changes.js')).forget(url, given.space); const walks = url ? 0 : (await import('./src/crawl.js')).forgetWalks(given.space), { gone, kept } = clear(url, given.space ? { space: given.space } : {}), what = `${gone} ${gone === 1 ? 'copy' : 'copies'} removed${given.space ? ` from the space ${given.space}` : ''}${kept ? `, ${kept} ${kept === 1 ? 'refusal' : 'refusals'} of the last 15 minutes kept` : ''}${walks ? `, ${walks} unfinished ${walks === 1 ? 'crawl' : 'crawls'} removed` : ''}`; await show({ exit: 0, text: what, data: { status: 'ok', exit: 0, removed: gone, refusals_kept: kept, ...(walks ? { crawls_removed: walks } : {}), ...(given.space ? { space: given.space } : {}) } });
 }
 // the addresses come first, then the question. a second address has to be written out in full
 const local = 'file' in given; let n = words.length && !local ? 1 : 0; if (local && words.some(isWeb)) await wrong('--file reads what is on this machine, so it takes no address'); while (n && n < words.length && isWeb(words[n])) n++;
