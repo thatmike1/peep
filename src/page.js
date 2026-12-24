@@ -62,7 +62,7 @@ export function fromHtml(html) {
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
   const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
-  const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+  let panels; const opens = () => panels ||= panelsOf(html); const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
@@ -191,7 +191,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
     if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
-    if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why) off.push({ from: lt, end: findClose(html, tag, i), why }); }
+    if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, tag, i), why }); }
     if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
@@ -272,10 +272,12 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   }
   const cut = brokenOff(); flush(); while (veil) unveil(); if (off.length) unwatched(blocks, off); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
   // a question set as plain text (an accordion button, a bold line) names the answer that follows it
-  let ask = null, left = 0;
+  for (const x of opens().values()) if (x.shut) for (const b of blocks) if (!b.hidden && b.pos >= x.at && b.pos <= x.end) b.collapsed = true;
+  // where a button says which part it opens, the question on it goes with that part and with nothing after it
+  let ask = null, left = 0, room = null;
   for (const b of blocks) {
-    if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; left = 4; b.asks = true; } else if (b.kind === 'h') ask = null;
-    else if (ask && left-- > 0 && !b.label) b.label = ask;
+    if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
+    else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) b.label = ask;
   }
   nameTerms(blocks); spoken(blocks, html);
   // "not allowed: / drones": an item is read under the items above it
@@ -353,6 +355,13 @@ const langIn = a => (/\b(?:language|lang|highlight-source|brush:)[-\s]?([a-z][\w
 function findClose(html, tag, from) {
   const re = new RegExp('</' + tag + '\\b', 'gi'); re.lastIndex = from;
   const m = re.exec(html); return m ? m.index : html.length;
+}
+
+// the parts that the buttons of a page open, by their id: where the button stands, where the part does, and whether the button says it is shut
+function panelsOf(html) {
+  const out = new Map(); if (!/\saria-controls\s*=/i.test(html)) return out; const at = new Map(); for (const m of html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\sid\s*=[^>]*>/gi)) { const id = attrs(m[0]).id; if (id && !at.has(id)) at.set(id, { at: m.index, end: endOf(html, m[1].toLowerCase(), m.index + m[0].length)[0] }); }
+  for (const m of html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\saria-controls\s*=[^>]*>/gi)) { const a = attrs(m[0]), t = at.get((a['aria-controls'] || '').trim()); if (!t || !/^(?:button|summary|a)$/i.test(m[1]) && a.role !== 'button' || t.at < m.index || out.has(a['aria-controls'].trim())) continue; out.set(a['aria-controls'].trim(), { from: m.index, till: endOf(html, m[1].toLowerCase(), m.index + m[0].length)[1], ...t, shut: a['aria-expanded'] === 'false' && !('disabled' in a) }); }
+  return out;
 }
 
 // data the page ships inside its scripts: json blobs, or `var x = [...]` literals that are valid json.
@@ -448,8 +457,10 @@ const WALL_TITLE = /^\W*(?:client challenge|just a moment|attention required|acc
 const WALL_CODE = /challenge-platform|cf-chl|_Incapsula_|px-captcha|captcha-delivery|awsWafCookie|awswaf\.com|\/_fs-ch-/;
 export function refusal(page, doc) {
   if (page.refused) return page.refused;
-  const s = page.status; if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
-  if (page.error) return /^(?:is|needs|timed|sends|keeps|leads) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
+  // asking whether a person is there is no plain refusal, whatever number it comes with
+  const s = page.status; if (s >= 400 && s !== 429 && (page.wall || /^\W*(?:just a moment|client challenge|robot check|(?:bot|human) (?:check|verification))/i.test(doc?.title || ''))) return `shows a bot check (${s})`;
+  if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
+  if (page.error) return /^(?:is|needs|timed|sends|keeps|leads|was not) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
   const other = !doc.form && page.type !== 'pdf' && otherwise(page.body || ''); if (other) return `sent ${other}, and this reader does not take those`;
   if (page.type !== 'html') { return doc.blocks.length ? '' : page.type === 'pdf' ? 'sent a PDF without any text in it, probably a scan' : page.type === 'docx' ? `sent a Word document without any text in it${page.pictures || page.unread ? ', only pictures or other parts that are not read' : ''}` : page.type === 'epub' ? 'sent a book without any text in it' : 'sent an empty file'; }
   if (page.wall || (doc.size < 1500 && walled(doc)) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';

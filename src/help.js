@@ -287,7 +287,7 @@ the link points at.
 
   read <address> --api=wordpress ["question"]   the post as the site's own data
       has it, with its dates: one more request, to the one address the page
-      names. Not for MCP, several addresses, --login or --browser always
+      names. Not for MCP, several addresses, --login, --browser auto or always
 
 These all stay within the site. A link marked [other site] is read only when
 you give its address yourself. No link sends cookies or says where you

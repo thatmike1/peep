@@ -74,6 +74,7 @@ function kindOf(q) {
   if (/^\s*(?:and |so )?(?:what|which)(?:'s| is| are| was| would be)? (?:\S+ ){0,4}?(?:price|cost|fee|fare|rent|subscription)s? (?:per|for (?:a|one|each|every)|a|an|each|every) (?:hour|day|night|week|month|year|seat|user|person|unit)\b/i.test(q)) return { kind: 'money', strict: true };
   // "how old may Fern be": things that carry a version are as old as that
   if (/^\W*[Hh]ow (?:old|new|recent|early|late) (?:can|may|must|should|does|do|has|have)\s+(?:(?:my|the|our)\s+)?(?!I\s)\p{Lu}.*\sbe(?:\s+(?:at\s+(?:most|least)|to|for|in|with)(?!\p{L}).*)?\W*$/u.test(q)) return { kind: 'either', of: ['age', 'version'], strict: true, attr: 'old' };
+  if (/^\W*how (?:hot|warm|cold)(?!\p{L})/iu.test(q)) return { kind: 'temperature', strict: true };
   if (m('\\bhow old\\b')) return { kind: 'age', strict: true };
   if (m('\\bhow (?:early|late)\\b(?! (?:is|was) (?:the|a|an)\\b)')) return { kind: 'either', of: ['time', 'duration', 'date'], strict: true, attr: 'early' };
   if (m('\\bhow (?:quickly|soon|promptly)\\b|\\b(?:outside|within|in) (?:what|which) (?:time )?window\\b|\\bjak (?:rychle|brzy)\\b')) return { kind: 'duration', strict: true };
@@ -105,6 +106,8 @@ function kindOf(q) {
 
 function wordsOf(q, inherited = []) {
   const form = /\?\s+(?:please\s+)?(?:give|include|state|provide|name|say|tell|answer|specify|quote|uveď\p{L}*|napiš\p{L}*)\s[^?]*$/iu.exec(q)?.[0] || '';
+  // "light max", "light standard", written with capitals: the words of a name mean the name, and neither a limit nor the usual one
+  const named = new Set(/(?<!^\W*)(?<!\p{L})\p{Ll}{4,}/u.test(q) ? [...q.matchAll(/(?<=\p{L}[^\p{L}.?!]*)(?<!\p{L})\p{Lu}[\p{L}\p{N}]*(?:\s+\p{Lu}[\p{L}\p{N}]*)+/gu)].flatMap(m => m[0].split(/\s+/)) : []);
   if (tongue) q = elided(q); const terms = [], seen = new Set(), first = q.trimStart(), asks = /^\s*(?:\p{L}+\s+)?(?:what|which|who|whom|when|where|how|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*|co|kdo|kdy|kde|kolik)(?!\p{L})/iu.test(q), loose = new Map(), mark = (text, why) => { for (const w of text.match(WORD) || []) loose.set(stem(w), why); }; let deny = false;
   for (const m of q.matchAll(new RegExp(`\\b(?:in|on|from|per|by|inside|under|v|ve|podle)\\s+(?:the|this|its|an?)?\\s*(?:\\p{L}+\\s+){0,3}?(${PLACE})(?=\\s*(?:[?.,]|$|for\\b|of\\b))`, 'giu'))) mark(m[1], 'place');
   for (const m of q.matchAll(new RegExp(`\\b(${PLACE})\\s+(?:${REPORT}|${YIELD})(?!\\p{L})`, 'giu'))) mark(m[1], 'place');
@@ -139,15 +142,15 @@ function wordsOf(q, inherited = []) {
     if (!w) continue;
     if (/^\p{L}$/u.test(w) && new RegExp(`\\b${w}\\s+(?:flag|option|mode|modifier|switch|suffix)\\b|\\b(?:flag|option|mode|modifier|switch|suffix)\\s+['"“‘\`]?${w}(?![\\p{L}\\p{N}])`, 'u').test(rest)) { if (!seen.has(w)) { seen.add(w); terms.push({ word: w, key: w, id: true, strict: true, cased: true, w: 1 }); } continue; }
     // "zone B", "vitamin A"
-    if (/^\p{Lu}$/u.test(w) && new RegExp(`(?<!\\p{L})\\p{Ll}{3,}\\s+${w}(?=\\W*$|\\s+(?:\\p{Ll}))`, 'u').test(rest) && !(/^[AI]$/.test(w) && new RegExp(`${w}\\s+\\p{Ll}`, 'u').test(rest))) { if (!seen.has(w)) { seen.add(w); terms.push({ word: w, key: w, id: true, strict: true, cased: true, w: 1 }); } continue; }
+    if (/^\p{Lu}$/u.test(w) && new RegExp(`(?<!\\p{L})(?:\\p{Ll}{3,}|(?<!^\\W*)\\p{Lu}\\p{Ll}{2,})\\s+${w}(?=\\W*$|\\s+(?:\\p{Ll}|\\p{Lu}\\p{Ll}))`, 'u').test(rest) && !(/^[AI]$/.test(w) && new RegExp(`${w}\\s+\\p{Ll}`, 'u').test(rest))) { if (!seen.has(w)) { seen.add(w); terms.push({ word: w, key: w, id: true, strict: true, cased: true, w: 1 }); } continue; }
     if (isId(w)) { const k = w.toLowerCase(); if (!seen.has(k)) { seen.add(k); terms.push({ word: w, key: k, id: true, strict: !/^\p{Lu}[\p{Lu}\p{N}]*s?$/u.test(w), ...(flagLike(w) ? { cased: true } : {}), w: 1 }); } continue; }
     for (let p of w.match(WORD) || []) {
       if (UN.test(p) && asks) { p = p.replace(UN, ''); deny = true; }
-      const l = p.toLowerCase(), k = stem(p), name = /^\p{Lu}/u.test(p) && !first.startsWith(raw) && tongue !== 'de', num = /^\d/.test(p); if (tongue && (TONGUES[tongue].small.has(l) || DAY_ASKED.test(q) && /^(?:wochen)?(?:tag|jour|d[ií]a)(?:en?|s)?$/i.test(l) || /^(?:hoch|teuer)$/i.test(l) && kindIn(tongue, q).kind === 'money')) continue; if ((STOP.has(l) && !(name && CS.has(l))) || (l.length < 2 && !/\d/.test(l)) || seen.has(k)) continue;
+      const l = p.toLowerCase(), k = stem(p), name = /^\p{Lu}/u.test(p) && !first.startsWith(raw) && tongue !== 'de', num = /^\d/.test(p), tier = name && named.has(p); if (tongue && (TONGUES[tongue].small.has(l) || DAY_ASKED.test(q) && /^(?:wochen)?(?:tag|jour|d[ií]a)(?:en?|s)?$/i.test(l) || /^(?:hoch|teuer)$/i.test(l) && kindIn(tongue, q).kind === 'money')) continue; if ((STOP.has(l) && !(name && CS.has(l))) || (l.length < 2 && !/\d/.test(l)) || seen.has(k)) continue;
       // "how much does an adult weigh" asks for the usual figure, "does she need an adult" for a person
-      const usual = USUAL.has(k) && !/^owners?$/i.test(w) && (k !== 'adult' || /\bhow (?:much|big|large|tall|high|heavy|long|old)\b|\b(?:weight|height|size|length)\b/i.test(q));
+      const usual = !tier && USUAL.has(k) && !/^owners?$/i.test(w) && (k !== 'adult' || /\bhow (?:much|big|large|tall|high|heavy|long|old)\b|\b(?:weight|height|size|length)\b/i.test(q));
       seen.add(k);
-      terms.push({ word: said.get(l) || p, key: k, w: SELF.has(k) ? .1 : usual ? .2 : LIGHT.has(k) && !name ? .3 : 1, soft: SELF.has(k) || usual, usual, light: LIGHT.has(k) && !name, name: name || num, num });
+      terms.push({ word: said.get(l) || p, key: k, w: SELF.has(k) ? .1 : usual ? .2 : LIGHT.has(k) && !name ? .3 : 1, soft: SELF.has(k) || usual, usual, light: LIGHT.has(k) && !name, name: name || num, num, ...(tier ? { tier } : {}) });
       const why = loose.get(k); if (why && !name) { const t = terms.at(-1); t.opt = why; if (why === 'place') { t.w = .15; t.soft = true; } }
     }
   }
@@ -161,7 +164,7 @@ function wordsOf(q, inherited = []) {
   if (!/^\s*(?:which|who|what)\b[^?]*,/i.test(q)) for (const x of q.matchAll(/([\p{L}-]+)\s+(?:or|nebo)\s+([\p{L}-]+)/giu)) { const [a, b] = [stem(x[1]), stem(x[2])].map(k => terms.find(t => t.key === k)); if (a && b) { a.or = b.key; b.or = a.key; } }
   // "in metres": the unit may be written m
   for (const m of q.matchAll(/(?<!\p{L})(?:[Ii]n|v|ve)\s+(\p{L}+)/gu)) { const u = unitOf(m[1]), t = u && terms.find(t => t.key === stem(m[1])); if (t) { t.unit = u; t.w = .6; } }
-  for (const t of terms) if (/^(?:maximum|max|highest|high|most|largest|limit|upper|maximální|nejvyšší)$/i.test(t.word) && !t.id) t.bound = MOST; else if (/^(?:minimum|min|lowest|least|minimální)$/i.test(t.word)) t.bound = LEAST;
+  for (const t of terms) if (/^(?:maximum|max|highest|high|most|largest|limit|upper|maximální|nejvyšší)$/i.test(t.word) && !t.id && !t.tier) t.bound = MOST; else if (/^(?:minimum|min|lowest|least|minimální)$/i.test(t.word) && !t.tier) t.bound = LEAST;
     else if (/^(?:greater|more|larger|above|exceeds?)$/i.test(t.word)) t.unit ||= />|≥|\b(?:more|over|above|exceed)/i; else if (/^(?:less|fewer|below|smaller)$/i.test(t.word)) t.unit ||= /<|≤|\b(?:less|under|below|fewer)/i; else if (/^(?:equals?|equal)$/i.test(t.word)) t.unit ||= /=/;
   // some things show what they are by their form: a file by its ending, an option by its dashes, a share by its sign
   // "the message is too big": that is all it is about
@@ -216,10 +219,11 @@ function part(q, inherited) {
   // the word that asks how much of it is answered by the figure
   if (k.of?.includes('version')) for (const t of terms) if (/^(?:old|new|recent|early|earli|late|lat)$/.test(t.key)) t.byKind = true;
   if (k.kind) for (const t of terms) if (t.opt === 'measure' || (k.kind === 'duration' && /^(?:period|interval|timefram|timespan|window)$/.test(t.key)) || (k.kind === 'reason' && t.key === 'reason')) t.byKind = true;
-  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob|early|earli|late|lat)$/, time: /^(hodin|hour|tim)/, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(cost|kost|preis|teuer|zahl|bezahl|coût|prix|tarif|payer|cuest|vale|preci|pagar|pric|fee|charg|pay|pai|rat|zaplat|plat|stát|stál|stoj|cen)/, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(due|dat|when|day|month|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
+  const verb = { weight: /^weigh|váž/, length: /^měř/, either: /^(often|hour|tim|dob|early|earli|late|lat)$/, time: /^(?:hodin\p{L}*|hour|tim)$/u, age: /^(old|ag|let)$/, version: /^version|^verz/, money: /^(?:costl?y?|kost(?:en|et)|preis?e?|teuer|(?:be)?zahl(?:en|t)|coûte?|prix|tarif|cuest\p{L}*|val[eé]?|precio|pagar|pric|fee|charg|pay|payment|rat|zaplat\p{L}*|plat(?:[íb]\p{L}*|it|n\p{L}*)?|stát|stál[aoy]?|stoj\p{L}*|cen(?:[ayu]|ou|ov\p{L}*|ík\p{L}*)?)$/u, duration: /^(long|last|tak|durat|kept|keep|retent)$|^dlouh|^trv/, license: /^licen[cs]/, colour: /^colou?r/, country: /^country/, date: /^(due|dat|when|day|month|year|roc|rok|měsíc)/, percent: /^percent/, phone: /^(phon|numb|telefon|čísl)/, temperature: /^temperatur|^teplot/ }[k.kind];
   // "version 4.2" may stand on the page as 4.2
   for (const t of terms) if (/^(?:version|release|verze?)$/i.test(t.word) && new RegExp(t.word + '\\s+v?\\d+\\.\\d', 'i').test(q)) t.soft = true;
-  if (verb) for (const t of terms) if (verb.test(t.key)) t.byKind = true;
+  // a painting is not what is paid, a plate no payment and a timber yard no time
+  if (verb) for (const t of terms) if (verb.test(t.key) && !/^(?:plates?|rats?|rations?|valley|vales?|costumes?|timbers?)$/i.test(t.word)) t.byKind = true;
   // verbs that only join a thing to its measure or its place: what a statement does with one it may do with another, "holds 40" or
   // "seats 40", "keeps them in" or "are written to". what an event does, builds or ends is not among them
   const joins = NEUTRAL[/^(?:where|kde)(?!\p{L})/iu.test(q.trim()) ? 'place' : k.kind]; if (joins) for (const t of terms) if ((t.verb || t.role === 'verb') && !t.want && !t.byKind && !t.id && !t.name && joins.test(t.key) && terms.some(x => x !== t && !x.soft && !x.light && !x.verb && x.role !== 'verb')) { t.light = true; t.w = Math.min(t.w, .3); }

@@ -121,4 +121,6 @@ export function byBand(B, asked) {
   for (const list of groups.values()) { const mine = list.filter(x => x.r.some(r => inside(r, asked.n))); if (mine.length !== 1) continue; for (const x of list) out.set(x.i, x === mine[0] ? 'in' : 'out'); } return out;
 }
 const WORDS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(' '), TENS = { thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+// where the first figure of a sentence stands, written in digits or in letters
+export const figureAt = s => { for (const m of s.matchAll(/\d|(?<![\p{L}-])\p{L}{3,9}(?!\p{L})/gu)) if (/\d/.test(m[0]) || !/^one$/i.test(m[0]) && /^\d/.test(spelledAs(m[0]))) return m.index; return -1; };
 export const spelledAs = w => { const l = w.toLowerCase(), k = WORDS.indexOf(l); return k > 0 ? String(k) : TENS[l] ? String(TENS[l]) : /^\d+$/.test(l) ? WORDS[+l] || Object.keys(TENS).find(t => TENS[t] === +l) || '' : ''; };

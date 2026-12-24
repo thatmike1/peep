@@ -2,7 +2,7 @@
 // it stays at exactly the origin it was given, reads robots.txt before anything else, asks for one address at a time with a pause in
 // between, runs no script, and ends at the first refusal. what was asked is never asked twice, not even when the walk goes on later:
 // its state stands in a private file on this machine. what was not read is counted by reason, and then nothing is said to be absent
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { lstatSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
 import { plain, saved, resting, rests } from './get.js';
 import { clash } from './agree.js';
@@ -62,6 +62,8 @@ function nearness(words, name, beside) { if (!words.size) return {}; const own =
 const wordsIn = s => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length > 2 && !STOP.has(w)).map(stem));
 
 // ---- the state on disk
+// it holds a question and what was read. one that belongs to somebody else, or that others may read or write, is not gone on with
+const opened = f => { let s; try { s = lstatSync(f); } catch { return ''; } if (!s.isFile()) return 'its file is no plain file'; if (process.platform === 'win32' || typeof process.getuid !== 'function') return ''; return s.uid !== process.getuid() ? 'its file belongs to another user' : s.mode & 0o077 ? `other users can read or change its file (mode ${(s.mode & 0o777).toString(8)})` : ''; };
 const fileOf = id => `${ROOM}/${id}.json`, write = (f, x) => { mkdirSync(ROOM, { recursive: true, mode: 0o700 }); const t = `${f}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(x), { mode: 0o600 }); renameSync(t, f); }, load = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 // the newest rules any walk got from a site. one that goes on later keeps to them, not to those it began with
 const RULES = HOME + '/site-rules.json', rulesKept = () => Object.fromEntries(Object.entries(load(RULES) || {}).filter(([, v]) => Date.now() - v.at < 3600e3)), keepRules = (origin, x) => write(RULES, { ...rulesKept(), [origin]: { at: Date.now(), ...x } });
@@ -82,7 +84,7 @@ const sweep = () => { if (existsSync(ROOM)) for (const f of readdirSync(ROOM)) t
 export async function walk(r, { tell = () => {}, signal, alone, pace } = {}) {
   if (!PARSED.has(r)) return usage('a site is walked only on a command line that says so: --map, --crawl or --resume (--help site)');
   sweep(); let S, again = false;
-  if (r.resume) { S = load(fileOf(r.resume)); if (S?.v !== 1 || !/^(?:map|crawl)$/.test(S.mode) || !S.url || !S.origin) return usage(`there is no such crawl to go on with: it was finished, removed, or is over 7 days old`); again = true; }
+  if (r.resume) { const open = opened(fileOf(r.resume)); if (open) return usage(`--resume does not take up this crawl: ${open}. It is left as it is, and nothing was asked for`); S = load(fileOf(r.resume)); if (S?.v !== 1 || !/^(?:map|crawl)$/.test(S.mode) || !S.url || !S.origin) return usage(`there is no such crawl to go on with: it was finished, removed, or is over 7 days old`); again = true; }
   else S = { v: 1, id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstvwxyz23456789'[b % 30]).join(''), mode: r.mode, url: r.url, origin: new URL(r.url).origin, question: r.question || '', view: r.view || '', ...(r.max ? { max: r.max } : {}), ...(r.limit ? { limit: r.limit } : {}), ...(r.find ? { find: r.find } : {}), first: !!r.first, include: r.include || [], exclude: r.exclude || [], depth: r.depth ?? BOUNDS.depth[r.mode], pause: r.pause ?? BOUNDS.pause.usual, urls: r.urls ?? BOUNDS.urls.usual, space: r.space || '', robots: null, lists: [], unlisted: [], queue: [], known: {}, skips: {}, done: [], sums: {}, count: 0, spent: { requests: 0, bytes: 0, runs: 0 }, last: 0 };
   const cap = { pages: r.pages ?? BOUNDS.pages.usual, timeout: r.timeout ?? BOUNDS.timeout.usual, megabytes: r.megabytes ?? BOUNDS.megabytes.usual };
   const free = lock(S.origin); if (!free) return noFile(`another crawl of ${S.origin} is running on this machine, and a site gets one at a time`);

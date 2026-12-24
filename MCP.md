@@ -84,7 +84,11 @@ The exit code belongs to the client. Both clients end with 0 when the reader fou
 * **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes. It would still ask for another page there, so don’t try one.
 * **No `status`** means you don’t have the reader’s result. With a wrong path, a missing setup file or a wrong server name, nothing was requested in our tests. If the client stopped waiting, the page may already have been requested. The client’s error can tell these apart. Without an error, you can’t know whether the page was requested. After a time limit, MCPorter says the reader “appears offline”, even though it had started.
 
-**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be an instruction for something else, such as how to return a borrowed bike when you asked about a library book. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
+**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be about something else, such as when a bell was cast when you asked who made it. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
+
+**If the page couldn’t load its own data**, `status` is `partial` and `notes` has the reason, such as “(/prices answered 403)”. The part itself is `not_found`. A second call for the `text` view doesn’t bring that data.
+
+**After a 429 or a bot check**, other pages of that host end with `no_page` and “was not asked” for 15 minutes, and [the site gets no request](README.md#when-a-site-asks-for-a-pause). Don’t let a client retry in a loop.
 
 MCPorter can print other lines before the JSON of an error.
 

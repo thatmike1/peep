@@ -39,6 +39,9 @@ export function saved(url, { any, space, how, is, only } = {}) {
 // a walk that met any refusal rests as well. both stand here for 15 minutes, by origin
 const RESTS = HOME + '/walks/refused.json', every = () => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(RESTS, 'utf8'))).filter(([, v]) => Date.now() - v.at < KEEP)); } catch { return {}; } };
 export const wide = (status, why = '') => status === 429 || status === 503 || /bot check/.test(why);
+// what holds for one single new call as well: "slow down" and "are you a robot". a server that is down for a moment stops only the calls that
+// go on by themselves
+export const paused = url => { const h = every()[new URL(url).origin]; return h?.wide && (h.status === 429 || /bot check/.test(h.why)) ? h : null; };
 export const resting = url => every()[new URL(url).origin] || null;
 export function rests(url, why, status, by = 'read') { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); const t = `${RESTS}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify({ ...all, [o]: { at: Date.now(), why, status, by, wide: w } }), { mode: 0o600 }); renameSync(t, RESTS); }
 // what this very address said no to a few minutes ago holds for whoever is led there as well: by a redirect, a page or a picture
@@ -106,7 +109,7 @@ async function once(url, { limit = 10e3, resolve, cookie, lang, step, signal } =
     }
     const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with
-    if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at }; }
+    if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at, ...(wall ? { wall } : {}) }; }
     const zipped = !pdf && (/officedocument|ms-word\.document|epub/i.test(type) || /octet|zip/.test(type) && /\.(?:docx|docm|epub)(?:$|\?)/i.test(at)); if (!pdf && !zipped && type && !/html|xml|text|json|subrip/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
     if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
@@ -172,6 +175,8 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // a no holds from the moment it comes in, for the rest of this very visit: the page's script that asks for the same address again, in
   // whatever way, gets the same number and the site is not asked. after "slow down", "not now" or a bot check that goes for the whole site.
   // what was on its way before the no came is no second try
+  // the data and the scripts of the page's own site that did not come. a picture, a font, a beacon or what another site gives says nothing about its text
+  const missed = new Map(), sent = new Map(), lacked = (type, q, status) => { if (/^(?:XHR|Fetch|Script)$/.test(type) && (q.method || 'GET') === 'GET' && /^https?:/.test(q.url) && within(url, new URL(q.url))) missed.set(bare(q.url), status); };
   const refusedBy = (u, status, H = {}) => { if (!DENIED.has(+status) || !/^https?:/.test(u)) return; const wall = Object.entries(H).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge' || /^x-amzn-waf-action$/i.test(k) && /challenge|captcha/.test(v)); live.set(bare(u), +status); if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
   const nay = u => { const s = live.get(bare(u)) || hush; return s ? { status: s, refused: NAY(s) } : barred(u); };
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
@@ -198,11 +203,13 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       const self = main && to && bare(to.href) === bare(url), denied = own && to && /^https?:$/.test(to.protocol) ? self ? live.has(bare(to.href)) || hush ? nay(to.href) : null : nay(to.href) : null;
       // the page that said no and loads itself once more
       if (denied && self) return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' });
-      if (denied && main) { gone ||= to; stay = denied; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' }); } if (denied && !/^(?:Image|Media|Font|Document)$/.test(kind)) return given.add(p.networkId), void say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: denied.status, body: '' });
+      if (denied && main) { gone ||= to; stay = denied; return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'Aborted' }); } if (denied && !/^(?:Image|Media|Font|Document)$/.test(kind)) return given.add(p.networkId), lacked(kind, p.request, denied.status), void say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: denied.status, body: '' });
       if (kind === 'Font') fonts++;
       if (!own || sends || does || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }
-    if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); }
+    if (d.method === 'Network.requestWillBeSent' && !p.redirectResponse) { open++; if (/^(?:XHR|Fetch|Script|Document)$/.test(p.type)) asked.add(p.requestId); sent.set(p.requestId, { type: p.type, url: p.request.url, method: p.request.method }); }
+    if (d.method === 'Network.loadingFailed' && !p.canceled && !p.blockedReason && sent.has(p.requestId)) { const s = sent.get(p.requestId); lacked(s.type, s, 0); }
+    if (d.method === 'Network.responseReceived' && sent.has(p.requestId)) { const s = sent.get(p.requestId); if (p.response.status >= 400) lacked(s.type, s, p.response.status); else missed.delete(bare(s.url)); }
     if (d.method === 'Network.loadingFinished' || d.method === 'Network.loadingFailed') { open--; asked.delete(p.requestId); bytes += p.encodedDataLength || 0; }
     if (d.method === 'Network.responseReceived' && p.type !== 'Document' && !p.response.fromDiskCache && /^(?:401|402|403|429|451|503)$/.test(p.response.status) && /^https?:/.test(p.response.url) && !given.has(p.requestId) && !barred(p.response.url)) refusedBy(p.response.url, p.response.status, p.response.headers), no.set(p.response.url, p.response.status);
     if (d.method === 'Network.responseReceived' && p.type === 'Document') { refusedBy(p.response.url, p.response.status, p.response.headers); if (p.frameId !== target) { said.set(p.frameId, p.response.status); if (/^(?:401|402|403|429|451|503)$/.test(p.response.status)) no.set(p.response.url, p.response.status); } else { status = p.response.status; wall = Object.entries(p.response.headers || {}).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge'); } } };
@@ -269,7 +276,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts, ...(show ? { art: { ...art, seen: art.seen.size } } : {}) } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts, ...(show ? { art: { ...art, seen: art.seen.size } } : {}) } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(missed.size ? { missed: [...missed].slice(0, 4).map(([u, status]) => ({ address: shown(u), status })) } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
   // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
   // of the page itself are not loaded, so their places are empty
   async function picture(kind) {

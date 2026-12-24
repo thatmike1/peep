@@ -5,7 +5,7 @@
 import { sentences, WORD, stem, sameFamily, KINDS, counted } from './lex.js';
 import { lemma, isVerb } from './core.js';
 import { isKind } from './rank.js';
-import { daysOf } from './frame.js';
+import { daysOf, figureAt } from './frame.js';
 import { acts, bind, ofPart } from './bind.js';
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), NOT = '(?<![\\p{L}\\p{N}])', END = '(?![\\p{L}\\p{N}+#])';
@@ -172,7 +172,7 @@ export function proof(ix, part, ev) {
   // insurance for the junior ones in one line, a day with the adult ones in the next, and asked is insurance for the adult ones: every
   // word is there, and no line has them together
   if (strict && !b.cells) { const head = /^\W*(?:what|how much|how many \p{L}+|how long|how old|kolik)\s+(?:does|do|did|is|are|was|were|stojí|je)\s+(?:(?:the|an?|your|its|their)\s+)?(\p{L}{3,})/iu.exec(q)?.[1], k = head ? part.terms.findIndex(t => t.key === stem(head) && !t.soft && !t.light && !t.byKind) : -1;
-    if (k >= 0 && able.every(s => !s.cells && part.match([s.text, B[s.j].label || '', ...B[s.j].path, ix.title].join('\n'))[k] < .55 && !/^\W*(?:it|they|this|these|both|each|all)(?!\p{L})/iu.test(s.text)) && B.some((x, j) => x.under === b.under && Math.abs(j - ev.at) < 30 && !x.cells && !x.hidden && x.kind !== 'h' && sentences(x.text).some(t => isKind(part, t) && part.match(t.slice(0, Math.max(0, t.search(/\d/))))[k] >= .7))) return `“${part.terms[k].word}” is told of something else there`; }
+    if (k >= 0 && able.every(s => !s.cells && part.match([s.text, B[s.j].label || '', ...B[s.j].path, ix.title].join('\n'))[k] < .55 && !/^\W*(?:it|they|this|these|both|each|all)(?!\p{L})/iu.test(s.text)) && B.some((x, j) => x.under === b.under && Math.abs(j - ev.at) < 30 && !x.cells && !x.hidden && x.kind !== 'h' && sentences(x.text).some(t => isKind(part, t) && part.match(t.slice(0, Math.max(0, figureAt(t))))[k] >= .7))) return `“${part.terms[k].word}” is told of something else there`; }
   { const no = otherSort(ix, part, able.map(s => [s.text, ...(s.cells ? [] : [B[s.j].label || '', ...[...B[s.j].path].reverse()])]), all); if (no) return no; }
   for (const s of able) { const no = why(s); if (!no) return ''; first ||= no; }
   return first;
