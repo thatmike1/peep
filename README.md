@@ -599,7 +599,9 @@ Checked with Node 22.23, 24.24 and 26.8. The file says Node 18 or newer, but 18 
 { "command": "bun", "args": ["/path/to/web-reader/mcp.js"] }
 ```
 
-It offers `read_page`, `read_pages`, `follow_link` and `check`, and all three reading tools take `field`, `meta`, `max` and the views above. `keep`, `remove`, `rows` and `col` work in the two read tools. All three take `browser`, `lang` and `timeout`, and `read_page` also takes `wait` and `scroll`. They don’t take `cache`, `space` or `changes`, and no tool clears copies or writes a file. For markup, the text is in the reply’s text part, and its data holds only the length. It reads public pages from your machine and uses the same saved copies as the command line. It opens no port and gives the client no way to use a login, run a command or read a file.
+For a setup you can copy, see [MCP Inspector and MCPorter on the command line](MCP.md). It also shows how to tell “not found” from a client that failed.
+
+It offers `read_page`, `read_pages`, `follow_link` and `check`, and all three reading tools take `field`, `meta`, `max` and the views above. `keep`, `remove`, `rows` and `col` work in the two read tools. All three take `browser`, `lang` and `timeout`, and `read_page` also takes `wait` and `scroll`. They don’t take `cache`, `space` or `changes`, and no tool clears copies or writes a file. For text, Markdown and markup, the data also holds the printed text, under `text`. It reads public pages from your machine. It uses the same saved copies as the command line if your client passes on the same home folder and settings. It opens no port and gives the client no way to use a login, run a command or read a file.
 
 It refuses IP addresses and local names such as `localhost`. If you start it with `--allow-local`, the client can read whatever your machine can open without a login, such as a router page or a development server. A page it reads could try to talk the agent into that, so leave it off unless you need it.
 
