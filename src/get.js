@@ -6,7 +6,7 @@ import { isZip, officeText } from './office.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
-import { siteOf, within } from './site.js';
+import { siteOf, within, pageAt, bare } from './site.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
@@ -23,23 +23,32 @@ export const learn = (host, how, { space } = {}) => { const s = sites({ space })
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
 const opened = (f, any) => { if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); try { return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } };
 // every copy of one address in a space, however it was asked for
-const copies = (url, space) => { const own = key(url, { space }), base = own.split('/').at(-1), d = own.slice(0, -base.length); return readdirSync(d).filter(f => f === base || f.startsWith(base + '-')).map(f => d + f); };
+const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return readdirSync(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
+// "#fees" is a place on the page the site sent, so one copy does for all its places. a script may show something else for each of them
+const mine = (url, o, any) => opened(key(url, o), any) || (pageAt(url) !== url && (c => c?.via === 'browser' && !c.refused ? null : c)(opened(key(pageAt(url), o), any))) || null;
 // a refusal is kept once for all spaces and all ways of asking, so that none of them is a way around it. only: nothing but that
 export function saved(url, { any, space, how, is, only } = {}) {
   if (is) { for (const f of copies(url, space)) { const c = opened(f, true); if (c && !c.refused && is(c)) return c; } return null; }
-  const no = space || how || only ? opened(key(url)) : null; if (no?.refused) { const own = only ? null : opened(key(url, { space, how }), any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
+  const at = [...new Set([url, bare(url)])].map(u => opened(key(u))), no = space || how || only || at.length > 1 ? at.find(c => c?.refused) || at.find(c => c?.barred) : null; if (no?.refused) { const own = only ? null : mine(url, { space, how }, any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
   // a page that came once and was refused after that: what came is still read, and nothing is asked again
-  const own = opened(key(url, { space, how }), any); return no?.barred ? own ? { ...own, barred: no.barred } : turned(no) : own;
+  const own = mine(url, { space, how }, any); return no?.barred ? own ? { ...own, barred: no.barred } : turned(no) : own;
 }
+// a site that said "slow down", "not now" or "are you a robot" said it to every call that would go on by itself, not about one page.
+// a walk that met any refusal rests as well. both stand here for 15 minutes, by origin
+const RESTS = HOME + '/walks/refused.json', every = () => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(RESTS, 'utf8'))).filter(([, v]) => Date.now() - v.at < KEEP)); } catch { return {}; } };
+export const wide = (status, why = '') => status === 429 || status === 503 || /bot check/.test(why);
+export const resting = url => every()[new URL(url).origin] || null;
+export function rests(url, why, status, by = 'read') { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); const t = `${RESTS}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify({ ...all, [o]: { at: Date.now(), why, status, by, wide: w } }), { mode: 0o600 }); renameSync(t, RESTS); }
 const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, body: '', saved: true });
 // where a page came and the browser, asking for it once more, was turned away, the page stays readable and the refusal is kept with it.
 // it is kept under the plain address as well, where every space and every way of asking looks first
 export function save(url, p, o = {}) {
-  const aside = o.space || o.how, here = opened(key(url)), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
-  if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
+  const aside = o.space || o.how, here = mine(url), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
+  { const no = p.refused || p.barred?.why, status = p.refused ? p.status : p.barred?.status; if (no && wide(status, no) && /^https?:/.test(url)) rests(url, no, status); }
+  if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
   if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
 }
-function put(url, p, o = {}) { const { body, saved: _, ...head } = p; const f = key(url, p.refused ? {} : o), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); }
+function put(url, p, o = {}) { const { body, saved: _, ...head } = p; const f = key(p.via === 'browser' || p.refused ? url : pageAt(url), p.refused ? {} : o), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); }
 // the copies of one address, or all of a space. a refusal that still holds stays, or this would be a way around it
 export function clear(url, { space } = {}) {
   const d = room(space) + '/pages/', all = url ? copies(url, space) : readdirSync(d).map(f => d + f); let gone = 0, kept = 0;
@@ -155,7 +164,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       if (!own) { blocked.add(to.hostname); if (main) gone ||= to; } else if (sends && main) held = true; if (kind === 'Image') pictures++;
       // a form that a script sends off on its own is sent nowhere. the page stays as it was, and no error page takes its place
       // a frame that said no a few minutes ago is not asked again either
-      const shut = kind === 'Document' && !main && own ? opened(key(p.request.url)) : null; if (shut?.refused && shut.status >= 400) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
+      const shut = kind === 'Document' && !main && own ? opened(key(bare(p.request.url))) : null; if (shut?.refused && shut.status >= 400) { said.set(p.frameId, shut.status); return void say('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }); }
       if (kind === 'Font') fonts++;
       if (!own || sends || /^(?:Image|Media|Font)$/.test(kind)) say('Fetch.failRequest', { requestId: p.requestId, errorReason: main ? 'Aborted' : 'BlockedByClient' }); else say('Fetch.continueRequest', { requestId: p.requestId });
     }

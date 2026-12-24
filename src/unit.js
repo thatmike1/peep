@@ -57,6 +57,9 @@ const figuresIn = (s, heads) => { const m = new RegExp(`^\\W*(?:(?:all|the|these
 // everything that has to be read with block i. each entry: { at, how }
 // "costs 470", with nothing to say 470 of what
 const BARE = new RegExp(`(?<!\\p{L})(?:${MONEY}|costs?|stojí)(?!\\p{L})[^.;\\d]{0,24}?(?<![\\p{Sc}\\d.,])\\d[\\d.,]*(?!\\s?(?:\\p{Sc}|%|\\p{L})|[\\d.,]*\\d)`, 'iu'), EVERY = /(?<!\p{L})(?:all|every|any|throughout|on this (?:page|site)|everywhere|všechny|veškeré)(?!\p{L})/iu;
+// "prices are in crowns" speaks of every price, "boat prices are in crowns" of some. it does so in a section on terms and the like. one
+// under the name of a thing may mean that thing alone
+const PLAIN = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené)\\s+)*(?:(?:${MONEY})|figures?|amounts?|ceny)(?:\\s+(?:here|below|above|listed|shown|quoted|and (?:${MONEY})))*\\s*(?:are|is|in|shown|given|quoted|jsou|v|:)(?!\\p{L})`, 'iu'), GENERAL = /(?<!\p{L})(?:terms?|conditions?|notes?|general|payments?|pay(?:ing)?|prices?|pricing|rates?|fees?|costs?|charges?|tariffs?|info(?:rmation)?|bookings?|book|good to know|before you|about|overview|intro(?:duction)?|polic(?:y|ies)|rules|details|currency|remarks?|legend|key|how to|podmínky|platb\p{L}*|ceny|ceník|informace|poznámk\p{L}*)(?!\p{L})/iu;
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
@@ -78,7 +81,8 @@ export function belongings(B, i) {
     const free = x => plain(x) && !x.table && !x.hidden && !x.edge && !x.data && x.by === b.by && x.text.length <= 300;
     if (![...found.values()].includes('unit') && !IN.test(heads) && !(b.cells || []).some(c => /\d/.test(c) && IN.test(c))) { for (let j = a - 1; j >= 0; j--) { const x = B[j]; if (!free(x) || x.path.length >= b.path.length || !x.path.every((p, k) => p === b.path[k])) continue; if (sentences(x.text).some(s => figuresIn(s, heads))) { add(j, 'unit'); break; } }
       // unless it says "all prices", and its section has no figures of its own that it could mean. two that differ settle nothing
-      if (![...found.values()].includes('unit')) { const L = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => EVERY.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))), said = new Set(L.map(j => (B[j].text.match(new RegExp(IN.source, 'gu')) || []).join(' ').toLowerCase())); if (said.size === 1) add(L[0], 'unit'); } } }
+      if (![...found.values()].includes('unit')) { const L = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => EVERY.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))), said = new Set(L.map(j => (B[j].text.match(new RegExp(IN.source, 'gu')) || []).join(' ').toLowerCase())); if (said.size === 1) add(L[0], 'unit');
+        if (!said.size) { const P = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => PLAIN.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))); if (P.length === 1) add(P[0], GENERAL.test(B[B[P[0]].under]?.text || '') || B[P[0]].under < 0 ? 'unit' : 'perhaps'); } } } }
   // before it: "the following claim is false."
   const p = B[a - 1]; if (same(a - 1) && plain(p) && (/:\W*$/.test(p.text) || (AHEAD.test(p.text) && DENIES.test(p.text)))) { const s = sentences(p.text).at(-1); if (/:\W*$/.test(p.text) || AHEAD.test(s)) add(a - 1, DENIES.test(s) ? 'denied' : 'announced'); }
   // a statement that leans on the one before it is not read without it

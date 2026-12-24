@@ -44,6 +44,8 @@ function kindOf(q) {
   // "do i need a phone number" does not ask for one
   const yes = /^\s*(?:do|does|did|is|are|was|were|can|could|must|should|will|has|have|je|jsou|lze|musím|můžu)\s/iu.test(q); if (yes) return { kind: null };
   const phone = (/\bphone(?: number)?\b/i.test(q) && /number|call/i.test(q)) || /^\s*(?:what|which) number (?:do|does|should|can|must) \p{L}+ (?:call|ring|dial|phone)(?!\p{L})|telefonní číslo|jaký je telefon|na jak(?:ém|é) (?:telefonu|čísl[eo])/iu.test(q); if (phone) return { kind: 'phone', strict: true };
+  // "the refund deadline", "the return window"
+  { const m_ = /^\W*(?:what|which|when)(?:['’]s| is| are)?\s+(?:the |your |their )?(?:\p{L}+\s+){1,2}?(deadline|cut-?off|time limit|window|period)(?=\W*$|\s+(?:for|to|on|of|after|when|if)(?!\p{L}))/iu.exec(q); if (m_ && /(?<!\p{L})(?:refund|return|cancel\p{L}*|reimburs\p{L}*|complaint|appeal|withdrawal|exchange)(?!\p{L})/iu.test(m_[0])) return { kind: 'either', of: ['date', 'duration', 'time'], strict: true, attr: stem(m_[1].split(/\s/).at(-1)) }; }
   // "the cutoff for a refund" is told as a day, an hour or a stretch of time
   { const m_ = /(?<!\p{L})(cut-?offs?|time limits?|time windows?)(?=\W*$|\s+(?:for|to|on|of|after|when|if|is)(?!\p{L}))/iu.exec(q); if (m_) return { kind: 'either', of: ['date', 'duration', 'time'], strict: true, attr: stem(m_[1].split(/\s/).at(-1)) }; }
   if (/\be-?mail address\b/i.test(q)) return { kind: 'email', strict: true };

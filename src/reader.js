@@ -2,8 +2,9 @@
 // here, so they fetch, refuse and judge alike. nothing in this file prints or ends the process.
 import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell, blank, spotOf, framesOf } from './page.js';
 import { saved, save, plain, browser, sites, learn } from './get.js';
+import * as store from './get.js';
 import { answer } from './answer.js';
-import { siteOf, within, local } from './site.js';
+import { siteOf, within, local, pageAt, bare } from './site.js';
 import { stem } from './lex.js';
 import { jsonOf, pageOf, pathOf, pick, fields, step, compact, plainOf, exact, isPlain } from './json.js';
 import { select, selector } from './select.js';
@@ -35,6 +36,8 @@ export const noFile = why => result('no_page', null, { error: why }, 'NO PAGE: '
 // somebody's signed-in session, written into the address
 const SESSION = /[;?&#](?:(?:j|php|asp(?:\.net)?_?)?sess(?:ion)?(?:[_-]?(?:id|key|token))?|sid|cookies?|(?:access|auth|id|refresh|bearer|session)[_-]?token|jwt|cftoken|cfid)=./i;
 export function addressOf(given) {
+  // a path is not looked up as if its first folder were a host
+  if (/^\s*(?:[/~\\-]|\.{1,2}(?:[/\\]|$))/.test(given) && !/^\s*\/\/[^/]/.test(given)) wrong(`not a web address: ${given} (a file on this machine is read with --file, on the command line only)`);
   let u; try { u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(given) ? given : 'https://' + given); if (!/^https?:$/.test(u.protocol)) throw 0; } catch { wrong(`not a web address: ${given}`); }
   if (u.username || u.password) wrong('the address carries a user name or password, and this reader sends none');
   if (SESSION.test(u.pathname + u.search + u.hash)) wrong('the address carries a session or access token, and this reader sends none');
@@ -101,11 +104,11 @@ const where = r => r.space || r.how ? [{ ...(r.space ? { space: r.space } : {}),
 const PASSING = new Set([0, 404, 410, 500, 502, 504]), refused = r => ({ status: r.page.status, type: 'text', via: r.page.via, refused: r.no, ...(r.page.blocked ? { blocked: r.page.blocked } : {}), body: '' });
 const RANK = { 0: 3, 3: 2, 1: 1 }, rank = r => r.no ? 0 : RANK[r.ans.exit];
 // what was chosen of a page is a copy of its own, so no id of the one leads into the other
-export const copyOf = (url, p, r) => Bun.hash((/^file:/.test(url) ? 'file' : url) + '\n' + (p.body || '') + (r?.chosen ? '\n' + JSON.stringify(r.chosen) : '')).toString(36).slice(0, 5);
+export const copyOf = (url, p, r) => Bun.hash((/^file:/.test(url) ? 'file' : p.via === 'browser' ? url : pageAt(url)) + '\n' + (p.body || '') + (r?.chosen ? '\n' + JSON.stringify(r.chosen) : '')).toString(36).slice(0, 5);
 const lastOf = url => { if (/stdin$/.test(url) && /^file:/.test(url)) return 'data'; const u = new URL(url), n = u.pathname.split('/').filter(Boolean).at(-1); try { return n ? decodeURIComponent(n) : u.host; } catch { return n; } };
 // the browser shows data in a page of its own, with the text in one <pre>
 const viewed = p => { const m = p.via === 'browser' && /^\s*(?:<!doctype html>)?<html[^>]*><head>[^]{0,600}?<\/head><body[^>]*><pre[^>]*>([^]*?)<\/pre>(?:<div class="json-formatter-container">[^]{0,200}?<\/div>)?\s*<\/body><\/html>\s*$/i.exec(p.body || ''); return m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&') : null; };
-function parse(p, url) { const data = /^(?:pdf|docx|epub)$/.test(p.type) ? null : jsonOf(viewed(p) ?? p.body), made = /^(?:docx|epub)$/.test(p.type), form = made ? { form: p.type, html: p.body, cut: p.broken ? 'inside its markup' : '' } : data || p.type === 'pdf' || p.via === 'browser' ? null : formOf(p.body || ''); const d = form ? { ...fromHtml(form.html), form: form.form } : data ? { ...fromHtml(pageOf(data.root, lastOf(p.url || url))), title: lastOf(p.url || url), json: data.root } : p.type === 'html' ? fromHtml(p.body || '') : fromPlain(p.body || '', p.type === 'pdf'); if (data) d.named = true; if ((p.type !== 'html' || form) && !d.title) { d.title = lastOf(p.url || url); d.named = true; } d.blocks.forEach((b, i) => { b.id = i; }); if (form?.cut) d.cut = form.cut; if (data?.cut) { d.cut = 'inside its data'; const z = d.blocks.at(-1); for (const b of d.blocks) if (b === z || z.table && b.table === z.table) b.torn = true; } d.page = [...d.blocks]; d.data = fromScripts(d.scripts); d.site = /^file:/.test(url) ? '' : stem(siteOf(url).split('.')[0]); d.size = d.blocks.reduce((a, b) => a + (b.edge || b.hidden ? 0 : b.text.length), 0); return d; }
+function parse(p, url) { const data = /^(?:pdf|docx|epub)$/.test(p.type) ? null : jsonOf(viewed(p) ?? p.body), made = /^(?:docx|epub)$/.test(p.type), form = made ? { form: p.type, html: p.body, cut: p.broken ? 'inside its markup' : '' } : data || p.type === 'pdf' || p.via === 'browser' ? null : formOf(p.body || ''); const d = form ? { ...fromHtml(form.html), form: form.form } : data ? { ...fromHtml(pageOf(data.root, lastOf(p.url || url))), title: lastOf(p.url || url), json: data.root } : p.type === 'html' ? fromHtml(p.body || '') : fromPlain(p.body || '', p.type === 'pdf', /\.(?:md|markdown)$/i.test(bare(p.url || url).replace(/\?.*/, ''))); if (data) d.named = true; if ((p.type !== 'html' || form) && !d.title) { d.title = lastOf(p.url || url); d.named = true; } d.blocks.forEach((b, i) => { b.id = i; }); if (form?.cut) d.cut = form.cut; if (data?.cut) { d.cut = 'inside its data'; const z = d.blocks.at(-1); for (const b of d.blocks) if (b === z || z.table && b.table === z.table) b.torn = true; } d.page = [...d.blocks]; d.data = fromScripts(d.scripts); d.site = /^file:/.test(url) ? '' : stem(siteOf(url).split('.')[0]); d.size = d.blocks.reduce((a, b) => a + (b.edge || b.hidden ? 0 : b.text.length), 0); return d; }
 // the copy an id was printed from, and no other
 function copyNamed(url, id, r) { const o = { any: true, ...(r?.space ? { space: r.space } : {}) }, c = saved(url, { ...o, is: c => copyOf(url, c, r) === id.copy }) || saved(url, o); if (!c || c.refused || copyOf(url, c, r) !== id.copy) wrong(`copy ${id.copy} of this page is not here any more${c && !c.refused ? ', a newer one took its place, or it was printed with another --keep or --remove' : ''}. look the place up again with --outline, --find or --links`); return c; }
 
@@ -172,6 +175,8 @@ async function visit(r, priv) {
     }
     // copies are kept, and so is a refusal, so that the next question does not knock again. trouble on the way is not a refusal
     // the source of a page that is built by its script is only half of what a question needs, so the copy says that it was not run
+    // a page that is not to be kept is not kept, and a refusal that came after it is
+    if (!res.no && r.cache === 'no' && res.page.barred) save(url, { status: res.page.barred.status, type: 'text', via: 'browser', refused: res.page.barred.why, body: '' });
     if (!res.no) { if (r.cache !== 'no') save(url, r.view === 'source' && res.page.via !== 'browser' && !res.page.unrendered && husk(res.page, res.doc) ? { ...res.page, unrendered: 'only its source was asked for' } : res.page, ...where(r)); } else if (!res.page.passing && !PASSING.has(res.page.status)) save(url, refused(res));
   }
   if (res.page.unrendered && !res.no && r.view !== 'source') { if (question && res.ans.exit === 1) res = { ...res, no: `is empty until its script runs, and the script could not be run here (${String(res.page.unrendered).slice(0, 120)})` }; else res = { ...res, still: res.page.unrendered }; }
@@ -334,27 +339,39 @@ export async function read(request, priv = {}) {
   }
 }
 
-// several pages, each named by the caller. every one is read and judged for itself, and one that fails takes no other with it
-export const MOST = 10, AT_ONCE = 4;
+// several pages, or several files, each named by the caller. every one is read and judged for itself, and one that fails takes no other
+// with it. priv.each(result, place) hears of every one as soon as it is ready, priv.signal ends the call, and with priv.loose a wrong
+// address is told in its place while the others are read
+export const MOST = 10, LISTED = 50, AT_ONCE = 4, REST = 500;
+export const past = why => why.replace(/^asks/, 'asked').replace(/^shows/, 'showed').replace(/^is /, 'was ');
 export async function readAll(urls, request, priv = {}) {
-  if (!Array.isArray(urls) || !urls.length) return usage('a list of addresses is needed'); if (urls.length > MOST) return usage(`at most ${MOST} addresses in one call, these are ${urls.length}`);
+  const { each: hear, signal, loose, files, most = MOST, ...inner } = priv, inputs = files || urls, what = files ? 'files' : 'addresses';
+  if (!Array.isArray(inputs) || !inputs.length) return usage(`a list of ${what} is needed`); if (inputs.length > most) return usage(`at most ${most} ${what} in one call, these are ${inputs.length}`);
   for (const k of ['section', 'from', 'follow']) if (request[k] !== undefined) return usage(`--${k} names a place on one page, so it goes with one address`);
   if (request.view === 'changes') return usage('--changes compares one page with itself, so it goes with one address');
   for (const k of ['wait', 'scroll']) if (request[k] !== undefined) return usage(`--${k} is about how one page loads, so it goes with one address`);
-  // nothing is asked of any page when the call itself is wrong
-  let checked; try { checked = urls.map(url => check({ ...request, url })); } catch (e) { if (e instanceof Wrong) return usage(e.message); throw e; }
-  const view = checked[0].view, each = { ...request, ...(view && request.limit === undefined ? { limit: 6000 } : {}) }, own = { ...priv, cap: 2400, ...(checked[0].timeout ? { until: Date.now() + checked[0].timeout * 1000, span: checked[0].timeout * 1000 } : {}) };
-  // one site gets one request at a time, and one that asks for quiet gets no other from this call
-  const lines = new Map(); checked.forEach((c, i) => { const s = siteOf(c.url); lines.set(s, [...(lines.get(s) || []), i]); });
-  const out = Array(urls.length), first = new Map(), queue = [...lines.values()], work = async () => { for (let line; (line = queue.shift());) { let hush = ''; for (const i of line) { const url = checked[i].url;
-    if (first.has(url)) { out[i] = out[first.get(url)]; continue; } first.set(url, i);
-    if (hush) { const why = `${checked[i].host} was not asked: ${hush}`; out[i] = result('no_page', { requested: url }, { error: why }, 'NO PAGE: ' + why); continue; }
-    out[i] = await read({ ...each, url }, own); if (out[i].status === 'no_page' && /asks to slow down|shows a bot check/.test(out[i].text)) hush = `an earlier page of this site ${/slow down/.test(out[i].text) ? 'asked to slow down' : 'showed a bot check'}`; } } };
-  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  // nothing is asked of any page when the call itself is wrong. of a list that may hold wrong lines, only those are wrong
+  let whole; try { whole = check({ ...request, url: 'http://127.0.0.1/' }); } catch (e) { if (e instanceof Wrong) return usage(e.message); throw e; }
+  let checked; try { checked = inputs.map(url => { if (files) return { url }; if (loose === 'list' && !/^https?:\/\/\S+$/i.test(url)) return { url: String(url).slice(0, 300), bad: `not a web address: ${String(url).slice(0, 100)}. In a list each line is one, written out with https://` }; try { return check({ ...request, url }); } catch (e) { if (loose && e instanceof Wrong) return { url: String(url), bad: e.message }; throw e; } }); } catch (e) { if (e instanceof Wrong) return usage(e.message); throw e; }
+  const view = whole.view, each = { ...request, ...(view && request.limit === undefined ? { limit: 6000 } : {}) }, own = { ...inner, cap: 2400, ...(whole.timeout ? { until: Date.now() + whole.timeout * 1000, span: whole.timeout * 1000 } : {}) };
+  // one site gets one request at a time, with a short rest after each, and one that asks for quiet gets no other from this call
+  const lines = new Map(); checked.forEach((c, i) => { const s = files ? 'files' : c.bad ? 'bad ' + i : siteOf(c.url); lines.set(s, [...(lines.get(s) || []), i]); });
+  const out = Array(inputs.length), first = new Map(), queue = [...lines.values()], ready = (i, o, same) => { if (signal?.aborted) return; out[i] = o; hear?.(o, { n: i + 1, of: inputs.length, input: checked[i].url, ...(same === undefined ? {} : { same_as: same + 1 }) }); }, nap = ms => new Promise(done => { const t = setTimeout(done, ms); signal?.addEventListener('abort', () => { clearTimeout(t); done(); }, { once: true }); });
+  const work = async () => { for (let line; !signal?.aborted && (line = queue.shift());) { let hush = '', tired = false; for (const i of line) { if (signal?.aborted) return; const url = checked[i].url;
+    if (checked[i].bad) { ready(i, usage(checked[i].bad)); continue; }
+    if (first.has(url)) { ready(i, out[first.get(url)], first.get(url)); continue; } first.set(url, i);
+    if (files) { let page; try { page = await files.open(url); } catch (e) { ready(i, noFile(e.message)); continue; } ready(i, await read({ ...each }, { ...own, file: page })); continue; }
+    // what asked every call to wait, this one a moment ago or another in the last 15 minutes, is not asked by a list of addresses
+    const held = !hush && request.cache !== 'only' && store.resting?.(url); if (held?.wide) hush = `the site ${past(held.why)} in the last 15 minutes`;
+    if (hush) { const why = `${checked[i].host} was not asked: ${hush}`; ready(i, result('no_page', { requested: url }, { error: why }, 'NO PAGE: ' + why)); continue; }
+    if (tired) await nap(REST); if (signal?.aborted) return; const got = await read({ ...each, url }, own); tired = got.data.source?.from_copy === false && request.cache !== 'only' && !local(url); if (got.status === 'no_page' && /asks to slow down|shows a bot check/.test(got.text)) hush = `an earlier page of this site ${/slow down/.test(got.text) ? 'asked to slow down' : 'showed a bot check'}`; ready(i, got); } } };
+  const all = Promise.all(Array.from({ length: AT_ONCE }, work)); await (signal ? Promise.race([all, new Promise(done => signal.aborted ? done() : signal.addEventListener('abort', done, { once: true }))]) : all);
+  const cut = !!signal?.aborted; for (let i = 0; i < out.length; i++) out[i] ||= { ...result('no_page', { requested: checked[i].url }, { error: 'was not read, the call was stopped', stopped: true }, 'NO PAGE: was not read, the call was stopped') };
   // 1 says that every page was read and none of them has it, 2 that none could be read. anything else is a part
-  const exits = out.map(o => o.exit), same = exits.every(x => x === exits[0]), exit = same ? exits[0] : 3, status = out.every(o => o.status === out[0].status) ? out[0].status : 'mixed';
-  const count = {}; for (const o of out) count[o.status] = (count[o.status] || 0) + 1; const sum = Object.entries(count).map(([k, n]) => `${n} ${{ not_found: 'not found', no_page: 'no page', usage: 'wrong address' }[k] || k}`).join(', ');
+  const exits = out.map(o => o.exit), same = !cut && exits.every(x => x === exits[0]), exit = same ? exits[0] : 3, status = cut ? 'stopped' : out.every(o => o.status === out[0].status) ? out[0].status : 'mixed';
+  const count = {}; for (const o of out) { const k = o.data.stopped ? 'stopped' : o.status; count[k] = (count[k] || 0) + 1; } const sum = Object.entries(count).map(([k, n]) => `${n} ${{ not_found: 'not found', no_page: files ? 'not readable' : 'no page', usage: 'wrong address', stopped: 'not read' }[k] || k}`).join(', ');
   // a page cannot pass for the head of the next one
-  const text = out.map((o, i) => `== ${i + 1}/${out.length} ${checked[i].url} (exit ${o.exit})\n${o.text.replace(/^(?=== \d+\/\d+ )/gm, ' ')}`).join('\n\n');
-  return { exit, status, data: { format: FORMAT, status, exit, ...(checked[0].question ? { question: checked[0].question } : { view }), counts: count, pages: out.map(o => { const { format, ...d } = o.data; return d; }) }, text: `${text}\n\n[${out.length} pages: ${sum}]` };
+  const text = out.map((o, i) => headed(o, { n: i + 1, of: out.length, input: checked[i].url })).join('\n\n'), total = `[${out.length} ${files ? 'file' : 'page'}${out.length === 1 ? '' : 's'}: ${sum}]`;
+  return { exit, status, total, data: { format: FORMAT, status, exit, ...(whole.question ? { question: whole.question } : { view }), counts: count, pages: out.map(o => { const { format, ...d } = o.data; return d; }) }, text: `${text}\n\n${total}` };
 }
+export const headed = (o, { n, of, input, same_as }) => `== ${n}/${of} ${clean(input)} (exit ${o.exit}${same_as ? `, the same as ${same_as}` : ''})\n${o.text.replace(/^(?=== \d+\/\d+ )/gm, ' ')}`;

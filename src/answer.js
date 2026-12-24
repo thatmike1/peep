@@ -19,6 +19,7 @@ import { position, bounds } from './nth.js';
 import { anchored } from './anchor.js';
 import { amounts } from './amounts.js';
 import { versions } from './entry.js';
+import { totals, ways } from './total.js';
 import { rests } from './rests.js';
 import { sizeAsked, byBand, deed, sizeIn, dayTold, turned, doer, ageIn, byAge, onceSaid, figures } from './frame.js';
 
@@ -198,9 +199,10 @@ const ASKS_ADVICE = /(?<!\p{L})(?:should|recommend\p{L}*|suggest\p{L}*|advis\p{L
 // a statement is never printed without what the page says to correct, limit or explain it. when that is more than fits, the
 // answer is not a full one
 function whole(ix, f) {
-  if (!f.ev || f.state === 'none') return f; const { B } = ix; let left = 2400, lost = 0;
-  for (const e of [f.ev, ...(f.ev.also || [])]) { e.bound = new Map(e.bound || []); for (const j of [...e.lines.keys()]) if (!B[j].head && B[j].kind !== 'h') for (const { at, how } of belongings(B, j)) { if (e.lines.has(at)) { if (!e.bound.has(at) && at !== e.at) e.bound.set(at, how); if (e.lines.get(at).length >= B[at].text.length) continue; } const t = line(B[at]); if (t.length > left) { lost++; continue; } left -= t.length; e.lines.set(at, t); e.bound.set(at, how); } }
+  if (!f.ev || f.state === 'none') return f; const { B } = ix; let left = 2400, lost = 0, maybe = '';
+  for (const e of [f.ev, ...(f.ev.also || [])]) { e.bound = new Map(e.bound || []); for (const j of [...e.lines.keys()]) if (!B[j].head && B[j].kind !== 'h') for (let { at, how } of belongings(B, j)) { if (how === 'perhaps') { how = 'unit'; maybe = `what its prices are in is said only under “${B[B[at].under]?.text}”`; } if (e.lines.has(at)) { if (!e.bound.has(at) && at !== e.at) e.bound.set(at, how); if (e.lines.get(at).length >= B[at].text.length) continue; } const t = line(B[at]); if (t.length > left) { lost++; continue; } left -= t.length; e.lines.set(at, t); e.bound.set(at, how); } }
   if (lost && f.state === 'full') return { ...f, state: 'partial', gaps: [...f.gaps, 'what else the page says to limit it'] };
+  if (maybe && f.state === 'full') return { ...f, state: 'partial', doubts: [...(f.doubts || []), maybe] };
   return f;
 }
 // where a name and a longer one are both asked for, the longer one does not stand for the other
@@ -307,17 +309,35 @@ function pictures(doc, blocks) {
     const i = m.at >= 0 ? blocks.findIndex(b => b.id === m.at) : -1; if (m.at >= 0 && i < 0) return; const b = blocks[i], heads = b ? b.kind === 'h' ? [...b.path, b.text] : b.path : []; out.set(i, [...(out.get(i) || []), { kind: 'p', text, picture: n, id: b?.id, path: heads, home: b ? b.kind === 'h' ? i - shift : b.home : -1, edge: !!m.edge, main: !!m.main, link: 0 }]); });
   return out;
 }
+const RANKED = /(?<!\p{L})(?:very )?(?:first|last|earliest|latest|první|poslední)(?!\p{L})/iu;
+const DIRECTION = /(?<!\p{L})(to|from|do|z|ze)\s+(?:the\s+|our\s+)?(\p{L}[\p{L}\d'’-]*)/giu, BACK = /^(?:from|z|ze)$/i;
+// the sections that lead the other way than the question does: "To the airport" when it asks about "from the airport"
+function theOtherWay(B, question) {
+  const ways = s => [...s.matchAll(DIRECTION)].map(m => ({ back: BACK.test(m[1]), to: stem(m[2]), said: m[0] })), asked = ways(question); if (!asked.length || !B.some(b => b.kind === 'h')) return null;
+  for (const a of asked) { if (asked.some(x => x.to === a.to && x.back !== a.back)) continue; const way = h => { const L = ways(h).filter(x => x.to === a.to); return L.length && L.every(x => x.back === L[0].back) ? L[0] : null; }, H = B.filter(b => b.kind === 'h').map(b => way(b.text)).filter(Boolean), other = H.find(x => x.back !== a.back); if (!other || !H.some(x => x.back === a.back)) continue;
+    const at = new Set(); B.forEach((b, i) => { const last = [...b.path, ...(b.kind === 'h' ? [b.text] : [])].map(way).filter(Boolean).at(-1); if (last && last.back !== a.back) at.add(i); }); if (at.size && at.size < B.length) return { at, asked: a.said.toLowerCase(), told: other.said.toLowerCase() }; }
+  return null;
+}
+// a timetable does not say which of its times is the first. that is no reason to say that it has none
+function ranked(doc, question, o) {
+  const r = once(doc, question, o), m = r.exit === 1 && /^\W*(?:when|what time|at what time|kdy|v kolik)(?!\p{L})/iu.test(question) && RANKED.exec(question); if (!m) return r;
+  const all = once(doc, question.replace(RANKED, ' ').replace(/\s+/g, ' '), o); return all.exit !== 0 || (all.text.match(/(?<![\d:.])\d{1,2}[:.]\d\d(?![\d:.])/g) || []).length < 2 ? r : unsure({ ...all, units: all.units.map((u, i) => all.units.length === r.units.length ? { ...u, part: r.units[i].part } : u) }, `the page does not say which is the “${m[0].trim()}”. look at all the times, there may be more of them around it`);
+}
+const unsure = (r, why) => r.exit === 1 ? r : { ...r, exit: 3, status: r.exit === 3 ? r.status : 'uncertain', text: r.text + `\n[UNCERTAIN: ${why}]`, units: r.units.map(u => u.state === 'none' ? u : { ...u, state: 'partial', why: [...u.why, why] }) };
 // a question about one place of the page: that place, and what the page says elsewhere to limit it. the answer of the whole page
 // is given when the place has none, but not as if it stood there
 export function answer(doc, question, { scope, lost, ...o } = {}) {
-  const off = (r, why) => r.exit === 1 ? r : { ...r, exit: 3, status: r.exit === 3 ? r.status : 'uncertain', text: r.text + `\n[UNCERTAIN: ${why}]`, units: r.units.map(u => u.state === 'none' ? u : { ...u, state: 'partial', why: [...u.why, why] }) };
-  if (lost) return off(once(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
-  if (!scope) return once(doc, question, o);
+  if (lost) return unsure(once(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
+  if (!scope) {
+    // "from the airport", on a page with a section for the way there and one for the way back
+    const aside = theOtherWay(doc.blocks, question); if (aside) { const near = ranked({ ...doc, blocks: arrange(doc.blocks, (b, i) => !aside.at.has(i)) }, question, o); return near.exit !== 1 ? near : unsure(once(doc, question, o), `it is about the way ${aside.told}, and not ${aside.asked}`); }
+    return ranked(doc, question, o);
+  }
   // whoever points at a place knows what it is about: the headings above it are said of every line in it
   const all = index({ ...doc, blocks: doc.page.map(b => ({ ...b })) }).B, inside = new Set(scope), beside = new Set(scope.flatMap(i => belongings(all, i).map(x => x.at)).filter(i => !inside.has(i)));
   const near = once({ ...doc, desc: '', data: [], media: (doc.media || []).filter(m => inside.has(m.at)), blocks: arrange(doc.page, (b, i) => inside.has(i) || beside.has(i)).map(b => beside.has(b.id) ? { ...b, beside: true } : b.kind === 'h' || b.label || !b.path.length ? b : { ...b, label: b.path.join(' > ') }) }, question, o);
-  if (near.exit === 0 && borrowed(near, question)) return { ...off(near, 'what was asked about stands only in a heading further up, and this names something else'), scope: 'section' };
-  if (near.exit !== 1) return { ...near, scope: 'section' }; const far = once(doc, question, o); return { ...off(far, 'it stands outside the part of the page that was asked about'), scope: far.exit === 1 ? 'section' : 'page' };
+  if (near.exit === 0 && borrowed(near, question)) return { ...unsure(near, 'what was asked about stands only in a heading further up, and this names something else'), scope: 'section' };
+  if (near.exit !== 1) return { ...near, scope: 'section' }; const far = once(doc, question, o); return { ...unsure(far, 'it stands outside the part of the page that was asked about'), scope: far.exit === 1 ? 'section' : 'page' };
 }
 // "the kennel is £5" under day tickets > dogs: the headings above lend a line their words, but not when it has a subject of its own
 function borrowed(r, question) {
@@ -354,9 +374,12 @@ function once(doc, question, { more, all, cap, max } = {}) {
   found = found.map(f => closest(ix, f, room));
   // names with their versions, line by line. what the page says at length elsewhere is not needed beside them
   if (!parts.some(p => p.side) && !found.some(f => f.part.spot || f.cell)) { for (const p of parts) p.match ||= matcher(ix, p); const v = versions(ix, parts, question); if (v) { const size = [...v.show].reduce((a, [j, t]) => a + (t ?? ix.B[j].text).length, 0), now = found.filter(f => f.ev).flatMap(f => [f.ev, ...(f.ev.also || [])]).reduce((a, e) => a + total(e), 0), full = found.length && found.every(f => f.state === 'full');
-      if (!full || !v.doubts.length && (now > size * 1.3 || !v.at.every(i => found.some(f => [f.ev, ...(f.ev.also || [])].some(e => e.lines.has(i)))))) { const at = v.at[0], ev = { at, lines: new Map([...v.show].map(([j, t]) => [j, t ?? line(ix.B[j])])), side: new Set([...v.show.keys()].filter(j => !v.at.includes(j))), cut: '', path: ix.B[at].path, score: 3, covered: 1, anchor: 1, state: v.doubts.length ? 'partial' : 'full', gaps: [], doubts: v.doubts }; for (const i of v.at) for (const x of belongings(ix.B, i)) if (/^(?:footnote|corrected|denied|caption|parent)$/.test(x.how) && !ev.lines.has(x.at)) { ev.lines.set(x.at, line(ix.B[x.at])); (ev.bound ||= new Map()).set(x.at, x.how); } found = [{ part: { ...parts[0], text: question.trim() }, ...ev, ev, listed: true }]; } } }
+      if (!full || !v.doubts.length && (now > size * 1.3 || !v.at.every(i => found.some(f => [f.ev, ...(f.ev.also || [])].some(e => e.lines.has(i)))))) { const at = v.at[0], ev = { at, lines: new Map([...v.show].map(([j, t]) => [j, t ?? line(ix.B[j])])), side: new Set([...v.show.keys()].filter(j => !v.at.includes(j))), answers: new Set(v.at), cut: '', path: ix.B[at].path, score: 3, covered: 1, anchor: 1, state: v.doubts.length ? 'partial' : 'full', gaps: [], doubts: v.doubts }; for (const i of v.at) for (const x of belongings(ix.B, i)) if (/^(?:footnote|corrected|denied|caption|parent)$/.test(x.how) && !ev.lines.has(x.at)) { ev.lines.set(x.at, line(ix.B[x.at])); (ev.bound ||= new Map()).set(x.at, x.how); } found = [{ part: { ...parts[0], text: question.trim() }, ...ev, ev, listed: true }]; } } }
   // two sums for two subjects: one place that has both, or else nothing here is the whole answer
   if (parts.length < 3 && !parts.some(p => p.side) && !found[0]?.listed && found.length < 3 && !found.some(f => f.cell || f.ev && ix.B[f.ev.at].cells && f.state === 'full')) { const a = amounts(ix, parts, question); if (a?.at >= 0 && !(!a.doubt && found.length && found.every(f => f.state === 'full' && f.ev.at === a.at && !f.ev.also?.length))) { const evs = [a.at, ...a.also].map(i => ({ at: i, lines: new Map([[i, line(ix.B[i])]]), side: new Set(), cut: '', path: ix.B[i].path, score: 3, covered: 1, anchor: 1, state: a.doubt ? 'partial' : 'full', gaps: [], doubts: a.doubt ? [a.doubt] : [] })); evs[0].also = evs.slice(1); found = [whole(ix, { part: { ...parts[0], text: question.trim() }, ...evs[0], ev: evs[0] })]; } else if (a && a.at < 0) for (const f of found) if (f.state === 'full') { f.state = 'partial'; f.doubts = [...(f.doubts || []), a.doubt]; } }
+  // some of them are not all of them, and the way there is not the way back
+  if (!found.some(f => f.listed || f.part.side)) found = found.map(f => { if (f.cell || f.part.spot || !f.part.match) return f; const t = totals(ix, f) || ways(ix, f); if (!t) return f; if (!t.at) return f.state === 'full' || !(f.doubts || []).includes(t.doubt) ? { ...f, state: 'partial', doubts: [...new Set([t.doubt, ...(f.doubts || [])])], ev: { ...f.ev, state: 'partial' } } : f;
+    const evs = t.at.map(i => { const ev = { at: i, lines: new Map([[i, line(ix.B[i])]]), side: new Set(), cut: '', path: ix.B[i].path, score: 3, covered: 1, anchor: 1, state: t.doubt ? 'partial' : 'full', gaps: [], doubts: t.doubt ? [t.doubt] : [] }; for (const x of belongings(ix.B, i)) if (/^(?:footnote|corrected|denied|qualified|caption|parent|unit)$/.test(x.how) && !ix.B[x.at].hidden) { ev.lines.set(x.at, line(ix.B[x.at])); ev.side.add(x.at); (ev.bound ||= new Map()).set(x.at, x.how); } return ev; }); evs[0].also = evs.slice(1); return whole(ix, { part: f.part, ...evs[0], ev: evs[0] }); });
   // the file ends in the middle of this very passage: what it still had to say is not known
   if (doc.cut) for (const f of found) if (f.ev && f.state !== 'none' && [...f.ev.lines.keys()].some(j => ix.B[j].torn)) { if (f.state === 'full') f.state = 'partial'; f.doubts = [...(f.doubts || []), `the page breaks off ${doc.cut} right there`]; }
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
@@ -368,7 +391,12 @@ const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); ret
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)
-const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, ...(f.order ? { position: f.order } : {}), missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, ...(B[e.at].picture >= 0 ? { picture: B[e.at].picture } : {}), place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
+// "which versions of alabaster and jade": two items of one list, and each names one of them. both are the answer, whichever comes first
+function shares(B, f, e, j) {
+  const a = B[e.at], b = B[j], { part } = f; if (!part.match || !e.lines.has(j) || b.kind === 'h' || b.head || !(a.list && a.list === b.list || a.table && a.table === b.table) || a.cells && (a.cells.length !== b.cells?.length)) return false;
+  const mine = part.match(e.lines.get(e.at)), its = part.match(e.lines.get(j)); return part.terms.some((t, k) => !t.soft && !t.light && !t.verb && !t.byKind && (t.name || t.want || t.role === 'noun') && its[k] >= .7 && mine[k] < .55) && part.terms.some((t, k) => !t.soft && !t.light && !t.verb && !t.byKind && mine[k] >= .7 && its[k] < .55);
+}
+const units = (B, found) => found.map(f => ({ part: f.part.text, state: f.state, ...(f.order ? { position: f.order } : {}), missing: f.state === 'full' ? [] : [...new Set(f.gaps || [])], why: f.state === 'full' ? [] : f.ev ? reasons(f) : [], unsaid: f.usual || [], cut: f.cut || '', passages: !f.ev || f.state === 'none' ? [] : [f.ev, ...(f.ev.also || [])].map(e => ({ at: e.at, id: B[e.at].id, ...(B[e.at].picture >= 0 ? { picture: B[e.at].picture } : {}), place: B[e.at].path, lines: [...e.lines].sort((a, b) => a[0] - b[0]).map(([block, text]) => { const b = B[block], t = text.startsWith(bullet(b)) ? text.slice(bullet(b).length) : text; return { block, id: b.id, ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: block === e.at || e.answers?.has(block) || shares(B, f, e, block) ? 'answer' : e.bound?.get(block) || 'context', text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) })) }));
 // why a passage is not the answer. a word that stands in the passage for all to see is never called missing
 function reasons(f) {
   const text = [...(f.ev?.lines.values() || [])].join('\n'), low = text.toLowerCase(), gaps = [...new Set(f.gaps || [])], hit = f.part.match && text ? f.part.match(text) : [];

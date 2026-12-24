@@ -1,0 +1,36 @@
+#!/usr/bin/env bun
+// finding addresses. this is a command of its own: read.js never calls it and never tells anybody what is being looked for
+import { web, within, service, forgetSearches, USUAL, TOP } from './src/search.js';
+import { usage, fault } from './src/reader.js';
+import { textFrom } from './src/list.js';
+
+const to = service(), HELP = `search "<words>"     addresses from the web. The words go to ${to.host}
+                     (${to.name}) as you type them, and to nobody else
+
+  bun search.js "sqlite join limit"
+  bun search.js --in SOURCE "words"      looks in a source you name instead
+
+  --max N     how many to print, ${USUAL} if left out. For the web up to ${TOP}, out of the
+              one page that came: more of them cost no second request
+  --fresh     ask again. The same words are otherwise answered from a copy for
+              15 minutes, which only you can read. --clear removes the copies
+  --json      as data: title, url, snippet, who was asked and with what
+
+SOURCE is matched on this machine, and the words stay here:
+  a file, or - for standard input: addresses one a line, markdown, html
+  https://...  a feed, a sitemap or a page of links: one request to that address
+  https://site.org/find?q={words}  puts the words in, so that they go there
+
+One call is one request. No result is opened: read ADDRESS "question" does that.
+No account, key, cookie or script. When a service refuses, asks for a proof that
+you are a person or answers something else, that is said and it rests for 15
+minutes. No other service is asked in its place.
+Exit 0 results, 1 none, 2 no answer, 3 more fit than were printed, 64 usage`;
+const args = process.argv.slice(2), words = [], o = {}; let json = false, source = null, bad = '', help = !args.length, clear = false, literal = false;
+for (let i = 0; i < args.length; i++) { const a = args[i]; if (literal) { words.push(a); continue; } if (a === '--') { literal = true; continue; } if (/^(?:--help|-h)$/.test(a)) help = true; else if (a === '--json') json = true; else if (a === '--fresh') o.fresh = true; else if (a === '--clear') clear = true;
+  else { const v = /^--(max|in)(?:=([^]*))?$/.exec(a); if (v) { const x = v[2] ?? args[++i]; if (!x || v[2] === undefined && /^--?[a-z]/i.test(x)) { bad ||= `--${v[1]} needs a value`; continue; } if (v[1] === 'in') { if (source !== null) bad ||= 'one --in at a time'; source = x; } else if (!/^\d+$/.test(x)) bad ||= '--max needs a number'; else o.max = +x; } else if (/^--?[a-z][\w-]*(?:=\S*)?$/i.test(a)) bad ||= `unknown option ${a.split('=')[0]}. Words that look like one go after --`; else words.push(a); } }
+const end = new AbortController(); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (end.signal.aborted) process.exit(130); end.abort(); });
+const show = async r => { await Bun.write(Bun.stdout, (json ? JSON.stringify(r.data) : r.text) + '\n'); process.exit(r.exit); };
+if (help) { await Bun.write(Bun.stdout, HELP + '\n'); process.exit(args.length ? 0 : 64); }
+if (bad) await show(usage(bad)); if (clear) { if (words.length || source !== null) await show(usage('--clear goes alone')); const n = forgetSearches(); await show({ exit: 0, data: { status: 'ok', exit: 0, removed: n }, text: `${n} ${n === 1 ? 'copy' : 'copies'} removed` }); }
+try { await show(source !== null ? await within(source, words.join(' '), { ...o, signal: end.signal }, { open: p => textFrom(p, '--in') }) : await web(words.join(' '), { ...o, signal: end.signal })); } catch (e) { await show(fault(e)); }

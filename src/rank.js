@@ -104,11 +104,14 @@ export function weigh(ix, part, lang) {
 const QTY = /\d[\d.,]*\s?(?:%|\p{Sc}|\p{L}{1,9})(?!\p{L})/gu, unitIn = q => q.replace(/[\d.,\s]+/g, '').toLowerCase().replace(/(.{3,})s$/, '$1');
 const DAY = new Set('monday tuesday wednesday thursday friday saturday sunday pondělí úterý středa čtvrtek pátek sobota neděle'.split(' ').map(stem)), MONTH = new Set('january february march april may june july august september october november december leden únor březen duben květen červen červenec srpen září říjen listopad prosinec'.split(' ').map(stem)), days = k => DAY.has(k) ? 'day' : MONTH.has(k) ? 'month' : '';
 const hasCaps = (raw, w) => new RegExp(`(?<![\\p{L}\\p{N}_])${w}(?:s|['’]s)?(?![\\p{L}\\p{N}_])`, 'u').test(raw);
+// a noun of contracts that pages like to put as an act: a refund is money "paid back", a cancellation is to "end the plan"
+const BACK = /(?<!\p{L})(?:pa(?:y|ys|id)|giv(?:e|es|en)|gave|get|gets|got|hand(?:s|ed)?|send|sent|return(?:s|ed)?|claim(?:ed)?)\s+(?:(?!back)\p{L}+\s+){0,3}back(?!\p{L})|(?<!\p{L})(?:reimburs\p{L}*|money[- ]back|credited|vr[aá](?:tí|cen\p{L}*|cím\p{L}*))(?!\p{L})/iu, STOPS = /(?<!\p{L})call(?:s|ed|ing)? off(?!\p{L})|(?<!\p{L})(?:end|ends|ending|stop|stops|leave|quit|terminat\p{L}*|call(?:ed)? off|close|give up)\s+(?:(?:the|their|your|my|its|a|an|his|her|this|any)\s+)?(?:\p{L}+\s+)?(?:plans?|subscriptions?|memberships?|contracts?|bookings?|orders?|accounts?|agreements?|policy|lease|at any time|any ?time|whenever)(?!\p{L})/iu;
+const TOLD = Object.assign(Object.create(null), Object.fromEntries([...['refund', 'refunds', 'refunded', 'reimbursement', 'reimbursed'].map(w => [stem(w), BACK]), ...['cancel', 'cancellation', 'cancelled', 'cancelling'].map(w => [stem(w), STOPS])]));
 export function find(t, set, low, raw = low) {
   if (t.caps && !hasCaps(raw, t.word)) return t.alias && low.includes(t.alias) ? 1 : near(t, set, low) * .5;
   // -p is not -P
   if (t.cased) return hasId(raw, t.word) ? 1 : 0;
-  const m = near(t, set, low); return m < .9 && (t.unit?.test(raw) || t.bound?.test(low)) ? .9 : m;
+  const m = near(t, set, low); return m < .9 && (t.unit?.test(raw) || t.bound?.test(low)) ? .9 : m < .8 && TOLD[t.key]?.test(low) ? .8 : m;
 }
 function near(t, set, low) {
   if (t.qty) { const flat = low.replace(/(\d)[\s\u00a0\u202f]+(?=[\p{L}%])/gu, '$1'); let i = flat.indexOf(t.key); while (i >= 0) { if (!/[\d.,]/.test(flat[i - 1] || ' ') && !/[\p{L}\p{N}]/u.test(flat[i + t.key.length] || ' ')) return 1; i = flat.indexOf(t.key, i + 1); } return 0; }

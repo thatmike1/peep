@@ -32,3 +32,5 @@ export function isPrivate(ip) {
 }
 // localhost, 192.168.1.5, printer.lan: named on purpose, so it may be on this network. a public name may not
 export const local = address => !listed(nameOf(new URL(address)));
+// a place on a page (#fees) names no other page. what an app shows after its # may be another one, and yet the site is asked for the same
+export const bare = url => url.replace(/#.*$/s, ''), pageAt = url => /#(?:[!/]|.*[=&/])/s.test(url) && !/#:~:/.test(url) ? url : bare(url);

@@ -21,8 +21,62 @@ Exit 0  the printed text answers all of it, or the view is complete
      3  part of it, or only close: the last line says what is missing
      1  NOT FOUND. The page may still say it in other words
      2  NO PAGE: refused, login, bot check, other site or not reachable
-     64 wrong usage. --help meta|source|data|json|file|several|mcp|import|login`;
+     64 wrong usage. --help several|file|json|data|search, or topics for all`;
 export const TOPICS = {
+  topics: `read --help TOPIC. None is needed for an address and a question.
+
+  views      the page itself: text, headings, places, sections
+  several    many addresses or files in one call, as each is ready
+  file       a page on this machine, or standard input
+  json       --json, and evidence: what it holds for a question
+  data       JSON pages: fields and values
+  meta       author, dates and records       source   the markup
+  links      links, pictures, --follow       select   only some elements
+  parts      what is left out, hidden or cut off
+  formats    feeds, captions, Word, EPUB
+  request    browser, waits, languages, time limits, refusals
+  cache      copies, --fresh, --space, --changes
+  site       go through one site: --map, --crawl
+  save       --out, screenshots, PDF         login    a page behind your login
+  search     find addresses: another command, never used by this one
+  import     from code in Bun                node     from code in Node
+  mcp        for MCP clients                 settings environment, word table`,
+  search: `Reading never searches. No question, miss, error or crawl sends your words to
+a search service. A second command does that, and only when it is called:
+
+  bun search.js "sqlite join limit"      asks html.duckduckgo.com, once
+  bun search.js --in links.md "join"     looks in a list of your own, offline
+  bun search.js --in https://site.org/feed "join"
+                                         one request there, the words stay here
+  bun search.js --help                   the rest
+
+It prints titles, addresses and what stands beside them, and opens none. To read
+what was found, give an address to this command. A list of them goes on like
+this, with the first 5 read as each is ready:
+
+  bun search.js --in links.md "join" --max 5 --json > found.json
+  jq -r '.results[].url' found.json | read --list - "question" --stream`,
+  node: `The same reader from code in Node 18 or newer. Bun has to be there too.
+
+  import { read, readAll, stream, check, ReaderError } from
+    '/path/to/web-reader/node.mjs';
+  const r = await read('https://example.com', 'What is this domain for?');
+  await read(page, { view: 'outline' }, { signal: AbortSignal.timeout(20000) });
+  for await (const p of stream([one, two], 'What does it cost?'))
+    console.log(p.n, p.status, p.text);
+
+Options and results are those of --help import. stream gives each page as it is
+ready, with n (its place), of and input. Leaving the loop stops the rest.
+
+A page that cannot be read, or a senseless call, is a result with a status. When
+there is no result a ReaderError is thrown, and its code says why:
+  NO_BUN      no Bun could be started. Name one in WEB_READER_BUN or { bun }
+  CANCELLED   the signal was aborted
+  USAGE       the call holds what cannot be handed over, like a function
+  FAILED      the reader ended without an answer
+
+Every call starts Bun once, without a shell, and ends with it. No port is
+opened, nothing is installed, and files, lists and site walks are not offered.`,
   data: `A page, a file or standard input that is JSON, or one JSON value a line.
 
   read https://api.example/plans "What does the Team plan cost?"
@@ -93,13 +147,14 @@ the views, --json and --file. --keep and --remove are for html.`,
 It goes with a question and --more or --section, and with every view: --text,
 --markdown, --outline, --find, --section, --links, --media, --rest, --limit,
 --from, and --json. Exit codes and output are the same as for an address.
+Several --file in one call: --help several.
 
 Nothing is fetched: no address is opened, no script is run and nothing is kept.
 So it does not go with an address, --follow, --fresh, --login or --stop. Ids
-hold as long as the content is the same. One --file a call. An empty page that
+hold as long as the content is the same. An empty page that
 needs its script, a file that is missing, too big (25 MB) or of another kind is
 exit 2.
-Only the command line has this. The import and the MCP server read no files.`,
+Only the command line has this. The imports and the MCP server read no files.`,
   views: `The page itself. One view per call, no question.
 
   read <address> --text              the main part of the page as plain text
@@ -236,23 +291,27 @@ section was asked about and the answer stands outside it. Nothing found:
 sections lists the main headings, nearest up to three places that come closest.
 
 The text form stops near 3,400 characters and the data does not.`,
-  several: `Up to 10 addresses in one call, with one question or one view.
+  several: `Several pages in one call, with one question or one view.
 
   read https://a.example/x https://b.example/y "What does it cost?"
-  read https://a.example/x https://b.example/y --outline --json
+  read --list pages.txt "What does it cost?"     one address a line, # is a note
+  read --file a.html --file b.pdf --outline       files on this machine, offline
+  ... --stream          print each page as it is ready, not in your order
+  ... --stream --json   a line for each: type page, n, of, input. Then type end
 
-Write every address out with https://. Each page is read and judged for itself,
-in your order, under a line "== 1/2 address (exit 0)". With --json the pages are
-in pages, and counts sums up their states.
+Up to 10 written out with https://, up to 50 in a list (- is standard input).
+Each is judged for itself, under a line "== 1/2 address (exit 0)". With --json
+pages has them all and counts sums up. A bad line in a list, or a file that is
+missing, is told in its place. No path in a list is opened.
 
 Exit: 0 when every page answers, 1 when every page was read and none has it, 2
 when none could be read, 3 for any mix. The last line counts the states.
 
-Four sites are read at once and one page of a site at a time. When a site asks
-to slow down or shows a bot check, its other pages in the call are not asked.
-Views stop at 6,000 characters a page unless --limit says otherwise.
-Only the addresses you name are read. --timeout counts for all of them together.
---wait and --scroll go with one address.`,
+Four sites are read at once and one page of a site at a time, with half a second
+between. When a site asks to slow down or shows a bot check, its others are not
+asked, for 15 minutes. Ctrl-C prints what is ready and asks for nothing more.
+Views stop at 6,000 characters a page unless --limit says otherwise. --timeout
+counts for all together. --wait, --scroll and --section go with one page.`,
   mcp: `The same reader for MCP clients, over standard input and output.
 
   {"command": "bun", "args": ["/path/to/mcp.js"]}
@@ -313,9 +372,9 @@ is exit 3 too: it may be the old text. Pictures, films, fonts, downloads and
 forms are never loaded or sent, and nothing off the page's site is asked.
 
 A page got one way never answers for another way. A refusal holds for every way,
-for 15 minutes, and no option asks again. What came before it can still be read.
---debug tells each step and why. The answer names the language you asked for.
-Copies: --help cache.`,
+for 15 minutes, and no option asks again. After "slow down", "not now" or a bot
+check, lists and crawls leave the whole site alone as long. What came before a
+refusal can still be read. --debug tells each step. Copies: --help cache.`,
   cache: `Copies of pages, kept on this machine for 15 minutes of use.
 
   --fresh             ask again and replace the copy

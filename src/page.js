@@ -414,11 +414,11 @@ function walk(v, name, out, d) {
 }
 
 // pdf: line ends come from the paper. in a text file they are the author's own, and a whole page is printed with them (lay)
-export function fromPlain(text, pdf) {
+export function fromPlain(text, pdf, marked) {
   const blocks = []; let head = [], colon = '';
   text = text.replace(/\r/g, '');
   // markdown keeps its headings, code and bullets
-  if (/^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
+  if (marked && /^(?:#{1,6} |[-*] |\d+\. |```|> |\|)/m.test(text) || /^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
   // a form feed ends a page
   const paged = text.includes('\f'); let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
