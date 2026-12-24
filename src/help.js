@@ -26,7 +26,7 @@ export const TOPICS = {
   topics: `read --help TOPIC. None is needed for an address and a question.
 
   views      the page itself: text, headings, places, sections
-  several    many addresses or files in one call, as each is ready
+  several    many addresses or files in one call    checkpoint  a list in parts
   file       a page on this machine, or standard input
   json       --json, and evidence: what it holds for a question
   data       JSON pages: fields and values
@@ -61,8 +61,8 @@ of them goes on like this, the first 5 read as each is ready:
   jq -r '.results[].url' found.json | read --list - "question" --stream`,
   node: `The same reader from code in Node 18 or newer. Bun has to be there too.
 
-  import { read, readAll, stream, check, ReaderError } from
-    '/path/to/web-reader/node.mjs';
+  import { read, readAll, stream, crawl, map, crawlPages, check, ReaderError }
+    from '/path/to/web-reader/node.mjs';
   const r = await read('https://example.com', 'What is this domain for?');
   await read(page, { view: 'outline' }, { signal: AbortSignal.timeout(20000) });
   for await (const p of stream([one, two], 'What does it cost?'))
@@ -79,7 +79,7 @@ there is no result a ReaderError is thrown, and its code says why:
   FAILED      the reader ended without an answer
 
 Every call starts Bun once, without a shell, and ends with it. No port is
-opened, nothing is installed, and files, lists and site walks are not offered.`,
+opened, nothing is installed, and files and list files are not offered.`,
   cards: `What the markup of an html page repeats, asks for or answers, as data.
 
   read <address> --cards          boxes of one kind, each part under the name
@@ -279,7 +279,7 @@ the link points at.
 
   read <address> --feed ["question"] the feed the page names in its markup, one
                                      more request. Several are listed, --feed=2
-                                     or --feed=news picks one. None is guessed
+                                     or =news picks one, --feed 2 asks "2"
 
 --follow and --feed stay within the site. A link marked [other site] is read
 only when you give its address yourself. No link sends cookies or says where you
@@ -351,30 +351,65 @@ between. When a site asks to slow down or shows a bot check, its others are not
 asked, for 15 minutes. Ctrl-C prints what is ready and asks for nothing more.
 Views stop at 6,000 characters a page unless --limit says otherwise. --timeout
 counts for all together. --wait, --scroll and --section go with one page.`,
+  checkpoint: `A long list that may be interrupted, and goes on where it stopped.
+
+  read --list pages.txt "What does it cost?" --checkpoint FILE
+
+FILE is new, or one that this made before. Give the same line again and what was
+read is told from FILE, not asked again. Every page has a state of its own:
+
+  read        printed again, marked "read in an earlier call"
+  refused     told again. It is never asked a second time from here
+  open        it was being asked when the call ended. The site may have got it,
+              so it is named and not repeated. Read it in a call of its own
+  not begun   read now
+
+Only the same addresses in the same order with the same question and options
+go on. Anything else is refused and FILE stays as it is. It holds what the pages
+said, only you can read it (mode 600), and nothing removes it but you. No other
+file is ever replaced, and two calls cannot use one FILE at a time.
+
+It goes with --list, --stream and --json. The last line counts what came from
+FILE; with --json that is in checkpoint, and pages have earlier or unknown.
+A walk through one site has its own way to go on: --help site.`,
   mcp: `The same reader for MCP clients, over standard input and output.
 
   {"command": "bun", "args": ["/path/to/mcp.js"]}
 
-Tools: read_page, read_pages, follow_link, check. They take the options of this
-command line without the dashes, but not --cache, --space or --file, and return
-the printed text together with the data of --json. A page that cannot be read
-comes back with isError.
+Tools: read_page, read_pages, follow_link, crawl_site, check. They take options
+of this command line without the dashes, but not --cache, --space or --file, and
+return the printed text with the data of --json. A page that cannot be read
+comes back with isError. feed is auto, a number or a title.
+
+crawl_site reads one site page by page, up to 50, or lists it with map. It keeps
+nothing: there is no id and no way to go on. --help site has its rules.
+
+A client that sends a progressToken hears after each page of read_pages and
+crawl_site how many are done, with no address. The pages come in one result at
+the end. A cancelled call asks for nothing more and answers nothing.
 
 It opens no port and has no way to use a login, run a command or read a file.
 Addresses on this machine and its network are refused unless you start it with
---allow-local. read --check shows what this installation can read.`,
+--allow-local. read --check shows what this one can read.`,
   import: `The same reader from code that runs in Bun.
 
-  import { read, readAll, check } from './api.js';
+  import { read, readAll, stream, crawl, map, crawlPages, check }
+    from './api.js';
   await read('https://example.com', 'What is this domain for?');
   await read('https://example.com', { view: 'outline' });
   await read(page, { follow: 'k3f9z:L5', question: 'What does it cost?' });
   await readAll([page1, page2], { find: 'opening hours' });
   await read(page, { question: 'What does it cost?', lang: 'cs', timeout: 10 });
+  for await (const p of stream([page1, page2], 'What does it cost?')) use(p);
+  await crawl(site, { question: 'What does it cost?', pages: 10 },
+    { signal, onPage: p => save(p) });      map(site) only lists it
 
 The result is the object of --json, with the printed form in text. A page that
 cannot be read gives status no_page, a senseless call gives status usage. The
-call does not throw for either.`,
+call does not throw for either. The last argument is about the call: signal ends
+it, onPage hears of each page of a list or a crawl, and no more is asked for
+until it is done. crawlPages and stream are the same as iterators. A crawl keeps
+to --help site, and here it cannot be gone on with later.`,
   login: `Read one page with a login of your own. Command line only.
 
   read https://example.com/account/usage "How much is left?" --login FILE
@@ -436,11 +471,11 @@ wait or browser option made the copy, as long as that copy is there.
 Copies are readable by you alone. A refusal is kept once for all places, without
 the address in it, and --clear leaves it: it stands for 15 minutes.
 A page read with --login is never kept.`,
-  site: `One site, page after page. Only the command line has this.
+  site: `One site, page after page. In code: crawl, map. For MCP: crawl_site.
 
   read --map ADDRESS                  its addresses: links and sitemaps
   read --crawl ADDRESS "question"     which pages answer. Or a view, or neither
-  read --resume ID                    goes on, with new --pages, --timeout
+  read --resume ID                    goes on. Only the command line has this
 
   --include /docs/   --exclude "*/old/*,*.pdf$"     by path, * is anything
   --pages 20  --depth 2 (map: 1)  --timeout 120 s  --megabytes 20  --pause 1 s

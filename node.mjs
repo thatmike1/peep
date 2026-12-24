@@ -1,7 +1,7 @@
 // the reader for code that runs in Node 18 or newer. Bun has to be installed too: each call starts it once, on this machine, with this
 // folder's reader, and hands over the call as JSON. no shell, no port, nothing is installed
 //
-//   import { read, readAll, stream, check, ReaderError } from '/path/to/web-reader/node.mjs';
+//   import { read, readAll, stream, crawl, map, crawlPages, check, ReaderError } from '/path/to/web-reader/node.mjs';
 //   const r = await read('https://example.com', 'What is this domain for?');
 //   for await (const page of stream([one, two], 'What does it cost?')) console.log(page.n, page.status);
 //
@@ -9,7 +9,8 @@
 // no_page and a call that makes no sense has status usage; neither throws. a ReaderError says that there is no such object at all, by code:
 //   NO_BUN     no Bun was found, or it could not be started. WEB_READER_BUN or the option bun names one
 //   CANCELLED  the signal was aborted     USAGE  the call cannot be handed over     FAILED  the reader ended without an answer
-// the last argument holds what is about the call and not about the page: { signal, bun }
+// the last argument holds what is about the call and not about the page: { signal, bun, onPage }. readAll, crawl and map tell onPage of every page
+// when it is finished, and wait for it before they go on. stream and crawlPages are the same as iterators. a crawl takes the options api.js names
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -29,11 +30,16 @@ async function* call(message, { signal, bun = process.env.WEB_READER_BUN || 'bun
   child.on('close', (code, by) => { over = over || new ReaderError('FAILED', `the reader ended without an answer (${by || `exit ${code}`})${said ? ': ' + quiet(said.trim()).slice(-500) : ''}`); wake(); }); child.stdin.on('error', () => {});
   child.stderr.setEncoding('utf8').on('data', s => { said = (said + s).slice(-2000); }); child.stdout.setEncoding('utf8').on('data', s => { rest += s; const L = rest.split('\n'); rest = L.pop(); for (const l of L) { let x; try { x = JSON.parse(l); } catch { x = { type: 'error', message: 'the reader answered with something that is no JSON' }; } put(x); } });
   signal?.addEventListener('abort', abort, { once: true }); child.stdin.write(line + '\n');
-  try { for (;;) { while (ready.length) { if (signal?.aborted) throw gone(); const x = ready.shift(); if (x.type === 'page') yield x.page; else if (x.type === 'end') return x.result; else if (x.type === 'error') throw new ReaderError('FAILED', quiet(x.message)); } if (signal?.aborted) throw gone(); if (over) throw over; await new Promise(ok => { wake = ok; if (ready.length || over) ok(); }); } } finally { signal?.removeEventListener('abort', abort); close(); }
+  try { for (;;) { while (ready.length) { if (signal?.aborted) throw gone(); const x = ready.shift(); if (x.type === 'page') { yield x.page; if (!off) child.stdin.write('taken\n'); } else if (x.type === 'end') return x.result; else if (x.type === 'error') throw new ReaderError('FAILED', quiet(x.message)); } if (signal?.aborted) throw gone(); if (over) throw over; await new Promise(ok => { wake = ok; if (ready.length || over) ok(); }); } } finally { signal?.removeEventListener('abort', abort); close(); }
 }
-const last = async g => { for (;;) { const x = await g.next(); if (x.done) return x.value; } };
+const last = async (g, onPage) => { try { for (;;) { const x = await g.next(); if (x.done) return x.value; await onPage?.(x.value); } } finally { await g.return(); } };
+const heard = (message, { onPage, ...how } = {}) => { if (onPage !== undefined && typeof onPage !== 'function') return Promise.reject(new ReaderError('USAGE', 'onPage is a function')); return last(call({ ...message, hear: !!onPage }, how), onPage); };
 export const read = (page, given, how) => last(call({ what: 'read', page: page instanceof URL ? page.href : page, given }, how));
-export const readAll = (pages, given, how) => last(call({ what: 'readAll', pages, given }, how));
+export const readAll = (pages, given, how) => heard({ what: 'readAll', pages, given }, how);
+// one site, page after page, or only a list of its addresses
+export const crawl = (page, given, how) => heard({ what: 'crawl', page: page instanceof URL ? page.href : page, given }, how);
+export const map = (page, given, how) => heard({ what: 'map', page: page instanceof URL ? page.href : page, given }, how);
+export const crawlPages = (page, given, how) => call({ what: 'crawlPages', page: page instanceof URL ? page.href : page, given }, how);
 // pages as each is ready, with n, of and input. leaving the loop stops the rest. what next() gives when it is done has the counts
 export const stream = (pages, given, how) => call({ what: 'stream', pages, given }, how);
 export const check = how => last(call({ what: 'check' }, how));

@@ -23,7 +23,7 @@ function kept(r) {
   const w = put(path, shot ? r.file : (json ? JSON.stringify(r.data) : r.text) + '\n'); if (w.error) return { exit: 2, data: { ...(shot ? r.data : { format: r.data.format, source: r.data.source }), status: 'not_saved', exit: 2, error: w.error, saved: null }, text: 'NOT SAVED: ' + w.error };
   const saved = { path, bytes: w.bytes, status: r.data.status, exit: r.exit }, last = shot ? '' : warn ? warn : r.exit === 3 ? r.text.split('\n').filter(l => /^\[/.test(l)).slice(-2).join('\n') : ''; return { exit: r.exit, data: shot ? { ...r.data, saved } : { format: r.data.format, status: r.data.status, exit: r.exit, ...(r.data.source ? { source: r.data.source } : {}), ...(r.data.question ? { question: r.data.question } : {}), ...(r.data.view ? { view: r.data.view } : {}), notes: r.data.notes || [], saved }, text: shot ? `${r.text}\n[saved to ${path}, ${w.bytes} bytes. It answers no question]` : `[saved to ${path}, ${w.bytes} bytes, ${r.data.status} (exit ${r.exit})]${last ? '\n' + last : ''}` };
 }
-const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta|stream|cards|form|thread|regions|why|feed|pictures)$/, VALUE = /^--(list|as|find|field|keep|remove|rows|col|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|screenshot|full-page|pdf|meta(?==)|feed(?==))(?:=([^]*))?$/;
+const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta|stream|cards|form|thread|regions|why|feed|pictures)$/, VALUE = /^--(list|checkpoint|as|find|field|keep|remove|rows|col|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|screenshot|full-page|pdf|meta(?==)|feed(?==))(?:=([^]*))?$/;
 const args = process.argv.slice(2);
 // a whole site is asked for in so many words, and never by reading a page
 if (args.some(a => /^--(?:map|crawl|resume)(?:=|$)/.test(a))) { const { forSite, siteRequest, walk } = await import('./src/crawl.js'), it = forSite(args); if (it.help) await out(TOPICS.site); if (it.site) await site(siteRequest(args), walk); }
@@ -35,8 +35,8 @@ async function site(r, walk) {
   const r_ = await walk(r, { tell, signal: end.signal }); if (r_.told) process.exit(r_.exit); await show(r_);
 }
 const flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
-const NAMES = { list: 'a file name', out: 'a file name', screenshot: 'a file name', 'full-page': 'a file name', pdf: 'a file name', file: 'a file name', login: 'a file name', follow: 'the id of a link', section: 'an id', from: 'an id' }; let lacks = '';
-const ALL = 'more fresh stop debug help clear changes text markdown rest outline links media fields json check records source cleaned meta stream cards form thread regions why pictures list as find field keep remove rows col section from limit max follow feed login file browser wait scroll lang timeout cache space out screenshot full-page pdf map crawl resume pages depth include exclude megabytes pause urls first'.split(' ');
+const NAMES = { list: 'a file name', checkpoint: 'a file name', out: 'a file name', screenshot: 'a file name', 'full-page': 'a file name', pdf: 'a file name', file: 'a file name', login: 'a file name', follow: 'the id of a link', section: 'an id', from: 'an id' }; let lacks = '';
+const ALL = 'more fresh stop debug help clear changes text markdown rest outline links media fields json check records source cleaned meta stream cards form thread regions why pictures list checkpoint as find field keep remove rows col section from limit max follow feed login file browser wait scroll lang timeout cache space out screenshot full-page pdf map crawl resume pages depth include exclude megabytes pause urls first'.split(' ');
 const SITE = /^--(?:map|crawl|resume|pages|depth|include|exclude|megabytes|pause|urls|first)(?:=\S*)?$/; let plainly = false;
 for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
   // after -- everything is a word, also what looks like an option
@@ -76,6 +76,7 @@ const views = ['text', 'markdown', 'outline', 'links', 'media', 'fields', 'find'
 if ((!urls.length && !local && !batch) || (!question && !views.length && !has('rest') && !has('feed') && !['from', 'follow', 'feed', 'keep', 'remove', 'rows', 'screenshot', 'full-page', 'pdf'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
 if (has('text') && has('markdown')) await wrong('either --text or --markdown');
 const only = views.filter(v => v !== 'text' && !(v === 'markdown' && 'section' in given)); if (only.length > 1 || (only.length && has('text') && !('section' in given))) await wrong(`one view at a time: --${views.join(' or --')}`);
+if (has('feed') && /^\d{1,3}$/.test(question)) console.error(`"${question}" was taken as the question. --feed=${question} reads feed number ${question}`);
 const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : 'section' in given && has('text') && question ? 'text' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, why: has('why') || undefined, feed: 'feed' in given ? given.feed : has('feed') || undefined, fresh: has('fresh') || undefined };
 for (const k of ['find', 'field', 'meta', 'keep', 'remove', 'rows', 'col', 'section', 'from', 'limit', 'max', 'follow', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space']) if (k in given) request[k] = given[k];
 
@@ -109,11 +110,14 @@ let list = null; if (batch) {
 const inputs = list || (files.length > 1 ? files : urls), several = list || inputs.length > 1;
 if (has('stream') && !several) await wrong('--stream prints several pages as each is ready: it goes with several addresses, --list or several --file'); if (has('stream') && file) await wrong(`--stream prints as it goes, and --${file} writes one file at the end`);
 const began = performance.now(); let answer;
+if ('checkpoint' in given && !batch) await wrong('--checkpoint keeps how far a list came, so it goes with --list (--help several)');
 if (several) {
+  let book = null; if ('checkpoint' in given) { const { checkpoint, keyOf } = await import('./src/checkpoint.js'), { LISTED } = await import('./src/reader.js'); if (inputs.length > LISTED) await wrong(`at most ${LISTED} addresses in one call, these are ${inputs.length}`); book = checkpoint(given.checkpoint, keyOf(inputs, request), inputs.length); if (book.error) await wrong(book.error); process.on('exit', () => book.close()); }
   const end = new AbortController(), { headed, LISTED } = await import('./src/reader.js'), live = has('stream');
   // whoever stops the call gets what is ready, and nothing more is asked
   let asked = 0; for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { if (asked++) process.exit(130); end.abort(); });
-  answer = await readAll(files.length > 1 ? null : inputs, request, { ...priv, signal: end.signal, ...(list ? { loose: 'list', most: LISTED } : live ? { loose: true } : {}), ...(files.length > 1 ? { files } : {}), ...(live ? { each: (o, at) => { if (!say(json ? JSON.stringify({ type: 'page', ...at, ...o.data }) : headed(o, at) + '\n')) end.abort(); } } : {}) });
+  answer = await readAll(files.length > 1 ? null : inputs, request, { ...priv, ...(book ? { book } : {}), signal: end.signal, ...(list ? { loose: 'list', most: LISTED } : live ? { loose: true } : {}), ...(files.length > 1 ? { files } : {}), ...(live ? { each: (o, at) => { if (!say(json ? JSON.stringify({ type: 'page', ...at, ...o.data }) : headed(o, at) + '\n')) end.abort(); } } : {}) });
+  if (book?.before || book?.unsure) { const n = answer.data.pages?.filter(p => p.earlier).length || 0, m = answer.data.pages?.filter(p => p.unknown).length || 0; if (n || m) { const said = `[checkpoint: ${n} read in an earlier call and not asked again${m ? `, ${m} left open by it and not asked again` : ''}]`; answer.data.checkpoint = { earlier: n, unknown: m }; answer.text += '\n' + said; if (answer.total) answer.total += '\n' + said; } }
   if (live && answer.total) { const { pages, ...sum } = answer.data; say(json ? JSON.stringify({ type: 'end', ...sum, exits: pages.map(p => p.exit) }) : answer.total); process.exit(answer.exit); }
   if (end.signal.aborted) { say(json ? JSON.stringify(answer.data) : answer.text); process.exit(answer.exit); }
 } else answer = await read({ ...request, url: urls[0] }, priv);

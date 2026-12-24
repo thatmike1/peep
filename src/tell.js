@@ -7,6 +7,10 @@ export const SESSION = new RegExp(`[;?&#]${KEY}=.`, 'i');
 const VALUE = new RegExp(`([;?&#]${KEY}=)[^&#;\\s]+`, 'gi'), LOGIN = /([a-z][a-z\d+.-]*:\/{2,3})[^\s/?#]*@/gi;
 // an address to print: everything but a login or a session in it
 export const shown = address => typeof address === 'string' ? address.replace(LOGIN, '$1').replace(VALUE, '$1[left out]') : address;
+// an address that is only led to and carries what may be somebody's key: it is not opened by itself, and not printed whole. a country or a
+// product may have a short code, so that word counts only when what follows is long enough to be one
+const KEYED = /^(?:.*[_.-])?(?:token|key|api_?key|auth|authorization|secret|password|passwd|pwd|pass|session|sess|sid|jwt|ticket|otp|credential|credentials|user_?key|access_?key)$/i;
+export const keyed = address => { let u; try { u = new URL(address); } catch { return false; } return !!(u.username || u.password) || shown(u.href) !== u.href || [...u.searchParams].some(([k, v]) => v && (KEYED.test(k) || /^(?:.*[_-])?(?:code|sig|signature|hash|hmac)$/i.test(k) && v.length > 5)); };
 // a name to print: a file of this machine. what looks like an address, a login or a key is none
 export const named = (s, other = 'it') => typeof s === 'string' && s.length <= 300 && !/[\0-\x1f]|:\/|@|:[^\\/]*:|\b(?:pass(?:word|wd|phrase)|secret|token|api.?key)\b|\bkey\s*[=:]/i.test(s) ? s : other;
 // an option nobody knows is told by its name, when it reads like one

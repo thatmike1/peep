@@ -83,7 +83,7 @@ function kindOf(q) {
   if (/\b(?:which|what) nationality\b|\bwhat (?:is|was) \S+ nationality\b/i.test(q)) return { kind: 'country', strict: true, attr: 'nationality' };
   if (/\b(?:which|what) country\b|\bcountry of origin\b|v (?:jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*) zemi/iu.test(q)) return { kind: 'country', strict: true, attr: 'country' };
   // "what do I pay for a boat" is a price
-  if (/^\s*what\s+(?:do|does|did|will|would|must|should)\s+(?:\S+\s+){1,4}?(?:pay|cost)\b(?!\s+(?:with|by|in)\b)/i.test(q)) return { kind: 'money', strict: true };
+  if (/^\s*what\s+(?:do|does|did|will|would|must|should)\s+(?:(?:\S+\s+){1,4}?(?:pay|cost)\b(?!\s+(?:with|by|in)\b)|(?:\S+\s+){5,10}?cost\W*$)/i.test(q)) return { kind: 'money', strict: true };
   const np = /\b(?:what|which|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)(?:'s)?\s+(?:(?:is|are|was|were|will|does|je|jsou|byla|byl)\s+)?(?:(?:the|a|an|its|their|your|my|be)\s+)*((?:[\p{L}\p{N}.+-]+(?:['’]s?)?\s*){1,5})/iu.exec(q);
   if (np) for (const w of np[1].match(WORD) || []) {
     if (/^(the|a|an|its|that|of|for|in|on|to|from|does|do|is|are|was|were|will|can|should|did|if|when|with|at|by|must)$/i.test(w)) break;
@@ -148,7 +148,7 @@ function wordsOf(q, inherited = []) {
   }
   // "When was it? Give the month and year.": how the answer should look
   if (form) for (const p of form.match(WORD) || []) { const k = stem(p), t = terms.find(t => t.key === k); if (t && !(q.slice(0, q.indexOf(form)).match(WORD) || []).some(x => stem(x) === k)) { t.soft = true; t.opt = 'place'; t.w = .15; } }
-  terms.forEach((t, i) => { if (SORT.has(t.key) && ([terms[i - 1], terms[i + 1]].some(x => x && (x.id && x.strict || x.name && !x.num && !x.qty)) || (i > 0 && new RegExp(`\\bthe ${terms[i - 1].word.replace(/[^\p{L}\p{N}]/gu, '.')} ${t.word}\\b`, 'iu').test(q)))) { t.w = .2; t.soft = true; t.sort = true; } });
+  terms.forEach((t, i) => { if (SORT.has(t.key) && !(/^\W*(?:can|could|may|is|are|does|do|will)\s/iu.test(q) && new RegExp(`(?<!\\p{L})(?:an?|any|some)\\s+(?:\\p{L}+\\s+)?${t.word.replace(/[^\p{L}\p{N}]/gu, '.')}(?!\\p{L})`, 'iu').test(q)) && ([terms[i - 1], terms[i + 1]].some(x => x && (x.id && x.strict || x.name && !x.num && !x.qty)) || (i > 0 && new RegExp(`\\bthe ${terms[i - 1].word.replace(/[^\p{L}\p{N}]/gu, '.')} ${t.word}\\b`, 'iu').test(q)))) { t.w = .2; t.soft = true; t.sort = true; } });
   // "my dog's photo": whose it is matters less than what it is
   const whose = /\b(?:my|your|our|můj|moje)\s+([\p{L}]+)['’]s\b/iu.exec(q)?.[1]; if (whose) for (const t of terms) if (t.key === stem(whose)) { t.w = .25; t.light = true; }
   // "group or family": either will do
@@ -280,7 +280,7 @@ export function parseQuestion(question) {
   q = q.replace(new RegExp(`^\\s*(${QW})\\s*(?:,|and|or|&|a|nebo)\\s+(?:and\\s+)?(${QW})\\s+(.*?)[?.]*$`, 'iu'), (m, a, b, rest) => /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(b) || /^(?:is|are|do|does|did|can|could|will|would|should|has|have)$/i.test(a) ? m : `${a} ${rest}\u2060? ${b} ${rest}\u2060?`);
   q = q.replace(new RegExp(`^\\s*(${QW})\\s+(.*?),?\\s+(?:and|a)\\s+(when|where|why|how|kdy|kde|proč|jak)[?.]*$`, 'iu'), (m, a, rest, b) => `${a} ${rest}? ${b} ${rest}?`);
   q = q.replace(/(?<=\p{Ll}.*\s)(Plus|Und)(?=\s)/gu, '$1\u2063');
-  const pieces = q.split(new RegExp(`(?:\\s*[;?]\\s+(?:and\\s+)?|,?\\s+(?:and|plus|und|a)\\s+(?:also\\s+)?)(?=(?:(?:down |up |out )?(?:at|in|for|from|to|under|by|until|since|with|on|after|before|v|ve|na|o|od|do|za) )?(?:${QW})(?!\\p{L}))`, 'iu')).map(x => x.replace(/\u2063/g, '')).filter(x => WORD.test(x) && (WORD.lastIndex = 0, true));
+  const pieces = q.split(new RegExp(`(?:\\s*[;?]\\s+(?:and\\s+)?|,?\\s+(?:and|plus|und|a)\\s+(?:also\\s+)?)(?=(?:(?:down |up |out )?(?:at|in|for|from|to|under|by|until|since|with|on|after|before|v|ve|na|o|od|do|za) )?(?:${QW}${/[ěřůčžšáíéý]|(?<!\p{L})(?:kdy|kde|jak|kolik)(?!\p{L})/iu.test(q) ? '|mohou|může|můžou|můžu|můžeme|smí|smějí|smíme|smím|lze|musím|musíme|musí|jsou|je' : ''})(?!\\p{L}))`, 'iu')).map(x => x.replace(/\u2063/g, '')).filter(x => WORD.test(x) && (WORD.lastIndex = 0, true));
   let topic = [];
   for (const piece of pieces) {
     // "and how must they be written": they are what the part before asked for

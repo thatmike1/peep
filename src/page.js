@@ -12,6 +12,8 @@ export const decode = s => s.includes('&') ? s.replace(/&(?:#(\d+)|#x([\da-f]+)|
   if (d || x) { const c = d ? +d : parseInt(x, 16); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; }
   return NAMED[n] ?? marked(n) ?? NAMED[n.toLowerCase()] ?? m;
 }) : s;
+// a request to turn scripts on, or to get another browser. a price that somebody gives in such a place is a price
+const PLEA = /(?=[^]*(?<!\p{L})(?:javascript|scripts?|scripting|cookies?|javascriptu?|skript\p{L}*)(?!\p{L}))(?=[^]*(?<!\p{L})(?:enabled?|activate|allow|turn(?:ed)? (?:it |them )?on|switch(?:ed)? (?:it |them )?on|requires?|needs?|disabled|turned off|please|povol\p{L}*|zapn\p{L}*|vyžad\p{L}*)(?!\p{L}))|browser[^.]{0,40}(?:not support|unsupported|out ?dated|too old)|(?:upgrade|update)[^.]{0,20}browser/iu;
 const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'iframe', 'select', 'object', 'canvas', 'math']);
 const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr', 'faceplate-number', 'faceplate-timeago', 'img', 'input']);
 const CONTROL = /<(?:select|textarea|input(?![^>]*\stype\s*=\s*["']?(?:hidden|checkbox|radio|submit|button|reset|image)))\b/i;
@@ -207,7 +209,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       const end = findClose(html, tag, i); if (tag === 'select' && !hidden && (field || choice)) { choices = [...html.slice(i, end).matchAll(/<option\b([^>]*)>([^<]*)/gi)].filter(m => !/\s(?:disabled|hidden|value\s*=\s*(?:""|''))(?=[\s>=]|$)/i.test(m[1])).map(m => tidy(m[2])).filter(Boolean); if (choices.length > 40) choices = []; if (!field) offer(); } if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
       if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
       // what is written for those without scripts, when it is more than a request to turn them on. nobody else sees it
-      if (tag === 'noscript' && !hidden && !inTitle && blocks.length) for (const x of html.slice(i, end).replace(/<(script|style|iframe|svg|title)\b[^]*?<\/\1\s*>|<!--[^]*?-->/gi, ' ').split(/<\/?(?:p|div|li|h[1-6]|tr|dt|dd|section|article)\b[^>]*>/i)) { const text = flatText(x).trim(); if ((text.match(/\p{L}{2,}/gu) || []).length > 2 && !/javascript|(?<!\p{L})(?:enable|scripts?|cookies?|browser|prohlížeč\p{L}*|povol\p{L}*)(?!\p{L})/iu.test(text)) asides.push({ text, why: 'shown without scripts only', loose: [] }); }
+      if (tag === 'noscript' && !hidden && !inTitle && blocks.length) for (const x of html.slice(i, end).replace(/<(script|style|iframe|svg|title)\b[^]*?<\/\1\s*>|<!--[^]*?-->/gi, ' ').split(/<\/?(?:p|div|li|h[1-6]|tr|dt|dd|section|article)\b[^>]*>/i)) { const text = flatText(x).trim(); if ((text.match(/\p{L}{2,}/gu) || []).length > 2 && !PLEA.test(text)) asides.push({ text, why: 'shown without scripts only', loose: [] }); }
       if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
       if (tag === 'math') { if (/<m(?:over|under|underover|multiscripts|enclose|table|phantom|longdiv|stack)\b/i.test(html.slice(i, end)) && !/\balttext="|application\/x-tex/.test(attrs + html.slice(i, end))) lossy++; const alt = /\balttext="([^"]*)"/.exec(attrs)?.[1] ?? formula(html.slice(i, end), html.slice(Math.max(0, lt - 200), lt)); if (alt) buf += ' ' + alt + ' '; }
       i = html.indexOf('>', end); i = i < 0 ? n : i + 1; continue;
@@ -220,7 +222,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     }
     if (tag === 'a') { inLink = close ? 0 : 1; if (!close) { const to = /\shref\s*=\s*["']?#([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]; link = to ? { to: decode(to), from: buf.length } : null; } else if (link) { const t = buf.slice(link.from).replace(/[\s()[\]]/g, ''); if (/^[#¶§]$/.test(t)) buf = buf.slice(0, link.from); else if (t && t.length < 4) { notes.push(link.to); if (/^\d+$/.test(t)) buf = buf.slice(0, link.from) + '[' + t + ']'; } link = null; } continue; }
     if (tag === 'br') { buf += kind === 'pre' ? '\n' : ' '; continue; }
-    if (INLINE.has(tag)) { seam = tag === 'sup' ? 'sup' : seam === 'close' && !close ? 'beside' : close ? 'close' : 'open'; continue; }
+    if (tag === 'q' && kind !== 'pre' && !hidden && !inTitle) { if (close) buf = buf.replace(/\s+$/, '') + '”'; else buf += '“'; } if (INLINE.has(tag)) { seam = tag === 'sup' ? 'sup' : seam === 'close' && !close ? 'beside' : close ? 'close' : 'open'; continue; }
     seam = ''; const t = tables.at(-1);
     if (tag === 'table') {
       if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false, rows: [] }); }

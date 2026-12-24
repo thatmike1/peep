@@ -20,8 +20,10 @@ export const plainly = s => { try { return decodeURIComponent(s.replace(/\+/g, '
 const parts = s => flat(s.replace(/(\p{Ll})(\p{Lu})/gu, '$1-$2')).replace(/\.\w{2,5}$/, '').split(/[-_.\s]+/).filter(Boolean), noEnd = s => s.replace(/\.\w{2,5}$/, '');
 const stepsOf = u => u.pathname.split('/').filter(Boolean).map(s => plainly(s).replace(/;.*$/, '')), tellsOf = (u, steps) => steps.slice(0, -1).some(s => TELLS.test(flat(s))) || TELLS.test(u.hostname.split('.')[0]);
 const VERB = /^(?:action|act|do|op|cmd|command|task|mode|method|_method|event|a|aktion)$/i;
+// "/delete/12", "/delete/red.png": a sure deed and right after it the one thing it is done to, a number or a file. "/remove/stains-from-wool" is a page to read
+const struck = low => low.some((s, i) => CERTAIN.test(s) && /^(?:\d+|(?=[\da-f-]*\d)[\da-f-]{8,}|[^.]+\.(?:png|jpe?g|gif|svg|webp|avif|ico|bmp))$/.test(low[i + 1] || ''));
 export function acts(url, label = '') {
-  const u = new URL(url), steps = stepsOf(u), low = steps.map(flat), last = low.at(-1) || '', tells = tellsOf(u, steps); if (low.some(s => ALWAYS.test(s) || ALWAYS.test(noEnd(s))) || ENDS.test(last)) return true;
+  const u = new URL(url), steps = stepsOf(u), low = steps.map(flat), last = low.at(-1) || '', tells = tellsOf(u, steps); if (low.some(s => ALWAYS.test(s) || ALWAYS.test(noEnd(s))) || ENDS.test(last) || !tells && struck(low)) return true;
   // "close-account", "cancelMyBooking", "account-closure", "/account/close/confirm", and not "close-account-in-five-steps" or the chapter of a help
   if (!tells) for (const [i, s] of steps.entries()) { const p = parts(s); if (p.length < 5 && p.length > 1 && (DEEDS.test(p[0]) && p.slice(1).some(x => OWNED.test(x)) || OWNED.test(p.at(-2)) && (DONE.test(p.at(-1)) || SURELY.test(p.at(-1))))) return true; if (i && DEEDS.test(low[i]) && low.slice(0, i).some(x => PLACE.test(x) || parts(x).some(y => /^(?:accounts?|profile|membership|subscription)$/.test(y)) && x.length < 24)) return true; }
   for (const [k, v] of u.searchParams) { const word = flat(k.replace(/^.*[_[.]|\]$/g, '')), name = flat(k), p = parts(v), deed = x => ENDS.test(x) || DEEDS.test(x); if (ALWAYS.test(name) || ALWAYS.test(flat(v)) || ALWAYS.test(word)) return true;
@@ -32,7 +34,7 @@ export function acts(url, label = '') {
 // the narrower question, for a redirect or a request that a page makes by itself while it is read: does this address surely change
 // something? "/report" and "/login" are pages to land on, "/add-to-cart" and "/account/delete" are not
 export function mutates(url) {
-  let u; try { u = new URL(url); } catch { return false; } const steps = stepsOf(u), low = steps.map(flat); if (tellsOf(u, steps)) return false; if (low.length && CERTAIN.test(low.at(-1)) || low.some(s => new RegExp(`^(?:${OUT}|${CART})$`).test(noEnd(s))) || /(?:^|\/)(?:cart|basket)\/add(?:\/|$)/.test(low.join('/'))) return true;
+  let u; try { u = new URL(url); } catch { return false; } const steps = stepsOf(u), low = steps.map(flat); if (tellsOf(u, steps)) return false; if (struck(low) || low.length && CERTAIN.test(low.at(-1)) || low.some(s => new RegExp(`^(?:${OUT}|${CART})$`).test(noEnd(s))) || /(?:^|\/)(?:cart|basket)\/add(?:\/|$)/.test(low.join('/'))) return true;
   for (const [i, s] of steps.entries()) { const p = parts(s); if (p.length > 1 && p.length < 5 && (SURELY.test(p[0]) && p.slice(1).some(x => OWNED.test(x)) || OWNED.test(p.at(-2)) && (DONE.test(p.at(-1)) || SURELY.test(p.at(-1))))) return true; if (i && SURELY.test(low[i]) && low.slice(0, i).some(x => PLACE.test(x))) return true; }
   for (const [k, v] of u.searchParams) { const p = parts(v); if (CERTAIN.test(flat(k)) && /^(?:1|true|yes|on|\d+)?$/i.test(v) || VERB.test(k) && p.length < 5 && (CERTAIN.test(p[0] || '') || CERTAIN.test(flat(v)) || new RegExp(`^(?:${CART})$`).test(p.join('-')))) return true; }
   return false;

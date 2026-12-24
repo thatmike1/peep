@@ -98,7 +98,7 @@ describe('stdio server', () => {
   const hello = c => c.ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   test('introduces itself, lists its tools and ends with its input', async () => {
     const c = client(), h = await hello(c); expect(h.result.protocolVersion).toBe('2025-06-18'); expect(h.result.capabilities).toEqual({ tools: {} }); c.raw('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-    const { tools } = (await c.ask('tools/list')).result; expect(tools.map(t => t.name)).toEqual(['read_page', 'read_pages', 'follow_link', 'check']); for (const t of tools) expect([t.inputSchema.type, t.inputSchema.additionalProperties]).toEqual(['object', false]); expect(JSON.stringify(tools)).not.toMatch(/login|cookie|password|profile|command|file/i);
+    const { tools } = (await c.ask('tools/list')).result; expect(tools.map(t => t.name)).toEqual(['read_page', 'read_pages', 'follow_link', 'crawl_site', 'check']); for (const t of tools) expect([t.inputSchema.type, t.inputSchema.additionalProperties]).toEqual(['object', false]); expect(JSON.stringify(tools)).not.toMatch(/login|cookie|password|profile|command|file/i);
     expect((await c.ask('ping')).result).toEqual({}); expect((await client().ask('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion).toBe('2025-11-25'); expect(await c.end()).toBe(0); expect(await new Response(c.p.stderr).text()).toBe('');
   });
   test('answers with text and with the same evidence as the command line', async () => {

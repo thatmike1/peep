@@ -81,10 +81,10 @@ The exit code belongs to the client. Both clients end with 0 when the reader fou
 
 * **`answered`** can still be wrong or incomplete, so [check the passage](README.md#read-the-evidence-and-the-exit-code).
 * **`usage`** means the reader didn’t accept the call. Here that was a local address, and it was turned down before anything was requested.
-* **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. Don’t try another link to the same page, because a redirect can ask for it again.
+* **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes. It would still ask for another page there, so don’t try one.
 * **No `status`** means you don’t have the reader’s result. With a wrong path, a missing setup file or a wrong server name, nothing was requested in our tests. If the client stopped waiting, the page may already have been requested. The client’s error can tell these apart. Without an error, you can’t know whether the page was requested. After a time limit, MCPorter says the reader “appears offline”, even though it had started.
 
-**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line. The price of a family ticket can stand there for another ticket. Check the `state` of the part and the heading in `path`.
+**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be an instruction for something else, such as how to return a borrowed bike when you asked about a library book. Check the `state` of the part and the heading in `path`.
 
 MCPorter can print other lines before the JSON of an error.
 
@@ -92,16 +92,54 @@ MCPorter can print other lines before the JSON of an error.
 
 ## Cancelling a call
 
-An MCP client can cancel a call that is still running. **This server then drops the reply, but it doesn’t stop the reading.** In our test, a client cancelled `read_pages` while the first of four pages of one site was loading. No reply came, and the site was still asked for the other three.
+A call can end early in different ways, and only some of them stop the reading. We tried each while the first of several pages of one site was loading:
 
-So give `read_pages` only addresses you want read, and don’t repeat a cancelled call right away. No reply doesn’t mean that nothing was requested.
+| What happened | Reply | Pages still waiting |
+| --- | --- | --- |
+| The client sent `notifications/cancelled` | None | Not asked for |
+| The server process was ended | None | Not asked for |
+| The client stopped waiting and sent nothing | Still sent | **Asked for** |
+| The client closed the server’s input | Still sent | **Asked for**, then the server ended |
 
-This isn’t the same as Ctrl-C. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came. We didn’t test Ctrl-C in the two clients above.
+The page that was loading had already been asked for in all four. With addresses on several sites, up to four pages can be loading at once, one from each site. So no reply doesn’t mean that nothing was requested. After a cancel the server goes on with other calls.
+
+We sent these messages with a test client of our own. With the two clients above we stopped `read_pages` from outside, while the first of three pages was loading. Ctrl-C also ended the reader, and so did MCPorter’s own `--timeout`, so the other two weren’t asked for. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came.
+
+## Read one site
+
+`crawl_site` reads one site page after page, by [the same rules as the command line](README.md#look-through-one-site). **Stay with it, and don’t let an agent run it unattended.** It can ask for an address that does something. Use `read_pages` if you know the addresses.
+
+```json
+{ "url": "https://docs.example.com/auth/", "question": "How long is a token valid?", "include": ["/auth/"], "pages": 10, "first": true }
+```
+
+| Argument | What it sets | Usual | Most |
+| --- | --- | --- | --- |
+| `question`, `view` or `find` | What to do with each page. `view` is `text`, `markdown`, `outline`, `links`, `records` or `meta` | | |
+| `map` | Only lists addresses | | |
+| `pages` | Pages to read | 10 | 50 |
+| `depth` | Links away from your address | 2, with `map` 1 | 5 |
+| `include`, `exclude` | Paths to keep to or leave out, as lists | | 20 paths each |
+| `first` | Stops at the first full answer | | |
+| `max`, `limit` | Characters for each page, with a question or a view | | 10,000 |
+| `urls` | Addresses with `map` | 200 | 500 |
+| `timeout` | Seconds for the whole call | 60 | 300 |
+
+* **It can’t go on later**. There is no ID, and nothing is kept for another call. Ask again with a smaller `include`.
+* **One a second**. Ten pages take about ten seconds, so your client has to wait that long.
+* **A long reply** stops at 60,000 characters of page text. The other pages are named with their status, and `status` is `partial`.
+* **Another crawl**. If one of the same site is running on this machine, for example in a terminal, you get `no_page` and that reason, but nothing else about it.
+
+## Follow the progress
+
+If your client sends a `progressToken` with `read_pages` or `crawl_site`, the server reports after each page how many are done, such as “2 of 4 pages done”. For `crawl_site` the total isn’t known. No address is named. **The pages themselves come together in one result at the end**, and that is on purpose. A progress message is a status line for a person. A client can drop it or write it to a log, so it is no place for text from a page. A program that needs each page as soon as it is ready can use [`--stream`](README.md#read-several-pages) or [`stream` and `crawlPages`](README.md#import-it-in-bun).
 
 ## What we tried
 
 On 24 December 2026 we ran the setup file and the list and question commands above on Linux, with Bun 1.5.0, Node 24.24.0 and an empty home folder. The page was an invented one on the same machine, read with a separate copy of the file that allows this. The default file refused it and requested nothing. We also tried a wrong path, a missing file, a wrong server name, a page that answered with a 403 and one that took too long.
 
+* **Also with both clients**. `crawl_site` on two invented pages, with the arguments above and only the address, question and path changed. And `read_pages`, ended early as described under [Cancelling a call](#cancelling-a-call).
+* **With our own test client only**. Progress, `why`, `feed` and the messages in the table of ways to end a call.
 * **Not tried**. These commands on a public page, macOS, Windows, desktop apps, agents that choose the tools themselves, and sessions with many calls.
 * **Installing**. We installed these two versions from npm with their dependencies as of 20 December 2026. The install commands above can bring newer dependencies.
 * **One call at a time**. Each command starts the reader and ends it again. Don’t count on a later command finding the page an earlier one saved.

@@ -78,18 +78,19 @@ export function forgetWalks(space) { let gone = 0; if (existsSync(ROOM)) for (co
 const sweep = () => { if (existsSync(ROOM)) for (const f of readdirSync(ROOM)) try { if (/^[a-z\d]{8}\.json$/.test(f) && Date.now() - statSync(`${ROOM}/${f}`).mtimeMs > OLD) rmSync(`${ROOM}/${f}`, { force: true }); } catch {} };
 
 // ---- the walk. tell(text, data) prints what is finished, signal ends it
-export async function walk(r, { tell = () => {}, signal } = {}) {
+// alone: for code, which cannot go on with it, so nothing of it is kept. pace: what has to be done with a page before the next one is asked for
+export async function walk(r, { tell = () => {}, signal, alone, pace } = {}) {
   if (!PARSED.has(r)) return usage('a site is walked only on a command line that says so: --map, --crawl or --resume (--help site)');
   sweep(); let S, again = false;
   if (r.resume) { S = load(fileOf(r.resume)); if (S?.v !== 1 || !/^(?:map|crawl)$/.test(S.mode) || !S.url || !S.origin) return usage(`there is no such crawl to go on with: it was finished, removed, or is over 7 days old`); again = true; }
   else S = { v: 1, id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstvwxyz23456789'[b % 30]).join(''), mode: r.mode, url: r.url, origin: new URL(r.url).origin, question: r.question || '', view: r.view || '', ...(r.max ? { max: r.max } : {}), ...(r.limit ? { limit: r.limit } : {}), ...(r.find ? { find: r.find } : {}), first: !!r.first, include: r.include || [], exclude: r.exclude || [], depth: r.depth ?? BOUNDS.depth[r.mode], pause: r.pause ?? BOUNDS.pause.usual, urls: r.urls ?? BOUNDS.urls.usual, space: r.space || '', robots: null, lists: [], unlisted: [], queue: [], known: {}, skips: {}, done: [], sums: {}, count: 0, spent: { requests: 0, bytes: 0, runs: 0 }, last: 0 };
   const cap = { pages: r.pages ?? BOUNDS.pages.usual, timeout: r.timeout ?? BOUNDS.timeout.usual, megabytes: r.megabytes ?? BOUNDS.megabytes.usual };
   const free = lock(S.origin); if (!free) return noFile(`another crawl of ${S.origin} is running on this machine, and a site gets one at a time`);
-  try { return await go(S, cap, { tell, signal, again }); } finally { free(); }
+  try { return await go(S, cap, { tell, signal, again, alone, pace }); } finally { free(); }
 }
 
-async function go(S, cap, { tell, signal, again }) {
-  const began = Date.now(), end = began + cap.timeout * 1000, run = { asked: 0, bytes: 0, requests: 0 }, words = wordsIn(S.question || S.find || ''), bytes = cap.megabytes * 1e6, keep = () => write(fileOf(S.id), S), room = S.space ? [{ space: S.space }] : [];
+async function go(S, cap, { tell, signal, again, alone, pace }) {
+  const began = Date.now(), end = began + cap.timeout * 1000, run = { asked: 0, bytes: 0, requests: 0 }, words = wordsIn(S.question || S.find || ''), bytes = cap.megabytes * 1e6, keep = () => { if (!alone) write(fileOf(S.id), S); }, room = S.space ? [{ space: S.space }] : [];
   let stop = null, bad = 0; const halt = (why, say, more) => { stop ||= { why, say: shown(say), ...more }; };
   const refuse = (url, why, status) => { S.refused = { at: Date.now(), url, why }; if (status) rests(S.origin, why, status, 'crawl'); halt('refused', `the site said no at ${url}: ${why}. Nothing more was asked`); };
   S.spent.runs++;
@@ -137,7 +138,7 @@ async function go(S, cap, { tell, signal, again }) {
   const finish = (q, status, exit, more = {}) => { drop(q); const d = { n: S.done.length + 1, url: q.url, status, exit, depth: q.depth, ...(q.from ? { from: q.from } : {}), ...more, ...(more.to ? { to: shown(more.to) } : {}), ...(more.note ? { note: shown(more.note) } : {}) }; if (more.trouble) bad++; else bad = 0; delete d.trouble; S.done.push(d); keep(); say(d); if (bad >= 3) halt('failing', 'three pages in a row could not be read'); return d; };
   const say = d => tell(lineOf(S, d.status === 'uncertain' || far(d) ? { ...d, text: '', note: d.note || lacksOf(d) } : d), { type: 'page', ...bare(d) });
 
-  tell(`[${S.mode} ${S.id} of ${S.origin}: ${scopeOf(S, cap)}${again ? `; goes on after ${many(S.done.length, 'page')}` : ''}]`, { type: 'start', format: FORMAT, id: S.id, mode: S.mode, url: S.url, ...(S.question ? { question: S.question } : S.view ? { view: S.view } : {}), scope: { origin: S.origin, include: S.include, exclude: S.exclude, depth: S.depth }, limits: { ...cap, pause: S.pause, ...(S.mode === 'map' ? { urls: S.urls } : {}) }, ...(again ? { resumed: true, done_before: S.done.length } : {}) });
+  tell(`[${S.mode} ${alone ? '' : S.id + ' '}of ${S.origin}: ${scopeOf(S, cap)}${again ? `; goes on after ${many(S.done.length, 'page')}` : ''}]`, { type: 'start', format: FORMAT, id: S.id, mode: S.mode, url: S.url, ...(S.question ? { question: S.question } : S.view ? { view: S.view } : {}), scope: { origin: S.origin, include: S.include, exclude: S.exclude, depth: S.depth }, limits: { ...cap, pause: S.pause, ...(S.mode === 'map' ? { urls: S.urls } : {}) }, ...(again ? { resumed: true, done_before: S.done.length } : {}) });
   if (again) for (const d of S.done) if (d.text && S.question && d.status !== 'uncertain' && !far(d)) tell(lineOf(S, d, ', read in an earlier run'), { type: 'page', earlier: true, ...bare(d) });
   // a site that said no a few minutes ago is not asked again by anything here
   const held = resting(S.origin), start = saved(S.url, ...room);
@@ -153,7 +154,7 @@ async function go(S, cap, { tell, signal, again }) {
     const l = S.done.length ? S.lists.find(l => l.state === 'waits') : null;
     if (l) { if (!allowed(S.robots, l.url)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: 'robots.txt asks to leave it' }); continue; } const p = await ask(l.url); if (!p) break; if (p.to !== undefined) { l.state = 'moved'; if (p.to) list(p.to, l.deep + 1); else S.unlisted.push({ url: l.url, why: 'is sent on to nowhere' }); keep(); continue; } if (denies(p)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: `answered ${p.status}` }); refuse(l.url, `answered ${p.status}`, p.status || 403); break; } listed(l, p); keep(); continue; }
     const q = next(); if (!q) break; if (S.mode === 'map' && q.depth >= S.depth && !q.first) break;
-    if (!await one(q)) break;
+    const more = await one(q); await pace?.(); if (!more) break;
   }
 
   function admitted(q, to) { S.skips[shown(to)] ||= (S.aside = (S.aside || 0) + 1, { why: 'action', from: q.from || q.url }); if (to === q.url) { drop(q); delete S.known[q.url]; } else finish(q, 'moved', 2, { to, note: 'not asked: it leads to an address that may change something or ask for a login' }); }
@@ -187,7 +188,7 @@ async function go(S, cap, { tell, signal, again }) {
     S.sums[sum] = q.url; const none = !S.question && !S.view, status = none ? 'read' : res.status === 'ok' ? 'read' : res.status, d = finish(q, about_.unrendered && status === 'read' ? 'unread' : status, none ? 0 : res.exit, { ...about_, ...(none ? { characters: seen.doc?.size || 0 } : res.exit === 1 ? {} : { text: res.text, answer: slim(res.data) }), ...(about_.unrendered ? { note: 'its script may add more, and a crawl runs none' } : about_.thin && res.exit === 1 ? { note: 'it says little without its script, and a crawl runs none' } : {}) });
     if (S.first && d.status === 'answered') { halt('first', 'a page answered, and --first ends there'); return false; } return true;
   }
-  return close(S, cap, run, stop, began, tell);
+  return close(S, cap, run, stop, began, tell, alone);
 }
 
 // what stands around a link: its own line, and the explanation of a term
@@ -204,7 +205,7 @@ const far = d => d.exit === 3 && d.answer?.parts?.length > 0 && d.answer.parts.e
 const saidBy = d => (d.answer?.parts || []).flatMap(p => (p.passages || []).flatMap(x => (x.lines || []).filter(l => l.role === 'answer').map(l => l.text || ''))).join('\n');
 function apart(L, question) { for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const why = clash(question, saidBy(L[j]), saidBy(L[i])); if (why) return { why, pages: [L[j], L[i]] }; } return null; }
 
-function close(S, cap, run, stop, began, tell) {
+function close(S, cap, run, stop, began, tell, alone) {
   const map = S.mode === 'map', left = S.queue.filter(q => !map || q.depth < S.depth || q.first), cut = { time: 'time', bytes: 'bytes' }[stop?.why] || 'pages', by = {}; for (const [url, s] of Object.entries(S.skips)) (by[s.why] ||= []).push(url);
   // a list, or pages printed one by one, is whole without what was left out on purpose. an answer is absent only where nothing was left out
   const asked = !S.question, reasons = Object.entries(by).filter(([k]) => !(map && k === 'depth')).map(([k, L]) => ({ reason: k, why: WHY[k][0], count: L.length, unread: !!WHY[k][1] && !(asked && /^(?:robots|action|nofollow|hidden|session)$/.test(k)), examples: L.slice(0, 5) })); if (left.length) reasons.unshift({ reason: stop ? stop.why : cut, why: stop ? { pages: 'over --pages', time: 'no time left', bytes: 'over --megabytes', first: 'after the first answer' }[stop.why] || 'the crawl ended before them' : WHY[cut][0], count: left.length, unread: true, examples: left.slice(0, 5).map(q => q.url) });
@@ -220,7 +221,7 @@ function close(S, cap, run, stop, began, tell) {
   // the closest pages, only when nothing better was printed
   const near = S.question && !hits.length && partly.every(d => d.status === 'uncertain' || far(d)) ? partly.filter(d => missed(d) === Math.min(...partly.map(missed))).slice(0, 2) : [];
   // what can go on keeps its state, and what is finished leaves nothing behind
-  const waits = S.lists.some(l => l.state === 'waits'), on = !!stop && !/^(?:first|moved)$/.test(stop.why) && (stop.why === 'refused' ? !!S.robots && (left.length > 0 || waits) : left.length > 0 || waits || !S.count && stop.why !== 'robots') || !/^(?:refused|first)$/.test(stop?.why) && S.done.some(d => d.lost && !d.retried); if (on) write(fileOf(S.id), S); else rmSync(fileOf(S.id), { force: true });
+  const waits = S.lists.some(l => l.state === 'waits'), on = !alone && (!!stop && !/^(?:first|moved)$/.test(stop.why) && (stop.why === 'refused' ? !!S.robots && (left.length > 0 || waits) : left.length > 0 || waits || !S.count && stop.why !== 'robots') || !/^(?:refused|first)$/.test(stop?.why) && S.done.some(d => d.lost && !d.retried)); if (on) write(fileOf(S.id), S); else if (!alone) rmSync(fileOf(S.id), { force: true });
   const counts = {}; for (const d of S.done) counts[d.status] = (counts[d.status] || 0) + 1; const sum = Object.entries(counts).map(([k, n]) => `${n} ${SAID[k] || k}`).join(', '), took = Math.round((Date.now() - began) / 100) / 10;
   const rob = S.robots ? S.robots.state === 'read' ? `read, ${many(S.robots.rules.length, 'rule')} for ${S.robots.named ? 'this reader' : 'everybody'}${S.robots.delay ? `, ${S.robots.delay} s between requests` : ''}` : S.robots.state === 'none' ? `none (${S.robots.status})` : S.robots.state : 'not read';
   const data = { type: 'end', format: FORMAT, status, exit, id: S.id, mode: S.mode, url: S.url, ...(S.question ? { question: S.question } : S.view ? { view: S.view } : {}), whole, notes, gaps, ended: stop ? stop.why : 'done', counts, scope: { origin: S.origin, include: S.include, exclude: S.exclude, depth: S.depth }, limits: { ...cap, pause: Math.max(S.pause, S.robots?.delay || 0), ...(map ? { urls: S.urls } : {}) }, robots: { state: S.robots?.state || 'not read', http: S.robots?.status ?? null, rules: S.robots?.rules.length || 0, delay: S.robots?.delay || 0 }, sitemaps: { read: S.lists.filter(l => l.state === 'read').map(l => ({ url: l.url, addresses: l.count })), unread: S.unlisted }, requests: run.requests, requests_in_all: S.spent.requests, bytes: run.bytes, seconds: took, pages: S.done.map(d => ({ url: d.url, status: d.status, exit: d.exit })), failed: failed.map(d => ({ url: d.url, status: d.status, why: d.note || '' })), left_out: reasons, ...(urls ? { urls } : {}), resume: on ? S.id : null };

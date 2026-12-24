@@ -13,7 +13,7 @@ export function treeOf(html) {
 }
 // the words of an element that are seen, in the order they stand
 export function words(html, e, gap = ' ', skip = null) {
-  if (e.shut || NOTEXT.test(e.tag)) return ''; const raw = s => gap === ' ' ? s : s.replace(/\s+/g, ' '); let out = '', at = e.start; for (const k of e.kids) { out += raw(html.slice(at, k.at).replace(/<!--[^]*?-->|<\/[^>]*>/g, '')); at = k.end; if (skip?.(k)) { out += gap; continue; } const t = words(html, k, gap, skip); out += LINE.test(k.tag) && k.tag !== 'br' ? t : gap + t + gap; } return out + raw(html.slice(at, e.inside).replace(/<!--[^]*?-->|<\/[^>]*>/g, ''));
+  if (e.shut || NOTEXT.test(e.tag)) return ''; const raw = s => gap === ' ' ? s : s.replace(/\s+/g, ' '); let out = '', at = e.start; for (const k of e.kids) { out += raw(html.slice(at, k.at).replace(/<!--[^]*?-->|<\/[^>]*>/g, '')); at = k.end; if (skip?.(k)) { out += gap; continue; } const t = k.tag === 'q' && !k.shut ? `“${words(html, k, gap, skip).trim()}”` : words(html, k, gap, skip); out += LINE.test(k.tag) && k.tag !== 'br' ? t : gap + t + gap; } return out + raw(html.slice(at, e.inside).replace(/<!--[^]*?-->|<\/[^>]*>/g, ''));
 }
 const text = (html, e, but) => clear(words(html, e, ' ', but ? k => but.has(k) : null)), all_ = (e, but) => [e, ...e.kids.filter(k => !but?.has(k)).flatMap(k => all_(k, but))], live = e => !e.shut && !NOTEXT.test(e.tag), abs = (href, base) => { const h = (href || '').trim(); if (!h || /^(?:#|javascript:|data:|blob:|vbscript:)/i.test(h)) return ''; try { return shown(new URL(h, base).href); } catch { return ''; } };
 // the smallest parts of a card that say something: a line of text with whatever is set in it, a picture with a name, a link
