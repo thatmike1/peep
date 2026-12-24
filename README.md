@@ -1,6 +1,6 @@
 # Web reader
 
-Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also give you [a page’s author, dates and table rows](#read-page-details-and-rows), [single fields from JSON](#read-json-data) and [a page saved on your machine](#read-a-saved-page).
+Give it a URL and a question. It prints the passages that look like the answer and flags the gaps it recognizes. The question stays on your machine. Without a question, it can show the page itself. It can also give you [a page’s author, dates and table rows](#read-page-details-and-rows), [single fields from JSON](#read-json-data) and [a page saved on your machine](#read-a-saved-page). Besides web pages, it reads [feeds, captions, Word documents and EPUB books](#read-feeds-captions-and-documents).
 
 ## First read
 
@@ -36,6 +36,11 @@ The result goes to stdout, including warnings. Check the last line even on succe
 
 The reader ranks text, including headings, table labels, descriptions, image descriptions and some embedded page data. It can normalize whitespace and line breaks. Several passages can appear when their scores are close. Check which one answers the question. An answer leaves out text the page marks as struck out. It tries to print a correction, condition or footnote with the statement it changes, but it can miss one. Ranking can also miss a synonym or lose context in a long list. Exit 0 is the reader’s own judgment and can be wrong. It can pick a sentence that only shares a similar word with your question. Cite the URL and the words that support your claim. Keep the question and diagnostics out of shared logs if they contain private information.
 
+* **Exact names**. Put a name in quotes if a similar one could stand beside it, such as `"Lake"` next to Lake+. The reader then looks for exactly that name.
+* **Amounts between two others**. Ask what a 3 kg parcel costs, and it can print the row for “2 to 5 kg”. Check that the range and unit fit.
+* **Addresses**. Ask for a link, a URL or a download address, and an extra line such as `[link: summer → https://…]` gives it.
+* **Comments and forum posts**. [Check who wrote each sentence](#discussions).
+
 ### Exit 0 with a note
 
 The answer can be there while part of the page is not. You then get exit 0 and one more line:
@@ -45,7 +50,7 @@ A berth costs 40 euros a night.
 [note: the page breaks off in a sentence, so something may be missing at its end]
 ```
 
-You can use the answer, but the missing part could hold an exception or a newer price. Say that the source was incomplete. The note can also name a script that couldn’t run, a PDF page that is only a picture, or a login form. With `--json` it is in `notes`. No note doesn’t prove that the page is whole.
+You can use the answer, but the missing part could hold an exception or a newer price. Say that the source was incomplete. The note can also name a script that couldn’t run, a PDF page that gave no text, a part of a document it doesn’t read, or a login form. With `--json` it is in `notes`. No note doesn’t prove that the page is whole.
 
 ### When the answer falls short
 
@@ -119,7 +124,7 @@ An ID belongs to one saved copy. A command with an ID reads that copy at any age
 * **Links**. A link that can’t be placed on its own words is left out, and the last line counts those. `--links` still lists them. Links inside code blocks are among those left out.
 * **Formulas**. If the page supplies LaTeX, that is what you get, such as `\pi r^2`. If it only has MathML, you get one line, such as `1/2`, `r^2` or `sqrt(2)`. For a sum with limits or a matrix, the last line says that one line can’t show it in full. A formula that is a picture shows up only in `--media`.
 
-**The reader puts its own notes in square brackets.** If the page has a line like `[PARTIAL: …]` or `NO PAGE: …`, it is printed with a `\` in front. That covers the most important notes and not every look-alike, and code blocks in Markdown stay as they are. If you need to be sure who wrote a line, use `--json`, which keeps page text and `notes` apart.
+**The reader puts its own notes in square brackets.** If the page has a line that looks like one, such as `[PARTIAL: …]`, `[written by …]` or `NO PAGE: …`, it is printed with a `\` in front. It goes by a list of known notes, and code blocks in Markdown stay as they are. If you need to be sure who wrote a line, use `--json`, which keeps page text and `notes` apart.
 
 ### Hidden, folded and image text
 
@@ -136,9 +141,9 @@ If HTML or JSON visibly breaks off, such as inside a tag, a comment or a table, 
 * **A page that stops after a full sentence** gives no warning, and one cut inside a sentence gives it only sometimes. Many pages leave tags open, so that alone proves nothing.
 * **A hidden tag that is never closed** makes the text after it count as hidden.
 
-**A PDF with scanned pages** is treated the same way if `pdfimages` is installed. It names the pages that are only a picture. Without `pdfimages` you get no warning, and a question can end with a plain “not found”.
+**A PDF with scanned pages** is treated the same way. With `pdfimages` installed, the reader names the pages that are only a picture. Without it, it names the pages that gave no text and says it can’t tell a scan from a blank page. A question that finds nothing then ends with exit 3 in both cases.
 
-If a page looks too short, compare it with the original. An HTML page without any text ends with exit 2.
+If a page looks too short, compare it with the original. An HTML page without any text ends with exit 2, but `--meta` still works on it.
 
 ### Follow a link
 
@@ -198,6 +203,55 @@ k3f9z:5  Size: Large | Price: (empty)
 
 Add `--keep "#prices"` to read one table only, or `--json` for named fields. Cards built from plain boxes aren’t recognized. You then get exit 1, which doesn’t mean the page has no such data.
 
+## Read feeds, captions and documents
+
+These need only Bun. Give an address or use `--file`, and ask a question or choose a view.
+
+```sh
+bun read.js "https://example.com/feed.xml" --records
+bun read.js --file talk.vtt "When was the old bridge closed?"
+bun read.js --file lease.docx --markdown
+```
+
+| What | What you get | What you don’t get |
+| --- | --- | --- |
+| RSS and Atom feeds | Each entry as its own section, with its text, date, author and links under the names the feed uses. `--records` lists those fields without the text | The full article, if the feed only has a summary. Open its link for that |
+| WebVTT and SubRip captions | The words under their time, and the speaker if the file names one | The film. `--find` prints no time, so open the ID it gives with `--section` |
+| Word, `.docx` and `.docm` | Headings, text, lists, tables and notes. `--rest` has headers, footers, margin comments and hidden text | Pictures, list numbers and page numbers. Text deleted with tracked changes is left out |
+| EPUB books | The chapters in reading order | Pictures, and links between chapters |
+
+Captions that make up one sentence are joined, from the start of the first to the end of the last:
+
+```text
+00:00:01.000 --> 00:00:06.000
+Anna Berg: Welcome. The old bridge was closed in 1987.
+```
+
+* **Nothing inside is opened**. Links, films, macros and embedded files stay closed. A document is unpacked in memory only. One part may take up to 25 MB unpacked and all parts together 40 MB. Anything bigger ends with exit 2.
+* **What isn’t read**. Charts, embedded files and encrypted chapters are named. A view then ends with exit 3, and an answer has [a note](#exit-0-with-a-note). **Pictures in a Word document are not named**, so text inside one goes missing without a warning.
+* **Broken files**. A damaged document ends with exit 2. A feed, caption file or document whose text breaks off gives you what came before, with exit 3 for a view.
+* **Not supported**. Old `.doc` files, spreadsheets, presentations, OpenDocument files, files with a password and fully encrypted books end with exit 2. RTF, other XML and other subtitle formats are printed as raw text with exit 0, so don’t take that as a proper read.
+* **Options**. `--keep`, `--remove` and `--cleaned` are for HTML only. `--source` works for feeds and captions, not for documents. `--meta` has the title of all of them, and the author and dates a document gives. For the author of a feed entry, use `--records`.
+* **From the web**. The site has to send a fitting file type, or the address has to end in `.docx`, `.docm` or `.epub`. Otherwise you get exit 2.
+
+### Discussions
+
+On an HTML page with comments, answers or posts, the reader puts the writer’s name above the words, if the page’s markup names one:
+
+```text
+# Comments > Lena Fox > Marek Dub
+[written by Marek Dub, 2 February 2026, in reply to Lena Fox]
+Marek Dub 2 February 2026
+  - I stay below 180 degrees.
+```
+
+The line in brackets appears if there is a date or a reply. With `--json`, `comment` holds `author`, `date` and `reply_to`. If the markup doesn’t name the writers, you get neither.
+
+**Exit 0 is not enough here.** Check two things before you quote someone:
+
+* **Whose words they are**. Ask about Jo Pike, and the reader can print Lena Fox’s sentence, then only Jo Pike’s name, and still end with exit 0. Take only the words under the right name. If there are none, read the thread with `--text`.
+* **Whether others disagree**. It can print one person’s advice and leave out a comment that says the opposite. Read the whole thread before you call something agreed.
+
 ## Look at the markup
 
 `--source` prints the HTML the server sent, and `--cleaned` prints it without scripts, styles, forms, classes and comments. Both are text. Nothing in them is run or opened.
@@ -256,12 +310,12 @@ bun read.js --file page.html --outline
 cat page.html | bun read.js --file - "What does it cost?"
 ```
 
-It takes one HTML, plain text, Markdown, JSON or text PDF file of up to 25 MB. `--more`, `--section`, `--json` and every view work as they do for an address. A second `--file` ends with exit 64, so use one call per file. Standard input has no file name, so the reader tells HTML and JSON from the content.
+It takes one file of up to 25 MB: HTML, plain text, Markdown, JSON, a text PDF, or [a feed, captions, a Word document or an EPUB book](#read-feeds-captions-and-documents). `--more`, `--section`, `--json` and every view work as they do for an address. A second `--file` ends with exit 64, so use one call per file. Standard input has no file name, so the reader tells HTML and JSON from the content.
 
 * **Nothing is fetched**. No link is opened, no script is run and no copy is kept. That is why `--follow`, `--fresh`, `--login`, `--stop` and an address end with exit 64. If another program downloads the page for you, the reader’s limits don’t apply to that download.
 * **IDs**. They work as long as the content stays the same.
 * **Pages built by a script**. A file that is empty without its script ends with exit 2. So does a missing, empty or unreadable file. If a sparse file has some text beside its script, the reader uses that text. Views, and answers with exit 1 or 3, note that the script may add more. A complete answer doesn’t.
-* **What is printed**. Views and JSON include the full path of the file. Remove it before you share the output if it is private.
+* **What is printed**. Views and JSON include the full path of the file. Remove it before you share the output if it is private. If the file has no title of its own, an answer starts with a line such as `[file: notes.txt]`. That name is not part of its text.
 
 Only the command line can read files. The import and the MCP server can’t.
 
@@ -294,7 +348,7 @@ JSON isn’t held to the size limit of a printed answer. The same question can e
 
 ## Use it from code or an agent
 
-`bun read.js --check` shows what this installation can read, such as PDFs and pages built by a script. It contacts nobody.
+`bun read.js --check` shows what this installation can read, such as PDFs, scanned pages it can name and pages built by a script. It contacts nobody.
 
 ### Import it in Bun
 
@@ -386,7 +440,7 @@ The check compares names, not owners. It cannot separate accounts that share a h
 * **Saved refusals**. A refusal such as HTTP 403 or 429, a login page, a file type it can’t read or a redirect to another site also stands for 15 minutes, even with `--fresh`. Only the reason and fetch details are saved, not the refused page. HTTP 404, 410, 500, 502 and 504, failed connections, timeouts and a missing or failing `pdftotext` are not saved, so you can fix the problem and try again.
 * **Storage**. `WEB_READER_HOME` defaults to `~/.cache/web-reader`. It holds readable page bodies, saved refusals, host preferences and browser state. Use a private directory. `--debug` writes timing, fetch details and available ranking diagnostics to stderr.
 * **Browser**. `WEB_READER_CHROME` selects a preferred executable. The reader also looks for common Chrome and Chromium names. Run `bun read.js --stop` with the same cache directory to close it early. It shuts down after about ten idle minutes.
-* **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. `pdfimages`, from the same package, finds pages that are only a picture. A PDF without any text ends with exit 2. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
+* **Other formats**. Text PDFs need Poppler’s `pdftotext` on the command path. `pdfimages`, from the same package, tells pages that are only a picture from blank ones. Feeds, captions, Word documents and EPUB books need no helper. A PDF without any text ends with exit 2. Scanned pages need OCR elsewhere. `iconv` can help when Bun cannot decode the declared character set.
 
 ## Optional word matching
 
@@ -406,4 +460,4 @@ Rerunning setup normally downloads both inputs again. It reuses `tokenizer.json`
 
 [Agent instructions](SKILL.md) · [Dependency licenses and comparison credits](LICENSES.md)
 
-The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js) and [lost text checks](test/loss.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.
+The [reader tests](test/reader.test.js) use invented pages and a browser stand-in. The [file checks](test/file.test.js), [hidden text and section checks](test/places.test.js), [close match checks](test/contest.test.js), [JSON checks](test/data.test.js), [selector checks](test/select.test.js), [Markdown checks](test/markdown.test.js), [failed browser checks](test/renderer.test.js), [page detail and markup checks](test/about.test.js), [lost text checks](test/loss.test.js), [feed, caption, discussion and document checks](test/formats.test.js), [table and address checks](test/structure.test.js) and [wording checks](test/proof.test.js) also use invented pages. The [network checks](test/boundary.test.js) also exercise real Chrome when available on Linux. Practice replays saved responses. Live comparison is separate and can send public URLs or questions to named providers. No comparison tool is required for a normal read.

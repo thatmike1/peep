@@ -243,7 +243,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (part.kind) {
     if (b.cells) {
       // the unit may stand in the column head: "Price ($)" over a bare 10
-      const heads = ev.heads || []; if (!kindOk) kindOk = b.cells.some((c, x) => /\d/.test(c) && heads.some(h => { const u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(h.cells[x] || ''); const v = u?.[1] || u?.[2]; return v && (isKind(part, c + ' ' + v) || isKind(part, v + c)); }));
+      const heads = ev.heads || []; if (!kindOk) kindOk = headUnit(part, b, heads);
       // "Age" over a bare 45
       if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x]) || part.kind === 'money' && priced(h.cells[x])) || (x === 1 && b.cells.length === 2 && (measured(b.cells[0]) || part.kind === 'money' && priced(b.cells[0])))));
       tie = kindOk ? 1 : 0;
@@ -350,7 +350,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (b.cells) { const c = inCell(); if (c && state === 'full') state = 'partial'; if (c) doubts.push(c); }
   // a schedule marked as a sample is no schedule. what happened once is told in an archive as well as anywhere, as is a version asked for by its number
   const dated = (part.past && (part.kind === 'date' || part.year || part.who)) || terms.some((t, k) => (t.id || t.num) && /\d/.test(t.word) && Math.max(cov[k], up[k]) >= .8);
-  const stamp = [B.find(x => b.table && x.of === b.table)?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft)(?!\p{L})/iu.test(p) || (STALE.test(p) && !dated))].find(x => x && (MOCK.test(x) || STALE.test(x)));
+  const stamp = [B.find(x => b.table && x.of === (b.root || b.table))?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft)(?!\p{L})/iu.test(p) || (STALE.test(p) && !dated))].find(x => x && (MOCK.test(x) || STALE.test(x)));
   // the wording of a message, not a fact: Example: "Your parcel arrives on 5 June."
   const model = /^\W*((?:example|sample|template|specimen|příklad|vzor)\b[^:.]{0,30}):\s*["“„'‘«]/iu.exec(main)?.[1]; if (model && state === 'full' && !part.how && !/\b(?:example|sample|template|message|say|příklad|vzor)/i.test(part.text)) state = 'partial', doubts.push('it is the text of an example');
   if (stamp && state === 'full' && !part.how && !sentences(part.text).some(q => MOCK.test(q))) state = 'partial', doubts.push(`it stands under “${stamp.slice(0, 120)}”`);
@@ -363,7 +363,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   // "how big is the island" is not told by how many live there, unless it is a group of people that is measured
   if (state === 'full' && /(?<!\p{L})how (?:big|large|small)(?!\p{L})/iu.test(part.text) && !/(?<!\p{L})(?:population|teams?|staff|class|group|company|family|community|army|crew|audience|crowd|market|budget|fee|fine|discount|order|party|list|set|number|share)(?!\p{L})/iu.test(part.text) && /\d[\d.,\s]*(?:\p{L}+\s+)?(?:residents?|inhabitants?|people|persons?|visitors?|members?|years?|days?|hours?|minutes?)(?!\p{L})/iu.test(all) && !part.prefer?.some(k => KINDS[k](all)) && !/\d\s?(?:x|×)\s?\d|\d\s?(?:l|ml|litres?|liters?|gallons?|m[²³]|acres?|hectares?|ha|sq\b|square|cubic|inch\p{L}*|pages?|seats?|rooms?|pixels?|px)(?!\p{L})/iu.test(all)) state = 'partial', gaps.push('a size');
   // "what does it cost", about the thing the whole page is about: a service that comes with it for nothing is not its price
-  if (state === 'full' && part.kind === 'money' && !needed.some(k => !terms[k].byKind && !terms[k].light) && !KINDS.currency(all) && !/(?<!\p{L})(?:is|are|it['’]s|je|jsou)\s+(?:\p{L}+\s+)?(?:free|gratis|zdarma)(?!\p{L})|^\W*(?:free|gratis|zdarma)(?!\p{L})/iu.test(main)) state = 'partial', gaps.push('a price');
+  if (state === 'full' && part.kind === 'money' && !needed.some(k => !terms[k].byKind && !terms[k].light) && !KINDS.currency(all) && !(b.cells && headUnit(part, b, ev.heads || [])) && !/(?<!\p{L})(?:is|are|it['’]s|je|jsou)\s+(?:\p{L}+\s+)?(?:free|gratis|zdarma)(?!\p{L})|^\W*(?:free|gratis|zdarma)(?!\p{L})/iu.test(main)) state = 'partial', gaps.push('a price');
   // a single room is not told by the price of a double
   if (state === 'full' && terms.some((t, k) => t.key === 'singl' && cov[k] < .55) && /(?<!\p{L})(?:double|twin|triple|shared|dorm\p{L}*|return|round[- ]trip|family|group|dvoulůžk\p{L}*|zpáteční)(?!\p{L})/iu.test(all)) state = 'partial', gaps.push('single');
   // "and how are they written": the passage has to be about them
@@ -428,7 +428,9 @@ export function judge(ix, part, ev, { near, up, label, title }) {
 // the contents of a data file rather than sentences
 const noise = t => { const w = t.split(/\s+/); return w.length > 12 && w.filter(x => /[\^={}<>\\]|\w_\w/.test(x)).length > w.length * .2; };
 // a column or a field that is called a price holds prices, also bare ones: "Price", "monthlyFee", "price_per_seat"
-const priced = head => /(?:^|[\s.(\]])(?:price|cost|fee|fare|rent|charge|cena|poplatek)s?(?:\s*[(/].*|\s+(?:per|a|an|each|for|in|za|od|from)\s.*)?\W*$/iu.test((head || '').replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 ').replace(/(?<=\p{L})_(?=\p{L})/gu, ' '));
+// a bare 10 under "price ($)"
+export const headUnit = (part, b, heads) => b.cells.some((c, x) => /\d/.test(c) && heads.some(h => { const u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(h.cells[x] || ''); const v = u?.[1] || u?.[2]; return v && (isKind(part, c + ' ' + v) || isKind(part, v + c)); }));
+export const priced = head => /(?:^|[\s.(\]])(?:price|cost|fee|fare|rent|charge|cena|poplatek)s?(?:\s*[(/].*|\s+(?:per|a|an|each|for|in|za|od|from)\s.*)?\W*$/iu.test((head || '').replace(/(\p{Ll})(?=\p{Lu}\p{Ll})/gu, '$1 ').replace(/(?<=\p{L})_(?=\p{L})/gu, ' '));
 export const KIND_NAME = { place: 'the place', manner: 'the way to do it', age: 'an age', money: 'a price', weight: 'a weight', length: 'a measure', duration: 'a duration', bytes: 'an amount', percent: 'a percentage', reason: 'the reason', temperature: 'a temperature', version: 'a version', date: 'a date', license: 'a licence', number: 'a figure', time: 'a time', often: 'how often', colour: 'a colour', phone: 'a phone number', email: 'an address' };
 // "when is it open" takes a time or a day, and says so
 export const kindName = p => p.kind === 'either' ? [...new Set(p.of.map(k => KIND_NAME[k] || 'a figure'))].join(' or ') : KIND_NAME[p.kind];

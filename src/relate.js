@@ -2,7 +2,8 @@
 // place that "where" asks for, the period a price is meant for. these hold or they do not. nothing here looks for similar words.
 import { WORD, stem } from './lex.js';
 
-const words = s => (s.match(/[\p{L}\p{N}]+(?:[.'’-][\p{L}\p{N}]+)*/gu) || []), key = w => { const l = w.toLowerCase().replace(/['’]s$/, ''); return stem(l); };
+// a sign at the end belongs to the name: lake+ is not lake
+const NAMES = /[\p{L}\p{N}]+(?:[.'’-][\p{L}\p{N}]+)*[+#]*/gu, words = s => (s.match(NAMES) || []), key = w => { const l = w.toLowerCase().replace(/['’]s$/, ''), sign = /[+#]+$/.exec(l)?.[0] || ''; return stem(sign ? l.slice(0, -sign.length) : l) + sign; };
 const LINK = /^(?:of|the|a|an|and|or|for|to|in|on|at|by|with|de|la|von|van|&)$/i;
 // "Too Many Labels" in the question: where it stands and how long it is, and whether the name goes on there
 function run(asked, name) {
@@ -18,9 +19,11 @@ function goesOn(asked, r, text) {
 // the entries of the page that the question names whole. in a table or a list of "name: value" where one is named, the others are
 // about something else, however many words they share with it. { of: block -> 'named' | 'other' }
 export function entries(B, question) {
-  const out = new Map(), asked = [...question.matchAll(/[\p{L}\p{N}]+(?:[.'’-][\p{L}\p{N}]+)*/gu)].map(m => ({ word: m[0], key: key(m[0]), from: m.index, end: m.index + m[0].length })), quotes = quotedIn(question), groups = new Map();
+  const out = new Map(), asked = [...question.matchAll(NAMES)].map(m => ({ word: m[0], key: key(m[0]), from: m.index, end: m.index + m[0].length })), quotes = quotedIn(question), groups = new Map();
   // "Cedar" is a name of its own where "Cedar Plus" stands beside it, and each of the two is another thing
   const longer = new Set(), firsts = new Map(); for (const b of B) if (b.cells && !b.head && !b.data) { const n = words(b.cells.find(Boolean) || '').map(key); if (n.length > 1 && n.length < 7) { if (!firsts.has(b.table)) firsts.set(b.table, new Set()); firsts.get(b.table).add(n[0]); } }
+  const base = k => k.replace(/[+#]+$/, ''), signed = new Map(); for (const b of B) if (b.cells && !b.head && !b.data) { const n = words(b.cells.find(Boolean) || '').map(key); if (n.length === 1) { const k = b.table + ' ' + base(n[0]); signed.set(k, (signed.get(k) || new Set()).add(n[0])); } }
+  for (const b of B) if (b.cells && !b.head && !b.data) { const n = words(b.cells.find(Boolean) || '').map(key); if (n.length === 1 && signed.get(b.table + ' ' + base(n[0])).size > 1 && asked.some(a => a.key === n[0])) longer.add(b); }
   for (const b of B) if (b.cells && !b.head && !b.data) { const c = b.cells.find(Boolean) || '', n = words(c).map(key); if (n.length === 1 && firsts.get(b.table)?.has(n[0]) && asked.some(a => a.key === n[0] && /^\p{Lu}/u.test(a.word) && /^\p{Lu}/u.test(c))) longer.add(b); }
   B.forEach((b, i) => { if (b.head || b.data) return; const id = b.cells ? 't' + b.table : b.list ? 'l' + b.list : null, own = b.cells ? b.cells : b.list ? [/^([^:\n]{2,70}?)\s*(?::|\s[–—-])\s+\S/.exec(b.text)?.[1]] : []; if (!id) return;
     let best = null; for (const c of own) { if (!c || c.length > 90) continue; const name = words(c).map(key), solid = name.filter(w => !LINK.test(w)); if (!solid.length) continue;

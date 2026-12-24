@@ -62,7 +62,7 @@ export function belongings(B, i) {
   // an item stands under the items above it, and the items under it say more about it
   for (let j = b.parent, n = 0; j >= 0 && n < 6 && B[j]; j = B[j].parent ?? -1, n++) add(j, 'parent');
   if (b.kind === 'li') for (let j = i + 1; B[j]?.lists && B[j].lists.length > b.lists.length && B[j].lists.includes(b.list); j++) add(j, 'nested');
-  if (b.table) { const c = B.findIndex(x => x.of === b.table); if (c >= 0) add(c, 'caption'); }
+  if (b.table) { const c = B.findIndex(x => x.of === (b.root || b.table)); if (c >= 0) add(c, 'caption'); }
   // "maxSize | 25" and in the same place "unit | MB": the figure is not whole without it
   if (b.cells?.length === 2 && /^\W*-?\d[\d.,\s]*(?:e[+-]?\d+)?\W*$/i.test(b.cells[1])) { const seat = s => s.replace(/[^.]*$/, ''); for (let j = a; j <= z; j++) if (B[j].cells?.length === 2 && UNIT.test(B[j].cells[0]) && seat(B[j].cells[0]) === seat(b.cells[0]) && /\S/.test(B[j].cells[1])) add(j, 'unit'); }
   // before it: "the following claim is false."

@@ -1,4 +1,5 @@
 import { unprinted } from './lex.js';
+import { spoken } from './thread.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
 ['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
@@ -38,11 +39,11 @@ export function mathText(html) {
 export function fromHtml(html) {
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
-  const push = b => { const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+  let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
-    if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
+    if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
     const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; }
     if (hidden) b.hidden = hidden; else if (b.kind !== 'h') said++;
     // what waits behind a click is still said to everybody
@@ -99,11 +100,14 @@ export function fromHtml(html) {
     carry();
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
-    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1));
+    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1 && !(t.data && cells.slice(1).filter(Boolean).length && cells.slice(1).every(c => !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c)))));
+    // a head under rows of data opens a part of its own: "station, travel time" says nothing of the fares above it. the same head once more
+    // is only repeated, and heads that follow each other belong together
+    if (isHead && t.data) { const say = cells.join('\n'); if (say !== t.over) { t.root ||= t.id; t.id = ++ids; t.over = say; } t.data = false; } else if (isHead) t.over = t.over && !t.data ? t.over + '\n' + cells.join('\n') : cells.join('\n'); else if (!wide) t.data = true;
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
 const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
     if (isHead && cells.length > 1) t.named = true;
-    const b = { kind: 'tr', cells, starts, table: t.id, head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
+    const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
   // where links lead and what pictures there are, each with the block it stands in. nothing of it is requested
   const where = () => ({ at: -1, after: blocks.length - 1, home: path.at(-1)?.at ?? -1, boxes: holds.slice(-40).filter(h => h.at === blocks.length), edge: edge > 0, main: main > 0, ...(hidden ? { hidden } : {}) }), note = (list, x) => { x = { ...x, ...where() }; list.push(x); loose.push(x); };
@@ -136,7 +140,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   }
   function unveil() { path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
   scan: while (i < n) {
-    const lt = html.indexOf('<', i);
+    const lt = here = html.indexOf('<', i);
     if (lt < 0) { buf += html.slice(i); break; }
     if (lt > i) {
       const t = html.slice(i, lt);
@@ -192,8 +196,8 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (t && !t.loose) {
       if (tag === 'thead') { t.thead = !close; continue; }
       if (tag === 'tbody' || tag === 'tfoot') { t.thead = false; continue; }
-      if (tag === 'caption') { if (!close) { buf = ''; t.caption = true; } else if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; linkChars = 0; if (text) push({ kind: 'caption', text, of: t.id }); } continue; }
-      if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
+      if (tag === 'caption') { if (!close) { buf = ''; t.caption = true; } else if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; linkChars = 0; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } continue; }
+      if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
         const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
@@ -211,7 +215,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     flush();
     if (tag === 'main' || tag === 'article') main += close ? -1 : 1;
     if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else { const a = attrs(html.slice(lt, e)), back = 'reversed' in a && tag === 'ol'; lists.push({ id: ++ids, parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', step: back ? -1 : 1, mark: /^[aAiI]$/.test(a.type || '') ? a.type : '', n: tag === 'ol' && /^-?\d+$/.test(a.start || '') ? +a.start - (back ? -1 : 1) : back ? items(html, i) + 1 : 0 }); } }
-    if (tag === 'dl') { if (close) terms.pop(); else terms.push({ names: [], in: false, used: false }); }
+    if (tag === 'dl') { if (close) terms.pop(); else terms.push({ id: ++ids, names: [], in: false, used: false }); }
     if (tag === 'li' && lists.length) { const l = lists.at(-1); l.item = !close; if (!close) l.n = +(/\svalue\s*=\s*["']?(\d+)/i.exec(html.slice(lt, e))?.[1] || l.n + l.step); }
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
     if (tag === 'dt' && !close && terms.length) { const d = terms.at(-1); d.in = false; if (d.used) { d.names = []; d.used = false; } }
@@ -229,7 +233,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; left = 4; b.asks = true; } else if (b.kind === 'h') ask = null;
     else if (ask && left-- > 0 && !b.label) b.label = ask;
   }
-  nameTerms(blocks);
+  nameTerms(blocks); spoken(blocks, html);
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
   // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"

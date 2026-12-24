@@ -55,6 +55,8 @@ function kindOf(q) {
   if (/\bhow much (?:extra|more) (?:is|does|do|would|will|did)\b(?!.*\b(?:memory|space|time|storage|weight|data|traffic)\b)/i.test(q)) return { kind: 'money', strict: true };
   // "jak vysokou zálohu": how much, not how tall
   if (/(?<!\p{L})jak vysok(?:ou|ý|á|é|ého)\s+(?!(?:je|jsou|byl\p{L}?|bude)(?!\p{L}))\p{L}{4,}/iu.test(q)) return { kind: 'number', strict: true };
+  // a deposit is as high as the sum it comes to
+  if (/(?<!\p{L})(?:how high|jak vysok\p{L}*)\s+(?:is|are|was|were|je|jsou|byl\p{L}?|bude)\s+(?:(?:the|a|an|your|vratná|vratný)\s+)*(?:\p{L}+\s+)?(?:deposits?|fees?|fines?|rents?|tax(?:es)?|prices?|costs?|fares?|charges?|penalt(?:y|ies)|salar(?:y|ies)|wages?|kauce|záloha|poplat\p{L}*|pokut\p{L}*|cen[ay]|nájem\p{L}*|daň|mzda|plat|vstupné|jízdné)(?!\p{L})/iu.test(q)) return { kind: 'money', strict: true };
   if (m('\\bkolik (?:to |tato |ten |ta )?měří(?!\\p{L})|\\bhow (tall|high|wide|deep|far)\\b|\\bjak (vysok|dlouh(?!o)|širok|hlubok)')) return { kind: 'length', strict: true };
   if (m('\\bhow (?:many|much) (?:\\w+ )?(?:time|seconds|minutes|hours|days|weeks|months|years)\\b(?! .*\\btimes\\b)|\\bjak dlouho\\b')) return { kind: 'duration', strict: true };
   if (/\bhow long (?:can|may|should|must)\b(?! (?:i|you|we|they|he|she|someone|a person|people)\b).*\bbe\b/i.test(q)) return { kind: 'length', strict: true };
@@ -64,7 +66,7 @@ function kindOf(q) {
   if (m('\\bhow (?:quickly|soon|promptly)\\b|\\b(?:outside|within|in) (?:what|which) (?:time )?window\\b|\\bjak (?:rychle|brzy)\\b')) return { kind: 'duration', strict: true };
   if (m('\\bhow (?:often|frequently|regularly)\\b|\\bjak často\\b')) return { kind: 'either', of: ['often', 'duration'], strict: true };
   if (m('\\bhow many times (?:a|per|each|every|in a)\\b|\\bkolikrát (?:za|denně|týdně|ročně|měsíčně)')) return { kind: 'often', strict: true };
-  if (m('\\bhow (many|much|big|large|small|fast)\\b|\\bkolik\\b|\\bjak (velk|rychl)')) return { kind: 'number', strict: true, most: /\b(?:can|may|allowed|maximum|limit|at most|max)\b|může|lze/i.test(q), prefer: /\bhow (?:big|large|small)\b|\bjak velk/i.test(q) ? ['bytes', 'length', 'weight'] : null, count: /\bhow (?:many|much)\b|\bkolik\b/i.test(q) };
+  if (m('\\bhow (many|much|big|large|small|fast)\\b|\\bkolik\\b|\\bjak (velk|rychl)')) return { kind: 'number', strict: true, most: /\b(?:can|may|allowed|maximum|limit|at most|max)\b|může|lze/i.test(q), prefer: /\bhow (?:big|large|small)\b|\bjak velk/i.test(q) ? ['bytes', 'length', 'weight'] : null, count: /\bhow many\b|\bhow much\b(?!\s+(?:does|do|did|can|could|will|would|may|must|should)\b)|\bkolik\b/i.test(q) };
   if (/^\s*(?:since |until |from )?(when|kdy)\b/i.test(q)) return { kind: 'date', strict: /^\s*(?:when\s+(?:was|were|did|had|\p{L}+ed|wrote|made|built|won)(?!\p{L})|kdy\s+(?:byl|vznik|zem|se\s+(?:stal|narod)))/iu.test(q) };
   if (/\b(?:what|which|how much)\b.*\buptime\b/i.test(q)) return { kind: 'either', of: ['percent', 'duration'], strict: true };
   // the noun asked for: "what is the storage limit", "which rust version", "at what altitude"

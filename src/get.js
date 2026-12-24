@@ -2,6 +2,7 @@
 // a refusal is final: nothing in this file asks again in another way. and nothing leaves the page's own site: a redirect or
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read.
 import { scansOf } from './pdf.js';
+import { isZip, officeText } from './office.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
@@ -54,15 +55,16 @@ export async function plain(url, { limit = 10e3, resolve, cookie } = {}) {
     const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = pdf ? MOST.pdf : MOST.page;
     // the server said no: that is the answer, whatever kind of file it came with
     if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at }; }
-    if (!pdf && type && !/html|xml|text|json/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
+    const zipped = !pdf && (/officedocument|ms-word\.document|epub/i.test(type) || /octet|zip/.test(type) && /\.(?:docx|docm|epub)(?:$|\?)/i.test(at)); if (!pdf && !zipped && type && !/html|xml|text|json|subrip/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
     if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
+    if (!pdf && isZip(b)) { const o = officeText(b); return o.error ? fail(o.error, r.status) : { status: r.status, ...o, via: 'request', url: at }; } if (zipped) return fail('is not the document its type says', r.status);
     if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}) };
     const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: till, killSignal: 'SIGKILL' }), text = await capped(p.stdout, MOST.page);
     if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
     // a broken converter is not an empty document
     if (await p.exited && !text.length) return fail('is a PDF that pdftotext could not convert', r.status, true);
-    const body = new TextDecoder().decode(text), scans = await scansOf(b, body, till); return { status: r.status, type: 'pdf', body, via: 'request', url: at, ...(scans.length ? { scans } : {}) };
+    const body = new TextDecoder().decode(text), scans = await scansOf(b, body, till); return { status: r.status, type: 'pdf', body, via: 'request', url: at, ...scans };
   } catch (e) { return fail(g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { g.close(); }
 }
 

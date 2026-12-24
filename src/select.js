@@ -38,7 +38,7 @@ export function select(html, { keep, remove }) {
   if (kept) { parts = []; const add = (a, z) => { if (a < z) parts.push([a, z]); }, chain = e => { const l = []; for (let u = e.up; u; u = u.up) l.unshift(u); return l; }, inside = (e, set) => { for (let u = e.up; u; u = u.up) if (set.has(u)) return true; return false; }, set = new Set(kept), top = new Set(kept.filter(e => !inside(e, set))), need = new Set([...top].flatMap(chain));
     // the title and the page's own styles say what the parts are and whether they show
     for (const e of all) if (top.has(e)) add(e.at, e.end); else if (need.has(e)) { add(e.at, e.start); add(e.inside, e.end); } else if (/^(?:title|style|base)$/.test(e.tag) && !inside(e, top)) add(e.at, e.end); parts.sort((a, b) => a[0] - b[0]); }
-  const cut = gone.map(e => [e.at, e.end]).sort((a, b) => a[0] - b[0]); let out = '', k = 0;
-  for (const [a, z] of parts) { let i = a; while (k < cut.length && cut[k][1] <= i) k++; for (let j = k; j < cut.length && cut[j][0] < z; j++) { if (cut[j][1] <= i) continue; if (cut[j][0] > i) out += html.slice(i, cut[j][0]); out += ' '; i = Math.max(i, cut[j][1]); } if (i < z) out += html.slice(i, z); if (kept) out += '\n'; }
+  const cut = gone.map(e => [e.at, e.end, /^t[dh]$/.test(e.tag) ? `<${e.tag}${['colspan', 'rowspan'].map(k => /^\d+$/.test(e.a[k] || '') ? ` ${k}="${e.a[k]}"` : '').join('')}></${e.tag}>` : ' ']).sort((a, b) => a[0] - b[0]); let out = '', k = 0;
+  for (const [a, z] of parts) { let i = a; while (k < cut.length && cut[k][1] <= i) k++; for (let j = k; j < cut.length && cut[j][0] < z; j++) { if (cut[j][1] <= i) continue; if (cut[j][0] > i) out += html.slice(i, cut[j][0]); out += cut[j][0] >= i ? cut[j][2] : ' '; i = Math.max(i, cut[j][1]); } if (i < z) out += html.slice(i, z); if (kept) out += '\n'; }
   return { html: out, count, tail: parts.at(-1)?.[1] === html.length && cut.at(-1)?.[1] !== html.length };
 }

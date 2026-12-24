@@ -1,0 +1,95 @@
+// the last look at a passage that seems to answer all of it. words may stand together and still say something else: another thing with
+// a longer name, a price for another unit, the closing time instead of the opening one, the weekdays instead of the weekend, the one
+// who gives instead of the one who gets. so what the question demands is taken apart, and one single printed statement has to meet
+// every demand by itself. what a statement leaves open is no matter here, only what it says otherwise. returns why it fails, or ''
+import { sentences, WORD, stem } from './lex.js';
+import { isKind } from './rank.js';
+import { daysOf } from './frame.js';
+
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), NOT = '(?<![\\p{L}\\p{N}])', END = '(?![\\p{L}\\p{N}+#])';
+// names that are only right to the letter: whatever stands in quotes, and a name with a sign in it, like lake+ or c#
+export const labels = q => [...new Set([...[...q.matchAll(/[“"„«]([^”"“»]{1,90})[”"“»]/g)].map(m => m[1].trim().replace(/[?,;]+$/, '')), ...[...q.matchAll(/(?<![\p{L}\p{N}])[\p{L}\p{N}]+[+#]+(?![\p{L}\p{N}])/gu)].map(m => m[0])])].filter(Boolean);
+const flat = s => s.replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+export const holdsLabel = (label, text) => new RegExp(NOT + esc(flat(label)).replace(/ /g, '\\s+') + END, 'iu').test(flat(text));
+
+// what a price or a count is meant for: "per person", "a night", "each car"
+const TIME = { hourly: 'hour', daily: 'day', nightly: 'day', night: 'day', weekly: 'week', monthly: 'month', mo: 'month', yearly: 'year', annually: 'year', annual: 'year', annum: 'year', hr: 'hour' }, SPAN = /^(?:hour|day|week|month|year)$/, HEAD = 'person|people|adult|child|head|guest|visitor|member|player|student|room|cabin|pitch|table|ticket|seat|car|vehicle|bike|boat|bag|item|piece|parcel|order|user|unit|page|kilo|litre|liter|mile|night|day|hour|week|month|year|trip|ride|lesson|session|group|family|household|site|device';
+const one = w => { const l = w.toLowerCase(); return TIME[l] || (l === 'people' ? 'person' : l.replace(/s$/, '')); };
+export const unitsOf = t => new Set([...[...t.matchAll(/(?<!\p{L})per\s+(\p{L}{2,})/giu)].map(m => one(m[1])), ...[...t.matchAll(new RegExp(`(?:\\p{Sc}\\s?[\\d.,]+|\\d[\\d.,]*\\s?\\p{Sc}|\\d(?:\\s?\\p{L}{1,7})?|cost\\p{L}*|price|rate|fee|pay|much)\\s*(?:for\\s+)?(?:/\\s?|(?:an?|each|every|one)\\s+)(${HEAD})(?!\\p{L})`, 'giu'))].map(m => one(m[1])), ...[...t.matchAll(/(?<!\p{L})(hourly|daily|nightly|weekly|monthly|yearly|annual(?:ly)?)(?!\p{L})/giu)].map(m => one(m[1]))]);
+// how it is paid is not how it is reckoned: "$12 per month, billed annually"
+const PAID = /(?<!\p{L})(?:bill\p{L}*|pa(?:y|ys|id|ying)|charg\p{L}*|invoic\p{L}*|commit\p{L}*)\s+(?:(?:on an?|in|by the|every|per|for an?|once an?|each)\s+)?(monthly|annual(?:ly)?|yearly|weekly|quarterly|daily|month|year|week|quarter|day)(?!\p{L})|(?<!\p{L})(monthly|annual|yearly|weekly|quarterly)\s+(?:billing|payments?|commitment|instal\p{L}*|contract|subscription)(?!\p{L})/giu;
+const paid = t => new Set([...t.matchAll(PAID)].map(m => { const w = (m[1] || m[2]).toLowerCase(); return w.startsWith('quarter') ? 'quarter' : one(w); }));
+
+// one happens where the other ends. a question for the one is not met by the other
+const EVENT = [['open\\p{L}*|otev[íř]\\p{L}*|otvír\\p{L}*', 'clos\\p{L}*|shuts?|zav[íř]\\p{L}*'], ['start\\p{L}*|beg[iau]n\\p{L}*|začín\\p{L}*|začát\\p{L}*', 'end|ends|ended|ending|finish\\p{L}*|stops?|konč\\p{L}*|konec'], ['arriv\\p{L}*|přij\\p{L}*', 'depart\\p{L}*|leav\\p{L}*|odj\\p{L}*'], ['check[- ]?in', 'check[- ]?out'], ['first|earliest|první', 'the last|latest|last (?=\\p{L})|poslední'], ['sunrise|východ\\p{L}*', 'sunset|západ\\p{L}*']];
+const MEASURE = [['minimum|at least|minimální\\p{L}*|nejméně', 'maximum|at most|maximální\\p{L}*|nejvýše'], ['buy\\p{L}*|purchase', 'sell\\p{L}*|sold'], ['upload\\p{L}*', 'download\\p{L}*'], ['deposit\\p{L}*', 'withdraw\\p{L}*'], ['inbound|incoming', 'outbound|outgoing']];
+const has = (s, t) => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu').test(t);
+function opposed(q, s, kind) {
+  const events = /^(?:time|date|either|duration)$/.test(kind || ''), L = events ? EVENT : /^(?:money|number|bytes|length|weight)$/.test(kind || '') ? MEASURE : [];
+  // "how long is it open" and "until when" take the other end as well
+  if (events && /(?<!\p{L})(?:until|till|how long|how late|hours|do kdy|do kolika|jak dlouho)(?!\p{L})/iu.test(q)) return '';
+  for (const p of L) for (const [x, y] of [p, [p[1], p[0]]]) if (has(x, q) && !has(y, q) && has(y, s) && !has(x, s)) return `it says when the other of the two is, not “${new RegExp(`(?<!\\p{L})(?:${x})(?!\\p{L})`, 'iu').exec(q)[0]}”`;
+  return '';
+}
+
+// who does it to whom. "which club does ridge sponsor" wants ridge in front of the verb, "who sponsors ridge" behind it
+const capital = t => [...t.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’-]*(?:\s+\p{Lu}[\p{L}\p{N}'’-]*)*/gu)].map(m => m[0]);
+function sides(s, verb) {
+  const W = [...s.matchAll(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu)], at = W.flatMap((m, i) => i > 0 && stem(m[0]) === verb ? [m] : []);
+  // where the verb comes twice, each has its own part of the sentence
+  return at.map((m, i) => { const from = i ? at[i - 1].index + at[i - 1][0].length : 0, before = s.slice(from, m.index), cut = i ? Math.max(0, ...[...before.matchAll(/[;,]\s|(?<!\p{L})(?:and|but|while|whereas|a|ale)\s/giu)].map(x => x.index + x[0].length)) : 0; return side(before.slice(cut), m[0], s.slice(m.index + m[0].length, at[i + 1]?.index)); });
+}
+function side(a, word, z) {
+  const by = /^\s+(?:\p{L}+ly\s+)?by\s+/iu.exec(z); return by && /(?<!\p{L})(?:is|are|was|were|be|been|being)(?:\s+\p{L}+ly)?\s+$/iu.test(a) || by && /(?:ed|en|wn|nt|pt|ld)$/iu.test(word) ? { doer: z.slice(by[0].length), done: a } : { doer: a, done: z };
+}
+function roles(q) {
+  let m = /(?<!\p{L})(?:does|do|did)\s+((?:the\s+)?\p{Lu}[\p{L}\p{N}'’ -]*?)\s+(\p{Ll}{3,})\W*(?:$|\s)/u.exec(q); if (m) return { name: m[1].replace(/^the\s+/i, ''), verb: stem(m[2]), side: 'doer' };
+  m = /^\W*(?:who|(?:which|what)\s+\p{Ll}+(?:\s+\p{Ll}+)?)\s+(\p{Ll}{3,})\s+(?:the\s+)?(\p{Lu}[\p{L}\p{N}'’ -]*?)\W*$/iu.exec(q); if (m && /^\p{Lu}/u.test(m[2]) && !/^(?:is|are|was|were|can|could|will|would|does|did|has|have|must|may|should)$/i.test(m[1])) return { name: m[2], verb: stem(m[1]), side: 'done' }; return null;
+}
+function turnedRound(q, s) {
+  const r = roles(q), P = r ? sides(s, r.verb) : []; if (!P.length) return ''; const other = r.side === 'doer' ? 'done' : 'doer', word = t => new RegExp(NOT + esc(r.name).replace(/ /g, '\\s+') + END, 'iu').test(t);
+  // both places have to be taken by a name before one can say that they were changed
+  return !P.some(p => word(p[r.side])) && P.some(p => word(p[other]) && capital(p[r.side]).some(n => !/^(?:The|A|An|In|On|At|It|This)$/.test(n))) ? `it says it the other way round` : '';
+}
+
+// "the maple van" is not "the maple xl van"
+function longer(q, s, kind) {
+  for (const m of q.replace(/^\s*\S+/, x => ' '.repeat(x.length)).matchAll(/(?<![\p{L}\p{N}])(\p{Lu}[\p{L}\p{N}'’-]*)\s+(\p{Ll}[\p{L}'’-]{2,})(?!\p{L})/gu)) { const [, a, b] = m, base = `${NOT}${esc(a)}\\s+`; if (new RegExp(`${base}${esc(b.replace(/s$/, ''))}`, 'iu').test(s)) continue; const x = new RegExp(`${base}((?:\\p{Lu}[\\p{L}\\p{N}+-]*|\\d+)(?:\\s+(?:\\p{Lu}[\\p{L}\\p{N}+-]*|\\d+))?)\\s+${esc(b.replace(/s$/, ''))}`, 'u').exec(s); if (x) return `it is about “${x[0]}”`; }
+  // "how much is the arden", and there is only an arden pro: that may be the one that is meant, and may be another
+  const only = kind === 'money' && /(?<!\p{L})(?:costs?|prices?|how much (?:is|are|for)|fees?|fares?|stojí|cena)(?!\p{L})/iu.test(q) ? capital(q.replace(/^\s*\S+/, '')) : []; if (only.length === 1) {
+    const n = only[0], next = [...s.matchAll(new RegExp(`${NOT}${esc(n)}(?:\\s+((?:\\p{Lu}[\\p{L}\\p{N}+-]*|\\d{1,4})(?![\\p{L}\\p{N}]|[.,:]\\d|\\s?(?:\\p{Sc}|%|(?:EUR|USD|GBP|CZK|Kč|euros?|dollars?|pounds?|crowns?)(?!\\p{L})))))?`, 'giu'))].map(m => m[1] && (/^(?:\p{Lu}|\d)/u.test(m[1])) && !new RegExp(NOT + esc(m[1]) + END, 'iu').test(q) ? m[1] : ''); if (next.length && next.every(Boolean)) return `it is about “${n} ${next[0]}”`; }
+  // a name with a sign after it is another name than the one without
+  for (const n of capital(q.replace(/^\s*\S+/, ''))) { const w = n.split(/\s+/).at(-1); if (new RegExp(`${NOT}${esc(w)}[+#]`, 'iu').test(q)) continue; if (new RegExp(`${NOT}${esc(w)}[+#]`, 'iu').test(s) && !new RegExp(NOT + esc(w) + END, 'iu').test(s)) return `it is about “${w}${/[+#]+/.exec(s.slice(s.toLowerCase().indexOf(w.toLowerCase())))?.[0] || '+'}”`; }
+  return '';
+}
+
+const SUBJECT = /^\W*(?:the|our|your)\s+((?:\p{Ll}[\p{L}'’-]*\s+){1,3}?)(?:is|are|was|were|opens?|closes?|starts?|begins?|ends?|runs?)(?!\p{L})/iu;
+export function proof(ix, part, ev) {
+  const { B } = ix, q = part.text, b = B[ev.at], lines = [...ev.lines].filter(([j]) => B[j].kind !== 'h'), all = [...lines.map(([, l]) => l), ...ev.path, b.label || '', ix.title].join('\n');
+  // a name that has to be right to the letter, and that the page has
+  for (const l of labels(q)) if (!holdsLabel(l, all) && B.some(x => holdsLabel(l, x.text))) return `it does not name “${l}”`; else if (/[+#]$/.test(l) && !holdsLabel(l, all)) return `it does not name “${l}”`;
+  // "a child of 9" is not met by "$9"
+  const coin = n => new RegExp(`\\p{Sc}\\s?${esc(n)}(?![\\d]|[.,]\\d)|(?<![\\d.,])${esc(n)}\\s?(?:\\p{Sc}|(?:EUR|USD|GBP|CZK|Kč|euros?|dollars?|pounds?|crowns?|cents?|korun\\p{L}*)(?!\\p{L}))`, 'giu');
+  for (const t of part.terms) if (t.num && /^\d+$/.test(t.word) && !coin(t.word).test(q)) { const rest = all.replace(coin(t.word), ' '); if (rest !== all && !new RegExp(`(?<![\\d.,])${t.word}(?!\\d|[.,]\\d)`).test(rest)) return `it has ${t.word} only as a price`; }
+  // a row has the thing, but no column of it has what was asked for: the fare of a station, from the table of travel times
+  const heads_ = b.cells && ev.heads?.length ? ev.heads.map(h => h.text) : null, want = !part.kind && heads_ && /^\W*what(?:['’]s|\s+(?:is|are|was|were))\s+(?:the\s+)?((?:\p{L}+\s+){0,2}?\p{L}+)\s+(?:for|of|at|in|from|to|on)\s/iu.exec(q)?.[1].match(WORD)?.at(-1);
+  if (want) { const k = part.terms.findIndex(t => t.key === stem(want)); if (k >= 0 && !part.terms[k].soft && !(part.match([all, ...heads_, ...B.filter(x => x.of === (b.root || b.table)).map(x => x.text)].join('\n'))[k] >= .55)) return `it gives no “${want}”`; }
+  // the statement that has most of what was asked for is the one that has to hold
+  const best = L => { const n = L.map(s => part.match(s.text + '\n' + s.over).reduce((a, h, k) => a + (h >= .7 && !part.terms[k].soft ? part.terms[k].weight : 0), 0)), top = Math.max(...n, 0); return L.filter((s, i) => top && n[i] >= top * .95); };
+  const strict = part.kind && part.strict && part.kind !== 'reason', heads = b.cells && ev.heads?.length ? ev.heads : [], S = [];
+  for (const [j, l] of lines) { const x = B[j]; if (x.head || x.group || x.kind === 'dt' || x.kind === 'summary' || x.kind === 'caption' || x.asks) continue; if (x.cells) { if (b.cells && x.table !== b.table) continue; S.push({ j, text: l, over: x.cells.map((c, k) => heads.map(h => h.cells[k] || '').join(' ')).join('\n'), cells: x.cells }); } else for (const s of x.kind === 'pre' && !x.prose ? [l] : sentences(l)) S.push({ j, text: s, over: '' }); }
+  const able = strict ? S.filter(s => isKind(part, s.text) || s.cells) : best(S); if (!able.length) return '';
+  // "the sauna is open daily" says nothing about the gym, which only the title of the page names
+  const mine = part.terms.map((t, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && !part.terms[k].byKind && part.terms[k].role !== 'verb'), others = s => { const m = SUBJECT.exec(s.text); if (!m || s.cells || !strict || !/^(?:time|date|either)$/.test(part.kind)) return ''; const near = part.match([B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n')), own = part.match(s.text); return !part.match(m[1]).some((x, k) => x >= .5 && !part.terms[k].soft) && mine.some(k => own[k] < .55 && near[k] < .55) ? `it is told of “${m[1].trim()}”` : ''; };
+  const wants = unitsOf(q), pays = paid(q), days = daysOf(q); let first = '';
+  const why = s => {
+    const near = [B[s.j].label || '', B[s.j].path.at(-1) || ''].join('\n'), own = s.text + '\n' + s.over, no = longer(q, s.text, part.kind) || others(s) || turnedRound(q, s.text) || opposed(q, s.text, part.kind); if (no) return no;
+    if (wants.size && /^(?:money|number|bytes)$/.test(part.kind || '')) { const bare = unitsOf(own.replace(PAID, ' ')), said = bare.size ? bare : unitsOf(own); for (const w of wants) { const t = SPAN.test(w), same = [...said].filter(u => SPAN.test(u) === t); if (same.length && !same.includes(w)) return `it is given per ${same.join(' and per ')}, not per ${w}`; } }
+    // how old one has to be is not how old somebody is
+    if (part.kind === 'age' && /(?<!\p{L})(?:must|have to|has to|should|need to) be (?:at least |over |under |older than )?\d/iu.test(s.text) && !/(?<!\p{L})(?:must|have|has|need|should|can|may|allowed|minimum|required)(?!\p{L})/iu.test(q)) return 'it tells how old one has to be';
+    if (pays.size) { const said = paid(own); if (said.size && ![...pays].some(p => said.has(p))) return `it is paid by the ${[...said].join(' or ')}, not by the ${[...pays].join(' or ')}`; }
+    if (days && !/(?<!\p{L})(?:except|excluding|other than|apart from|but not|kromě|mimo)(?!\p{L})/iu.test(own)) { const said = daysOf(own) || daysOf(near); if (said && ![...days].every(d => said.has(d))) return 'it is told of other days'; }
+    return ''; };
+  for (const s of able) { const no = why(s); if (!no) return ''; first ||= no; }
+  return first;
+}

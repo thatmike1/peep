@@ -1,7 +1,7 @@
 // finds the words of the question on the page and scores every block for one part of the question. local arithmetic only.
 import { hasModel, vec, cos } from './words.js';
 import { LAPSED } from './unit.js';
-import { countsHeads } from './frame.js';
+import { countsHeads, spelledAs } from './frame.js';
 import { spelled, WORD, stem, synonyms, abroad, sameFamily, closed, KINDS } from './lex.js';
 
 const CZ = /[ěřůčžš]|\b(?:jak|kde|kdo|kolik|jsou|který|která|podle|jako|nebo)\b/gi, EN = /\b(?:the|of|and|is|what|which|how|with|for|does)\b/gi;
@@ -54,7 +54,7 @@ export function weigh(ix, part, lang) {
       const means = /^pa(?:y|id)$/.test(t.key) && /(?<!\p{L})(?:(?:how|where|with what)\s(?:.*\s)?(?:i|we|you|one|people|guests?|visitors?|customers?)\s+pay|(?:i|we|you|one|people)\s+pay\s+(?:by|with|in)|ways? to pay|how to pay)(?!\p{L})(?!\s+(?:less|more))/iu.test(part.text) && !/how (?:much|many)/i.test(part.text);
       if (means) { for (const [s] of stems) if (/^(?:payment|paid|pay|cash|card|coin|accept|cheque|check|invoic|contactless|transfer|platb|hotov|kart)$/.test(s)) add(s, s === 'pay' ? 1 : .85); t.imp = 1; }
       // "do I have to pay" is answered by what is free
-      if (/^pa(?:y|id)$/.test(t.key) && !means && (part.yes || part.duty || part.kind === 'money') && B.some(b => /(?<!\p{L})(?:(?:is|are|be|entry|admission|for|enter|entrance)\s+(?:\p{L}+\s+)?free|free (?:of charge|entry|admission|for|to))(?!\p{L})/iu.test(b.text)) && stems.has('free')) add('free', .8);
+      if (/^pa(?:y|id)$/.test(t.key) && !means && (part.yes || part.duty || part.kind === 'money') && B.some(b => KINDS.money(b.text.replace(/\d/g, '')) && /(?<!\p{L})free(?!\p{L})/i.test(b.text) || /(?<!\p{L})(?:(?:is|are|be|entry|admission|for|enter|entrance)\s+(?:\p{L}+\s+)?free|free (?:of charge|entry|admission|for|to))(?!\p{L})/iu.test(b.text)) && stems.has('free')) add('free', .8);
       const syn = means ? new Set() : synonyms(t.key === 'book' && t.role === 'verb' ? 'reserv' : t.key), fam = foreign ? [...abroad(t.word)].map(stem) : [], tv = model && !t.num && !t.id && !(t.name && !foreign) && vec(t.word);
       t.imp = tv ? Math.min(1.25, .45 + tv.w / 20) : 1;
       if (!means) for (const [s, info] of stems) {
@@ -77,6 +77,10 @@ export function weigh(ix, part, lang) {
         if (c > (t.name ? .55 : .42)) add(s, foreign ? Math.min(.92, .28 + c) : c >= .66 && !t.key.startsWith(s) && !s.startsWith(t.key) ? .8 : Math.min(.69, .5 + (c - .42) * .8));
       }
     }
+    // when it is open is told under "hours"
+    if (t.key === 'open' && part.attr === 'hour' && stems.has('hour') && B.some(b => /(?<!\p{L})hours\W+(?:(?:are|run|from|today)\s+){0,2}\d/iu.test(b.text) || (b.kind === 'h' || b.label || b.head) && /(?<!\p{L})hours(?!\p{L})/iu.test(b.kind === 'h' || b.head ? b.text : b.label))) add('hour', .8);
+    // twelve and 12
+    { const w = !t.id && !t.qty && spelledAs(t.word), s = w && (/^\d/.test(w) ? w : stem(w)); if (s && stems.has(s)) add(s, 1); }
     // the page has the very word: its distant relatives only blur how rare it is
     if (!foreign && !t.id && stems.has(t.key) && t.near.get(t.key) === 1) { for (const [s, c] of t.near) if (c < .55) t.near.delete(s); df = Math.max(stems.get(t.key).df, ...[...t.near].map(([s, c]) => c >= .7 ? stems.get(s).df * c : 0)); }
     // a page that has the name only in its title is still about it

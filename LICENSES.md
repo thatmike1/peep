@@ -4,7 +4,7 @@ Checked 23 December 2026. This is a dependency inventory. It grants no license f
 
 ## What comes with a read
 
-[read.js](read.js), [api.js](api.js) and [mcp.js](mcp.js) need Bun and the supplied `src/` directory. No npm install is needed, and the MCP server uses no SDK. Bun supplies `fs`, `os`, `net`, `url` and `dns/promises`. The [fetcher](src/get.js) uses a [local proxy](src/gate.js) for HTTP requests and browser visits. [Site matching](src/site.js) uses the bundled suffix rules offline, including private domains.
+[read.js](read.js), [api.js](api.js) and [mcp.js](mcp.js) need Bun and the supplied `src/` directory. No npm install is needed, and the MCP server uses no SDK. Bun supplies `fs`, `os`, `net`, `url`, `dns/promises` and `zlib`, which unpacks Word and EPUB files. The [feed and caption](src/formats.js) and [document](src/office.js) readers use no other library. The [fetcher](src/get.js) uses a [local proxy](src/gate.js) for HTTP requests and browser visits. [Site matching](src/site.js) uses the bundled suffix rules offline, including private domains.
 
 ### Bundled code and data
 
@@ -29,7 +29,7 @@ This arrangement treats the compiled list as executable form under MPL §§3.1�
 | --- | --- | --- |
 | [Bun](https://github.com/oven-sh/bun/blob/main/LICENSE.md) | Required. Checked with 1.5.0. | Bun itself is MIT. Its license file identifies additional terms for linked components, including LGPL-2 for JavaScriptCore and WebKit. |
 | [Google Chrome](https://www.google.com/chrome/terms/) or [Chromium](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) | Optional headless rendering via [the browser launcher](src/keeper.js). | Chrome binaries have Google’s terms. Chromium’s source license is BSD 3-Clause, with separate third-party components. |
-| Poppler’s `pdftotext` and `pdfimages` | Optional external processes for text PDFs. `pdfimages` only lists pictures, to find [scanned pages](src/pdf.js). | The [Arch package](https://archlinux.org/packages/extra/x86_64/poppler/) lists multiple licenses. Installed Poppler 26.08.0 includes GPL v2 and v3 texts and Xpdf notices. I did not establish a single SPDX expression for the built executable. |
+| Poppler’s `pdftotext` and `pdfimages` | Optional external processes for text PDFs. `pdfimages` only lists pictures, to tell [scanned pages](src/pdf.js) from blank ones. | The [Arch package](https://archlinux.org/packages/extra/x86_64/poppler/) lists multiple licenses. Installed Poppler 26.08.0 includes GPL v2 and v3 texts and Xpdf notices. I did not establish a single SPDX expression for the built executable. |
 | GNU `iconv` | Optional encoding fallback in [the fetcher](src/get.js). | The [glibc utility source](https://raw.githubusercontent.com/bminor/glibc/master/iconv/iconv_prog.c) says GPL-2.0-or-later. Other systems may supply a different implementation. |
 | [minishlab/potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M) | Only [setup](src/setup.js) downloads the weights and tokenizer. [Local ranking](src/words.js) can use the derived table. | The publisher labels the model MIT. The [file list](https://huggingface.co/minishlab/potion-multilingual-128M/tree/main) has no separate license file at its root. Setup follows the mutable `main` revision. Check the exact revision and notices before redistributing any of those files. |
 

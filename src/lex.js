@@ -60,7 +60,9 @@ doctor physician
 car vehicle automobile
 company business firm
 employee staff worker
-author writer
+author writer creator
+publish pubdate
+update lastbuilddate
 founder founded established
 born birth birthday
 died death
@@ -256,7 +258,7 @@ const unit = u => new RegExp(`(?:${N}|(?<!\\p{L})(?:${SMALL}|an?|(?:a )?few|seve
 const OPEN_ENDED = /\b(?:unlimited|unmetered|no (?:fixed |hard |upper |set )?limit|indefinitely|forever|permanently|never|neomezen\p{L}*)\b/iu;
 // what each kind of answer looks like. the reader refuses to call a price question answered by a text without a price.
 export const KINDS = {
-  money: t => /[$€£¥₹]\s?\d|\d\s?[$€£¥₹]|\d[\d., \u00a0]*\s?(?:USD|EUR|GBP|CZK|Kč|CHF|PLN|SEK|NOK|DKK|HUF|RON|JPY|CNY|INR|AUD|CAD|NZD|BRL|MXN|KRW|TRY|ZAR|zł|kr|dollars?|euros?|pounds?|crowns?|korun\p{L}*|cents?|francs?|yen|yuan|rupees?|kron(?:a|or|er)|forints?|zlot\p{L}+|pence|bucks)(?!\p{L})|\b(?:gratis|zdarma|no (?:extra |additional )?(?:cost|charge|fee))\b|(?<!\p{L})(?:pays?|costs?|charged?|for|neplat\p{L}*)\s+(?:nothing|nic)(?!\p{L})|\b(?:is|are|for|it['’]s|completely|totally|always|entirely)\s+free\b|\bfree (?:of charge|plan|tier|trial|shipping|delivery|forever|to use|to download)\b|(?:^|[|:–-]\s*)free\s*(?:$|[|.,!])/iu.test(t),
+  money: t => /[$€£¥₹]\s?\d|\d\s?[$€£¥₹]|\d[\d., \u00a0]*\s?(?:USD|EUR|GBP|CZK|Kč|CHF|PLN|SEK|NOK|DKK|HUF|RON|JPY|CNY|INR|AUD|CAD|NZD|BRL|MXN|KRW|TRY|ZAR|zł|kr|dollars?|euros?|pounds?|crowns?|korun\p{L}*|cents?|francs?|yen|yuan|rupees?|kron(?:a|or|er)|forints?|zlot\p{L}+|pence|bucks)(?!\p{L})|(?<!\p{L})(?:ships?|shipped|shipping|deliver\p{L}*|enters?|go(?:es)?|gets? in|travels?|rides?|stays?|parks?|admitted|visits?|swims?)\s+(?:for\s+)?free(?!\p{L})(?!\s+(?:of|from)\s)|\b(?:gratis|zdarma|no (?:extra |additional )?(?:cost|charge|fee))\b|(?<!\p{L})(?:pays?|costs?|charged?|for|neplat\p{L}*)\s+(?:nothing|nic)(?!\p{L})|\b(?:is|are|for|it['’]s|completely|totally|always|entirely)\s+free\b|\bfree (?:of charge|plan|tier|trial|shipping|delivery|forever|to use|to download)\b|(?:^|[|:–-]\s*)free\s*(?:$|[|.,!])/iu.test(t),
   currency: t => /[$€£¥₹]\s?\d|\d\s?[$€£¥₹]|\d[\d., \u00a0]*\s?(?:USD|EUR|GBP|CZK|Kč|CHF|PLN|SEK|NOK|DKK|HUF|RON|JPY|CNY|INR|AUD|CAD|NZD|BRL|MXN|KRW|TRY|ZAR|zł|kr|dollars?|euros?|pounds?|crowns?|korun\p{L}*|cents?|francs?|yen|yuan|rupees?|kron(?:a|or|er)|forints?|zlot\p{L}+|pence)(?!\p{L})/iu.test(t),
   weight: t => unit('kg|kgs|g|mg|lb|lbs|oz|ounces?|pounds?|grams?|kilograms?|kilos?|tons?|tonnes?|t|stone').test(t),
   length: t => unit('m|cm|mm|km|nm|µm|ft|feet|foot|in(?=[\\s).,;]*(?:[(x×]|$))|inch|inches|yd|yards?|mi|miles?|met(?:er|re)s?|metr\\p{L}*|centimet\\p{L}*|kilomet\\p{L}*|px|pixels?|em|rem|″|′').test(t) || /\d[\d., ]*[\s-]?(?:characters?|chars?|letters?|words?|pages?|lines?)\b/i.test(t),
@@ -265,7 +267,7 @@ export const KINDS = {
   percent: t => /\d\s?(?:%|percent|per cent|procent)|\bhalf\b/i.test(t),
   temperature: t => /\d\s?(?:°|º)|\d\s?(?:degrees?|celsius|fahrenheit|stup\p{L}+)/iu.test(t),
   version: t => /(?:^|[^\w.])v?\d+(?:\.\d+)+|\b(?:version|edition|v|es|python|node|java|php|ruby|rust|go|c\+\+|android|ios|windows|macos)[ .]?\d+/i.test(t),
-  age: t => new RegExp(`(?:${N}|(?<!\\p{L})(?:${SMALL})[ -])\\s*-?(?:\\p{L}+ )?(?:years?|yrs?|months?|weeks?|days?)[ -](?:old|of age)`, 'iu').test(t) || /\bage[ds]?\b[^.]{0,20}\d|\b(?:born|founded|established|formed|built|created|since|dates?|narozen\p{L}*)\b[^.]*\d|\d+ (?:let|rok\p{L}*)(?!\p{L})|\b(?:is|was|turned|turns)\s+(?:\p{L}+\s+){0,3}\d[\d.,]*\s+(?:\p{L}+ )?(?:years|months)\b/iu.test(t),
+  age: t => /(?<!\p{L})(?:must|have to|has to|should|need to) be (?:at least |over |under |older than )?\d{1,2}(?![\d%]|[.,:]\d|\s*(?:cm|mm|m|kg|km|minutes?|hours?|metres?|meters?|feet|ft)(?!\p{L}))/iu.test(t) || new RegExp(`(?:${N}|(?<!\\p{L})(?:${SMALL})[ -])\\s*-?(?:\\p{L}+ )?(?:years?|yrs?|months?|weeks?|days?)[ -](?:old|of age)`, 'iu').test(t) || /\bage[ds]?\b[^.]{0,20}\d|\b(?:born|founded|established|formed|built|created|since|dates?|narozen\p{L}*)\b[^.]*\d|\d+ (?:let|rok\p{L}*)(?!\p{L})|\b(?:is|was|turned|turns)\s+(?:\p{L}+\s+){0,3}\d[\d.,]*\s+(?:\p{L}+ )?(?:years|months)\b/iu.test(t),
   date: t => /\b(?:1[5-9]|20)\d\d\b|\b\d{1,2}\/\s?\d{1,2}\/|(?<![\d.])(?<!(?:versions?|verz\p{L}|release|since|v)\.?\s?)(?:[12]?\d|3[01])\.\s?(?:0?[1-9]|1[0-2])\.(?!\d{1,2}(?!\d))|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d|\d{1,2}(?:st|nd|rd|th|\.)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|led|únor|břez|dub|květ|červ|srp|zář|říj|list|pros)|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:today|tomorrow|yesterday|dnes|zítra|včera)\b|(?<![\d.])(?:[01]?\d|2[0-4])[:.][0-5]\d(?!\d|\.\d)|(?<!\p{L})(?:pondělí|úter|střed|čtvrt|pát|sobot|neděl)|\d\s?(?:am|pm)\b|(?<!\p{L})(?:midnight|noon|půlnoc\p{L}*|poledn\p{L}*)(?!\p{L})/iu.test(t),
   license: t => /\b(?:MIT|Apache|[AL]?GPL|BSD|MPL|ISC|Unlicense|CC0|CC[ -]BY|EUPL|EPL|zlib|WTFPL|OFL|SIL|Artistic|Boost|proprietary|public domain|creative commons|(?:open|closed)[ -]source)\b|\b\w+ (?:public )?licen[cs]e\b/i.test(t),
   number: t => /(?<![\p{L}_])\d/u.test(t.replace(/\[\d+\]|\S*\/\S*\/\S*|\b(?:table|figure|fig\.?|section|chapter|page|step|appendix|tab\.?|obr\.?|line)\s+\d[\d.]*|\b(?:more than|no|any|the|each|every) one\b|\bone (?:of|or more|another|way)\b|\b(?:19\d\d|20(?!00)[0-3]\d)\b(?!\s*(?:%|\p{L}))/giu, '')) || new RegExp(`(?<!\\p{L})(?:${SMALL}|zero|none|a few|several|unlimited|unmetered)(?!\\p{L})`, 'iu').test(t) || OPEN_ENDED.test(t),
