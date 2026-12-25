@@ -37,7 +37,7 @@ No option, argument or MCP call changes any of this.
 
 **One browser serves everybody.** Programs that need it at the same moment take turns at a lock of the system, so one starts it and the others wait for that one. A browser that answers late is not ended while others may be reading in it. Before anything is ended or connected to, its process has to name this very profile and its port has to know the name of this very browser.
 
-**Without a place to write, nothing is asked.** A site's no is kept for 15 minutes, so that nobody asks again. Where it couldn't be written down, the reader says so and asks no site. If the disk fills up or the folder is locked while a site answers, the no still holds for as long as the program runs. Loading the reader as a library makes no folder.
+**Without a place to write, nothing is asked.** A site's no is kept for 15 minutes, so that nobody asks again. Where it couldn't be written down, the reader says so and asks no site. If the disk fills up or the folder is locked while a site answers, the no still holds for as long as the program runs. A web search follows the same rule. Loading the reader as a library makes no folder.
 
 **Files take the same way.** A PDF, Word file or picture from the web is told by its bytes and read on this machine, within the same limits. OCR runs only when asked for.
 
