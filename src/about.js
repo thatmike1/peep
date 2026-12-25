@@ -33,5 +33,7 @@ export function about(page, doc, final, isMain, path = []) {
   const root = obj(e), first = path[0]?.key, whole = !path.length;
   return { root, given: tags.size > 0 || !!doc.title || data.length > 0 || other.length > 0, notes: (found, value) => [...differ.filter(([k]) => whole || k === first).map(([, t]) => t), ...(broken.length && (whole || !found || first === 'data' || first === 'json') ? [`${broken.length} block${broken.length > 1 ? 's' : ''} of ${broken[0]} ${broken.length > 1 ? 'are' : 'is'} not valid json, and ${broken.length > 1 ? 'were' : 'was'} left out`] : []), ...(hidden.n && (whole || value.includes(BLANK)) ? [`${hidden.n} value${hidden.n > 1 ? 's' : ''} that open${hidden.n > 1 ? '' : 's'} a session ${hidden.n > 1 ? 'are' : 'is'} left out`] : [])], broken: broken.length };
 }
+// the few plain values of it that a question about the page itself may ask for
+export const headOf = (page, doc, final) => Object.fromEntries(about(page, doc, final, () => false).root.e.filter(([, n]) => n.t === 'string').map(([k, n]) => [k, n.v]));
 // every value with its path, one after the other
 export function leaves(root) { const out = []; const go = (n, path) => { if (isPlain(n) || !n.e.length) out.push({ path, n }); else for (const [k, x] of n.e) go(x, step(path, k)); }; go(root, ''); return out; }
