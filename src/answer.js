@@ -7,12 +7,13 @@ import { index, weigh, shortlist, matcher, find, isKind } from './rank.js';
 import { gather, describe, content, sections, kindName, headUnit, priced } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
+import { arrange, pictures, dataBlocks } from './layers.js';
 import { contest } from './contest.js';
 import { entries, placed, asksWhere, spans, spanName } from './relate.js';
 import { belongings, MOCK, STALE, subject, leans } from './unit.js';
 import { line, bullet, guard } from './view.js';
 import { vacant } from './claim.js';
-import { stem, WORD, KINDS, NEG, sentences } from './lex.js';
+import { stem, WORD, KINDS, NEG, sentences, together } from './lex.js';
 import { proof, labels, holdsLabel } from './proof.js';
 import { days, months, clash } from './agree.js';
 import { otherName } from './names.js';
@@ -258,7 +259,7 @@ function compare(ix, [p, q], room) {
   const dims = p.terms.filter(t => t.dim), hit = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) >= .7, meets = (text, value = text) => dims.every(t => hit(t, text) || (t.kind && KINDS[t.kind](value))), tableOf = b => B.filter(x => x.table === b.table);
   const onTopic = b => { if (!dims.length) return true; const rows = tableOf(b); return meets([...rows.filter(x => x.head || x === rows[0]).map(x => x.text), ...(heads.includes(b) ? rows.map(x => x.cells[0]) : []), b.path.at(-1) || ''].join('\n'), rows.map(x => x.text).join('\n')); };
   // last year's table is not the current one, wherever it stands on the page
-  const asks = p.text + ' ' + q.text, past = STALE.test(asks) || p.past, over_ = b => [...b.path.slice(-3), B.find(x => x.of === (b.root || b.table))?.text || ''].find(t => STALE.test(t)), pick = (L, of = x => x) => (past && STALE.test(asks) ? L.find(x => over_(of(x))) : L.find(x => !over_(of(x)))) || L[0];
+  const asks = p.text + ' ' + q.text, past = STALE.test(asks) || p.past, over_ = b => [...b.path.slice(-3), (t => t.length > 90 ? '' : t)(B.find(x => x.of === (b.root || b.table))?.text || '')].find(t => STALE.test(t)), pick = (L, of = x => x) => (past && STALE.test(asks) ? L.find(x => over_(of(x))) : L.find(x => !over_(of(x)))) || L[0];
   const h = pick(heads.filter(onTopic)); let table = null;
   const pairs = h ? [] : [...new Set(B.filter(b => b.kind === 'tr').map(b => b.table))].map(id => [p, q].map(x => B.findIndex(b => b.table === id && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))))).filter(c => c.every(i => i >= 0));
   const at = h ? [B.indexOf(h)] : pick(pairs.filter(c => onTopic(B[c[0]])), c => B[c[0]]) || [p, q].map(x => B.findIndex(b => b.kind === 'tr' && !b.head && b.cells[0]?.length < 80 && x.side.every(t => find(t, ix.wordSet(b.cells[0]), b.cells[0].toLowerCase(), b.cells[0]))));
@@ -270,7 +271,7 @@ function compare(ix, [p, q], room) {
     const over = rows.filter(i => B[i].head || i === rows[0]).map(i => B[i].cells), none = v => vacant(v, true), wantCol = over[0].map((_, x) => x).filter(x => x > 0 && dims.some(t => over.some(c => hit(t, c[x] || ''))));
     const lost = h ? rows.filter(i => dims.some(t => hit(t, B[i].cells[0] || ''))).some(i => [p, q].some(x => { const c = h.cells.findIndex(c => c.length < 80 && x.side.every(t => find(t, ix.wordSet(c), c.toLowerCase(), c))); return c >= 0 && none(B[i].cells[c]); })) : at.some(i => wantCol.some(x => none(B[i].cells[x])) || B[i].cells.slice(1).every(none));
     const gone = !past && over_(B[at[0]]); if (gone) table.state = 'partial', table.doubts.push(`it stands under “${gone.slice(0, 120)}”`);
-    const label = B.find(b => b.of === (B[at[0]].root || id))?.text; if (lost) table.state = 'partial', table.doubts.push('a cell that is needed is left empty'); if (label && MOCK.test(label) && !MOCK.test(p.text + q.text)) table.state = 'partial', table.doubts.push(`the table is headed “${label.slice(0, 120)}”`);
+    const label = B.find(b => b.of === (B[at[0]].root || id))?.text; if (lost) table.state = 'partial', table.doubts.push('a cell that is needed is left empty'); if (label && MOCK.test(label.length > 90 ? label.replace(new RegExp(STALE.source, 'giu'), ' ') : label) && !MOCK.test(p.text + q.text)) table.state = 'partial', table.doubts.push(`the table is headed “${label.slice(0, 120)}”`);
   }
   const both = tops[0].find(e => e.contrast && e.state === 'full' && tops[1].some(f => f.at === e.at && f.state === 'full'));
   if (table && !(both && table.cut)) return [p, q].map(x => whole(ix, { part: x, ...table, ev: table }));
@@ -308,30 +309,8 @@ function dataList(doc, parts, room) {
   return { exit: left ? 3 : 0, status: left ? 'partial' : 'answered', units: parts.map(p => ({ part: p.text, state: left ? 'partial' : 'full', missing: [], why: [], unsaid: [], cut: left, passages: [{ place: ['page data'], lines: all.map(text => ({ from: 'page data', role: 'answer', text, cut: false })) }] })), text: `${doc.title} (${lines.length} rows of page data)\n${best.cols.join(' | ')}\n${lines.slice(0, n).join('\n')}${n < lines.length ? `\n[PARTIAL: ${lines.length - n} more rows, --more]` : ''}` };
 }
 
-const dataBlocks = doc => { const out = [];
-  for (const d of doc.data) {
-    if (d.kind === 'json') out.push({ kind: 'p', text: d.text, path: ['page data'], data: true });
-    else if (d.kind === 'qa') out.push({ kind: 'p', text: d.text, label: d.name, path: [d.name], data: true });
-    else { const table = 'd' + out.length, cells = d.keys; out.push({ kind: 'tr', head: true, cells, text: cells.join(' | '), table, path: ['page data' + (d.name ? ': ' + d.name : '')], data: true });
-      for (const r of d.rows.slice(0, 300)) { const c = d.keys.map(k => (r[k] ?? '').slice(0, 400)); out.push({ kind: 'tr', cells: c, text: c.join(' | '), table, path: ['page data' + (d.name ? ': ' + d.name : '')], data: true }); } }
-    if (out.length > 3000) break;
-  }
-  return out; };
 
 // all: evidence for a program. the size of a printed answer is no limit there
-// some of the blocks of a page, and some more after the ones they stand with. places inside it are renumbered
-function arrange(blocks, keep, extra = new Map()) {
-  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x;
-  for (const x of extra.get(-1) || []) out.push({ ...x }); blocks.forEach((b, i) => { if (keep(b, i)) { map.set(i, out.length); out.push({ ...b }); } for (const x of extra.get(i) || []) out.push({ ...x }); });
-  for (const b of out) { if (b.home !== undefined) b.home = to(b.home); if (b.parent >= 0) b.parent = to(b.parent); } return out;
-}
-// what pictures are said to show, each with the text it stands with. a page that says it only there still says it
-function pictures(doc, blocks) {
-  const out = new Map(), shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), said = new Set(blocks.map(b => b.text.toLowerCase()));
-  (doc.media || []).forEach((m, n) => { const text = (m.text || '').replace(/\s+/g, ' ').trim(); if (m.hidden || (text.match(WORD) || []).length < 3 || /\.(?:jpe?g|png|gif|webp|svg)$/i.test(text) || said.has(text.toLowerCase())) return; said.add(text.toLowerCase());
-    const i = m.at >= 0 ? blocks.findIndex(b => b.id === m.at) : -1; if (m.at >= 0 && i < 0) return; const b = blocks[i], heads = b ? b.kind === 'h' ? [...b.path, b.text] : b.path : []; out.set(i, [...(out.get(i) || []), { kind: 'p', text, picture: n, id: b?.id, path: heads, home: b ? b.kind === 'h' ? i - shift : b.home : -1, edge: !!m.edge, main: !!m.main, link: 0 }]); });
-  return out;
-}
 const RANKED = /(?<!\p{L})(?:very )?(?:first|last|earliest|latest|první|poslední)(?!\p{L})/iu;
 const DIRECTION = /(?<!\p{L})(to|from|do|z|ze)\s+(?:the\s+|our\s+)?(\p{L}[\p{L}\d'’-]*)/giu, BACK = /^(?:from|z|ze)$/i;
 // the sections that lead the other way than the question does: "To the airport" when it asks about "from the airport"
@@ -497,9 +476,9 @@ function write(doc, ix, found, more, all, room, max) {
   // the passages are completed before anything is printed or handed out, so text and data hold the same lines
   const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };
   // --more reads on around each passage, inside its section
-  let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
+  let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && together(B[j], B[f.ev.at]) && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
   // a cut that saves less than two lines is not worth making
-  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
+  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && together(B[a], B[j]) && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
   if (max) fitted(B, hits, max);

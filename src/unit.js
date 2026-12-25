@@ -1,7 +1,7 @@
 // the evidence unit: a statement together with everything the page says that changes what it means. it is built from the page
 // alone, without looking at the question, so every way of printing an answer can share it. a unit knows its statement, where it
 // stands, and what belongs to it: a line that announces it, a correction, a condition, an exception, a footnote.
-import { sentences, WORD, stem } from './lex.js';
+import { sentences, together, WORD, stem } from './lex.js';
 import { spotOf } from './page.js';
 
 // a sentence that cannot be read without the one before it
@@ -63,7 +63,7 @@ const PLAIN = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|vÅ
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|mÄ›na)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
-  if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
+  if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
   // where the run of blocks this one is part of begins and ends: a list or a table is announced and qualified as a whole
   const outer = b.lists?.[0], mate = x => b.table ? x.table === b.table : outer !== undefined && x.lists?.[0] === outer;
   let a = i, z = i; while (same(a - 1) && mate(B[a - 1])) a--; while (same(z + 1) && mate(B[z + 1])) z++;

@@ -1,6 +1,6 @@
 // builds the passage around a block that would answer one part of the question, then judges that passage:
 // full (says it), partial (says some of it), or none. only the text that will be printed is judged.
-import { sentences, NEG, WORD, stem, KINDS, rivals, closed, MOST, LEAST } from './lex.js';
+import { sentences, together, NEG, WORD, stem, KINDS, rivals, closed, MOST, LEAST } from './lex.js';
 import { isKind, tied, phrase, entry } from './rank.js';
 import { claim, trait, vacant } from './claim.js';
 import { line, bullet } from './view.js';
@@ -60,7 +60,7 @@ export function gather(ix, part, i, room) {
   const { B } = ix, b = B[i]; if (!b || b.kind === 'summary') return null;
   if (b.kind === 'h') return headline(ix, part, i, room);
   const ev = { at: i, lines: new Map(), side: new Set(), cut: '', path: b.path };
-  const same = j => B[j] && B[j].under === b.under && B[j].kind !== 'h' && !!B[j].hidden === !!b.hidden && B[j].by === b.by, akin = j => same(j) && B[j].label === b.label && B[j].kind !== 'dt' && !B[j].asks && B[j].table === b.table;
+  const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && !!B[j].hidden === !!b.hidden && B[j].by === b.by, akin = j => same(j) && B[j].label === b.label && B[j].kind !== 'dt' && !B[j].asks && B[j].table === b.table;
   const put = (j, text = row(B[j]), side = true) => { if (!ev.lines.has(j)) { ev.lines.set(j, text); if (side) ev.side.add(j); } };
   // rows laid out as a list: the line over them names the columns, "Version Status Released End of support"
   const captions = (j, i) => { if (/[.!?:]\W*$/.test(B[j].text)) return false; const h = part.match(B[j].text), own = part.match(B[i].text); return part.terms.some((t, k) => !t.soft && h[k] >= .7 && own[k] < .55); };
@@ -114,13 +114,13 @@ export function gather(ix, part, i, room) {
   // a small table of facts about one thing ("Syntax", "Default") is explained in the paragraph below it
   if (b.kind === 'tr' && !ev.heads?.length && !part.kind) { let a = i, z = i; while (B[a - 1]?.table === b.table) a--; while (B[z + 1]?.table === b.table) z++; if (z - a < 6) { for (let j = a; j <= z; j++) put(j); for (let j = z + 1, n = 0; n < 3 && B[j]?.kind === 'p' && B[j].under === b.under && B[j].text.length > 40 && size(ev) + B[j].text.length < room; j++, n++) put(j); } }
   // two neighbours are read together only where one leans on the other or both are pieces of one card
-  const together = (a, z) => { for (let j = a; j < z; j++) if (!joined(B, j, j + 1)) return false; return true; };
+  const linked = (a, z) => { for (let j = a; j < z; j++) if (!joined(B, j, j + 1)) return false; return true; };
   // what is still open may stand right next to it: the plan above its price, the sentence after the list
   const body = () => [...ev.lines.keys()].map(j => ev.lines.get(j)).join('\n');
   if (b.kind !== 'tr') for (let n = 0; n < 3; n++) {
     const have = part.match(body()), open = part.terms.map((_, k) => k).filter(k => !part.terms[k].soft && !part.terms[k].light && have[k] < .55 && ctx[k] < .55), kind = !isKind(part, body());
     if (!open.length && !kind) break;
-    let best = null; for (const j of [i - 1, i + 1, i - 2, i + 2, i - 3, i + 3]) { if (!akin(j) || ev.lines.has(j) || B[j].text.length > 520 || !together(Math.min(i, j), Math.max(i, j))) continue; const gain = open.filter(k => (part.own[j][k] || 0) > .55).length + (kind && isKind(part, B[j].text) ? 1 : 0) - Math.abs(j - i) * .1; if (gain > .3 && (!best || gain > best.gain)) best = { gain, j }; }
+    let best = null; for (const j of [i - 1, i + 1, i - 2, i + 2, i - 3, i + 3]) { if (!akin(j) || ev.lines.has(j) || B[j].text.length > 520 || !linked(Math.min(i, j), Math.max(i, j))) continue; const gain = open.filter(k => (part.own[j][k] || 0) > .55).length + (kind && isKind(part, B[j].text) ? 1 : 0) - Math.abs(j - i) * .1; if (gain > .3 && (!best || gain > best.gain)) best = { gain, j }; }
     if (!best) break;
     const lo = Math.min(best.j, i), hi = Math.max(best.j, i); let add = 0; for (let j = lo; j <= hi; j++) if (!ev.lines.has(j)) add += B[j].text.length;
     if (add + size(ev) > Math.max(room, 900)) break; for (let j = lo; j <= hi; j++) put(j);
@@ -200,6 +200,8 @@ function maker(part, s, act) {
     if (p < 0 || BE.test(w[p]) || !/(?:ed|t|de|w|n|g|k|d|la|l|li)$/iu.test(x)) return false;
     return /^(?:he|she|they|we|I|who)$/i.test(w[p]) || !ours(p) && /\p{L}/u.test(w[p]) && !/^(?:and|or|to|the|a|an|of|in|for|not)$/i.test(w[p]); });
 }
+// a bare figure, also with a power of ten: "2.3 · 10^19"
+const FIGURE_ONLY = /^\W*\d[\d.,–-]*(?:\s?[·×x*]\s?10\s?\^?\s?[-−]?\d+|e[-+]?\d+)?\W*$/iu;
 const NUMERAL = /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|half|dvou|tří|čtyř)-/iu;
 const FIGURE = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozens?|hundreds?|jed\p{L}+|dv[aě]|tři|čtyři|pět|šest|sedm|osm|devět|deset)$/iu;
 // may it be done or not
@@ -248,7 +250,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
       // the unit may stand in the column head: "Price ($)" over a bare 10
       const heads = ev.heads || []; if (!kindOk) kindOk = headUnit(part, b, heads);
       // "Age" over a bare 45
-      if (!kindOk) kindOk = b.cells.some((c, x) => /^\W*\d[\d.,–-]*\W*$/.test(c) && (heads.some(h => measured(h.cells[x]) || part.kind === 'money' && priced(h.cells[x])) || (x === 1 && b.cells.length === 2 && (measured(b.cells[0]) || part.kind === 'money' && priced(b.cells[0])))));
+      if (!kindOk) kindOk = b.cells.some((c, x) => FIGURE_ONLY.test(c) && (heads.some(h => measured(h.cells[x]) || part.kind === 'money' && priced(h.cells[x])) || (x === 1 && b.cells.length === 2 && (measured(b.cells[0]) || part.kind === 'money' && priced(b.cells[0])))));
       tie = kindOk ? 1 : 0;
     } else for (const s of (L => L.some(s => isKind(part, s)) ? L : [main])(all.split('\n').flatMap(l => sentences(l)))) if (isKind(part, s)) { const h = part.match(s); tie = Math.max(tie, (terms.some((t, k) => t.byKind && h[k] >= .7) || part.kind === 'version' && things.length > 0 && things.every(k => title[k] >= .8) && terms.some((t, k) => (t.name || t.id) && title[k] < .7 && h[k] >= .8) || (things.length ? things.some(k => h[k] >= .7) : h.some((x, k) => x >= .7 && !terms[k].soft))) ? (part.count && !tied(part, s) ? 0 : 1) : terms.some((t, k) => (things.length ? things.includes(k) : !t.soft) && (label[k] >= .7 || near[k] >= .7 || r[k] >= .7 || m[k] >= .7)) && !(part.count && !tied(part, s)) ? .7 : 0); }
     // "when can I delete it": once something else has happened
@@ -308,7 +310,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
     // "an adult and a child": each of the columns that are asked for has to say something
     const bare = asked.filter(k => !terms[k].byKind && !terms[k].light && !(rowHit[0]?.[k] >= .7)).map(k => cols([k], 1).filter(x => !asked.some(j => j !== k && hits[x][j] > hits[x][k]))).find(c => c.length && c.every(x => empty(b.cells[x]))); if (bare) return `“${over[bare[0]]}” is left empty in this row`;
     if (!part.kind || !part.strict || part.kind === 'reason' || part.kind === 'either') return '';
-    const fits = x => { const v = b.cells[x], u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(over[x]), unit = u?.[1] || u?.[2] || ''; return !empty(v) && (isKind(part, v) || isKind(part, v + ' ' + unit) || isKind(part, unit + v) || /^\W*\d[\d.,–-]*\W*$/.test(v) || isKind(part, over[x] + ' ' + v)); };
+    const fits = x => { const v = b.cells[x], u = /[([]([^)\]]+)[)\]]|([$€£%])/.exec(over[x]), unit = u?.[1] || u?.[2] || ''; return !empty(v) && (isKind(part, v) || isKind(part, v + ' ' + unit) || isKind(part, unit + v) || FIGURE_ONLY.test(v) || isKind(part, over[x] + ' ' + v)); };
     return at.some(fits) || !b.cells.some((_, x) => !at.includes(x) && fits(x)) ? '' : `“${over[at[0]]}” does not give it in this row`;
   }
   // the figure has to stand with what it is about: in its sentence, or in the name, heading or line that sentence goes on from
@@ -359,7 +361,8 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (b.cells) { const c = inCell(); if (c && state === 'full') state = 'partial'; if (c) doubts.push(c); }
   // a schedule marked as a sample is no schedule. what happened once is told in an archive as well as anywhere, as is a version asked for by its number
   const dated = (part.past && (part.kind === 'date' || part.year || part.who)) || terms.some((t, k) => (t.id || t.num) && /\d/.test(t.word) && Math.max(cov[k], up[k]) >= .8);
-  const stamp = [B.find(x => b.table && x.of === (b.root || b.table))?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft)(?!\p{L})/iu.test(p) || (STALE.test(p) && !dated))].find(x => x && (MOCK.test(x) || STALE.test(x)));
+  // a short caption names its table, "previous prices". a whole sentence compares it with something older
+  const stamp = [B.find(x => b.table && x.of === (b.root || b.table))?.text, ...b.path.slice(-3).filter(p => /(?<!\p{L})(?:sample|specimen|placeholder|draft)(?!\p{L})/iu.test(p) || (STALE.test(p) && !dated))].find((x, k) => x && MOCK.test(k === 0 && x.length > 90 ? x.replace(new RegExp(STALE.source, 'giu'), ' ') : x));
   // the wording of a message, not a fact: Example: "Your parcel arrives on 5 June."
   const model = /^\W*((?:example|sample|template|specimen|příklad|vzor)\b[^:.]{0,30}):\s*["“„'‘«]/iu.exec(main)?.[1]; if (model && state === 'full' && !part.how && !/\b(?:example|sample|template|message|say|příklad|vzor)/i.test(part.text)) state = 'partial', doubts.push('it is the text of an example');
   if (stamp && state === 'full' && !part.how && !sentences(part.text).some(q => MOCK.test(q))) state = 'partial', doubts.push(`it stands under “${stamp.slice(0, 120)}”`);

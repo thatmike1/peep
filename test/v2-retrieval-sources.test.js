@@ -15,3 +15,10 @@ test('a remark of the source is a note and changes no status', async () => { con
 test('text in pictures is read only when asked, and kept as a copy of its own', async () => {
   const { out, asked, kept } = await run([HIT, { ...HIT, ocr: true }, { ...HIT, ocr: true }, HIT, { ...HIT, ocr: 'yes' }]); expect(asked.map(o => o?.ocr ?? null)).toEqual([null, true]); expect(kept).toEqual(['https://k.example/abrowser=never', 'https://k.example/abrowser=never\nocr=true']); expect(out.map(o => o.exit)).toEqual([0, 0, 0, 0, 64]); expect(out[1].data.source.asked_for).toEqual({ browser: 'never', ocr: true });
 });
+test('a post that answers several quotes keeps each answer under its own quote', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), dir = mkdtempSync(tmpdir() + '/talk-'), post = (who, body) => `<article class="comment" itemscope itemtype="https://schema.org/Comment"><span itemprop="author">${who}</span><div itemprop="text">${body}</div></article>`;
+  writeFileSync(dir + '/a.html', `<!doctype html><title>Kiln talk</title><main><h1>Kiln talk</h1>${post('Ana', '<blockquote>Does it leak?</blockquote><p>No, it does not.</p><blockquote>And the lid?</blockquote><p>The lid is <q>tight as a drum</q>.</p>')}${post('Bo', '<p>Thanks.</p>')}</main>`);
+  const run_ = async (...a) => { const c = Bun.spawn([process.execPath, ROOT + '/read.js', '--file', dir + '/a.html', '--thread', ...a], { env: { ...process.env, WEB_READER_HOME: dir + '/h', WEB_READER_NO_MODEL: '1' }, stdout: 'pipe' }); return new Response(c.stdout).text(); };
+  const text = await run_(), data = JSON.parse(await run_('--json')).comments; rmSync(dir, { recursive: true, force: true }); expect(text).toMatch(/> Does it leak\?\n\s+No, it does not\.\n\s+> And the lid\?\n\s+The lid is .tight as a drum./); expect(text).not.toMatch(/> tight/);
+  expect(data[0].parts.map(p => !!p.quote)).toEqual([true, false, true, false]); expect(data[0].quotes).toContain('Does it leak?'); expect(data[1].parts).toBe(undefined);
+}, 30e3);
