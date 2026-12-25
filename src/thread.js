@@ -2,6 +2,7 @@
 // a post keeps its author, its date and the one it replies to. that is taken from the markup around it, never guessed from the text
 import { elements } from './select.js';
 import { decode } from './page.js';
+import { talkOf } from './adapters/talk.js';
 
 const HOLDS = /^(?:comment|reply|answer|post|message|response)$/i, TYPED = /schema\.org\/(?:Comment|Answer|Question|DiscussionForumPosting|SocialMediaPosting)\s*$/i, SPLIT = s => (s || '').split(/\s+/).filter(Boolean);
 export const NAMES = tag => SPLIT(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag)?.slice(1).find(Boolean)).some(c => WHO.test(c) || WHEN.test(c));
@@ -20,6 +21,7 @@ function signature(html, all, b, home, quoted) {
 }
 
 export function voices(html) {
+  const known = talkOf(html); if (known?.voices) return known.voices;
   if (!/\b(?:comment|reply|answer|post|message|response)\b/i.test(html) || !/author|user|byline|poster|commenter|nickname|display-?name|\bfn\b|class\s*=\s*["']?(?:[^"'>]*\s)?(?:comment|reply)(?=[\s"'>])/i.test(html)) return [];
   const all = elements(html), boxes = new Map(); for (const e of all) if (/^(?:li|div|article|section|tr|ul|ol)$/.test(e.tag) && /class|itemtype/i.test(e.text) && (SPLIT(e.a.class).some(c => HOLDS.test(c)) || TYPED.test(e.a.itemtype || ''))) boxes.set(e, { e, typed: TYPED.test(e.a.itemtype || ''), who: '', when: '', ids: new Set(e.a.id ? [e.a.id] : []) });
   if (!boxes.size || boxes.size > 5000) return []; const home = e => { for (let u = e.up; u; u = u.up) if (boxes.has(u)) return boxes.get(u); return null; }, quoted = e => { for (let u = e.up; u && !boxes.has(u); u = u.up) if (u.tag === 'blockquote' || u.tag === 'q') return true; return false; };
@@ -66,7 +68,7 @@ export function spoken(blocks, html) {
   for (const b of blocks) { const at = b.pos; delete b.pos; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
     // a heading inside the comment stays below the name
     const path = b.path || []; let own = 0; while (own < path.length && heads.some(h => h.at > v.from && h.text === path.at(-1 - own))) own++; if (b.kind === 'h') heads.push({ at, text: b.text }); if (heads.length > 50) heads.shift();
-    const top = path.length - own; b.by = v.by; delete b.hand; delete b.handle; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
+    const top = path.length - own; b.by = v.by; delete b.hand; delete b.handle; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (!v.known && b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
 }
 // the one of those who write here whom the question names. of two, the first: "what did ann reply to bo" asks for ann's words
 export function authorIn(B, q) {

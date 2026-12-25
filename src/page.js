@@ -2,6 +2,7 @@ import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
 import { otherwise } from './formats.js';
+import { adapt } from './adapters/index.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
 ['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
@@ -24,6 +25,9 @@ const EDGE = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'butto
 // a heading counts until the box it stands in is closed, so a sidebar title never names the text after it.
 // a section that ends with its heading was only the wrapping of that heading
 const BOX = new Set(['nav', 'footer', 'aside', 'menu', 'dialog', 'form', 'template', 'article', 'section', 'details', 'fieldset']);
+// a menu, a search field or the foot of the page, said by its role and not by its tag. inside the text itself the role is also given to
+// what belongs to it, such as a note that leads to another article
+const ROLE = /\srole\s*=\s*["']?(?:navigation|menubar|menu|search|contentinfo|toolbar)\b/i;
 const STRUCK = /\ue000[^\ue001]*\ue001/g;
 const dense = s => s.replace(/\s+/g, '').length;
 const tidy = s => decode(s).replace(/[\s\u00ad\u200b]+/g, ' ').replace(/ ([,.;:!?)])(?=\s|$)/g, '$1').trim();
@@ -57,7 +61,9 @@ function unwatched(blocks, off) {
   const why = b => { const L = off.filter(x => x.from < b.pos && b.pos <= x.end); return (L.find(x => !MAYBE.has(x.why)) || L[0])?.why; }; const size = L => L.reduce((n, b) => n + (b.kind === 'h' ? 0 : b.text.length), 0), seen = blocks.filter(b => !b.hidden && !b.edge);
   for (const b of seen) { const w = why(b); if (w) b.unseen = w; } if (seen.length > 3 && size(seen.filter(b => MAYBE.has(b.unseen))) > size(seen) / 2) for (const b of seen) if (MAYBE.has(b.unseen)) delete b.unseen;
 }
-export function fromHtml(html) {
+export function fromHtml(html, known) {
+  // what is known of this page's shape: parts that are menus, lines that name an author, tables that are only a frame
+  const plan = known && adapt(html), zones = plan?.zones || [], inside = []; let nextZone = 0, solid = 0, lifted = [];
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
@@ -67,7 +73,7 @@ export function fromHtml(html) {
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
-    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
+    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } if (inside.length) { const z = inside.findLast(x => x.label && !x.edge), q = !own && inside.findLast(x => x.aside); if (z) b.zoned = z.label; if (q) { b.aside = q.aside; b.box = q.no; } if (inside.some(x => x.byline)) b.byline = true; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
     if (hidden) b.hidden = hidden; else if (b.kind !== 'h') said++;
     // what waits behind a click is still said to everybody
     if (folded || (b.kind !== 'summary' && boxes.some(x => x.shut))) b.collapsed = true;
@@ -75,6 +81,8 @@ export function fromHtml(html) {
     // where a footnote link goes, and which block it finds there
     if (marks.length) { b.ids = marks; marks = []; } if (notes.length) { b.notes = notes; notes = []; }
     const put = { path: path.map(p => p.text), home, edge: edge > 0, link: 0, main: main > 0, ...b }; blocks.push(put);
+    // a note that stood in the middle of the sentence comes after it, and the two know of each other
+    if (lifted.length && !hidden) { const own = lifted; lifted = []; for (const x of own) blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, ids: [x.id], pos: b.pos }); }
     // what is hidden inside a line stands right after it, on its own
     if (asides.length && !hidden) { const own = asides; asides = []; for (const x of own) { for (const l of x.loose) l.at = blocks.length; blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, hidden: x.why }); } } return put; };
   // a picture or a link stands with the text after it, unless that text belongs somewhere else: a heading only takes what shares
@@ -165,8 +173,13 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, down: live ? t.down.map(d => d && { ...d }) : null, edge, main, figure };
     if (why === 'until found') folded = true; else hidden = why; return true;
   }
-  function unveil() { path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
+  function unveil() { while (inside.length && inside.at(-1).veil === veil) { const x = inside.pop(); if (x.one) solid--; } path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
+  // a part whose shape is known opens and closes. what a menu holds, its headings too, names nothing that comes after it
+  const live = () => { const t = tables.at(-1); return t && !t.loose && (t.cell || t.row.length) ? t : null; };
+  const enter = x => { if (live() || hidden || inTitle || pre) return; const was = kind; flush(); inside.push({ ...x, kind: was, was: x.edge || x.wall ? x.apart ? path.splice(0) : [...path] : null, ...(x.wall ? { lists: lists.splice(0), terms: terms.splice(0) } : {}), boxes: boxes.length, edge0: edge, veil, no: x.aside ? ++ids : 0 }); if (x.edge) edge++; if (x.edge || x.wall) boxes.push({ tag: '#zone', depth: path.length }); if (x.open) edge = 0; if (x.main) main++; if (x.one) solid++; kind = x.as || (x.edge ? 'p' : was); };
+  const leave = () => { const t = live(), x = inside.at(-1); if (t) endRow(t); else flush(); inside.pop(); if (x.one) solid--; if (x.main) main--; if (x.open) edge = x.edge0; if (x.was) { path.splice(0, path.length, ...x.was); boxes.length = Math.min(boxes.length, x.boxes); edge = x.edge0; } if (x.lists) { lists.splice(0, lists.length, ...x.lists); terms.splice(0, terms.length, ...x.terms); } if (x.edge || x.as) kind = 'p'; };
   scan: while (i < n) {
+    for (; nextZone < zones.length && zones[nextZone].from <= i; nextZone++) if (zones[nextZone].to > i) enter(zones[nextZone]);
     const lt = here = html.indexOf('<', i);
     if (lt < 0) { buf += html.slice(i); break; }
     if (lt > i) {
@@ -174,6 +187,8 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (inTitle) title ||= decode(t).replace(/\s+/g, ' ').trim();
       else { if (seam && !pre && /\d$/.test(buf) && /^\d/.test(t)) buf += between(buf, t, seam); seam = ''; buf += t; if (inLink) linkChars += dense(t); }
     }
+    while (inside.length && lt >= inside.at(-1).to) leave();
+    if (plan) { const past = plan.skip.get(lt), note = plan.lift.get(lt); if (past) { i = past; continue; } if (plan.space.has(lt) && /\S$/.test(buf)) buf += ' '; if (note && !hidden && !live()) { buf = buf.replace(/\s+$/, '') + (note.mark ? ' [' + note.mark + ']' : ''); notes.push(note.id); lifted.push(note); i = note.end; continue; } }
     if (html.startsWith('<!--', lt)) { const e = html.indexOf('-->', lt + 4); if (e < 0) torn = 'in a comment'; i = e < 0 ? n : e + 3; continue; }
     // find the end of the tag, stepping over quoted attribute values
     let e = lt + 1, quote = 0;
@@ -183,19 +198,20 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     }
     const m = /^<(\/?)([a-zA-Z][\w:-]*)/.exec(html.slice(lt, lt + 40));
     if (!m) { if (html[lt + 1] !== '!' && html[lt + 1] !== '?') { buf += '<'; i = lt + 1; } else i = e + 1; continue; }
-    const close = !!m[1], tag = m[2].toLowerCase(); if (e >= n) torn = 'in a tag';
-    i = e + 1;
+    const close = !!m[1], own = m[2].toLowerCase(), tag = plan?.as.get(lt) || own; if (e >= n) torn = 'in a tag';
+    i = e + 1; if (plan?.first.has(lt)) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); }
     // a name and a time set side by side are two things, also where only the style sheet keeps them apart
-    if (/[\p{L}\p{N}\])]$/u.test(buf) && (tag === 'time' ? !close || /^(?:<[^<>]*>)*[\p{L}\p{N}]/u.test(html.slice(i, i + 200)) : !close && html[lt - 1] === '>' && INLINE.has(tag) && NAMES(html.slice(lt, Math.min(i, lt + 400))))) buf += ' ';
+    if (/[\p{L}\p{N}\])]$/u.test(buf) && (tag === 'time' ? !close || /^(?:<[^<>]*>)*[\p{L}\p{N}]/u.test(html.slice(i, i + 200)) : !close && html[lt - 1] === '>' && INLINE.has(tag) && NAMES(html.slice(lt, Math.min(i, lt + 400))) || !close && INLINE.has(tag) && (tag !== 'a' || holds.at(-1)?.tag !== 'p' && !UNSPACED.test(buf)) && beside_(tag, html, lt, i))) buf += ' ';
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
-    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(tag, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, tag, lt, e)) continue; }
-    if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, tag, i), why }); }
-    if (close) shut = tag; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
+    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(own, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, own === tag ? tag : own, lt, e)) continue; }
+    if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, own, i), why }); }
+    if (close) shut = own; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag: own, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
     // text that is struck out has been taken back
+    if (plan?.struck.has(lt)) { const gone = html.slice(i, plan.struck.get(lt)).replace(/<[^>]*>/g, ' ').trim(); buf += '\ue000' + gone + '\ue001'; i = plan.struck.get(lt); continue; }
     if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
     if (LINKED.has(tag) && !close) { const was = hidden; if (!hidden && SKIP.has(tag)) hidden = concealed(tag, html.slice(lt, e), sheet, lt); collect(tag, html.slice(lt, e), i); hidden = was; }
     if (tag === 'figure') figure = close ? null : figcaption(html, i); if (tag === 'picture') sources = [];
@@ -215,7 +231,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       const attrs = html.slice(lt, e);
       if (attrs.endsWith('/')) continue;
       const end = findClose(html, tag, i); if (tag === 'select' && !hidden && (field || choice)) { choices = [...html.slice(i, end).matchAll(/<option\b([^>]*)>([^<]*)/gi)].filter(m => !/\s(?:disabled|hidden|value\s*=\s*(?:""|''))(?=[\s>=]|$)/i.test(m[1])).map(m => tidy(m[2])).filter(Boolean); if (choices.length > 40) choices = []; if (!field) offer(); } if (end >= n && /^(?:script|style)$/.test(tag)) torn = 'in a script';
-      if (tag === 'script' && !/\bsrc=/.test(attrs)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
+      if (tag === 'script' && !/\bsrc=/.test(attrs) && !plan?.taken.has(lt)) scripts.push({ type: (/\btype="?([^"\s>]+)/.exec(attrs) || [])[1] || '', body: html.slice(i, end) });
       // what is written for those without scripts, when it is more than a request to turn them on. nobody else sees it
       if (tag === 'noscript' && !hidden && !inTitle && blocks.length) for (const x of html.slice(i, end).replace(/<(script|style|iframe|svg|title)\b[^]*?<\/\1\s*>|<!--[^]*?-->/gi, ' ').split(/<\/?(?:p|div|li|h[1-6]|tr|dt|dd|section|article)\b[^>]*>/i)) { const text = flatText(x).trim(); if ((text.match(/\p{L}{2,}/gu) || []).length > 2 && !PLEA.test(text)) asides.push({ text, why: 'shown without scripts only', loose: [] }); }
       if (tag === 'noscript') nojs += html.slice(i, Math.min(end, i + 2000)).replace(/<[^>]+>/g, ' ') + ' ';
@@ -228,12 +244,12 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (!desc && /(?:name|property)="?(?:og:)?description/i.test(a)) desc = decode((/content="([^"]*)"/i.exec(a) || /content='([^']*)'/i.exec(a) || [])[1] || '').replace(/\s+/g, ' ').trim();
       continue;
     }
-    if (tag === 'a') { inLink = close ? 0 : 1; if (!close) { const to = /\shref\s*=\s*["']?#([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]; link = to ? { to: decode(to), from: buf.length } : null; } else if (link) { const t = buf.slice(link.from).replace(/[\s()[\]]/g, ''); if (/^[#¶§]$/.test(t)) buf = buf.slice(0, link.from); else if (t && t.length < 4) { notes.push(link.to); if (/^\d+$/.test(t)) buf = buf.slice(0, link.from) + '[' + t + ']'; } link = null; } continue; }
-    if (tag === 'br') { buf += kind === 'pre' ? '\n' : ' '; continue; }
+    if (tag === 'a') { inLink = close ? 0 : 1; if (!close) { const to = /\shref\s*=\s*["']?#([^"'\s>]+)/i.exec(html.slice(lt, e))?.[1]; link = to ? { to: decode(to), from: buf.length } : null; } else if (link) { const t = buf.slice(link.from).replace(/[\s()[\]]/g, ''); if (/^[#¶§]$/.test(t)) buf = buf.slice(0, link.from); else if (t && t.length < 4) { notes.push(link.to); if (/^\d+$/.test(t) && !/\[[^\[\]]{0,60}$/.test(buf.slice(0, link.from))) buf = buf.slice(0, link.from) + '[' + t + ']'; } link = null; } continue; }
+    if (tag === 'br' && inside.some(x => x.lines) && !solid && !live()) { flush(); continue; } if (tag === 'br') { buf += kind === 'pre' ? '\n' : ' '; continue; }
     if (tag === 'q' && kind !== 'pre' && !hidden && !inTitle) { if (close) buf = buf.replace(/\s+$/, '') + '”'; else buf += '“'; } if (INLINE.has(tag)) { seam = tag === 'sup' ? 'sup' : seam === 'close' && !close ? 'beside' : close ? 'close' : 'open'; continue; }
-    seam = ''; const t = tables.at(-1);
+    seam = ''; const t = tables.at(-1); if (solid) { buf += ' '; continue; }
     if (tag === 'table') {
-      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false, rows: [] }); }
+      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false, rows: [], ...(plan?.loose.has(lt) || /\srole\s*=\s*["']?(?:presentation|none)\b/i.test(html.slice(lt, e)) ? { loose: true } : {}) }); }
       else if (t) { if (t.row.length || t.cell) endRow(t); square(t.rows); tables.pop(); }
       kind = 'p'; continue;
     }
@@ -267,21 +283,25 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (!close) { const apart = tag === 'template' || tag === 'dialog' || tag === 'section' && /\sdata-chapter(?=[\s=>])/i.test(html.slice(lt, e)); boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, ...(apart && /\sdata-page="\d+"/.test(html.slice(lt, e)) ? { page: +/\sdata-page="(\d+)"/.exec(html.slice(lt, e))[1] } : {}), shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
       else if (boxes.some(b => b.tag === tag)) for (let b; (b = boxes.pop());) { if (b.outer) path.splice(0, path.length, ...b.outer); else if (!(/^(?:section|article)$/.test(b.tag) && path.length && said === headed)) path.length = Math.min(path.length, b.depth); if (EDGE.has(b.tag)) edge--; if (b.tag === tag) break; }
     }
+    if (!close && !main && !EDGE.has(tag) && !VOID.has(tag) && ROLE.test(html.slice(lt, e))) { kind = 'p'; enter({ to: endOf(html, own, i, false)[0], edge: true }); }
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
     if (kind === 'div' || kind === 'section') kind = 'p';
   }
-  const cut = brokenOff(); flush(); while (veil) unveil(); if (off.length) unwatched(blocks, off); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
+  const cut = brokenOff(); while (inside.length) leave(); flush(); if (plan) for (const x of plan.rows) scripts.push({ type: 'known', ...x }); while (veil) unveil(); if (off.length) unwatched(blocks, off); for (const x of asides.splice(0)) push({ kind: 'p', text: x.text, hidden: x.why });
   // a question set as plain text (an accordion button, a bold line) names the answer that follows it
   for (const x of opens().values()) if (x.shut) for (const b of blocks) if (!b.hidden && b.pos >= x.at && b.pos <= x.end) b.collapsed = true;
   // where a button says which part it opens, the question on it goes with that part and with nothing after it
-  let ask = null, left = 0, room = null;
+  let ask = null, asker = null, left = 0, room = null;
   for (const b of blocks) {
-    if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
-    else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) b.label = ask;
+    if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; asker = b; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
+    else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) { b.label = ask; b.asker = asker; }
   }
-  nameTerms(blocks); spoken(blocks, html);
+  nameTerms(blocks); spoken(blocks, html); // what somebody asks is not what the next one speaks of
+  for (const b of blocks) if (b.asker) { if (b.asker.by !== b.by && b.by) delete b.label; delete b.asker; }
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
+  // the name of a tab or of a card stands behind every name that the text gives itself
+  if (plan) for (const b of blocks) { if (b.zoned && !b.label && b.text !== b.zoned) b.label = b.zoned; delete b.zoned; }
   // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"
   let entry = ''; for (const b of blocks) { if (b.kind === 'h') entry = ''; const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || ''); if (s) entry = s[0]; if (entry && !b.label) b.label = entry; }
   for (const x of loose) x.after = blocks.length - 1; settle(false, -1, true); for (const m of media) delete m.open;
@@ -289,7 +309,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   if (cut && blocks.length) { const z = blocks.at(-1); for (const b of blocks) if (b === z || z.table && b.table === z.table) b.torn = true; }
   // the language it is declared in counts where the text is too short to tell
   const tongue = /<html\b[^>]*?\slang\s*=\s*["']?([a-z]{2,3})(?![a-z])/i.exec(html.slice(0, 5000))?.[1].toLowerCase() || '';
-  return { title, desc, blocks, scripts, ...(tongue ? { tongue } : {}), nojs: tidy(nojs), base, links, media, ...(lossy ? { lossy } : {}), ...(cut ? { cut } : {}) };
+  return { title, desc, blocks, scripts, ...(tongue ? { tongue } : {}), nojs: tidy(nojs), base, links, media, ...(lossy ? { lossy } : {}), ...(cut ? { cut } : {}), ...(plan ? { adapters: plan.names, ...(plan.gaps.length ? { gaps: plan.gaps } : {}) } : {}) };
   // does the file end in the middle of something? many pages leave tags open, so an open tag alone proves nothing
   function brokenOff() {
     if (torn) return torn; if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) holds.length = k; } if (tables.length) return 'in a table';
@@ -336,6 +356,10 @@ function written(blocks) { const links = [], media = [];
 // the attributes of a tag, by name, each as the page means it
 export function attrs(tag) { const out = {}; for (const m of tag.replace(/^<[\w:-]+/, '').matchAll(/([^\s=>"'/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) { const k = m[1].toLowerCase(); if (!Object.hasOwn(out, k)) out[k] = decode(m[2] ?? m[3] ?? m[4] ?? ''); } return out; }
 // "$4.99" and "99 Kč" set side by side are two figures, and 10 with a small 6 over it is not 106
+// writing that sets no blanks between its words
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]$/u;
+// two links with nothing between them are two things, outside a paragraph at least, and so is what only a screen reader is told after a word, or a count set in a box of its own
+const APART = /\sclass\s*=\s*["'][^"']*(?<![\w-])(?:sr-only|visually-?hidden|screen-reader(?:-text)?|[Cc]ounter|badge|descriptor)(?![\w-])/, beside_ = (tag, html, lt, i) => tag === 'a' ? /<\/a\s*>(?:<\/(?:span|b|strong|em|i|small)\s*>|<(?:span|b|strong|em|i|small)\b[^>]*>)*$/i.test(html.slice(Math.max(0, lt - 160), lt)) && /^(?:<svg\b[^]*?<\/svg\s*>|<[^<>]*>)*[\p{L}\p{N}]{2}/u.test(html.slice(i, i + 3000)) : APART.test(html.slice(lt, Math.min(i, lt + 400)));
 const between = (buf, t, how) => { const left = /\S+$/.exec(buf)[0], money = /\p{Sc}/u.test(left); if (how === 'sup') return money || !/^\d+$/.test(t) ? ' ' : '^'; return how === 'beside' || how === 'close' ? (money || /\d[.,]\d/.test(left) || (/^\d[\d.,\s]*(?:\p{Sc}|\p{L})/u.test(t) && how === 'beside') ? ' ' : '') : ''; };
 // how many items a list has, for one that counts down
 function items(html, from) { let deep = 0, n = 0; for (const m of html.slice(from, from + 2e5).matchAll(/<(\/?)(ul|ol|li)\b/gi)) { if (m[2].toLowerCase() === 'li') n += !m[1] && !deep; else if (!m[1]) deep++; else if (deep-- === 0) break; } return n; }
@@ -367,7 +391,8 @@ function panelsOf(html) {
 // data the page ships inside its scripts: json blobs, or `var x = [...]` literals that are valid json.
 export function fromScripts(scripts) {
   const out = [];
-  for (const { type, body } of scripts) {
+  for (const { type, body, name, rows, text } of scripts) {
+    if (text) { out.push({ kind: 'json', name, text }); continue; } if (rows) { out.push({ kind: 'data', name, rows, keys: [...new Set(rows.flatMap(r => Object.keys(r)))] }); continue; }
     if (body.length < 40 || body.length > 6e6) continue;
     if (/json/.test(type)) { try { walk(JSON.parse(body), '', out, 0); } catch {} continue; }
     const re = /(?:var|let|const|window\.)\s*([\w$.]+)\s*=\s*(?=[[{])/g;
