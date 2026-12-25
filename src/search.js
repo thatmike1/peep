@@ -6,7 +6,7 @@
 // else is not asked again for 15 minutes
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
-import { plain, saved, save, resting, rests, wide, barred } from './get.js';
+import { plain, saved, save, resting, rests, wide, barred, groundless } from './get.js';
 import { addressOf, usage, past, FORMAT, tidyAll } from './reader.js';
 import { fromHtml, refusal, decode } from './page.js';
 import { linksOf, clean } from './view.js';
@@ -48,12 +48,14 @@ export async function web(query, { max = USUAL, fresh = false, signal } = {}, { 
   let got = fresh ? null : kept(f), copy = !!got;
   if (!got) {
     const held = resting(to.at); if (held) return stop(`${to.name} was not asked: it ${past(held.why)} in the last 15 minutes, and that holds for every search`, { requested: false });
+    // a no of this service has to be written down, so without a place for it nothing is asked. the first time this also makes the folder
+    const shut = groundless(); if (shut) return stop(`${to.name} ${shut}`, { requested: false });
     // a second search in a row waits a moment
     const last = `${HOME}/search.last`, since = (() => { try { return Date.now() - statSync(last).mtimeMs; } catch { return Infinity; } })(); if (since < 2000 && !to.test) await Bun.sleep(2000 - since); writeFileSync(last, '', { mode: 0o600 });
     const step = { most: 3e6, signal }, p = await get(url, { limit: 10e3, step }), no = why => { rests(to.at, why, 429, 'search'); return stop(`${to.name} ${why}. It is not asked again for 15 minutes, and no other service is asked instead`, { requested: true, http: p.status || null }); };
     if (signal?.aborted) return stop('the search was stopped', { requested: true }); if (p.to !== undefined) return no(`sent the search on to ${(() => { try { return new URL(p.to).host; } catch { return 'nowhere'; } })()}, and nothing was asked there`); if (p.error) return stop(`${to.name} could not be asked (${p.error})`, { requested: true, http: p.status || null });
     if (p.wall || p.status === 202) return no('asks for a proof that a person is searching'); if (p.status !== 200) return no(`answered ${p.status}`);
-    const r = resultsIn(p.body || ''); if (r?.gate) return no('asks for a proof that a person is searching'); if (!r) return no('answered with a page that holds no results this reader knows'); got = { at: Date.now(), list: r.list }; keep(f, { list: r.list });
+    const r = resultsIn(p.body || ''); if (r?.gate) return no('asks for a proof that a person is searching'); if (!r) return no('answered with a page that holds no results this reader knows'); got = { at: Date.now(), list: r.list }; try { keep(f, { list: r.list }); } catch { /* what came is told all the same */ }
   }
   const list = got.list.slice(0, max), rest = got.list.length - list.length, age = Math.round((Date.now() - got.at) / 1000), head = `[${to.name}, ${to.host}, asked for: ${query}${copy ? `; from ${age} s ago, not asked again` : ''}]`;
   if (!got.list.length) return done('not_found', 1, { provider, query, from_copy: copy, age_seconds: age, came: 0, results: [] }, `${head}\nNOTHING FOUND: ${to.name} says it has no results for these words`);

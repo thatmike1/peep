@@ -6,6 +6,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 setDefaultTimeout(90e3);
 const ROOT = import.meta.dir + '/..', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c)), log = []; let dir, s, A;
+// the first of the two that go out together gets its no when the second one is here as well, and an answer of another kind when that never comes
+const both = async () => { for (const by = Date.now() + 5000; Date.now() < by; await Bun.sleep(10)) if (log.filter(l => l === 'GET /c403').length > 1) return true; return false; };
 const html = (b, status = 200) => new Response('<!doctype html><meta charset=utf-8><link rel=icon href="data:,">' + b, { status, headers: { 'content-type': 'text/html' } }), P = '<h1>Mill</h1><p>The mill opens daily at 09:45 and grinds until the wheel stops in the evening.</p>', S = x => html(P + `<script>const say=t=>document.body.insertAdjacentHTML('beforeend','<p class=done>'+t+'</p>');${x}</script>`);
 const FORM = more => html(P + `<form method=post action=/send ${more}><input name=a value=1></form>${more ? '<iframe name=f></iframe>' : ''}<script>document.forms[0].submit();setTimeout(()=>document.body.insertAdjacentHTML('beforeend','<p>done stayed</p>'),50)</script>`);
 const PAGES = {
@@ -13,7 +15,7 @@ const PAGES = {
   methods: [() => S(`(async()=>{await(await fetch('/m403')).text();const o=[];for(const m of ['HEAD','POST','GET'])o.push((await fetch('/m403#'+m,{method:m})).status);say('done '+o.join())})()`), ['GET /m403'], 'done 403,403,403'],
   slow: [() => S(`(async()=>{await(await fetch('/s429')).text();await fetch('/other').catch(()=>0);say('done after')})()`), ['GET /s429'], 'done after'],
   led: [() => S(`(async()=>{await(await fetch('/b403')).text();await fetch('/to').catch(()=>0);say('done led')})()`), ['GET /b403', 'GET /to'], 'done led'],
-  // two that go out together: the second one is on its way before the first no has come back, and both are counted here for what they are
+  // two that go out together: the second one is on its way before the first no has come back, which the server sees to, and both are counted here for what they are. a third one after that is not asked
   both: [() => S(`(async()=>{const r=await Promise.all(['a','b'].map(x=>fetch('/c403',{cache:'no-store',headers:{x}})));const z=await fetch('/c403');say('done '+r.map(x=>x.status)+' '+z.status)})()`), ['GET /c403', 'GET /c403'], 'done 403,403 403'],
   // the second step never comes: its words stand in the script and nowhere on the page
   halts: [() => S(`(async()=>{await(await fetch('/h403')).text();await new Promise(()=>{});say('done never')})()`), ['GET /h403'], null],
@@ -24,7 +26,7 @@ const PAGES = {
 // what a page really shows as its last step: an element of the page with these words, and never the words of its script
 const last = body => [...(body || '').replace(/<script\b[^]*?<\/script>/gi, '').matchAll(/<p(?: class="?done"?)?>(done [^<]*)<\/p>/g)].map(m => m[1]);
 const OTHER = { '/to': () => new Response('', { status: 302, headers: { location: '/b403' } }), '/w.js': () => new Response(`(async()=>{const a=await fetch('/w403');await a.text();const b=await fetch('/w403');postMessage(a.status+' '+b.status)})()`, { headers: { 'content-type': 'text/javascript' } }), '/n404': () => new Response('no', { status: 404 }), '/ok': () => new Response('fine'), '/other': () => new Response('fine') };
-beforeAll(() => { dir = mkdtempSync(tmpdir() + '/web-reader-rd-'); s = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(q) { const at = new URL(q.url).pathname, no = /(403|429)/.exec(at); log.push(q.method + ' ' + at); return no ? at[1] === 'f' ? html('no', 403) : new Response('no', { status: +no[1] }) : PAGES[at.slice(1)]?.[0]() || OTHER[at]?.() || new Response('?', { status: 404 }); } }); A = `http://127.0.0.1:${s.port}/`; });
+beforeAll(() => { dir = mkdtempSync(tmpdir() + '/web-reader-rd-'); s = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(q) { const at = new URL(q.url).pathname, no = /(403|429)/.exec(at); log.push(q.method + ' ' + at); if (at === '/c403' && !await both()) return new Response('the second one never came', { status: 504 }); return no ? at[1] === 'f' ? html('no', 403) : new Response('no', { status: +no[1] }) : PAGES[at.slice(1)]?.[0]() || OTHER[at]?.() || new Response('?', { status: 404 }); } }); A = `http://127.0.0.1:${s.port}/`; });
 afterAll(() => { s.stop(true); rmSync(dir, { recursive: true, force: true }); });
 // each page is opened in a program of its own, which ends its browser
 const open = async name => { const from = log.length, home = `${dir}/${name}`, src = `import { browser, stop } from ${JSON.stringify(ROOT + '/src/get.js')}; import { mkdirSync } from 'fs'; mkdirSync(process.env.WEB_READER_HOME + '/pages', { recursive: true, mode: 0o700 }); const p = await browser(process.argv[1], { forced: true, limit: 15e3, wait: ${/^(?:form|framed|halts)$/.test(name) ? 300 : "'.done'"} }); console.log(JSON.stringify({ status: p.status, error: p.error, body: p.body })); await stop(); process.exit(0);`;
