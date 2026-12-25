@@ -53,8 +53,10 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 peep forget URL --project camp       # removes a page. --all removes the project
 ```
 
-Only `changes` asks a site. A project keeps up to 20 versions of a page and 2,000 pages, and drops a page that nobody read for 180 days. Projects don't see each other. Questions are never kept.
+Of the last five, only `changes` asks a site. ["What changed since my last visit?"](reading.md#since-your-last-visit) does the same. A project keeps up to 20 versions of a page and 2,000 pages, and drops a page that nobody read for 180 days. Projects don't see each other. Questions are never kept.
 
 `recall` and `cite` say how fresh a passage is: `seen` ends with exit 0, `STALE`, `GONE` and `INCOMPLETE` with exit 3. [How that is decided, with examples](../design-v2/history.md).
+
+**If the history can't be opened**, because the file is damaged or belongs to another user, a page is still read and answered, with a line that nothing was kept. `changes`, `recall` and whatever needs a kept copy, like `--cache only` or `--section`, end with exit 2 and `NO HISTORY`. No site is asked then, and no copy from elsewhere is used.
 
 For one page without a project, `peep URL --changes` keeps two dated snapshots and prints the lines that came and went.

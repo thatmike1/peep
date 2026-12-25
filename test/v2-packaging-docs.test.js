@@ -25,9 +25,13 @@ describe('what the guides show', () => {
     const shown = JSON.parse(blocks('docs/code.md', 'json')[0].body), clean = o => JSON.parse(JSON.stringify(o).replaceAll(/127\.0\.0\.1:\d+/g, 'HOST').replaceAll(/"(?:[a-z\d]{5})(:\d+)?"/g, '"ID$1"')), r = await run([at, shown.question, '--json']); expect(r.exit).toBe(0); expect(clean(JSON.parse(r.out))).toMatchObject(clean(shown));
     const c = Bun.spawnSync([process.execPath, '-e', `const { read } = await import('./api.js'); const r = await read(${JSON.stringify(at)}, ${JSON.stringify(shown.question)}); console.log(JSON.stringify(r));`], { cwd: ROOT, env: { HOME: home, PATH: '/usr/bin' } }); const d = JSON.parse(c.stdout.toString()); expect([d.status, d.text.includes('A tent costs 9 euros')]).toEqual(['answered', true]);
   });
+  test('what changed since the last visit: first, nothing new, only the copies, without a project, and what does not fit', async () => {
+    const ask = 'What changed since my last visit?', U = at.replace('fees', 'rules'), P = ['--project', 'visits'], said = text('docs/reading.md'); expect(said).toContain(`peep URL "${ask}" --project camp`); expect(text('SKILL.md')).toContain(`peep URL "${ask}" --project NAME`);
+    for (const [args, exit, says] of [[[U, ask], 1, '--project NAME'], [[U, ask, '--private'], 1, ''], [[U, ask, ...P], 3, 'nothing older to compare it with'], [[U, ask, ...P, '--fresh', '--max', '500'], 0, 'no change'], [[U, ask, ...P, '--cache', 'only'], 3, ''], [[U, ask, ...P, '--why'], 64, '--why'], [[U, ask, ...P, '--section', 'abcde:1'], 64, '--section'], [[U, at, ask, ...P], 64, 'one page at a time']]) { const r = await run(args); expect([args.slice(1), r.exit, r.out.includes(says)], r.out).toEqual([args.slice(1), exit, true]); }
+  });
   test('the project commands', async () => {
     const P = ['--project', 'camp'], a = await run([at, 'How much does a tent cost?', ...P]), id = /cite (\S+)\]/.exec(a.out)?.[1]; expect([a.exit, !!id]).toEqual([0, true]); serve.kill(); await serve.exited;
-    const r = await run(['recall', 'sauna open', ...P]), c = await run(['cite', id, ...P]), gone = await run([at.replace('fees', 'rules'), 'Until when?']); expect([r.exit, r.out.includes('The sauna is open on Fridays'), c.exit, c.out.includes('> A tent costs 9 euros'), gone.exit]).toEqual([0, true, 0, true, 2]);
+    const r = await run(['recall', 'sauna open', ...P]), c = await run(['cite', id, ...P]), gone = await run([at, 'How much does a tent cost?', '--fresh']); expect([r.exit, r.out.includes('The sauna is open on Fridays'), c.exit, c.out.includes('> A tent costs 9 euros'), gone.exit]).toEqual([0, true, 0, true, 2]);
   });
 });
 

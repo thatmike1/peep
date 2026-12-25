@@ -118,6 +118,26 @@ peep changes URL --project camp         # against what a project has kept
 
 Both ask the site now. The first `--changes` has nothing to compare yet and ends with exit 3. Menus, forms and hidden text aren't compared, and a page that came only in part is never taken for a change. The second one also tells counters and moved lines from news. [Examples](../design-v2/history.md#examples).
 
+### Since your last visit
+
+In a project you can ask it in plain words. It does what `changes` does, and asks the site once:
+
+```sh
+peep URL "What changed since my last visit?" --project camp
+```
+
+| When | You get |
+| --- | --- |
+| Something changed since the last whole read | The lines that went and came, exit 0 |
+| Nothing did | A line that begins with `[no change`, exit 0. **What stands under it is an older change.** With `--json`, `changed_since_last_read` is `false` |
+| The project never read this page | Nothing to compare with, exit 3. From now on there is |
+| With `--cache only` | What the last read had found new, exit 3. The site isn't asked, so nobody knows what came after |
+| Without a project, or with `--private` | Exit 1, and how to begin. No project is made for you |
+
+With a project it takes one address, and `--max`, `--more`, `--fresh`, `--json`, `--timeout`, `--lang` and the browser options. Several addresses, or an option such as `--section`, `--follow`, `--keep`, `--feed`, `--why` or `--as`, end with exit 64, and no site is asked.
+
+Only the plain question works, in English and Czech. "Has the rent changed since my last visit?" is a question about the page, and the answer only points to `changes`.
+
 ## One site
 
 When you know the site but not the page:

@@ -49,6 +49,8 @@ await read('https://example.com/fees', { question: 'What does a tent cost?', pro
 for await (const p of stream(['https://a.example/x', 'https://b.example/y'], 'What does it cost?')) console.log(p.n, p.status);
 ```
 
+With a project, the question "What changed since my last visit?" gives the object of `changes`: `view: 'changes'`, `changed`, `added`, `removed` and `changed_since_last_read`, with an empty `parts`.
+
 The options are those of the command line without the dashes. The result is the object of `--json`, with the printed form in `text`. A page that can't be read gives `no_page` and a wrong call gives `usage`. **Neither throws.**
 
 The last argument is about the call: `{ signal, onPage }`. An aborted signal stops it, and no further page is asked for. A page that was loading has already been asked for.

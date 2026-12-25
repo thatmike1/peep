@@ -559,6 +559,7 @@ long as that copy is there.
 WEB_READER_PROJECT=NAME stands for --project in a whole session. --private keeps
 one read out of it. Projects never see each other. All take --json. --limit N:
 more passages or characters. --since DAY, or a version number, for changes.
+The question "What changed since my last visit?" does the same as changes.
 
 seen, exit 0      the last whole read had it, not long ago
 STALE, exit 3     old, or a later try failed. GONE: a later read lacks it

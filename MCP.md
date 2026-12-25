@@ -55,6 +55,8 @@ With all of them, a refusal is noted for 15 minutes without any page text, so th
 | `check` | What this machine can read |
 | `recall`, `cite`, `changes`, `history` | Only with `--project`. They find, quote and compare [what the project has kept](docs/privacy.md#projects). Only `changes` asks a site |
 
+**"What changed since my last visit?"** in `read_page` does what `changes` does, when the server has a project. The reply then has `view: "changes"` and an empty `parts`. Without a project it is `not_found`, and `notes` says how to get one. [How it is taken](docs/reading.md#since-your-last-visit).
+
 No tool searches the web, takes a login, reads a file, writes one or runs a command.
 
 ## What a read can do
