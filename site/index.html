@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>peep: the web reader for AI agents</title>
+<meta name="description" content="Give peep one address and one question. It prints the passages of that page that fit, word for word, and an exit code that says how far to trust them.">
+<meta property="og:title" content="peep: the web reader for AI agents">
+<meta property="og:description" content="One address, one question. The passages that fit, word for word, and an exit code that says how far to trust them.">
+<meta name="theme-color" content="#ff9ec7">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className = 'js'</script>
+<noscript><style>.told, .key, .sums, .case, .again { display: none !important; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#examples">Skip to the examples</a>
+
+<main>
+<section class="hero" id="top" aria-label="peep">
+  <nav class="nav" aria-label="This page">
+    <a href="#reply">Exit codes</a>
+    <a href="#examples">Examples</a>
+    <a href="#install">Install</a>
+    <a href="#credit">Credit</a>
+    <a href="https://github.com/thatmike1/peep">GitHub</a>
+  </nav>
+
+  <div class="who">
+    <h1>
+      <svg class="mark" viewBox="-101.5 -101.5 851 273" role="img" aria-label="peep">
+        <defs>
+          <clipPath id="lids"><path d="M142.3 31L269.3 8.6C288.5 5.2 297.5 -11.3 290.4 -29.4A80 80 0 1 0 142.3 31ZM358.3 31L485.3 8.6C504.5 5.2 513.5 -11.3 506.4 -29.4A80 80 0 1 0 358.3 31Z"/></clipPath>
+          <path id="written" d="M-80 150V0A80 80 0 1 1 0 80C88.2 80 94.6 39.4 142.3 31L269.3 8.6C288.5 5.2 297.5 -11.3 290.4 -29.4A80 80 0 1 0 216 80C304.2 80 310.6 39.4 358.3 31L485.3 8.6C504.5 5.2 513.5 -11.3 506.4 -29.4A80 80 0 1 0 432 80C529.9 80 568 57.6 568 0A80 80 0 1 1 648 80M0 80A80 80 0 0 1 -80 0M648 80A80 80 0 0 1 568 0V150"/>
+        </defs>
+        <path class="whites" d="M142.3 31L269.3 8.6C288.5 5.2 297.5 -11.3 290.4 -29.4A80 80 0 1 0 142.3 31ZM358.3 31L485.3 8.6C504.5 5.2 513.5 -11.3 506.4 -29.4A80 80 0 1 0 358.3 31Z"/>
+        <g clip-path="url(#lids)"><g class="pupils"><circle cx="224" cy="-20" r="25"/><circle cx="440" cy="-20" r="25"/></g></g>
+        <use class="line" href="#written"/>
+      </svg>
+    </h1>
+    <p class="tag">The web reader for AI agents.</p>
+    <p class="lead">Give it one address and one question. peep prints the passages of that page that fit, word for word, and an exit code that says how far to trust them. The rest of the page stays out of your agent’s context.</p>
+
+    <div class="now">
+      <h2>Run this example</h2>
+      <div class="code" id="hero-code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git
+cd peep
+bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
+      <p>You need Git and <a href="https://bun.sh/docs/installation">Bun</a>, nothing else. It is source only for now, tested on Linux with an x86_64 processor.</p>
+    </div>
+    <p class="go"><a class="button" href="https://github.com/thatmike1/peep">Source on GitHub</a> <a class="button quiet" href="#install">All ways to use it</a></p>
+  </div>
+
+  <div class="try" id="try">
+    <h2 id="ask">Ask a page</h2>
+    <div class="asks" id="asks" role="radiogroup" aria-labelledby="ask"></div>
+    <div class="told">
+      <p id="told" role="status"></p>
+      <button class="button" id="lift" type="button" aria-pressed="false">Lift the cover</button>
+    </div>
+    <div class="sheets" id="sheets"><noscript><p>This picture needs JavaScript. <a href="../benchmark/RESULTS.md">The results as a plain table</a> don’t.</p></noscript></div>
+    <p class="key"><span><i class="k-shown"></i>printed by peep</span> <span><i class="k-need"></i>what the answer needs</span> <span id="k-miss"><i class="k-miss"></i>needed, but not printed</span></p>
+    <p class="fine">A recorded run on an invented page, not a live one. Under the cover is the page’s main text as <a href="#credit">Defuddle</a>, a whole-page reader, printed it.</p>
+  </div>
+</section>
+
+<section class="reply" id="reply" aria-labelledby="reply-h">
+  <div class="head">
+    <h2 id="reply-h">peep picks the passages. It doesn’t write the answer.</h2>
+    <p>peep needs no language model. Small learned weights rank the passages of one page on your machine, and the best ones are printed as the page wrote them. Adding up, comparing and deciding is left to your agent, or to you.</p>
+    <p>So every line can be true and the reply can still lack the surcharge two headings down. That is why there is an exit code, and why the last line matters.</p>
+  </div>
+  <ol class="exits" id="exits">
+    <li><b>0</b><div><h3>The words and the kind of answer fit</h3><p>Check the heading above each line, the exact name and the year. Then quote it with its address.</p></div></li>
+    <li><b>3</b><div><h3>Only part of it, or only close</h3><p>The last line names the gap and a place to look. Close the gap, or report it.</p></div></li>
+    <li><b>1</b><div><h3>Not found</h3><p>Try the page’s own words with <code>--find</code>. It doesn’t prove that the page lacks it.</p></div></li>
+    <li><b>2</b><div><h3>No page</h3><p>Refused, a login, a bot check, or unreachable. Give the reason and stop.</p></div></li>
+    <li><b>64</b><div><h3>The call was wrong</h3><p>Or the address carries a secret. Read the message.</p></div></li>
+  </ol>
+  <div class="wrong">
+    <h3>Exit 0 can be wrong</h3>
+    <p id="wrong">It is the reader’s own judgment. It can miss a notice elsewhere on the page, or take a neighbour for the thing you asked about.</p>
+    <p>Before something depends on it, look around it. A saved copy is used where there is one, so this costs the site nothing:</p>
+    <div class="code"><pre tabindex="0"><code>peep URL --find "exact words"  # every place that says it
+peep URL --section ID          # all that stands around it
+peep URL --text                # the whole main part</code></pre></div>
+    <p><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/answers.md">Ten known misses, and how to catch them</a></p>
+  </div>
+</section>
+
+<section class="examples" id="examples" aria-labelledby="examples-h">
+  <div class="head">
+    <h2 id="examples-h">A short reply is only good if the exception is in it</h2>
+    <div>
+      <p class="big" id="jobs">Two readers, two jobs. <strong>peep gets the page and a question</strong> and prints a few passages. <strong>Defuddle gets only the page</strong> and prints its whole main part. Look at what you gain by reading less, and at what you lose.</p>
+      <p id="invented"></p>
+    </div>
+    <div class="sums" id="sums"></div>
+  </div>
+
+  <div class="bench" id="bench">
+    <noscript><p class="big">Going through the cases needs JavaScript. <a href="../benchmark/RESULTS.md">All results as a plain table</a> don’t, and every reply is linked there.</p></noscript>
+    <div class="index" id="index" role="group" aria-label="All cases"></div>
+    <article class="case" id="case" aria-live="off">
+      <header>
+        <p class="kind" id="kind"></p>
+        <h3 id="question" tabindex="-1"></h3>
+        <p id="note"></p>
+      </header>
+      <div class="guess" id="guess"></div>
+      <div class="panes" id="panes"></div>
+      <div class="proof" id="proof"></div>
+    </article>
+    <p class="gone" id="gone" hidden>The record of the examples didn’t load. It is <code>benchmark/results.js</code> in the repository, one folder above this page. <a href="https://github.com/thatmike1/peep/tree/HEAD/benchmark">See the examples on GitHub</a>.</p>
+  </div>
+
+  <div class="again">
+    <div class="run-all" id="run-all"><h3>Run all of them yourself</h3></div>
+    <div><h3>What this doesn’t show</h3><ul id="scope"></ul></div>
+    <div><h3>How it was scored</h3><ul id="rule"></ul></div>
+  </div>
+</section>
+
+<section class="install" id="install" aria-labelledby="install-h">
+  <div class="head">
+    <h2 id="install-h">Get it from source, then hand it to your agent</h2>
+    <p>This is early. There is no package and no finished program to download. You build it from the repository, on Linux with an x86_64 processor, and it was checked with Bun 1.5.0. Other systems haven’t been tried.</p>
+  </div>
+  <div class="steps">
+    <div>
+      <h3>Try it in a checkout</h3>
+      <div class="code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git
+cd peep
+bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
+      <p>Git and <a href="https://bun.sh/docs/installation">Bun</a> are all it takes. The page is in the repository, so this one needs no network.</p>
+    </div>
+    <div>
+      <h3>Make it one command</h3>
+      <div class="code"><pre tabindex="0"><code>bun pack.js --to ../peep-build &amp;&amp; ../peep-build/peep install</code></pre></div>
+      <p>That builds one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>.</p>
+    </div>
+    <div>
+      <h3>Read a real page</h3>
+      <div class="code"><pre tabindex="0"><code>peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"</code></pre></div>
+      <p>Your machine fetches the page. The question never leaves it, and there is no account, no API key and no remote model.</p>
+    </div>
+  </div>
+
+  <h2 class="sub">Four ways in</h2>
+  <p>In a checkout, <code>bun peep.js</code> does what <code>peep</code> does once it is installed.</p>
+  <div class="ways">
+    <div>
+      <h3>Command line</h3>
+      <p>Any agent with a shell only has to know the command. The help fits on one screen.</p>
+      <div class="code"><pre tabindex="0"><code>peep --help</code></pre></div>
+      <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/reading.md">Everything it can read</a>
+    </div>
+    <div>
+      <h3>Skill</h3>
+      <p>Prints the guide for agents, with the exit codes and when to stop. Save it where your agent looks for skills.</p>
+      <div class="code"><pre tabindex="0"><code>peep skill</code></pre></div>
+      <a href="https://github.com/thatmike1/peep/blob/HEAD/SKILL.md">Read the skill</a>
+    </div>
+    <div>
+      <h3>MCP server</h3>
+      <p>Prints the entry for your client, with the path on your machine. It changes no settings.</p>
+      <div class="code"><pre tabindex="0"><code>peep mcp --help</code></pre></div>
+      <a href="https://github.com/thatmike1/peep/blob/HEAD/MCP.md">Clients, options and tools</a>
+    </div>
+    <div>
+      <h3>Library</h3>
+      <p>For Bun, from a checkout. For Node, import <code>./node.mjs</code> instead.</p>
+      <div class="code"><pre tabindex="0"><code>import { read } from './api.js'</code></pre></div>
+      <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/code.md">The fields and functions</a>
+    </div>
+  </div>
+
+  <h2 class="sub">What it won’t do</h2>
+  <ul class="wont">
+    <li><b>It only reads.</b> It asks with GET and sends no form. A site can still act on a GET, so give it addresses that are meant for reading.</li>
+    <li><b>It stops at a no.</b> A refusal, a login or a bot check ends the read. No second identity, no proxy, no CAPTCHA solving.</li>
+    <li><b>It doesn’t search on its own.</b> <code>peep search</code> is a separate command and sends its words to DuckDuckGo.</li>
+    <li><b>It has no hosted part.</b> If your machine can’t reach a page, peep can’t either.</li>
+    <li><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/privacy.md">What leaves your machine and what stays</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/web.md#when-a-site-says-no">what happens when a site says no</a>.</li>
+  </ul>
+</section>
+
+<section class="credit" id="credit" aria-labelledby="credit-h">
+  <div class="story">
+    <h2 id="credit-h">It started with oc</h2>
+    <p class="big">I found <a href="https://github.com/only-cli/oc">oc by only-cli</a> on Reddit and used it for months. Then DuckDuckGo answered some research prep with a CAPTCHA, and I compared a few readers. The comparison said to keep oc.</p>
+    <p class="big">peep grew out of wanting the same economy on harder pages. It is a separate program. <strong>If oc does what you need, use oc.</strong></p>
+    <p class="go"><a class="button" href="https://github.com/only-cli/oc">Go to oc</a></p>
+  </div>
+  <div class="thanks">
+    <h3>In the examples</h3>
+    <p><a href="https://github.com/kepano/defuddle">Defuddle</a> by kepano, under the MIT license. If you want all of an article, a whole-page reader like this one is the better choice.</p>
+    <h3>Inside peep</h3>
+    <p><a href="https://github.com/remusao/tldts">tldts</a> (MIT) with the <a href="https://publicsuffix.org/list/">Public Suffix List</a> (MPL 2.0). A program you build also holds <a href="https://github.com/oven-sh/bun">Bun</a>, which has terms of its own. <a href="https://github.com/thatmike1/peep/blob/HEAD/LICENSES.md">What is inside and under which terms</a>.</p>
+    <h3>License</h3>
+    <p>peep’s own code is under the <a href="https://github.com/thatmike1/peep/blob/HEAD/LICENSE">Apache License 2.0</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer class="end">
+  <a href="#top" aria-label="Back to the top"><svg class="mark" viewBox="-101.5 -101.5 851 273" aria-hidden="true"><path class="whites" d="M142.3 31L269.3 8.6C288.5 5.2 297.5 -11.3 290.4 -29.4A80 80 0 1 0 142.3 31ZM358.3 31L485.3 8.6C504.5 5.2 513.5 -11.3 506.4 -29.4A80 80 0 1 0 358.3 31Z"/><circle cx="224" cy="-32" r="25"/><circle cx="440" cy="-32" r="25"/><use class="line" href="#written"/></svg></a>
+  <p>This page is static. It loads nothing from other sites and sets no cookies.</p>
+  <p><a href="https://github.com/thatmike1/peep">Source</a> <a href="https://github.com/thatmike1/peep/issues">Report a miss</a></p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="../benchmark/results.js"></script>
+<script src="cover.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
