@@ -485,7 +485,7 @@ export function fromPlain(text, pdf, marked) {
     if (t.length < 80 && !(tabled && captions(t)) && /^(\d+(\.\d+)*\.?\s+)?(\d{3}\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) {
       // numbered headings nest: 10.4.5 sits under 10.4
       // where headings are told by their size, a short line of the usual size is none unless it has a number
-      const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t); if (!num && sized > 2) { blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay }); continue; } const level = num ? num[1].split('.').length + (over ? 1 : 0) : 1; if (!num) head = [];
+      const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t); if (!num && sized > 2) { blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay }); continue; } const level = num ? num[1].split('.').length + (over ? 1 : 0) : over ? 2 : 1; if (!num) head = over ? head.slice(0, 1) : [];
       head = head.filter(h => h.level < level && holds(h, num)); const up = head.map(h => h.text); head = [...head, { level, text: t, num: num?.[1] }];
       blocks.push({ kind: 'h', level: level + 1, text: t, path: up, main: true }); continue;
     }
