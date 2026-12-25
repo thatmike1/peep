@@ -6,7 +6,9 @@
 peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
 ```
 
-One address, one question. peep prints the passages of that page that answer it, word for word, and an exit code that says how far to trust them. The page is fetched from your machine, and your question never leaves it. No account, no key, no model.
+One address, one question. peep prints the passages of that page that answer it, word for word, and an exit code that says how far to trust them. The page is fetched from your machine, and your question about it never leaves it.
+
+It needs no account, no API key and no LLM, and it calls no remote model. Small learned weights inside peep rank the passages on your machine, with no model to download. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
 
 It is a command first. The same reader is also [an MCP server](MCP.md), [a skill for agents](SKILL.md) and [an import for Bun and Node](docs/code.md).
 
