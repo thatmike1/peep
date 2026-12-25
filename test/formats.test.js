@@ -1,7 +1,8 @@
 // what comes in another form than a page: feeds, captions, discussions, word documents and books. every way of reading says the same
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { writeFileSync, mkdtempSync, rmSync } from 'fs';
+import { writeFileSync, readFileSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
+import { resolve } from 'path';
 import { ways } from './ways.js';
 import { zip, run, para, item, grid, docx, part, epub } from './zip.js';
 import { feedOf, captionsOf, tree } from '../src/formats.js';
@@ -51,5 +52,11 @@ describe('word documents and books', () => {
   test('the source of one is no text', async () => { expect((await w.cli('lease.docx', { view: 'source' })).exit).toBe(64); });
   const why = b => officeText(b).error;
   test('a container that is broken, locked, too big or something else gives no text', () => { expect(why(docx(para('x') + ' '.repeat(26e6)))).toContain('bigger once unpacked'); expect(why(DOC.subarray(0, 900))).toContain('breaks off'); expect(why(zip({ 'xl/workbook.xml': '<a/>' }))).toContain('spreadsheet'); expect(why(zip({ 'ppt/presentation.xml': '<a/>' }))).toContain('presentation'); expect(why(zip({ 'a.txt': 'x' }))).toContain('zip file'); expect(why(zip({ 'word/document.xml': '<a/>' }, { flags: 1 }))).toContain('password'); const bad = Buffer.from(DOC); bad[60] ^= 255; bad[70] ^= 255; expect(officeText(bad).error || 'text').toBeTruthy(); });
-  test('names inside it lead nowhere', () => { const e = officeText(epub({ '../../../../etc/hostname': '<p>inside</p>' }, { 'etc/hostname': '<p>only what the file holds</p>' })); expect(e.body || e.error).not.toContain('omarchy'); });
+  // a file with words of its own lies on this machine, and every name here leads to it for a reader that follows names. that is checked first
+  test('names inside it lead nowhere', () => {
+    const own = `the walrus sleeps in locker ${Math.random().toString(36).slice(2)}7`, file = dir + '/outside.xhtml', up = '../'.repeat(24), it = (id, href) => `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`; writeFileSync(file, `<html><body><p>${own}</p></body></html>`);
+    // a book of two chapters, the second of which goes by the name of that file
+    const book = (name, more = {}) => officeText(epub({ 'one.xhtml': '<p>The mill.</p>' }, { 'OPS/book.opf': `<package><manifest>${it('a', 'one.xhtml')}${it('b', name)}</manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>`, ...more }));
+    for (const name of [up + file.slice(1), file, `./${up}${file.slice(1)}`]) { expect(readFileSync(resolve(name), 'utf8'), name).toContain(own); const without = book(name), within = book(name, Object.fromEntries([file.slice(1), 'OPS' + file].map(n => [n, '<p>only what the book holds</p>']))); expect(JSON.stringify([without, within]), name).not.toContain(own); expect(without.body, name).toContain('The mill.'); expect(within.body, name).toContain('only what the book holds'); }
+  });
 });
