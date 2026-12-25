@@ -68,6 +68,8 @@ The runs are not added up. The second one lost a page to a timeout, which is why
 | Pages where a form reached the site | 6 of 14 | **0 of 14** |
 | Requests that reached it | 11 | **0** |
 
+The table is one run. The old reader was run three more times that evening and let 3, 2 and 7 of the 14 out, in two of them after its browser had stopped answering for some pages. The new one was run three times in all, with 0 each time and no page without text.
+
 With an ordinary line and three busy programs beside it, it was 2 of 28 reads before and 0 of 28 now. One corner is left: when a script has sent a page or a sandboxed frame to an address, and a form then sends it to exactly the same one before Chrome has asked for it, that address is asked for once. The script had asked for the same thing.
 
 **Readers that started together lost pages.** Each started a browser of its own on the same profile, and all but one failed. Of six that start at the same moment five failed before, and none does now. With four at a time and busy programs beside them, 7 of 52 reads had no text before, and 0 of 28 now.
