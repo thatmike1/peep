@@ -30,8 +30,9 @@ peep forget ADDRESS --project NAME         removes a page. --all: the project
 | Call | Network |
 | --- | --- |
 | a read with a project | Like any read. The copy of the last 15 minutes is used, and `--fresh` asks again |
-| `changes` | Asks the site now, with GET. Its first line says so |
-| `changes --offline` | Never |
+| `changes`, and "What changed since my last visit?" in a project | Asks the site once, now, with GET. The answer says so |
+| `changes --offline`, and that question with `--cache only` | Never |
+| `changes`, or anything that needs the copies of a project, when its history can't be opened | Never |
 | `recall`, `cite`, `history`, `forget` | Never. They load no code that could |
 
 When a site gave a page an `ETag` or `Last-Modified`, the next read asks whether that very copy still holds. A 304 costs no page and confirms the old words again. The mark goes only to the same final address, in the same project, asked for in the same way.
@@ -84,6 +85,24 @@ http://127.0.0.1:46521/fees
 + Dogs are free.  (gnqttjgwk9:4)
 
 [not listed: 1 counter or clock went on (“1,391 views”)]
+```
+
+**The same in ordinary words.** From another site of the same kind, with a visitor counter in its header. What belongs to `changes` is asked of `changes`, and the last line says how the question was taken.
+
+```
+$ peep http://127.0.0.1:40193/ "What changed since my last visit?" --project g --max 200
+Allotment rules | Elmhurst Gardens
+http://127.0.0.1:40193/
+[the site was asked now, project g]
+[2 changed, 2 new, 2 gone from version 1, read 2026-12-25 20:38 UTC, to version 2, read 2026-12-25 20:38 UTC]
+
+# Allotment rules
+- Rent for a full plot is £62 a year, due on 1 April.  (xvs95zdqz9:1)
++ Rent for a full plot is £68 a year, due on 1 April.  (zx5hf34ff9:1)
+  numbers: 62 → 68
+
+[PARTIAL: 5 more, --max 800 shows more]
+[taken as a question about your earlier reads of this page in project g. For such words on the page itself: --find "last visit"]
 ```
 
 **The old reference still opens the old words.** Exit 3, because the page no longer has them.
@@ -165,10 +184,35 @@ That adds the tools `recall`, `cite`, `changes` and `history`, and reads are kep
 
 "Not long ago" is a tenth of the time the page was seen unchanged, at least 15 minutes and at most a day. This is a rule of thumb, not something the site promised.
 
+## "What changed since my last visit?"
+
+No page can answer that, only a project that was there. So with a project this question goes to `changes`, on the command line, in code, in Node and over MCP (`read_page`).
+
+- **Your last visit** is the last whole read of the page in this project. If nothing changed since then, the answer begins with `[no change since the last read, …]`, and what it lists after that is older. In JSON that is `changed_since_last_read: false`.
+- **A first visit** has nothing to compare with, says so, and exits with 3.
+- **With `--cache only`** nobody is asked. It shows what the last read had found new, and exits with 3, because what came after that read is not known.
+- **`--max N`** bounds the words of the page, in the text and in the data. `--more`, `--fresh`, `--timeout`, `--lang`, `--browser`, `--wait` and `--scroll` fit as well. `--why`, `--section`, `--follow`, `--keep`, `--feed`, `--as` and the like exit with 64 before anybody is asked.
+- **Without a project**, or in a private read, the page is read as before and the answer is `NOT FOUND`, with the command that compares from now on. Nothing is begun by itself. In JSON the hint stands in `notes`.
+
+The data has `view: "changes"`, `question`, `source`, `history` and an empty `parts` beside the lists of `changes`.
+
+Only the plain question is taken this way, in English and Czech (`src/history/since.js` has the forms). One about a thing ("Has the rent changed since my last visit?"), a version, another visit ("to the dentist"), or with words in quotes stays with the page. In the few pages that hold these very words themselves, `--find "last visit"` looks there.
+
+It can't be asked of several addresses at once in a project (exit 64, nothing is asked), nor of a crawl, which has no project. In other languages, or when the question names a thing, the hint of the reader leads to `changes`.
+
+## When a history can't be opened
+
+It is damaged, belongs to another user, or was written by another version. The file is left as it is. `forget --all` removes a damaged one.
+
+- A read with a question or a view still answers, also with `--fresh` and for several pages. It keeps no copy, and says why nothing was kept.
+- `--cache only`, `--section`, `--from` and `--follow` need the copies of that project, and only its history knows where they are. They exit with 2 and `NO HISTORY`. Nobody is asked, and no copy from the ordinary cache or another project is used instead.
+- `changes` has nothing to compare with, so it exits with 2 before it asks the site.
+
 ## What counts as a change
 
 - The same words again are no new version. The old one is confirmed, and its time moves on.
 - Lines that only moved, counters like "1,204 views" and ages like "3 minutes ago" make a small version. It is counted, not listed.
+- When only such lines are different from the last read, `changes` says that nothing changed since then, and what it lists is an older change.
 - Any other number is news. "40 downloads per day" is a promise and no counter. In a table every number is news.
 - Part of a page never replaces the whole one and never proves that something is gone.
 - A redirect gives one page two addresses. When an address starts to lead elsewhere, that is said and not called a change.
@@ -207,7 +251,7 @@ The code is in [src/history](../src/history): `store.js` is the file and its rul
 ## Check
 
 ```
-bun test test/v2-history.test.js test/v2-history-apart.test.js test/v2-history-wire.test.js test/v2-history-clients.test.js test/v2-history-store.test.js
+bun test test/v2-history.test.js test/v2-history-apart.test.js test/v2-history-wire.test.js test/v2-history-clients.test.js test/v2-history-store.test.js test/v2-history-visit.test.js
 ```
 
 The tests start their own site and use a home of their own. The offline ones run the real command with every way to a network or another program replaced by one that fails and leaves a note.

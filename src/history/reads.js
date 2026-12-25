@@ -3,7 +3,9 @@
 import { read as plainRead, readAll as plainAll, addressOf, copyOf } from '../reader.js';
 import { saved } from '../get.js';
 import { keyed } from '../tell.js';
-import { day, difference, kept, moved, sinceOf, usage } from './look.js';
+import { closed, day, difference, kept, moved, sinceOf, usage } from './look.js';
+import { sinceVisit } from './since.js';
+import { READ, quoted } from '../name.js';
 import { using, spaceOf, pageOf, pageState, keep, seen, failed, dropCopies, BOUNDS, NAME, SPACE, Trouble } from './store.js';
 import { existsSync, readdirSync, rmSync, statSync } from 'fs';
 import { HOME } from '../words.js';
@@ -30,6 +32,17 @@ export function clash(r, priv = {}) {
 // the inner name of the project's place for copies is nobody's business, and an option that names it would not be taken
 function rename(x, space, name) { const text = s => s.replaceAll(`space ${space}`, `project ${name}`).replaceAll(space, name); return typeof x === 'string' ? text(x) : Array.isArray(x) ? x.map(y => rename(y, space, name)) : x && typeof x === 'object' && !Buffer.isBuffer(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => k === 'space' && v === space ? ['project', name] : [k, rename(v, space, name)])) : x; }
 const quietly = x => typeof x === 'string' ? x.replaceAll('--cache no', '--private').replace(/\bcache no\b/g, 'private') : x;
+const quiet = out => ({ ...out, data: out.data.error ? { ...out.data, error: quietly(out.data.error) } : out.data, text: quietly(out.text) });
+// a request without what was left out, so that an option nobody gave is not told as one that does not fit
+const filled = r => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined && v !== null && v !== false));
+
+// a history that cannot be opened. a page can still be read, without any copy and without a trace, and that is what how() asks for. what needs a
+// copy of the project cannot be had: only the history knows where they lie, and the ordinary cache or another project is no place to look instead
+function shut(r, name, e, priv) {
+  const k = r.cache === 'only' ? '--cache only' : ['section', 'from', 'follow'].filter(k => r[k] !== undefined).map(k => '--' + k)[0]; if (!k || r.cache === 'only' && r.fresh) return null;
+  const why = `${e.message}. ${k} needs the copies of the project, and without the history nobody knows which they are. Nothing was asked and no other copy was used`; return closed(name, priv.plainNames ? why.replace(/--([a-z]+)/g, '$1') : why);
+}
+const copyless = ({ fresh, ...r }) => fresh && r.cache ? { ...r, fresh } : { ...r, cache: r.cache || 'no' };
 
 // a copy that lies in the project's place: the site may be asked with it whether it still holds. the history knows which copy belongs to this
 // address, read in this way, and no other is taken
@@ -87,35 +100,72 @@ const bare = ({ project, private: _, ...r }) => r;
 const settle = r => { if (secluded() && r.private === undefined && r.project === undefined) return { ...r, private: true }; return r; };
 const named = (priv, why) => usage(priv.plainNames ? why.replace(/--([a-z]+)/g, '$1') : why);
 
+// ---- "what changed since my last visit?"
+const BOTH = '--fresh fetches again, and --cache only fetches nothing', FITS = ['url', 'question', 'fresh', 'more', 'max', 'cache', 'timeout', ...WAY];
+// in a project that is what changes tells, asked with the options of a question. what is about one place of the page, or about the way an answer
+// is chosen, has no part in it and is turned down before anybody is asked
+function visit({ view, ...r }, project, priv) {
+  const odd = Object.keys(r).find(k => !FITS.includes(k)) || (priv.as ? 'as' : ''), no = why => named(priv, why); if (odd) return no(`what changed since your last visit is told of the whole page, so ${/^[a-z]{1,20}$/i.test(odd) ? '--' + odd : 'one of the options'} does not go with that question`);
+  if (r.fresh && r.cache) return no(BOTH); if (r.cache !== undefined && r.cache !== 'only') return no('--cache is no (read and keep no copy) or only (fetch nothing)'); if (r.cache && r.timeout !== undefined) return no('--timeout is about fetching, and --cache only fetches nothing');
+  for (const k of ['more', 'fresh']) if (k in r && r[k] !== true) return no(`${k} is either true or left out`); if ('max' in r && (!/^\d+$/.test(String(r.max)) || +r.max < 100)) return no('--max needs a number of characters, 100 or more');
+  const { url, question, fresh, more, max, cache, ...how } = r, size = max !== undefined ? { most: +max, further: `--max ${+max * 4} shows more` } : more ? { limit: 48000, further: 'changes ADDRESS --limit 200000 shows more' } : { further: '--more shows more' };
+  return changes(url, { ...how, project, ...(cache ? { offline: true } : {}) }, { ...priv, visit: { question, size } });
+}
+// how the question was taken is said, and so is what cannot be known without asking the site
+function visited(out, question, project, offline, more = {}) {
+  if (out.exit === 64) return out; const { format, status, exit, ...rest } = out.data, last = offline && rest.to ? day(Date.parse(rest.to.last_seen)) : '', doubt = last ? `the site was not asked, so what changed after the last read, ${last}, is not known. This is what that read had found new` : '';
+  const sure = !doubt || exit ? { status, exit } : { status: 'uncertain', exit: 3 }; return { ...out, ...sure, data: { format, ...sure, question, ...more, ...rest, parts: [], notes: [...(rest.notes || []), ...(doubt ? [doubt] : [])] }, text: `${out.text}${doubt ? `\n[UNCERTAIN: ${doubt}]` : ''}${rest.to ? `\n[taken as a question about your earlier reads of this page in project ${project}. For such words on the page itself: --find "last visit"]` : ''}` };
+}
+// without a project nobody knows of an earlier read. that is said with the way to have it from now on, and nothing is begun by itself
+function guide(r, priv, url) {
+  const why = r.private ? 'a private read keeps nothing and sees no project' : priv.cookie ? 'nothing is ever kept of a page read with a login' : priv.file || priv.files ? 'a file is not kept, only pages read by their address are' : 'no project is named, so no earlier read is known here';
+  const what = priv.plainNames ? 'changes(address, { project: NAME }) in code, or the tool changes of an MCP server started with --project NAME' : `${READ} changes ${!url || url.length > 300 ? 'ADDRESS' : quoted(url)} --project NAME`;
+  return { why, how: `to compare from now on: ${what}. It keeps the page on this machine, and the first time there is nothing older to compare with`, ...(r.private || priv.cookie || priv.file || priv.files ? {} : { snapshot: `${priv.plainNames ? 'the view changes' : '--changes'} in place of the question compares with the snapshot that an earlier ${priv.plainNames ? 'one' : '--changes'} left in the cache, if there is one` }) };
+}
+function guided(res, r, priv) {
+  if (r.view || res.status !== 'not_found' || !sinceVisit(r.question)) return res; const g = guide(r, priv, res.data.source?.requested || r.url), end = /\nURL: https?:\/\/[^\n]+$/.exec(res.text)?.[0] || '';
+  return { ...res, data: { ...res.data, notes: [...(res.data.notes || []), ...Object.values(g)] }, text: `NOT FOUND: a page cannot say what changed since your last visit, and ${g.why}.\n[${g.how}]${g.snapshot ? `\n[${g.snapshot}]` : ''}${end}` };
+}
+function guidedAll(out, r, priv) {
+  if (r.view || !out.data.pages || !sinceVisit(r.question)) return out; const g = guide(r, priv), line = `[a page cannot say what changed since your last visit, and ${g.why}. ${g.how[0].toUpperCase() + g.how.slice(1)}. One page at a time]`;
+  for (const p of out.data.pages) if (p.status === 'not_found') p.notes = [...(p.notes || []), ...Object.values(g)]; return { ...out, text: `${out.text}\n${line}`, ...(out.total ? { total: `${out.total}\n${line}` } : {}) };
+}
+
 export async function read(request, priv = {}, again = false) {
-  let r = settle(request); const no = clash(r, priv); if (no) return named(priv, no); if (r.private) { if (priv.file || priv.cookie) return plainRead(bare(r), priv); const { fresh, ...own } = bare(r), out = await plainRead({ ...own, cache: 'no' }, priv); return { ...out, data: out.data.error ? { ...out.data, error: quietly(out.data.error) } : out.data, text: quietly(out.text) }; }
-  if (!r.project) return plainRead('project' in r || 'private' in r ? bare(r) : r, priv);
-  const name = r.project; r = bare(r); if (r.view === 'changes') { const { view, url, cache, fresh, ...rest } = r; return changes(url, { ...rest, project: name, ...(cache === 'only' ? { offline: true } : {}) }, priv); }
+  let r = settle(request); const no = clash(r, priv); if (no) return named(priv, no); if (r.private) { if (priv.file || priv.cookie) return guided(await plainRead(bare(r), priv), r, priv); const { fresh, ...own } = bare(r); return guided(quiet(await plainRead({ ...own, cache: 'no' }, priv)), r, priv); }
+  if (!r.project) return guided(await plainRead('project' in r || 'private' in r ? bare(r) : r, priv), r, priv);
+  const name = r.project; r = filled(bare(r)); if (r.view === 'changes' && !r.question) { const { view, url, cache, fresh, ...rest } = r; if (fresh && cache === 'only') return named(priv, BOTH); return changes(url, { ...rest, project: name, ...(cache === 'only' ? { offline: true } : {}) }, priv); }
+  if (sinceVisit(r.question) && (!r.view || r.view === 'section' && r.section)) return visit(r, name, priv);
   // a history that cannot be opened is no reason not to read. it is read as if in private, and that nothing was kept is said
-  let space; try { space = spaceOf(name, true); } catch (e) { if (!(e instanceof Trouble)) throw e; const res = await plainRead({ ...r, cache: r.cache || 'no' }, priv); return res.exit === 64 ? res : stamped(res, { project: name, kept: false, why: e.message }); }
+  let space; try { space = spaceOf(name, true); } catch (e) { if (!(e instanceof Trouble)) throw e; const no = shut(r, name, e, priv); if (no) return no; const res = await plainRead(copyless(r), priv); return res.exit === 64 ? res : stamped(res, { project: name, kept: false, why: e.message }); }
   const had = r.cache === 'only' || r.follow || r.section || r.from ? null : holding(name, space, r), res = await plainRead({ ...r, space }, { ...priv, ...(had ? { kept: had } : {}) });
   // the project was taken away, and the place for its copies with it, while the page was being written there. that is no fault of the page
   if (!again && res.exit === 2 && /^the reader itself failed/.test(res.data.error || '') && !sameProject(name, space)) return read(request, priv, true);
   return rename(stamped(res, await remember(name, space, r, res)), space, name);
 }
 export async function readAll(urls, request, priv = {}) {
-  const r = settle(request), no = clash(r, { ...priv, file: priv.files }); if (no) return named(priv, no); if (r.private) return priv.files ? plainAll(urls, bare(r), priv) : plainAll(urls, { ...bare(r), cache: 'no' }, priv); if (!r.project) return plainAll(urls, 'project' in r || 'private' in r ? bare(r) : r, priv);
-  const name = r.project, own = bare(r); let space; try { space = spaceOf(name, true); } catch (e) { if (!(e instanceof Trouble)) throw e; const res = await plainAll(urls, { ...own, cache: own.cache || 'no' }, priv); return res.exit === 64 ? res : { ...res, data: { ...res.data, history: { project: name, kept: false, why: e.message } }, text: `${res.text}\n[project ${name}: nothing kept, ${e.message}]` }; } const { each } = priv;
+  const r = settle(request), no = clash(r, { ...priv, file: priv.files }); if (no) return named(priv, no); if (r.private) { if (priv.files) return guidedAll(await plainAll(urls, bare(r), priv), r, priv); const { fresh, ...own } = bare(r); return guidedAll(quiet(await plainAll(urls, { ...own, cache: 'no' }, priv)), r, priv); } if (!r.project) return guidedAll(await plainAll(urls, 'project' in r || 'private' in r ? bare(r) : r, priv), r, priv);
+  if (!r.view && sinceVisit(r.question)) return usage(`what changed since your last visit is told of one page at a time: ${priv.plainNames ? 'ask it of one address, or use changes' : `${READ} changes ADDRESS --project ${NAME.test(r.project) ? r.project : 'NAME'}`}. Nothing was asked or kept`);
+  const name = r.project, own = bare(r); let space; try { space = spaceOf(name, true); } catch (e) { if (!(e instanceof Trouble)) throw e; const no = shut(own, name, e, priv); if (no) return no; const res = await plainAll(urls, copyless(own), priv); return res.exit === 64 ? res : { ...res, data: { ...res.data, history: { project: name, kept: false, why: e.message } }, text: `${res.text}\n[project ${name}: nothing kept, ${e.message}]` }; } const { each } = priv;
   const out = await plainAll(urls, { ...own, space }, { ...priv, ...(each ? { each: (o, at) => each(rename(o, space, name), at) } : {}) }); if (!out.data.pages) return rename(out, space, name);
   const notes = []; for (const p of out.data.pages) { const note = await remember(name, space, own, { exit: p.exit, data: p }); if (note) p.history = note; notes.push(note); }
   const n = notes.filter(k => k?.kept).length, lost = notes.map((k, i) => k && !k.kept ? `${i + 1} ${k.why}` : '').filter(Boolean), said = `[project ${name}: ${n} of ${notes.length} pages kept${lost.length ? `, not ${lost.slice(0, 5).join(', ')}` : ''}]`; return rename({ ...out, data: { ...out.data, history: { project: name, kept: n, of: notes.length } }, text: `${out.text}\n${said}`, ...(out.total ? { total: `${out.total}\n${said}` } : {}) }, space, name);
 }
 
 // the site is asked now, unless offline says not to. what it says is kept, and compared with what it said before
-export async function changes(url, given = {}, priv = {}) {
-  const { project, offline, since, limit, ...r } = given, how = wayOf(r); if (typeof url !== 'string' || !url.trim()) return usage('changes needs an address'); let to; try { to = addressOf(url.trim()).url; } catch (e) { return usage(e.message); }
-  if (offline) return secluded() ? usage(clash({ project: 'x' })) : kept(to, { project, since, limit, how }); if (project === undefined) return usage('which project? Name it with project, on the command line --project NAME or WEB_READER_PROJECT');
+export async function changes(url, given = {}, priv_ = {}) {
+  const { project, offline, since, limit, ...rest } = given, r = filled(rest), how = wayOf(r), { visit: asked, ...priv } = priv_; if (typeof url !== 'string' || !url.trim()) return usage('changes needs an address'); let to; try { to = addressOf(url.trim()).url; } catch (e) { return usage(e.message); }
+  const LATER = asked ? 'changes ADDRESS --offline' : '--offline', own = (out, more) => ending(asked ? visited(out, asked.question, project, !!offline, more) : out, priv);
+  if (offline) return secluded() ? usage(clash({ project: 'x' })) : own(kept(to, { project, since, limit, how, ...asked?.size })); if (project === undefined) return usage('which project? Name it with project, on the command line --project NAME or WEB_READER_PROJECT');
   const odd = Object.keys(r).find(k => ![...WAY, 'timeout'].includes(k)), at = sinceOf(since); if (odd) return usage(`${/^[a-z]{1,20}$/i.test(odd) ? odd : 'one option'} does not go with changes`); if (!at) return usage('since takes a day like 2026-12-24, a time like 2026-12-24T10:00, or the number of a version'); if (limit !== undefined && (!/^\d+$/.test(String(limit)) || +limit < 200)) return usage('the limit of changes is a number of characters, 200 or more');
-  const request = { url: to, view: 'text', fresh: true, ...r }, no = clash({ ...request, project }, priv); if (no) return named(priv, no); const before = (() => { try { return using(project, {}, h => { const p = pageOf(h, to, how), s = p && pageState(h, p); return p && { ...p, last: (s.whole || s.newest).last }; }); } catch { return null; } })();
-  const res = await read({ ...request, project }, priv), base = { project, offline: false, view: 'changes', url: to }; if (res.exit === 64) return res; const k = res.data.history;
-  if (res.exit === 2 || !k?.kept) { const why = res.exit === 2 ? res.data.error || res.text : `it was read, and not kept: ${k?.why || 'no reason given'}`, data = { ...base, ...(res.data.source ? { source: res.data.source } : {}), error: why, ...(k?.last_read ? { last_read: k.last_read } : {}) }; return { exit: 2, status: 'no_page', data: { format: 'web-reader/1', status: 'no_page', exit: 2, ...data }, text: `NO PAGE: ${why}\n[nothing new is known, so nothing was compared${k?.last_read ? `. Project ${project} has the page as read ${day(Date.parse(k.last_read))}. --offline compares what is kept` : ''}]` }; }
-  const said = res.debug?.steps?.some(s => /says that nothing has changed/.test(s)), old = res.data.source.from_copy, head = `[the site was asked now${old ? ' and gave no newer page' : said ? ', and says that nothing has changed' : ''}, project ${project}]\n`;
-  const out = using(project, {}, h => { const page = pageOf(h, to, how); if (!k.whole) return { exit: 3, status: 'partial', data: { format: 'web-reader/1', status: 'partial', exit: 3, ...base, from: null, to: null, changed: [], added: [], removed: [], notes: [k.why_not_whole] }, text: `${page.title.replace(/^(?=\[)/, '\\')}\n${page.url}\n${head}[PARTIAL: not compared. What was read now is not the whole page: ${k.why_not_whole}. --offline compares the whole reads before it]` };
-    return moved(h, to, how, page, difference(h, page, { since: at, asked: true, head, before: before?.id === page.id ? before.last : 0, ...(limit ? { limit: +limit } : {}) })); });
-  if (priv.plainNames) out.text = out.text.replace(/--(offline|limit)\b/g, '$1'); return { ...out, debug: res.debug, data: { ...out.data, revalidated: said ? 'not_modified' : 'read_again' } };
+  const request = { url: to, view: 'text', fresh: true, ...r }, no = clash({ ...request, project }, priv); if (no) return named(priv, no); let before; try { before = using(project, {}, h => { const p = pageOf(h, to, how), s = p && pageState(h, p); return p && { ...p, last: (s.whole || s.newest).last }; }); } catch (e) { if (!(e instanceof Trouble)) throw e; return own(closed(project, `${e.message}. There is nothing to compare with, so the site was not asked`)); }
+  const res = await read({ ...request, project }, priv), base = { project, offline: false, view: 'changes', url: to }; if (res.exit === 64) return res; const k = res.data.history, about = { ...(res.data.source ? { source: res.data.source } : {}), ...(k ? { history: k } : {}) };
+  if (res.exit === 2 || !k?.kept) { const why = res.exit === 2 ? res.data.error || res.text : `it was read, and not kept: ${k?.why || 'no reason given'}`, data = { ...base, ...(res.data.source ? { source: res.data.source } : {}), error: why, ...(k?.last_read ? { last_read: k.last_read } : {}) }; return own({ exit: 2, status: 'no_page', data: { format: 'web-reader/1', status: 'no_page', exit: 2, ...data }, text: `NO PAGE: ${why}\n[nothing new is known, so nothing was compared${k?.last_read ? `. Project ${project} has the page as read ${day(Date.parse(k.last_read))}. ${LATER} compares what is kept` : ''}]` }, about); }
+  const same_ = res.debug?.steps?.some(s => /says that nothing has changed/.test(s)), old = res.data.source.from_copy, head = `[the site was asked now${old ? ' and gave no newer page' : same_ ? ', and says that nothing has changed' : ''}, project ${project}]\n`;
+  let out; try { out = using(project, {}, h => { const page = pageOf(h, to, how); if (!page) return null; if (!k.whole) return { exit: 3, status: 'partial', data: { format: 'web-reader/1', status: 'partial', exit: 3, ...base, from: null, to: null, changed: [], added: [], removed: [], notes: [k.why_not_whole] }, text: `${page.title.replace(/^(?=\[)/, '\\')}\n${page.url}\n${head}[PARTIAL: not compared. What was read now is not the whole page: ${k.why_not_whole}. ${LATER} compares the whole reads before it]` };
+    return moved(h, to, how, page, difference(h, page, { since: at, asked: true, head, before: before?.id === page.id ? before.last : 0, ...(limit ? { limit: +limit } : {}), ...asked?.size })); }); } catch (e) { if (!(e instanceof Trouble)) throw e; return own(closed(project, e.message), about); }
+  if (!out) return own(closed(project, `the page was read, and somebody removed it from project ${project} meanwhile`), about); if (out.exit === 64) return ending(out, priv);
+  return own({ ...out, debug: res.debug, data: { ...out.data, revalidated: same_ ? 'not_modified' : 'read_again' } }, about);
 }
+// code and tools have no dashes before their options. only the reader's own lines are written so, and never a word of the page
+const ending = (out, priv) => priv.plainNames ? { ...out, text: out.text.replace(/^(?:\[|NO (?:PAGE|HISTORY)|NOT FOUND).*$/gm, l => l.replace(/--(offline|limit|max|more|find)\b/g, '$1')) } : out;
