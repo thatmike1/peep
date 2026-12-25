@@ -13,7 +13,7 @@ import { between, fromTo, ordered, partFor } from './order.js';
 import { casesOf, inCase, besides, onDay, onDate, sinceVersion, forFree } from './cases.js';
 import { offered, priceless, PRICE } from './offers.js';
 import { elsewhere, strangers } from './namesake.js';
-import { clauses, traits, usage, spelled, sinceRead, ideas, code, suits, leadsOn, linkTo } from './facets.js';
+import { clauses, traits, usage, spelled, sinceRead, views, ideas, code, suits, leadsOn, linkTo } from './facets.js';
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
@@ -213,6 +213,7 @@ function trusted(doc, text, second, any) {
 }
 // one thing people ask of a whole page: its ideas, its example code, where it leads, what it costs
 function aspect(doc, c) {
+  if (c.what === 'views') { const t = tour(doc, c.text, 'whole'); return { ...t, state: 'partial', doubts: ['this is what each of them wrote, who agrees with whom is not worked out', ...t.doubts] }; }
   if (c.what === 'whole') return tour(doc, c.text, 'whole'); const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), none = { text: c.text, state: 'none', doubts: [], gaps: [], tail: '', g: made(ix, c.text, { at: [], lines: new Map(), sure: false }).g };
   if (c.what === 'not' || c.what === 'who') { const p = suits(ix, c.what === 'not'); if (p) return made(ix, c.text, p); return c.what === 'who' && !c.alone ? tour(doc, c.text, 'whole') : { ...none, label: c.what === 'who' ? 'whom it is for' : 'when not to use it' }; }
   if (c.what === 'links') { const L = leadsOn(ix, doc); if (!L.length) return none; const p = made(ix, c.text, { at: L.map(l => l.at), lines: new Map(L.map(l => [l.at, ''])), sure: true }); return { ...p, listed: true, tail: `\n\nLinks: ${L.map(l => `${guard(l.t)} ${guard(l.u)}`).join(' · ')}` }; }
@@ -235,6 +236,7 @@ function reply(doc, question, o = {}, heard = null) {
   // no page knows when somebody was here last. the copy that was kept then does
   if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
+  if (texts.every(views)) { const by = new Set(doc.blocks.map(b => b.by).filter(b => b?.author)); if (by.size > 2 && new Set([...by].map(b => b.author)).size > 1) return told(compose(doc, question, { ...o, cut: [{ text: question, what: 'views' }] })); }
   let first = null; const several = apart(doc, question, () => first ||= (heard || (x => careful(doc, question, x)))({})); if (several) return told(compose(doc, question, { ...o, cut: several.map(c => c.what ? c : { ...c, second: opinionOf(checked(doc, [c.text], x => careful(doc, c.text, x))({}), 0, 1) }) }));
   if (texts.length > 1 && formed(doc, question)?.plans) return told(compose(doc, question, { ...o, cut: [{ text: question }] }));
   const { max, ...rest } = o, ask = checked(doc, texts, heard || (x => careful(doc, question, x))), slow = ask(rest), said = () => max ? ask(o) : slow, deep = slow.exit === 0 && !slow.units.some(u => u.passages.some(p => p.lines.some(l => l.role === 'answer' && l.id !== undefined)));
