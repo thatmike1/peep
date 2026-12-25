@@ -33,6 +33,20 @@ The rules about addresses are in [safe.js](../src/safe.js).
 
 No option, argument or MCP call changes any of this.
 
+**Cookies stay within one visit.** Three cases, and each has a test ([v2-safety-visit.test.js](../test/v2-safety-visit.test.js)):
+
+| Request | Cookies on it |
+| --- | --- |
+| The reader's own, without the browser | None, on the way through a redirect either |
+| What a page in the browser asks for | Those that its site or its script set since the page was opened. They go to that site only |
+| A read with `--login` | Those in the caller's file, to that origin and those paths. It is never opened in the browser |
+
+The second row is on purpose. Some pages load their text only for whoever has the cookie that came with the page. Each visit has a browser context of its own, so the next one starts with none, and so does one that runs at the same moment. The user's own browser is never touched.
+
+**A login is only brought where one was asked for.** After a 401 or a login form a call with `--login` may ask that address again, with the caller's cookies. After 402, 403, 429, 451 or a bot check it may not, and neither may any other call after any of them.
+
+**Chrome's own folders lie beside its profile.** A profile of its own is not enough on Linux: Chrome keeps crash reports in the user's settings folder, the script that starts it makes a `mimeapps.list`, and on some systems that script reads switches from `chrome-flags.conf` there, which are meant for the user's own browser. So `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` point into `chrome/user` in the reader's home. Only the fonts are linked from the user's. Two limits: macOS has no such setting and wasn't checked, and a Chrome that can only be started through a version manager like mise may no longer be found, because that looks for its programs in the same folders. `WEB_READER_CHROME` can then name the program itself.
+
 **The page is asked for once.** The browser goes on from the reply that the plain request got in the same read. That reply hangs on the page object of that read, so two reads of one address never share it, a stopped read leaves it to nobody, and one with a login never keeps it.
 
 **One browser serves everybody.** Programs that need it at the same moment take turns at a lock of the system, so one starts it and the others wait for that one. A browser that answers late is not ended while others may be reading in it. Before anything is ended or connected to, its process has to name this very profile and its port has to know the name of this very browser.
@@ -68,7 +82,17 @@ The runs are not added up. The second one lost a page to a timeout, which is why
 | Pages where a form reached the site | 6 of 14 | **0 of 14** |
 | Requests that reached it | 11 | **0** |
 
-The table is one run. The old reader was run three more times that evening and let 3, 2 and 7 of the 14 out, in two of them after its browser had stopped answering for some pages. The new one was run three times in all, with 0 each time and no page without text.
+The table is one run. The old reader was run three more times that evening and let 3, 2 and 7 of the 14 out, in two of them after its browser had stopped answering for some pages. The new one was run three times then, with 0 each time and no page without text.
+
+**Text was lost later all the same.** An independent check of `3bc0ff990` ran this test 13 times. No form got out in any of them. In two of them pages had no text: 11 of 14 in one, and a single page in the other, which "timed out". The test didn't say why, so three things changed:
+
+* The 11 pages fit a fault in the relay, not in the reader. When the browser is started again, the relay read the port that the old one had left behind and talked to nobody, and every later page failed within a second. That happens each time when the browser is ended on purpose, and without the relay the next page is read. The relay now drops the old note.
+* A page that was open had 4 seconds to hand over its text, however much of the visit was left. When that one answer is held up for 6.5 seconds, the page is lost each time before the change and read each time after it. Now it gets the time that is left. Whether this is what happened to the single page can't be told any more, because four different waits ended in the same words.
+* Each of these waits now has words of its own, and the test prints for every page without text what the reader said, how long it took, what was asked for and whether the browser was still the same.
+
+**It still happens that a page has no text, when something ends the browser.** The slow-line test then ran 10 times on the changed reader. 9 runs lost nothing. In one, four pages were lost because the browser went away under them. The same happened once without the relay, to four pages in the run over http, and by then the reader noted how its browser ends: by itself, with SIGKILL, while the program that owns it was still there. That is no crash. The reader sends it only 1.5 seconds after it was told to end the browser, and nobody had told it. The system had stopped nothing for want of memory either. Who sent it isn't known. Many programs ran on that machine at the time. Such a page is told as "the browser on this machine was closed meanwhile", exit 2, it is not tried again by itself, and the next call starts another browser. `chrome.end` in the reader's home says how the last one ended.
+
+No form reached the site in any of these runs, the ones with lost pages included.
 
 With an ordinary line and three busy programs beside it, it was 2 of 28 reads before and 0 of 28 now. One corner is left: when a script has sent a page or a sandboxed frame to an address, and a form then sends it to exactly the same one before Chrome has asked for it, that address is asked for once. The script had asked for the same thing.
 
@@ -115,10 +139,11 @@ From this folder, with Chromium and openssl installed. The first takes about fiv
 bun test test/v2-safety-browser.test.js
 bun test test/v2-safety.test.js
 bun test test/v2-safety-start.test.js
+bun test test/v2-safety-visit.test.js
 bun test test/v2-safety-home.test.js
 ```
 
-The first opens every page that tries something, over http and https, and expects an empty list for each. It then opens the pages with forms and frames once more through the slow line. The last two need no browser: a stand-in shows who starts and ends one, and homes that can't be written to are made for the test.
+The first opens every page that tries something, over http and https, and expects an empty list for each. It then opens the pages with forms and frames once more through the slow line. The one about the visit looks at cookies, logins, the user's folders and a browser without time. The ones about the start and the home need no browser: a stand-in shows who starts and ends one, and homes that can't be written to are made for the test.
 
 **Can these checks fail?** The same recorder counted 39 events with the frozen reader. Two copies were also broken on purpose and given eight of the pages:
 

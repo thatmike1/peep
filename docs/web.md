@@ -14,6 +14,8 @@ A copy is reused for 15 minutes. `--fresh` asks again. The plain request may tak
 
 When a page comes back empty without its script, or has a frame of its own site and doesn't fully answer, peep opens it in the Chrome or Chromium of your machine: headless, with its sandbox, without your profile.
 
+Every page starts without cookies. What the site or its script sets while the page is open goes back to that site, as in any browser, since some pages load their text only then. It ends with that page, and no later read has it.
+
 | Option | What it does |
 | --- | --- |
 | `--browser never` | Only what the server sends |
@@ -32,6 +34,8 @@ What stays out, and is told:
 - **Closed shadow roots**, and text that needs a click.
 - **Pictures, films and web fonts** aren't loaded.
 
+On Linux this Chrome also has folders of its own for settings and caches, next to its profile. So it leaves nothing in yours, and it ignores what you may have set in `chrome-flags.conf`. Your fonts still work. On macOS this is not done, and what Chrome leaves there was not checked.
+
 The browser closes itself after ten idle minutes, `peep --stop` closes it now. It doesn't run as root, as in many containers. Use an ordinary user there. If the system gives it no sandbox, it isn't started.
 
 ## Addresses that do something
@@ -42,11 +46,11 @@ An address that says so by itself, like `/item/12/delete`, isn't asked for, exit
 
 ## When a site says no
 
-A refusal (401, 402, 403, 451), a login page, a rate limit (429) or a bot check ends the read with exit 2 and the reason. **Stop there.** peep has no second identity, no proxy and no way around a CAPTCHA, on purpose, and no option asks again.
+A refusal (401, 402, 403, 451), a login page, a rate limit (429) or a bot check ends the read with exit 2 and the reason. **Stop there.** peep has no second identity, no proxy and no way around a CAPTCHA, on purpose, and no option gets around it. If the page asked for a login (401 or a login form), `--login` may ask it again with cookies of yours. After 402, 403, 429, 451 or a bot check it doesn't ask either.
 
 | The site said | Not asked again |
 | --- | --- |
-| 401, 402, 403, 451 or a login | That address, for 15 minutes. Leave its other pages alone yourself |
+| 401, 402, 403, 451 or a login | That address, for 15 minutes. After a 401 or a login form, only `--login` asks. Leave its other pages alone yourself |
 | 429 or a bot check | The whole host, for 15 minutes or as long as `Retry-After` says |
 | 503 with `Retry-After` | The whole host until then |
 | 503 without it | Lists and crawls, for 15 minutes |
@@ -80,7 +84,7 @@ peep https://example.com/account/usage "How much is left?" --login ~/site-login.
 { "origin": "https://example.com", "paths": ["/account/"], "expires": "2027-01-15T12:00:00Z", "cookies": { "NAME": "VALUE" } }
 ```
 
-The cookies go to that exact host and those paths, for 31 days at most. The page isn't kept and isn't opened in the browser. It is printed, though, so whoever ran the command sees it. Delete the file afterwards, and sign out at the site to end the session.
+The cookies go to that exact host and those paths, for 31 days at most. They go with that one call and no other. The page isn't kept and isn't opened in the browser. It is printed, though, so whoever ran the command sees it. Delete the file afterwards, and sign out at the site to end the session.
 
 ## Find an address
 
