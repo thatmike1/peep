@@ -76,3 +76,13 @@ test('that something can be had somewhere is no stock', () => {
   expect(ask('Lumen', p('The source code is publicly available on our own server.', 'Paid help costs €90 an hour.', 'Lumen draws maps.'), 'Is it in stock?').exit).not.toBe(0);
   expect(ask('Two guides', p('Version 2.0 builds on version 1.0 and adds nine rules.', 'It is used all over the world.', 'Read it before you begin.'), 'What changed between 1.0 and 2.0?').exit).not.toBe(1);
 });
+test('a source is named and not quoted as an answer', () => {
+  const hill = p('Mount Tarn is 812 metres high.', 'A cable car goes up from the village.') + `<h2>References</h2>${ul('↑ Nadia Bell: The glacier on Mount Tarn is lost. Retrieved 4 May 2019.', '↑ Ivo Marsh: Walks around Tarn, p. 41.')}`;
+  says(ask('Mount Tarn', hill, 'Is the glacier on Mount Tarn lost?'), 3, 'list of sources'); says(ask('Mount Tarn', hill, 'How high is Mount Tarn?'), 0, '812 metres');
+  // a page called reference is no list of them
+  says(ask('Reference', p('Set mode="?" to be asked each time.', 'Set mode="*" to use all of it.'), 'What does mode="*" do?'), 0, 'use all of it');
+});
+test('a line about something else that is available does not push the search aside', () => {
+  const town = ['Tickets for the tram are sold at the yellow machines at every stop.', 'Taxis are available at the north gate.', ...Array.from({ length: 40 }, (_, i) => `House number ${i + 1} was built by a merchant in the old style.`)]; const r = ask('Old town', p(...town), 'Where can I buy tickets for the tram?'); expect(r.text).toContain('yellow machines');
+  expect(ask('Old town', p(...town), 'Can I buy tickets for the tram at the airport?').text).toContain('yellow machines');
+});
