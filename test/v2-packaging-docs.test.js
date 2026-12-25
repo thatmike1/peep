@@ -1,0 +1,47 @@
+// the guides that go with the source: what they show is what the command prints, what they name is there, and no link leads nowhere. everything
+// is asked of the invented pages in examples/, and nothing leaves this machine
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { dirname, join, relative } from 'path';
+setDefaultTimeout(60e3);
+const ROOT = join(import.meta.dir, '..'), text = f => readFileSync(join(ROOT, f), 'utf8'), GUIDES = ['README.md', 'SKILL.md', 'MCP.md', 'LICENSES.md', 'NOTICE.md', ...readdirSync(join(ROOT, 'docs')).map(f => 'docs/' + f), ...['packaging', 'safety', 'extraction', 'history'].map(f => `design-v2/${f}.md`)]; let home, serve, at;
+const run = async args => { const c = Bun.spawn([process.execPath, 'peep.js', ...args], { cwd: ROOT, env: { HOME: home, PATH: '/usr/bin', WEB_READER_CHROME: '/nowhere' }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out, err }; };
+beforeAll(async () => { home = mkdtempSync(tmpdir() + '/peep-pd-'); serve = Bun.spawn([process.execPath, 'examples/serve.js', '0'], { cwd: ROOT, env: { HOME: home, PATH: '/usr/bin' }, stdout: 'pipe', stderr: 'inherit' }); const r = serve.stdout.getReader(); at = new TextDecoder().decode((await r.read()).value).trim(); });
+afterAll(async () => { serve?.kill(); await serve?.exited; rmSync(home, { recursive: true, force: true }); });
+const blocks = (f, kind = '[a-z]*') => [...text(f).matchAll(new RegExp('^```(' + kind + ')\\n([^]*?)^```$', 'gm'))].map(m => ({ kind: m[1], body: m[2].trimEnd() }));
+const split = line => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
+
+describe('what the guides show', () => {
+  test('the first steps of the README, in their order', async () => {
+    const B = blocks('README.md').map(b => b.body), S = B.flatMap(b => b.split('\n')).filter(l => l.startsWith('bun peep.js --file ')), want = [[0, 'A tent costs 9 euros'], [0, '2twef:4  # Camping'], [0, 'On holiday weekends every pitch costs 4 euros more']]; expect(S.length).toBe(want.length);
+    for (const [i, line] of S.entries()) { const r = await run(split(line).slice(2)); expect([line, r.exit, r.err, r.out.includes(want[i][1])]).toEqual([line, want[i][0], '', true]); if (i !== 1) expect(B.some(b => r.out.trimEnd().endsWith(b))).toBe(true); }
+  });
+  test('every call that is shown with its answer', async () => {
+    let n = 0; const EXIT = [[/canoe cost for a day/, 3]]; for (const f of GUIDES) for (const { body } of blocks(f)) { const [call, ...rest] = body.split('\n'); if (!/^\$ (?:peep|bun peep\.js) --file examples\//.test(call)) continue; n++; const r = await run(split(call.replace(/^\$ (?:peep|bun peep\.js) /, ''))); expect([f, call, r.exit, r.out.includes(rest.join('\n'))]).toEqual([f, call, EXIT.find(([re]) => re.test(call))?.[1] ?? 0, true]); }
+    expect(n).toBeGreaterThanOrEqual(3);
+  });
+  test('the object of --json and of the import', async () => {
+    const shown = JSON.parse(blocks('docs/code.md', 'json')[0].body), clean = o => JSON.parse(JSON.stringify(o).replaceAll(/127\.0\.0\.1:\d+/g, 'HOST').replaceAll(/"(?:[a-z\d]{5})(:\d+)?"/g, '"ID$1"')), r = await run([at, shown.question, '--json']); expect(r.exit).toBe(0); expect(clean(JSON.parse(r.out))).toMatchObject(clean(shown));
+    const c = Bun.spawnSync([process.execPath, '-e', `const { read } = await import('./api.js'); const r = await read(${JSON.stringify(at)}, ${JSON.stringify(shown.question)}); console.log(JSON.stringify(r));`], { cwd: ROOT, env: { HOME: home, PATH: '/usr/bin' } }); const d = JSON.parse(c.stdout.toString()); expect([d.status, d.text.includes('A tent costs 9 euros')]).toEqual(['answered', true]);
+  });
+  test('the project commands', async () => {
+    const P = ['--project', 'camp'], a = await run([at, 'How much does a tent cost?', ...P]), id = /cite (\S+)\]/.exec(a.out)?.[1]; expect([a.exit, !!id]).toEqual([0, true]); serve.kill(); await serve.exited;
+    const r = await run(['recall', 'sauna open', ...P]), c = await run(['cite', id, ...P]), gone = await run([at.replace('fees', 'rules'), 'Until when?']); expect([r.exit, r.out.includes('The sauna is open on Fridays'), c.exit, c.out.includes('> A tent costs 9 euros'), gone.exit]).toEqual([0, true, 0, true, 2]);
+  });
+});
+
+describe('what the guides name', () => {
+  // as GitHub makes it of a heading
+  const slug = h => h.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'), bare = s => s.replace(/^```[^]*?^```$/gm, ''), places = f => new Set([...bare(text(f)).matchAll(/^#{1,6} (.+)$/gm)].map(m => slug(m[1])));
+  test('every link leads to a file and a heading that go with them', () => {
+    const MAY = /^(?:(?:README|SKILL|MCP|LICENSES|NOTICE)\.md|LICENSE|(?:docs|examples|src|test|licenses)(?:\/|$)|design-v2\/(?:packaging|safety|extraction|history)\.md|(?:peep|pack|read|search|mcp|api)\.js|node\.mjs)/, bad = [];
+    for (const f of GUIDES) for (const [, to] of bare(text(f)).replace(/`[^`\n]*`/g, '').matchAll(/\]\(([^)\s]+)\)/g)) { if (/^https?:/.test(to)) continue; const [path, place] = to.split('#'), file = path ? relative(ROOT, join(ROOT, dirname(f), path)) : f; if (!MAY.test(file) || !existsSync(join(ROOT, file)) || place && !places(file).has(place)) bad.push(`${f}: ${to}`); }
+    expect(bad).toEqual([]);
+  });
+  test('every option is one that the help knows', async () => {
+    const { HELP, TOPICS } = await import('../src/help.js'), help = [HELP, ...Object.values(TOPICS), (await run(['search', '--help'])).out, (await run(['mcp', '--help'])).out, 'bun pack.js --to --commit --test  bun build --compile  licenses --suffix-list --version --help'].join('\n'), known = new Set([...help.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map(m => m[0])), bad = [];
+    for (const f of ['README.md', 'SKILL.md', 'MCP.md', 'design-v2/packaging.md', ...GUIDES.filter(f => f.startsWith('docs/'))]) for (const [, o] of text(f).replace(/^.*(?:claude|codex|curl|Inspector|MCPorter).*$/gm, '').matchAll(/(?<![\w-])(--[a-z][a-z-]*)/g)) if (!known.has(o)) bad.push(`${f}: ${o}`); expect(bad).toEqual([]);
+  });
+  test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
+});

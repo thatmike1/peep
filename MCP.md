@@ -12,7 +12,9 @@ That prints the entry for a client, with the full path of the program on this ma
 { "mcpServers": { "peep": { "command": "/home/you/.local/bin/peep", "args": ["mcp"] } } }
 ```
 
-Use the path that `peep mcp --help` prints, because many clients start programs with another `PATH` than your shell has. If peep was installed as `peep-reader`, the path says so. In a checkout without the program, the command is `bun` with `["/full/path/to/mcp.js"]`.
+Use the path that `peep mcp --help` prints, because many clients start programs with another `PATH` than your shell has. If peep was installed as `peep-reader`, the path says so.
+
+**In a checkout without the program**, the command is `bun` with `["/full/path/to/peep/mcp.js"]`, and `bun mcp.js --help` prints it with your path.
 
 | Client | Command |
 | --- | --- |
@@ -44,7 +46,16 @@ With all of them, a refusal is noted for 15 minutes without any page text, so th
 { "url": "https://docs.example.com/fees", "view": "section", "section": "k3f9z:4" }
 ```
 
-`read_pages` takes up to 10 addresses, `follow_link` opens a link by its ID, `crawl_site` [reads one site](#read-one-site), and `check` says what this machine can read. No tool searches the web, takes a login, reads a file or runs a command.
+| Tool | What it does |
+| --- | --- |
+| `read_page` | One page: a question, or a `view`, `find`, `section`, `field`, `meta` or `rows`. Also takes `browser`, `wait`, `scroll`, `lang`, `timeout`, `max`, `why`, `feed`, `ocr`, `fresh` and `private` |
+| `read_pages` | The same question or view for up to 10 addresses, each with a status of its own |
+| `follow_link` | A link of a page that was read before, by its ID, within the same site |
+| `crawl_site` | [One site, page after page](#read-one-site), or with `map` a list of its addresses |
+| `check` | What this machine can read |
+| `recall`, `cite`, `changes`, `history` | Only with `--project`. They find, quote and compare [what the project has kept](docs/privacy.md#projects). Only `changes` asks a site |
+
+No tool searches the web, takes a login, reads a file, writes one or runs a command.
 
 ## What a read can do
 
@@ -65,8 +76,8 @@ Every result has a `status` in `structuredContent`, and the printed text with th
 | `usage`, with `isError` | The call was wrong, or the address was turned down | Read `error` |
 | none | The server didn’t answer | It didn’t start, or the client stopped waiting |
 
-* **`answered`** can still be wrong or incomplete, so [check it against the page](README.md#check-an-answer-against-the-page).
-* **`usage`** for an address means that it was turned down before anything was requested: a local one, one with a parameter such as `api_key` or `invite`, or a link in `follow_link` that may change something. An address with a `door_code` that you give yourself is still sent, and the value stands in the structured reply.
+* **`answered`** can still be wrong or incomplete, so [check it against the page](docs/answers.md#known-misses).
+* **`usage`** for an address means that it was turned down before anything was requested: a local one, one with a parameter such as `api_key` or `invite`, or a link in `follow_link` that may change something. This goes by known names, so a secret under another name is sent.
 * **`no_page`** also stands for an address that says it changes something, such as `/item/12/delete`. That one isn’t requested. Otherwise it can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes, or longer if the site asked for it. It would still ask for another page there, so don’t try one.
 * **No `status`** means you don’t have the reader’s result. The page may already have been requested if the client only stopped waiting.
 
@@ -74,11 +85,11 @@ Every result has a `status` in `structuredContent`, and the printed text with th
 
 **If the page couldn’t load its own data**, `status` is `partial` and `notes` has the reason, such as “(/prices answered 403)”. The part itself is `not_found`. A second call for the `text` view doesn’t bring that data.
 
-**After a 429 or a bot check**, other pages of that host end with `no_page` and “was not asked” for 15 minutes, or longer if the site asked for it, and [the site gets no request](README.md#when-a-site-asks-for-a-pause). `error` then has the time. The same goes for a 503 that names one. Don’t let a client retry in a loop.
+**After a 429 or a bot check**, other pages of that host end with `no_page` and “was not asked” for 15 minutes, or longer if the site asked for it, and [the site gets no request](docs/web.md#when-a-site-says-no). `error` then has the time. The same goes for a 503 that names one. Don’t let a client retry in a loop.
 
 ## Cancelling a call
 
-A call can end early in different ways, and only some of them stop the reading. We tried each while the first of several pages of one site was loading:
+A call can end early in different ways, and only some of them stop the reading. Each was tried while the first of several pages of one site was loading:
 
 | What happened | Reply | Pages still waiting |
 | --- | --- | --- |
@@ -89,11 +100,11 @@ A call can end early in different ways, and only some of them stop the reading. 
 
 The page that was loading had already been asked for in all four. With addresses on several sites, up to four pages can be loading at once, one from each site. So no reply doesn’t mean that nothing was requested. After a cancel the server goes on with other calls.
 
-We sent these messages with a test client of our own. With MCP Inspector and MCPorter we stopped `read_pages` from outside, while the first of three pages was loading. Ctrl-C also ended the reader. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came.
+These messages came from a test client. With MCP Inspector and MCPorter, `read_pages` was stopped from outside while the first of three pages was loading. Ctrl-C also ended the reader. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](docs/reading.md#compare-several-pages) and keeps what came.
 
 ## Read one site
 
-`crawl_site` reads one site page after page, by [the same rules as the command line](README.md#look-through-one-site). **Stay with it, and don’t let an agent run it unattended.** It can ask for an address that does something. Use `read_pages` if you know the addresses.
+`crawl_site` reads one site page after page, by [the same rules as the command line](docs/reading.md#one-site). **Stay with it, and don’t let an agent run it unattended.** It can ask for an address that does something. Use `read_pages` if you know the addresses.
 
 ```json
 { "url": "https://docs.example.com/auth/", "question": "How long is a token valid?", "include": ["/auth/"], "pages": 10, "first": true }
@@ -118,15 +129,15 @@ We sent these messages with a test client of our own. With MCP Inspector and MCP
 
 ## Follow the progress
 
-If your client sends a `progressToken` with `read_pages` or `crawl_site`, the server reports after each page how many are done, such as “2 of 4 pages done”. For `crawl_site` the total isn’t known. No address is named. **The pages themselves come together in one result at the end**, and that is on purpose. A progress message is a status line for a person. A client can drop it or write it to a log, so it is no place for text from a page. A program that needs each page as soon as it is ready can use [`--stream`](README.md#read-several-pages) or [`stream` and `crawlPages`](README.md#import-it-in-bun).
+If your client sends a `progressToken` with `read_pages` or `crawl_site`, the server reports after each page how many are done, such as “2 of 4 pages done”. For `crawl_site` the total isn’t known. No address is named. **The pages themselves come together in one result at the end**, and that is on purpose. A progress message is a status line for a person. A client can drop it or write it to a log, so it is no place for text from a page. A program that needs each page as soon as it is ready can use [`--stream`](docs/reading.md#compare-several-pages) or [`stream` and `crawlPages`](docs/code.md#bun).
 
-## What we tried
+## What was tried
 
 All on 25 December 2026, on Linux, with invented pages on the same machine and no other network.
 
 | Client | With | Result |
 | --- | --- | --- |
-| Our own test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](test/v2-packaging-built.test.js) |
+| A test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](test/v2-packaging-built.test.js) |
 | Claude Code 2.1.355, new and empty profile | The standalone program | `claude mcp add` and `claude mcp list`, which starts the server and reported it connected. No model was asked, so whether one picks the tools well is not shown here |
 | Codex 0.179.0, new and empty profile | The standalone program | `codex mcp add` wrote the entry. Codex doesn’t start a server for that, so nothing more is shown |
 | [MCP Inspector 2.20.0](https://github.com/modelcontextprotocol/inspector) and [MCPorter 0.18.0](https://github.com/steipete/mcporter) | An earlier version in a checkout, with Bun | Tools, questions, links, several pages and broken setups. Not repeated with the standalone program |
@@ -135,4 +146,4 @@ All on 25 December 2026, on Linux, with invented pages on the same machine and n
 * **Keep `"imports": []` in the file for MCPorter**, or it also looks up servers of other programs and can start them. Its JSON is only the data part of a reply, so ask for `--output json` and read `status`.
 * **Not tried**: public pages through a client, macOS, Windows, desktop apps, and sessions with many calls.
 
-Their licenses are in [the dependency list](LICENSES.md#supplied-separately).
+Their licenses are in [the dependency list](LICENSES.md#programs-that-peep-starts-or-needs).

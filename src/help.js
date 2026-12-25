@@ -46,7 +46,7 @@ export const TOPICS = {
   save       --out, screenshots, PDF         login    a page behind your login
   search     find addresses: another command, never used by this one
   import     from code in Bun                node     from code in Node
-  mcp        for MCP clients                 settings environment, word table
+  mcp        for MCP clients                 settings environment
 {+}  install    a place in your PATH, updates, removal, skill, licenses`,
   trust: `When to rely on an answer, in this order:
 
@@ -617,15 +617,10 @@ meant to be there. None go with --login, and pictures not with --file.`,
   WEB_READER_CHROME        the browser for pages that are built by a script
   WEB_READER_PROJECT       keep every read in this project (--help history)
   WEB_READER_PRIVATE=1     keep no copy of any page, and use no project
-  WEB_READER_NO_MODEL=1    do without the word table
-  WEB_READER_MODEL         path of the word table
 
   {read} --check             what this installation can read (--json too)
   --debug                  each step and how an answer was chosen, bytes and
                            limits with it, on standard error
-
-{+}The word table is an extra file that none of this needs or fetches.
-{-}The word table is not needed and never fetched by itself: bun src/setup.js
 
 The headless browser closes itself after 10 idle minutes, --stop does it now.
 A refusal, login or bot check is final and not tried another way.`,

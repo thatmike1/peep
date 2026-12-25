@@ -1,0 +1,77 @@
+# From code
+
+## What `--json` holds
+
+One object for every question and view. This is the first example of the README, with the times left out:
+
+```json
+{
+  "format": "web-reader/1", "status": "answered", "exit": 0,
+  "source": { "final": "http://127.0.0.1:8321/fees.html", "title": "Fees and times | Lake camp", "type": "html", "http": 200, "from_copy": false, "copy": "3523r" },
+  "question": "How much does a tent cost?", "notes": [],
+  "parts": [{
+    "question": "How much does a tent cost?", "state": "answered", "missing": [],
+    "passages": [{
+      "id": "3523r:4", "path": ["Fees and times", "Camping"], "address": "http://127.0.0.1:8321/fees.html#camping",
+      "lines": [{ "id": "3523r:4", "from": "text", "role": "answer", "text": "A tent costs 9 euros per night. A camper van costs 21 euros per night." }]
+    }]
+  }]
+}
+```
+
+| `status` | Exit |
+| --- | --- |
+| `answered`, or `ok` for a view | 0 |
+| `partial`, `uncertain` | 3 |
+| `not_found` | 1 |
+| `no_page` | 2 |
+| `usage` | 64 |
+| `mixed`, for several pages that differ | 3 |
+
+**Go by the `state` of a part, not by the `role` of a line.** `answer` marks the closest line, also in a part that isn't answered. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `peep --help json` and `peep --help evidence` list all fields.
+
+The format still has its old name, `web-reader/1`, so that programs that read it go on working.
+
+## Bun
+
+In a checkout, without anything to install:
+
+```js
+import { read, readAll, stream, crawl, map, recall, cite } from './api.js';
+
+const r = await read('https://www.iana.org/help/example-domains', 'Are example domains available for registration or transfer?');
+if (r.status === 'answered') console.log(r.text);
+
+await read('https://example.com', { view: 'outline' });
+await read('https://example.com', { question: 'What is this domain for?', max: 500, timeout: 20 });
+await read('https://example.com/fees', { question: 'What does a tent cost?', project: 'camp' });
+
+for await (const p of stream(['https://a.example/x', 'https://b.example/y'], 'What does it cost?')) console.log(p.n, p.status);
+```
+
+The options are those of the command line without the dashes. The result is the object of `--json`, with the printed form in `text`. A page that can't be read gives `no_page` and a wrong call gives `usage`. **Neither throws.**
+
+The last argument is about the call: `{ signal, onPage }`. An aborted signal stops it, and no further page is asked for. A page that was loading has already been asked for.
+
+## Node
+
+[node.mjs](../node.mjs) offers the same calls to Node 18 or newer. It starts a program for each call: `peep` if that lies beside it, or Bun in a checkout. It opens no port and installs nothing.
+
+```js
+import { read, ReaderError } from './node.mjs';
+
+try {
+  const r = await read('https://example.com', 'What is this domain for?', { signal: AbortSignal.timeout(20000) });
+  console.log(r.status, r.text);
+} catch (e) {
+  if (e instanceof ReaderError) console.error(e.code);   // NO_BUN, NO_PEEP, CANCELLED, USAGE, FAILED
+}
+```
+
+`WEB_READER_PEEP` or `{ peep }` names the program, `WEB_READER_BUN` or `{ bun }` names Bun. It was tried with Node 22, 24 and 26, not with 18 and 20.
+
+Files on this machine, `--login`, `--list`, `--checkpoint`, `--resume` and the options that write a file belong to the command line alone.
+
+## MCP
+
+[MCP.md](../MCP.md) has the setup, the tools and the statuses.

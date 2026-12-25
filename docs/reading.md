@@ -1,0 +1,144 @@
+# Read the page itself
+
+Leave out the question and choose one view. `peep` stands for the installed command. In a checkout, `bun peep.js` does the same. Every view takes `--json`. The full list of options is in `peep --help topics`.
+
+## Views
+
+| Option | What it prints |
+| --- | --- |
+| `--text`, `--markdown` | The main part of the page. Markdown keeps headings, lists, tables, code and link addresses |
+| `--rest` | What those two leave out: menus, forms, footers, hidden text |
+| `--outline` | Headings with IDs and sizes |
+| `--find "words"` | Every place with these words, with its ID |
+| `--section ID` | What stands around an ID. A question may follow |
+| `--links`, `--media` | Links, or pictures and films with their descriptions. Nothing is fetched |
+| `--meta`, `--records` | Author, dates and structured data, or table rows as `column: value` |
+| `--cards`, `--form`, `--thread` | Repeated boxes, form fields, comments with their authors |
+| `--fields`, `--field PATH` | For JSON: all fields, or the values of one |
+| `--source`, `--cleaned` | The markup as text. Nothing in it is run |
+| `--regions` | What was kept, cut or hidden, with word counts |
+
+Exit 0 means that the view is whole, not that you have seen the whole page. The last line of `--text` counts what was left out.
+
+`--limit N` stops after N characters with exit 3, and the last line gives the `--from` that goes on. Views stop by themselves at 6,000 characters (`--find`), 12,000 (lists and data) or 20,000 (markup).
+
+**Hidden text.** Text that a tag or the page's own `<style>` hides is left out of `--text` and printed by `--rest` with the reason. An answer that rests on it ends with exit 3. Separate stylesheets aren't loaded, so what only they hide counts as ordinary text. `--why` says when there was one.
+
+## Part of a page
+
+```sh
+peep URL --keep "#fees" "How much is a canoe?"
+peep URL --keep main --remove ".ad, aside" --text
+```
+
+Both take CSS selectors, on HTML pages. When nothing matches `--keep`, nothing is read and you get exit 1. Headings above the part you keep are left out, so check what a price belongs to.
+
+An address with a `#place` is answered from that place first. An answer from elsewhere on the page ends with exit 3 and says so.
+
+## Links
+
+```sh
+peep URL --links
+peep URL --follow k3f9z:L5 "What does it cost?"
+```
+
+`--follow` opens a link by its ID and stays within the site. A link marked `[other site]` is only read when you give its address yourself. Links that say they change something, like "Place order" or `/logout`, aren't opened, exit 64. That goes by known words, so look at a link before you follow it.
+
+`--feed` reads the feed that a page names in its markup. If there are several, it lists them, and `--feed=2` or `--feed=news` picks one. `--api=wordpress` reads one WordPress post from the site's own data, with its exact dates.
+
+## Rows, cards, forms, comments
+
+```sh
+peep URL --records
+peep URL --cards
+peep URL --rows ".card" --col "name=h3" --col "price=.price" --col "page=a@href"
+peep URL --form
+peep URL --thread
+peep URL --cards --as csv --out cards.csv
+```
+
+These go by tags, not by meaning. Check the first rows against the page. An empty cell is `(empty)` and moves nothing. `--form` never prints what is typed in, hidden fields or where the form goes. Import CSV cells as text: the page wrote them, and one that begins with `=` would run as a formula.
+
+This is what the table in [examples/fees.html](../examples/fees.html) gives:
+
+```
+$ peep --file examples/fees.html --records
+# Boats
+2twef:9  Boat: Canoe | One hour: 8 | One day: 30
+2twef:10  Boat: Rowing boat | One hour: 10 | One day: 38
+```
+
+## JSON
+
+An address, a file or standard input can hold JSON, or one JSON value a line. [examples/plans.json](../examples/plans.json) holds four plans:
+
+```
+$ peep --file examples/plans.json --field "plans[].price"
+plans[0].price: 7.50
+plans[1].price: null
+plans[2].price: ""
+[left out in 1 of 4 places: plans[3].price]
+```
+
+Values print as they stand, so `7.50` stays `7.50`, and null, an empty text and a missing field stay apart. `--fields` lists the paths. With `--json`, a number that would be rounded has its digits in `raw`. For JSON inside an HTML page, use `--meta`.
+
+## A file on this machine
+
+```sh
+peep --file page.html "What does it cost?"
+curl -s https://example.com/data.json | peep --file - --fields
+```
+
+Nothing is fetched, no script is run and nothing is kept. Files can have up to 25 MB. Only the command line reads files, not the imports and not the MCP server. The printed view has the full path of the file in its second line, so take it out before you share it.
+
+## Compare several pages
+
+```sh
+peep https://a.example/x https://b.example/y "What does it cost?"
+peep --list pages.txt "What does it cost?" --stream
+```
+
+Up to 10 addresses in the call, up to 50 in a list, one a line. Each page is judged by itself, under a line with its own exit code. **peep doesn't compare the answers for you.** Read them side by side, and check that both speak of the same thing, period and currency.
+
+| Exit of the whole call | Meaning |
+| --- | --- |
+| 0 | Every page answered |
+| 1 | Every page was read, and none answered |
+| 2 | No page could be read |
+| 3 | Any mix. Look at the code of each page |
+
+One page of a site is asked at a time, and four sites at once. When a site asks to slow down, its other pages in the call are left out. `--checkpoint FILE` lets a long list go on after an interruption without asking for a page twice.
+
+## What changed
+
+```sh
+peep URL --changes                      # against the last time you asked this
+peep changes URL --project camp         # against what a project has kept
+```
+
+Both ask the site now. The first `--changes` has nothing to compare yet and ends with exit 3. Menus, forms and hidden text aren't compared, and a page that came only in part is never taken for a change. The second one also tells counters and moved lines from news. [Examples](../design-v2/history.md#examples).
+
+## One site
+
+When you know the site but not the page:
+
+```sh
+peep --map https://docs.example.com/
+peep --crawl https://docs.example.com/auth/ "How long is a token valid?" --include "/auth/" --pages 10
+```
+
+`--map` lists addresses, from links and sitemaps. `--crawl` reads one page after another, a second apart, and prints each as it is done. It keeps to `robots.txt` and to one scheme, host and port, runs no script, and ends when the site refuses.
+
+**Stay with it, and don't let it run unattended.** Links that say they change something are left out and counted, but an address such as `/x7?u=1` says nothing about itself, and a site can act on it.
+
+Exit 0 with a question means that at least one page answers, not that all were read. If pages give different answers, you get exit 3 and a line that names both. Different advice in other words can still pass without one. Ctrl-C stops in order, and `--resume ID` goes on.
+
+## Save it
+
+```sh
+peep URL "question" --out answer.txt
+peep URL --markdown --out page.md
+peep URL --screenshot top.png            # also --full-page and --pdf, with Chrome
+```
+
+These make one new file that only you can read, and never replace one. After exit 1 or 2 there is no file. Screenshots lack web fonts, and pictures too unless you add `--pictures`.

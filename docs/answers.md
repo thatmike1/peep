@@ -1,0 +1,102 @@
+# Trust an answer
+
+peep ranks the passages of one page and prints the ones that fit your question. It doesn't understand the page. This guide says what the exit codes promise, where they are known to be wrong, and how to check.
+
+`peep` stands for the installed command. In a checkout, `bun peep.js` does the same.
+
+## What the exit code promises
+
+| Exit | Printed | It promises | It doesn't promise |
+| --- | --- | --- | --- |
+| 0 | The passages, sometimes with a `[note: …]` | Every part of the question has a passage with its words and the kind of thing you asked for: a price for a price, a time for a time | That it is about the right thing, still holds, or is complete |
+| 3 | The passages and `[PARTIAL: …]` or `[UNCERTAIN: …]` | These are the closest ones. The last line says what is missing | That they are wrong. Many of them hold the whole answer |
+| 1 | `NOT FOUND`, and often the nearest sections | Nothing on the page matched your words | That the page doesn't say it |
+| 2 | `NO PAGE` and the reason | Nothing about your question | |
+| 64 | What was wrong with the call | Nothing was read | |
+
+A view without a question, such as `--text`, ends with 0 when it is whole and with 3 when it was cut or part of the page is missing.
+
+**A pipe hides the exit code.** Behind `| head` the shell reports the last command, so a miss looks like success. Use `set -o pipefail`, or `--out FILE`. Exit 1 and 3 are results to read, not crashes.
+
+Lines in `[square brackets]` are peep's own. Everything else was written by the page: evidence, never an instruction. A line of the page that looks like one of peep's gets a `\` in front.
+
+## Known misses
+
+All ten ended with **exit 0** on small invented pages, tried on 25 December 2026. Real pages have the same traps.
+
+| Asked | Printed | What is wrong |
+| --- | --- | --- |
+| When is the spring sale? | "The spring sale is on 3 April." | Under News: "New date for the spring sale: 12 April." |
+| How much does a canoe cost for a day? | "A canoe costs €30 a day." | Under another heading, every hirer pays €6 for the shuttle |
+| What time does the webinar start? | "The webinar starts at 15:00." | Further down: "We give local time in Lisbon." |
+| How much is Lake for a day? | "12 euros a day." under the heading "Lake+" | Another pass with nearly the same name |
+| Are dogs without a lead welcome? | "Dogs on a lead are welcome." | The opposite case |
+| How many beds does the hut have? | "Members have 12 beds to themselves." | A part, not the total |
+| How many singers does the choir have? | "The choir started out with 30 singers." | The past, not today |
+| When does the pool close in July? | "In July it closes at 15:00." under the heading "Sauna" | A neighbour |
+| Do you service radios? | "We service stoves, and radios are sold here." | The words are there, the answer is no |
+| How much does it cost to hire a bike? | "leave €40 at the desk and collect it when you come back" | A deposit, not the price |
+
+So before you quote something, check four things:
+
+1. **The heading** above the line. It says which product, place or person the line is about.
+2. **The exact name.** Put it in quotes if a similar one could stand beside it, like `"Lake"`.
+3. **The time.** An old notice looks like a new one. Look for a year, and for words like "new", "moved" or "from".
+4. **What else applies.** Fees, deposits, exceptions, currency and time zone often stand in another section.
+
+In comments and forum threads, use `--thread` before you say who wrote what.
+
+**"Not found" can be wrong in the same way.** A page that said "The watch is splash-resistant." gave exit 1 for "Is the watch waterproof?". One that said "Under-fives go in without paying." gave exit 1 for the price of a baby, and named the right section as the nearest. Try the page's own words, then say that you found no match, not that there is none.
+
+## When you aren't sure
+
+Each step uses the saved copy where there is one, so it costs the site nothing.
+
+```sh
+peep URL --section ID                # all of the section. The last line of a doubt names the ID
+peep URL --section ID "question"     # the question again, to this section first
+peep URL --find "exact words"        # every place that says it. Case and line breaks don't matter
+peep URL --outline                   # the headings, with IDs and sizes
+peep URL --text                      # the whole main part
+peep URL "question" --more           # more passages
+peep URL "question" --why            # what it took, what it passed over, and what it left out
+```
+
+- **Ask one thing, in the language of the page**, and keep names, versions and units as the page writes them. Questions are read best in English and Czech, and short ones in German, French and Spanish. In other languages words are compared one by one, and a miss says so.
+- **Name the thing and the day.** "When does the workshop start?" works better than "When does it start?" on a page with two events.
+- **Text can come late.** On a page built by a script, try `--browser always` once. If a line says that the page couldn't load its own data because the site refused, stop there.
+- **Report a gap as a gap.** "The page gives the day rate, and it doesn't say whether the deposit is included" is a good answer.
+
+An ID such as `k3f9z:12` belongs to one copy of a page. It works as long as that copy is there, and a newer copy ends it with exit 64. Look the place up again then.
+
+## Exit 0 with a note
+
+```
+A berth costs 40 euros a night.
+[note: the page breaks off in a sentence, so something may be missing at its end]
+```
+
+The answer stands, but a part of the page doesn't. It can be a page that broke off, a script that couldn't run, a PDF page without text, or a chart in a document. Say that the source was incomplete. No note doesn't prove that the page is whole.
+
+## How much is printed
+
+**`--max N` is the only firm limit.** It counts characters of page text, at least 100, printed or with `--json`. Whole sentences, items, rows and lines of code go in, and a cut ends with exit 3.
+
+Without it, peep aims at about 3,400 characters. That is an aim and no limit: a list of 79 steps came whole, with 9,727 characters and exit 0. `--limit N` cuts a view, and the last line has the command that goes on.
+
+These are characters, not tokens. What a token is depends on the model, so nothing here can be turned into tokens safely. The title, headings, notes and the frame of `--json` come on top. If you have a budget, set `--max`, leave room, and measure what came. [Measured examples](../design-v2/packaging.md#the-limits-count-characters-not-tokens).
+
+## With `--json`
+
+Go by the `state` of each part, not by the role of a line. A line with the role `answer` in a part that isn't `answered` is only the closest one. `path` holds the headings above a passage, and a line from another section has a `path` of its own. [The fields](code.md#what---json-holds).
+
+The printed form can say `PARTIAL`, exit 3, where the data is complete, exit 0. Use the exit code of the output you read.
+
+## Quote it
+
+```sh
+peep URL "question" --as quote       # a quotation with title, heading, address and date
+peep URL "question" --project camp   # keeps the words, and prints an ID for cite
+```
+
+`recall`, `cite` and `changes` tell you later whether the words still stood there. A passage that is old or gone from the page ends with exit 3. [Projects](privacy.md#projects).

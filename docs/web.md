@@ -1,0 +1,97 @@
+# Get the page
+
+What happens between an address and the text, and what to do when it doesn't come.
+
+## How a page is fetched
+
+peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. If you trust that address, give it in a call of its own.
+
+A copy is reused for 15 minutes. `--fresh` asks again. The plain request may take 10 seconds, and `--timeout SECONDS` sets one limit for the whole call, 300 at most.
+
+**The site** is the registered domain with its subdomains, by a bundled copy of the [Public Suffix List](https://publicsuffix.org/list/). It can't tell apart two accounts on one host. A public name that leads to a private address is refused. An address on your own network that you type yourself is read, and [the MCP server](../MCP.md#options) needs `--allow-local` for that.
+
+## Pages that are built by a script
+
+When a page comes back empty without its script, or has a frame of its own site and doesn't fully answer, peep opens it in the Chrome or Chromium of your machine: headless, with its sandbox, without your profile.
+
+| Option | What it does |
+| --- | --- |
+| `--browser never` | Only what the server sends |
+| `--browser always` | The page as a visitor sees it |
+| `--wait "SELECTOR"` | Until that element is there. Name one that comes with the answer |
+| `--wait ready`, `--wait 3s` | Until nothing loads any more, or that long |
+| `--scroll N` | Down N screens first, for lists that load on the way |
+| `--lang cs,en` | The languages to ask for |
+
+**If you expect an answer and get "not found", try `--browser always` once.** A page with a little text of its own doesn't look empty, so peep may not have opened Chrome by itself. For a long list, try `--scroll 20`.
+
+What stays out, and is told:
+
+- **Pages that load their text by POST or over a socket**, such as many GraphQL apps, live chats and dashboards. peep sends neither, and no option changes that. You get exit 2 or 3 and the reason, never "not found".
+- **Frames of other sites.** They are named. Read one with its own address.
+- **Closed shadow roots**, and text that needs a click.
+- **Pictures, films and web fonts** aren't loaded.
+
+The browser closes itself after ten idle minutes, `peep --stop` closes it now. It doesn't run as root, as in many containers. Use an ordinary user there. If the system gives it no sandbox, it isn't started.
+
+## Addresses that do something
+
+**A site can act on a plain GET, and nobody can tell that from outside.** `/x7?u=1` may unsubscribe somebody. So give peep addresses that are meant for reading, and look at a link from a page before you open it. Leave alone what confirms, orders, cancels, unsubscribes or signs in.
+
+An address that says so by itself, like `/item/12/delete`, isn't asked for, exit 2. A followed link of that kind is exit 64. No option turns that off. [What is and isn't caught](../design-v2/safety.md).
+
+## When a site says no
+
+A refusal (401, 402, 403, 451), a login page, a rate limit (429) or a bot check ends the read with exit 2 and the reason. **Stop there.** peep has no second identity, no proxy and no way around a CAPTCHA, on purpose, and no option asks again.
+
+| The site said | Not asked again |
+| --- | --- |
+| 401, 402, 403, 451 or a login | That address, for 15 minutes. Leave its other pages alone yourself |
+| 429 or a bot check | The whole host, for 15 minutes or as long as `Retry-After` says |
+| 503 with `Retry-After` | The whole host until then |
+| 503 without it | Lists and crawls, for 15 minutes |
+
+A day is the most it waits. That holds for every way in: `--fresh`, `--private`, another project, the imports and MCP. A copy you already have can still be read.
+
+404, 500, timeouts and a missing helper aren't kept, so you can try those again.
+
+## What to use instead
+
+peep is one way to read, and some pages need another:
+
+| When | Try |
+| --- | --- |
+| The site refuses, or wants a login you don't have | Another public source: the official docs, the feed, the repository, an API the site offers |
+| The text sits behind a POST or a socket | The site's own API or export, if it has one |
+| Something has to be clicked, typed or sent | A browser tool, with the person who asked |
+| You don't know the address | Your agent's own search, or `peep search` |
+| You need the meaning of a picture | A model that can see it |
+
+## A page behind your own login
+
+Command line only, one HTTPS address at a time. **Write the file yourself and don't paste cookies into a chat.**
+
+```sh
+(umask 077; set -C; : > ~/site-login.json)      # then fill it in with your editor
+peep https://example.com/account/usage "How much is left?" --login ~/site-login.json
+```
+
+```json
+{ "origin": "https://example.com", "paths": ["/account/"], "expires": "2027-01-15T12:00:00Z", "cookies": { "NAME": "VALUE" } }
+```
+
+The cookies go to that exact host and those paths, for 31 days at most. The page isn't kept and isn't opened in the browser. It is printed, though, so whoever ran the command sees it. Delete the file afterwards, and sign out at the site to end the session.
+
+## Find an address
+
+Reading never searches. A second command does:
+
+```sh
+peep search "sqlite join limit"                    # sends these words to DuckDuckGo, once
+peep search --in links.md "join"                   # looks in a list of yours, sends nothing
+peep search --in https://example.com/feed "join"   # one request to that site, without the words
+```
+
+It prints titles, addresses and the text beside them, and opens none. A snippet is no evidence, so read the page before you cite it.
+
+**Don't rely on the web search.** It reads DuckDuckGo's HTML page, which is no API, and can be refused or break at any time. When it is refused, it rests for 15 minutes and asks nobody else. If your agent has a search of its own, use that one.

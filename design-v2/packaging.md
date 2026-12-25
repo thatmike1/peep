@@ -4,7 +4,7 @@
 
 ## The limits first
 
-- **It exists only as a file somebody hands you.** There is no public address to get it from, and nothing is signed. Compare its digest with the one you were told.
+- **You build it yourself.** There is no download, no package and no signature. [Why not yet](#before-anybody-else-gets-it).
 - **Linux on x86_64 with glibc only.** Not macOS, not Windows, not ARM, not Alpine.
 - **No new processor is needed.** It answered a question on an emulated one from 2008 without AVX, slowly.
 - **164 MB**, because Bun is inside. An installed update keeps the version before, so that is twice as much.
@@ -12,15 +12,17 @@
 
 ## Get it running
 
+In a checkout of this repository, with [Bun](https://bun.sh/docs/installation) 1.5.0 and git:
+
 ```sh
-/path/to/peep install
+bun pack.js --to ../peep-build && ../peep-build/peep install
 ```
 
-That copies the program to `~/.local/share/peep/program`, starts the copy once to see that it runs there, and puts a link to it into `~/.local/bin`. Without `install` it works from wherever it lies.
+`install` copies the program to `~/.local/share/peep/program`, starts the copy once to see that it runs there, and puts a link to it into `~/.local/bin`. Without `install` it works from wherever it lies.
 
 | Call | What it does |
 | --- | --- |
-| `peep install --dry-run` | Says what it would do |
+| `peep install --dry-run` | Says what it would do. In the example above that is `../peep-build/peep install --dry-run` |
 | `peep install --to DIR --name NAME` | Another folder, another name |
 | The same `install` from a newer program | Updates. It switches in one step, and running calls go on with the version they started with |
 | `peep install --back` | The version before again. Once more undoes that |
@@ -135,7 +137,6 @@ NO PAGE: copies and refusals are kept in /home/you/.cache/web-reader, and nothin
 | Odd character sets | `iconv` | Read as Western European |
 | Import from code in Node | [node.mjs](../node.mjs) beside the program. It starts the program for each call, so it needs no Bun | |
 | Import from code in Bun | Only a checkout, `api.js` | |
-| Word table | Only a checkout can make one. Not needed | |
 
 `peep --check` looks for all of these and tells them apart from the Bun inside.
 
@@ -166,8 +167,6 @@ So a caller with a budget sets `--max`, leaves room for what comes on top, and m
 
 ## Build it
 
-In a checkout, with Bun 1.5.0 and git:
-
 ```sh
 bun pack.js --to FOLDER
 ```
@@ -175,7 +174,6 @@ bun pack.js --to FOLDER
 It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](../test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `NOTICES.txt`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
 
 **The same commit and the same Bun give the same bytes.** Two builds in different folders, with different homes and temporary folders, had the same digest. The path of whoever built it is not in the file. Another version of Bun gives other bytes, and the recipe says so.
-
 
 ## How it works inside
 
@@ -198,17 +196,17 @@ The second needs no built program. The browser part needs Chrome, and the bare r
 
 ## Before anybody else gets it
 
-The build says at its end what is missing, and writes it into `build.json` under `lacks`. As long as that isn't empty, **don't pass the program on**.
+**Building one for yourself is fine. Don't pass the finished program on yet.** The build says at its end what is missing, and writes it into `build.json` under `lacks`.
 
-- **peep has no license.** Put one into `LICENSE`. Until then nobody else may copy, change or pass on the code or the program.
-- **The license file of Bun 1.5.0 isn't here**, only its address. Put the file of exactly that version into `licenses/bun-1.5.0.md`. It names LGPL-2 for JavaScriptCore and WebKit, which are linked into the program. That license lets people change those parts and link the program again, so read what Bun's file asks for. This is a reading, not legal advice.
-- **The program must not go into git.** It has 164 MB. Nothing built belongs in a repository, and the digest of a build that was handed out belongs beside it.
-- **The build names a commit.** Build what you hand out from a commit that the other person can see.
+What is there: the [license of peep](../LICENSE), Apache-2.0, and [the license file of exactly Bun 1.5.0](../licenses/bun-1.5.0.md). Both are the published texts, known by their digest, so a changed text or a placeholder doesn't pass for one of them. `peep licenses` and `NOTICES.txt` hold them.
 
-Then `peep licenses` and `NOTICES.txt` hold both texts, without a change to the code.
+What is open:
 
-Still open after that: a place to get it, a signature, and builds for other systems.
+- **The license texts of what is linked into Bun.** Bun's file lists the parts and their terms, and doesn't hold the texts.
+- **What LGPL-2 asks for.** JavaScriptCore and WebKit are linked into the program. Whoever hands it out has to make it possible to change them and link the program again. Bun's file describes how Bun itself is built with a changed WebKit. Whether pointing there is enough for a program made with `bun build --compile` hasn't been settled. This is a reading, not legal advice.
 
-## In a repository of its own
+[Where the texts come from, and how the check is opened](../LICENSES.md#in-the-standalone-program).
 
-The folder needs nothing around it. `bun pack.js`, `install`, the notices, the guides and the packaging tests work the same when it is the root of a repository, and a test builds the program from one.
+Then three more things: a place to get it, a signature, and builds for other systems. A built program has 164 MB and belongs in no repository. Build what you hand out from a commit that the other person can see.
+
+None of this touches the source, which holds no Bun.
