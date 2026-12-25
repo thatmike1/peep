@@ -1,0 +1,3 @@
+Why did my glaze crawl? Notes from the Emberlane studio
+# Why did my glaze crawl? > What we no longer believe
+An older version of these notes said that firing slowly prevents crawling. We tested it in spring 2025 with 48 tiles, half of them fired slowly. Fourteen of the slow ones crawled, and thirteen of the fast ones. The speed of the firing makes no difference that we can see.

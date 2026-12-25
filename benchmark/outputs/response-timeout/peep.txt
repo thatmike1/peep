@@ -1,0 +1,9 @@
+All settings | Gatewren documentation
+# Timeouts
+Setting | Default | Meaning
+timeout.response | 60s | Time until an upstream server sends its first byte. Clients get a 504 when it runs out.
+timeout.read | 60s | Longest pause between two pieces of a response.
+# What changed in 2.4
+- The default of timeout.response went from 30s to 60s.
+- limit.body was called max_body. The old name still works and prints a warning.
+- New: log.hide_address and cache.ignore_query.

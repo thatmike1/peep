@@ -1,0 +1,49 @@
+## Changelog
+
+Larkspool is a job queue in one file. Dates are the day of the release.
+
+- Workers can be given a name, which shows in `larkspool ps`.
+- The dashboard shows how long the oldest job has been waiting.
+- Fixed: a job with an empty payload was retried for ever.
+
+## 5.1.1 (12 September 2026)
+
+- Fixed: TOML files with a byte order mark could not be read.
+
+## 5.1.0 (30 August 2026)
+
+- New command `larkspool drain` finishes running jobs and takes no new ones.
+- Queues can have a limit of jobs per minute.
+
+## 5.0.0 (2 June 2026)
+
+This release breaks things. Read the [guide for moving to 5](/docs/five) before you update.
+
+- Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a `larkspool.ini`.
+- Removed: the `--daemon` option. Use your system's service manager.
+- Changed: a failed job is retried 5 times in place of 3.
+- Changed: the default port of the dashboard is 7420.
+
+## 4.8.0 (17 February 2026)
+
+- New command `larkspool migrate-config` turns an INI file into TOML and leaves the old file where it is.
+- Jobs can carry tags.
+
+## 4.6.0 (9 October 2025)
+
+- TOML configuration files. INI files still work but are deprecated and print a warning at the start.
+- The dashboard has a dark theme.
+
+## 4.5.2 (1 August 2025)
+
+- Fixed: comments at the end of a line in INI files were taken as part of the value.
+
+## 4.5.0 (20 June 2025)
+
+- Jobs can be delayed by a number of seconds.
+- Payloads may be up to 4 MB large.
+
+## 4.0.0 (11 January 2025)
+
+- New file format. Queues of version 3 are converted at the first start.
+- Removed: support for storing queues on network drives.

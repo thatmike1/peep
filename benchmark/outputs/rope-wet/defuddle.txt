@@ -1,0 +1,34 @@
+The Halden is a three-strand rope for mooring small boats. The tables hold for new ropes. Knots, sharp edges and sunlight make every rope weaker.
+
+## Halden Classic (polyamide)
+
+Breaking load in kilonewtons
+
+| Diameter | Dry | Wet | Spliced, dry | Weight per 100 m |
+| --- | --- | --- | --- | --- |
+| 8 mm | 13.2 | 11.4 | 11.9 | 4.0 kg |
+| 10 mm | 20.4 | 17.6 | 18.4 | 6.2 kg |
+| 12 mm | 29.4 | 25.3 | 26.5 | 8.9 kg |
+| 14 mm | 40.2 | 34.6 | 36.2 | 12.2 kg |
+| 16 mm | 51.9 | 44.6 | 46.7 | 15.8 kg |
+
+Wet values were measured after 24 hours in fresh water.
+
+## Halden Dry (polyester)
+
+Breaking load in kilonewtons
+
+| Diameter | Dry | Wet | Spliced, dry | Weight per 100 m |
+| --- | --- | --- | --- | --- |
+| 8 mm | 10.1 | 10.1 | 9.1 | 4.8 kg |
+| 10 mm | 15.7 | 15.7 | 14.1 | 7.6 kg |
+| 12 mm | 22.3 | 22.3 | 20.1 | 11.0 kg |
+| 14 mm | 31.4 | 31.4 | 28.3 | 14.8 kg |
+
+## Working load
+
+Never load a rope up to its breaking load. For mooring, divide the breaking load by 5. If people stand under the load, these ropes must not be used at all.
+
+## Stretch
+
+At a third of the breaking load the Classic stretches by 22 percent and the Dry by 9 percent. A rope that stretches is kinder to cleats, and more dangerous when it breaks.

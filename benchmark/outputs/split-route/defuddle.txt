@@ -1,0 +1,70 @@
+## routes
+
+Plan, split and compare delivery routes. All distances are in metres and all times in seconds unless a parameter says otherwise.
+
+## plan\_route
+
+```
+plan_route(stops, depot, *, vehicle=None, avoid=(), depart=None) -> Route
+```
+
+Orders the stops so that the driving time is as short as the solver can make it, starting and ending at the depot.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `stops` | list\[Stop\] | required | Two or more places to visit. |
+| `depot` | Stop | required | Where the route starts and ends. |
+| `vehicle` | Vehicle or None | None | Limits for height, weight and load. |
+| `avoid` | tuple\[str,...\] | () | Any of "toll", "ferry", "unpaved". |
+| `depart` | datetime or None | None | Uses the traffic that is usual at that time. |
+
+**Returns:** a `Route`. **Raises:** `NoRoute` if a stop can't be reached.
+
+## split\_route
+
+```
+split_route(route, *, max_stops=25, max_hours=None, keep_order=True) -> list[Route]
+```
+
+Cuts one long route into several that can be driven on their own. Every part starts and ends at the depot of the route it came from.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `route` | Route | required | The route to cut. It isn't changed. |
+| `max_stops` | int | 25 | The most stops in one part, without the depot. |
+| `max_hours` | float or None | None | The longest driving time of one part. In hours, not seconds. |
+| `keep_order` | bool | True | If False, stops may move between parts. |
+
+**Returns:** a list of `Route` in driving order. If no cut is needed, the list holds the one route.
+
+**Raises:** `ValueError` if `max_stops` is smaller than 1.
+
+## compare\_routes
+
+```
+compare_routes(a, b, *, by="time") -> Comparison
+```
+
+Sets two routes side by side. They need not have the same stops.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `a`, `b` | Route | required | The routes to compare. |
+| `by` | str | "time" | "time", "distance" or "cost". |
+
+**Returns:** a `Comparison` with `better`, `difference` and `shared_stops`.
+
+## merge\_routes
+
+```
+merge_routes(routes, *, max_stops=100) -> Route
+```
+
+Joins routes that share a depot and plans the stops again.
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `routes` | list\[Route\] | required | Routes with the same depot. |
+| `max_stops` | int | 100 | Refuses to build a longer route. |
+
+**Returns:** a single `Route`. **Raises:** `DepotMismatch` if the depots differ.

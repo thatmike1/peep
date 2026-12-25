@@ -1,0 +1,71 @@
+## Uploads
+
+Parcelwing sends files in parts. A small file is one part, a large one is many, and your code looks the same in both cases. This page goes from the shortest call to the ones you need when the network is bad.
+
+## Send one file
+
+Give the client a path and the name of a box. The promise settles when the last part has been confirmed.
+
+```js
+import { Wing } from 'parcelwing';
+
+const wing = new Wing({ key: process.env.PARCELWING_KEY });
+const parcel = await wing.send('./scan.tif', { box: 'archive' });
+console.log(parcel.id);
+```
+
+Parcelwing guesses the content type from the file name. Set `type` if the guess is wrong.
+
+## Show progress
+
+Every upload is also an event source. The `part` event fires after each confirmed part and carries the bytes sent so far.
+
+```js
+const upload = wing.send('./film.mov', { box: 'archive' });
+upload.on('part', ({ sent, total }) => {
+  bar.update(sent / total);
+});
+await upload;
+```
+
+Don't count parts yourself. Their size can change while the upload runs.
+
+## Resume after an interruption
+
+If the process dies or the connection drops, the parts that were confirmed stay on the server for 72 hours. To go on from there, you need the ticket of the upload. Save it as soon as the `ticket` event hands it to you, before the first part leaves.
+
+```js
+const upload = wing.send('./film.mov', { box: 'archive' });
+upload.on('ticket', ticket => fs.writeFileSync('film.ticket', ticket));
+await upload;
+```
+
+Later, in the same process or another one, hand the ticket and the same file to `resume`:
+
+```js
+const ticket = fs.readFileSync('film.ticket', 'utf8');
+const parcel = await wing.resume(ticket, { file: './film.mov' });
+```
+
+Parcelwing compares the first and last part with what it has. If the file was changed in between, `resume` throws `TicketMismatch` and sends nothing.
+
+## Limit the speed
+
+By default an upload takes what it can get. On a shared line, set a ceiling in bytes per second:
+
+```js
+await wing.send('./film.mov', { box: 'archive', ceiling: 2_000_000 });
+```
+
+## Cancel
+
+Call `upload.stop()`. Confirmed parts are thrown away at once, so a stopped upload can't be resumed. To pause instead, just let the process end and keep the ticket.
+
+## Send many files
+
+`wing.sendAll` takes a list of paths and sends four files at a time. One failed file doesn't stop the others. The result has an entry for every path, with either a `parcel` or an `error`.
+
+```js
+const results = await wing.sendAll(paths, { box: 'archive', atOnce: 4 });
+const failed = results.filter(r => r.error);
+```

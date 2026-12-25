@@ -1,0 +1,26 @@
+routes module | Haulmap API reference
+# routes > plan_route
+Orders the stops so that the driving time is as short as the solver can make it, starting and ending at the depot.
+Parameter | Type | Default | Description
+stops | list[Stop] | required | Two or more places to visit.
+depot | Stop | required | Where the route starts and ends.
+vehicle | Vehicle or None | None | Limits for height, weight and load.
+avoid | tuple[str, ...] | () | Any of "toll", "ferry", "unpaved".
+depart | datetime or None | None | Uses the traffic that is usual at that time.
+# routes > split_route
+split_route(route, *, max_stops=25, max_hours=None, keep_order=True) -> list[Route]
+…
+Parameter | Type | Default | Description
+max_stops | int | 25 | The most stops in one part, without the depot.
+…
+Returns: a list of Route in driving order. If no cut is needed, the list holds the one route.
+Raises: ValueError if max_stops is smaller than 1.
+# routes > compare_routes
+Parameter | Type | Default | Description
+a, b | Route | required | The routes to compare.
+by | str | "time" | "time", "distance" or "cost".
+# routes > merge_routes
+merge_routes(routes, *, max_stops=100) -> Route
+Joins routes that share a depot and plans the stops again.
+Parameter | Type | Default | Description
+max_stops | int | 100 | Refuses to build a longer route.

@@ -1,0 +1,54 @@
+## Troubleshooting
+
+Kestledger prints a code with every error. Look for the code on this page. If it isn't here, run `kestledger doctor` and send us what it prints.
+
+## Opening a book
+
+### KL-1002: book not found
+
+The path doesn't lead to a book. A book is a folder that holds a file called `book.kl`, not the file itself. Give the folder.
+
+### KL-1007: book was written by a newer version
+
+Books can be opened by the version that wrote them and by later ones. Update Kestledger. There is no way to turn a book back into an older format.
+
+### KL-1011: book is open elsewhere
+
+Another Kestledger holds the lock. Close it. If none is running, for example after a power cut, delete the file `book.lock` in the folder of the book.
+
+## Writing entries
+
+### KL-4003: entry does not balance
+
+The two sides of an entry must add up to the same amount. The message shows the difference. A difference of a single cent mostly comes from a converted currency: let Kestledger convert it with `@` in place of typing the converted amount.
+
+### KL-4017: period is sealed
+
+```
+error KL-4017: period is sealed (2026-03)
+  entry dated 2026-03-29 was not written
+```
+
+The month of the entry has been closed with `kestledger seal`, so nothing can be added to it. Nothing was lost: the entry wasn't written, and the book is unchanged.
+
+In most cases the right way is to date the entry in the current month and to name the old month in its note. If the month really has to be opened again, use:
+
+```
+kestledger unseal 2026-03 --reason "late invoice"
+```
+
+Unsealing is written into the audit trail and can't be hidden. It also unseals every month after the one you name, so seal those again when you are done.
+
+### KL-4021: unknown account
+
+The account isn't in the chart of accounts. Check the spelling, or add it with `kestledger account add`.
+
+## Importing
+
+### KL-6001: no column for the date
+
+The file has no column that looks like a date. Name it yourself with `--date-column`.
+
+### KL-6008: duplicates found
+
+Some lines have been imported before. Kestledger skips them and lists them. To import them in spite of that, add `--again`.

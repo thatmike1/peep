@@ -1,0 +1,4 @@
+Changelog | Larkspool
+# 4.0.0 (11 January 2025)
+- New file format. Queues of version 3 are converted at the first start.
+[UNCERTAIN: closest passage, it does not mention stopped, reading, configuration, INI; around it: --section fyfbm:30]

@@ -1,0 +1,115 @@
+## All settings
+
+Gatewren is a small proxy that stands in front of your services. It reads `gatewren.toml` at the start and again when it gets the signal HUP. A setting that isn't in the file has the default from this page. Durations are written as `500ms`, `30s` or `5m`, sizes as `64k` or `10m`.
+
+Settings marked with "restart" aren't picked up by HUP.
+
+## General
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `workers` | one per core | Number of worker processes. Restart. |
+| `user` | nobody | The user that workers run as. Restart. |
+| `pid_file` | not set | Where to write the number of the main process. |
+| `include` | not set | More files to read, as a pattern. Later files win. |
+| `drain` | 30s | How long old workers may finish their requests after HUP. |
+
+## Listening
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `listen.address` | 0.0.0.0:8080 | Address and port. Can be a list. Restart. |
+| `listen.backlog` | 511 | How many connections may wait to be accepted. |
+| `listen.proxy_header` | false | Expect a line with the real address of the client before each connection. Turn it on only behind a balancer that sends it. |
+| `listen.http2` | true | Offer HTTP/2 on addresses with TLS. |
+| `listen.max_streams` | 128 | Streams at a time on one HTTP/2 connection. |
+
+## Upstreams
+
+An upstream is a group of servers that answer the same requests. Give each group a name, as in `[upstream.shop]`.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `upstream.NAME.servers` | required | List of addresses. |
+| `upstream.NAME.balance` | round\_robin | `round_robin`, `least_busy` or `by_address`. |
+| `upstream.NAME.retries` | 1 | How many other servers to try after a failure. Requests that may change something, such as POST, are never retried. |
+| `upstream.NAME.keep_alive` | 32 | Idle connections kept open to each server. |
+| `upstream.NAME.check_path` | not set | Path that is asked regularly to see if a server is well. |
+| `upstream.NAME.check_every` | 10s | Time between two checks. |
+| `upstream.NAME.fall` | 3 | Failed checks in a row until a server is taken out. |
+| `upstream.NAME.rise` | 2 | Good checks in a row until it is taken in again. |
+
+## Timeouts
+
+All of these can also be set inside a route, and then they hold for that route only.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `timeout.client_header` | 10s | Time a client has to send all headers. |
+| `timeout.client_body` | 60s | Longest pause between two pieces of a request body. |
+| `timeout.client_idle` | 75s | How long a connection without a request stays open. |
+| `timeout.connect` | 5s | Time to reach an upstream server. |
+| `timeout.response` | 60s | Time until an upstream server sends its first byte. Clients get a 504 when it runs out. |
+| `timeout.read` | 60s | Longest pause between two pieces of a response. |
+| `timeout.websocket` | 1h | Longest silence on a WebSocket. |
+
+For long polling or slow reports, raise `timeout.response` on that one route. If you raise it for everything, a hanging server blocks all of your workers.
+
+## Cache
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `cache.enabled` | false | Keep responses that may be kept. |
+| `cache.path` | /var/cache/gatewren | Folder for the cache. Restart. |
+| `cache.size` | 1g | Largest size of the folder. The oldest responses go first. |
+| `cache.max_item` | 10m | Larger responses aren't kept. |
+| `cache.stale` | 0s | How long an old response may be served while no upstream answers. |
+| `cache.ignore_query` | not set | Names of query parameters that make no difference, for example those of mail campaigns. |
+| `cache.key` | host and path | What tells two responses apart. |
+
+## Limits
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `limit.body` | 10m | Largest request body. Clients get a 413 when it is larger. 0 takes the limit away. |
+| `limit.headers` | 32k | Largest size of all request headers together. |
+| `limit.rate` | not set | Requests per second from one address, for example `20/s`. Clients get a 429 above that. |
+| `limit.burst` | twice the rate | How many requests may come at once before the rate counts. |
+| `limit.connections` | 10000 | Open connections in each worker. Restart. |
+| `limit.exempt` | not set | Networks that have no rate limit. |
+
+## Logging
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `log.access` | stdout | Where requests are logged. `off` logs none. |
+| `log.format` | text | `text` or `json`. |
+| `log.level` | info | `error`, `warn`, `info` or `debug`. |
+| `log.sample` | 1.0 | Share of the requests that are logged. Errors are always logged. |
+| `log.hide_address` | false | Cut off the last part of client addresses. |
+| `log.slow` | not set | Mark requests that took longer than this. |
+
+## TLS
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `tls.cert` | not set | File with the certificate and its chain. |
+| `tls.key` | not set | File with the private key. |
+| `tls.min_version` | 1.2 | `1.2` or `1.3`. Older versions can't be turned on. |
+| `tls.tickets` | true | Let clients come back without a full handshake. |
+| `tls.client_ca` | not set | If set, clients need a certificate from this authority. |
+| `tls.watch` | true | Load the certificate again when its file changes. |
+
+## Admin
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `admin.address` | 127.0.0.1:8081 | Address of the admin page. `off` turns it off. |
+| `admin.token` | not set | Word that has to be sent along. Needed for any address other than 127.0.0.1. |
+| `admin.metrics` | true | Serve numbers for monitoring under `/metrics`. |
+
+## What changed in 2.4
+
+- The default of `timeout.response` went from 30s to 60s.
+- `limit.body` was called `max_body`. The old name still works and prints a warning.
+- New: `log.hide_address` and `cache.ignore_query`.

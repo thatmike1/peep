@@ -1,0 +1,13 @@
+Uploads - Parcelwing guide
+Parcelwing sends files in parts. A small file is one part, a large one is many, and your code looks the same in both cases. This page goes from the shortest call to the ones you need when the network is bad.
+# Resume after an interruption
+If the process dies or the connection drops, the parts that were confirmed stay on the server for 72 hours. To go on from there, you need the ticket of the upload. Save it as soon as the ticket event hands it to you, before the first part leaves.
+const upload = wing.send('./film.mov', { box: 'archive' });
+upload.on('ticket', ticket => fs.writeFileSync('film.ticket', ticket));
+await upload;
+Later, in the same process or another one, hand the ticket and the same file to resume:
+const ticket = fs.readFileSync('film.ticket', 'utf8');
+const parcel = await wing.resume(ticket, { file: './film.mov' });
+Parcelwing compares the first and last part with what it has. If the file was changed in between, resume throws TicketMismatch and sends nothing.
+# Cancel
+Call upload.stop(). Confirmed parts are thrown away at once, so a stopped upload can't be resumed. To pause instead, just let the process end and keep the ticket.
