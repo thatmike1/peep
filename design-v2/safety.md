@@ -90,7 +90,7 @@ Three rounds on one machine show that nothing got clearly slower, and no more. T
 
 ## Repeat the check
 
-From this folder, with Chromium and openssl installed. The first takes about a minute and a half, the second about one.
+From this folder, with Chromium and openssl installed. Each takes about two minutes on one core.
 
 ```sh
 bun test test/v2-safety-browser.test.js
