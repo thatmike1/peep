@@ -21,7 +21,7 @@ const memo = new WeakMap();
 // the things of a page: groups of siblings, each with its name and the blocks that are its own
 export function things(ix, doc) {
   if (memo.has(ix)) return memo.get(ix); const { B } = ix, groups = new Map(), put = (key, kind, it) => { let g = groups.get(key); if (!g) groups.set(key, g = { kind, items: [] }); const had = g.items.find(x => x.name === it.name); if (had) for (const i of it.own) had.own.add(i); else g.items.push({ ...it, own: new Set(it.own), words: nameWords(plain(it.name)) }); };
-  const kids = new Map(); B.forEach((b, i) => { const u = b.up ?? -1; if (u >= 0) { const L = kids.get(u); if (L) L.push(i); else kids.set(u, [i]); } }); const below = h => { const out = [h], go = u => { for (const j of kids.get(u) || []) { out.push(j); if (B[j].kind === 'h') go(j); } }; go(h); return out; };
+  const kids = new Map(); B.forEach((b, i) => { const u = b.up ?? -1; if (u >= 0) { const L = kids.get(u); if (L) L.push(i); else kids.set(u, [i]); } }); const below = h => { const out = [h], go = u => { for (const j of kids.get(u) || []) if (j > u) { out.push(j); if (B[j].kind === 'h') go(j); } }; go(h); return out; };
   const at = new Map(B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), leads = new Map(); for (const l of doc.links || []) { const i = at.get(doc.page?.[l.at]?.id ?? l.at), t = (l.label || '').replace(/\s+/g, ' ').trim(); if (i === undefined || !t || t.length > 70 || !l.href || /^(?:#|javascript:|mailto:|tel:)/i.test(l.href) || leads.has(i)) continue; if (B[i].text.replace(/\s+/g, ' ').startsWith(t)) leads.set(i, t); }
   B.forEach((b, i) => {
     if (!shown(b) || b.edge) return;

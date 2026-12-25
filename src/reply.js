@@ -38,7 +38,7 @@ const near = (a, b = 90) => a.length > b ? a.slice(0, a.lastIndexOf(' ', b) > 40
 function layers(doc) {
   const all = doc.blocks, open = all.some(b => b.hidden) ? arrange(all, b => !b.hidden) : all, pics = pictures(doc, open), out = [() => ({ ...doc, blocks: open })];
   if (pics.size) out.push(() => ({ ...doc, blocks: arrange(open, () => true, pics) })); if (open !== all) out.push(() => ({ ...doc, blocks: all }));
-  if (doc.desc && !all.some(b => b.text === doc.desc) || doc.data?.length) out.push(() => { const extra = dataBlocks({ data: doc.data || [] }); return { ...doc, blocks: [...(doc.desc ? [{ kind: 'p', text: doc.desc, path: [], main: true }] : []), ...open, ...extra] }; }); return out;
+  if (doc.desc && !all.some(b => b.text === doc.desc) || doc.data?.length) out.push(() => { const extra = dataBlocks({ data: doc.data || [] }); return { ...doc, blocks: [...(doc.desc ? [{ kind: 'p', text: doc.desc, path: [], main: true }] : []), ...open.map(b => ({ ...b })), ...extra] }; }); return out;
 }
 const bar = (heard, g) => heard && heard[0] !== 0 && g.ix?.N < FEW ? 2 : heard?.[0] === 3 ? OVER : heard?.[0] === 0 && g.f.oldSame ? BOTH : SURE;
 // the page with what it states of itself beside its text. the same page stays the same object, so nothing is measured twice
@@ -80,7 +80,8 @@ function lacks(q, text, by) { if (wantsName(q) && !by && !namesSomebody(text, q)
 const WHERE = /^\W*(?:and )?(?:where|kde|kam|wo|wohin|où|dónde)(?!\p{L})/iu, undone = (q, text) => WHERE.test(q) && KINDS.date(text) && text.length < 80 && !KINDS.place(text) ? 'the line about it gives a day and no place' : '';
 const NTH = /(?<!\p{L})(?:last|final|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|poslední\p{L}*|první\p{L}*|druh[áýé]\p{L}*|třetí\p{L}*|\d+\.|letzte\p{L}*|erste\p{L}*|zweite\p{L}*|dernière?|premi[eè]re?)(?!\p{L})/iu;
 const LACKING = /^(?:“[^”]*”: )?(?:it does not name anybody|it does not give a date|it does not say “[^”]*” or “|the line about it gives a day and no place)/;
-const careful = (doc, q, o) => without(() => slowly(doc, q, o));
+// it arranges the blocks of a page anew while it reads, so it is given a page of its own to do that on: the next question finds the page as it was
+const own_ = new WeakMap(), careful = (doc, q, o) => { let d = own_.get(doc); if (!d) own_.set(doc, d = { ...doc }); d.blocks = doc.blocks; return without(() => slowly(d, q, o)); };
 const JOIN = (a, or = 'or') => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ` ${or} ` + a.at(-1);
 const WORDY = /^(?:it (?:does not mention|has .+ but (?:not|no|none)|does not stand in)|not in (?:it|them))/;
 // any page has a figure, a day or a price of something
