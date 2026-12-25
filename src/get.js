@@ -8,6 +8,7 @@ import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within, pageAt, bare } from './site.js';
 import { SESSION } from './tell.js';
+import { SCAN } from './ocr.js';
 import { UA, LANG, MOST, big, DENIED, NAY, capped, headsOf, remember } from './wire.js';
 import { declines, declined, misled, placeOf } from './safe.js';
 export { siteOf };
@@ -33,10 +34,11 @@ const purge = (f, c) => { const no = c.refused ? { status: c.status, type: 'text
 const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return readdirSync(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
 // "#fees" is a place on the page the site sent, so one copy does for all its places. a script may show something else for each of them
 const mine = (url, o, any) => opened(key(url, o), any) || (pageAt(url) !== url && (c => c?.via === 'browser' && !c.refused ? null : c)(opened(key(pageAt(url), o), any))) || null;
-// a refusal is kept once for all spaces and all ways of asking, so that none of them is a way around it. only: nothing but that
+// a refusal is kept once for all spaces and all ways of asking, so that none of them is a way around it. only: nothing but that. a scan is no
+// refusal: whoever asks for the words on its pictures gets them
 export function saved(url, { any, space, how, is, only } = {}) {
   if (is) { for (const f of copies(url, space)) { const c = opened(f, true); if (c && !c.refused && is(c)) return c; } return null; }
-  const at = [...new Set([url, bare(url)])].map(u => opened(key(u))), no = space || how || only || at.length > 1 ? at.find(c => c?.refused) || at.find(c => c?.barred) : null; if (no?.refused) { const own = only ? null : mine(url, { space, how }, any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
+  const open = c => !!c?.refused?.startsWith(SCAN) && (only || /(?:^|\n)ocr=/.test(how || '')), at = [...new Set([url, bare(url)])].map(u => opened(key(u))).map(c => open(c) ? null : c), no = space || how || only || at.length > 1 ? at.find(c => c?.refused) || at.find(c => c?.barred) : null; if (no?.refused) { const own = only ? null : mine(url, { space, how }, any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
   // a page that came once and was refused after that: what came is still read, and nothing is asked again
   const own = mine(url, { space, how }, any); return no?.barred ? own ? { ...own, barred: no.barred } : turned(no) : own;
 }

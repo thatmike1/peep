@@ -4,6 +4,7 @@ import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
 import { otherwise } from './formats.js';
 import { adapt } from './adapters/index.js';
 import { MARK as SIGN, mender } from './sheet.js';
+import { SCAN, reads } from './ocr.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
 ['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
@@ -509,6 +510,7 @@ function walled(doc) {
 }
 const WALL_TITLE = /^\W*(?:client challenge|just a moment|attention required|access denied|robot check|security (?:check|verification)|bot (?:check|verification)|human verification|pardon our interruption|ddos-guard|one moment|verifying)/i;
 const WALL_CODE = /challenge-platform|cf-chl|_Incapsula_|px-captcha|captcha-delivery|awsWafCookie|awswaf\.com|\/_fs-ch-/;
+const EMPTY = { docx: 'a Word document', odt: 'a text document', xlsx: 'a workbook', ods: 'a workbook', pptx: 'a presentation', odp: 'a presentation', epub: 'a book' };
 export function refusal(page, doc) {
   if (page.refused) return page.refused;
   // asking whether a person is there is no plain refusal, whatever number it comes with
@@ -516,7 +518,7 @@ export function refusal(page, doc) {
   if (s >= 400) return ({ 401: 'asks for a login', 402: 'asks for payment', 403: 'refused', 404: 'has no such page', 410: 'has no such page', 429: 'asks to slow down', 451: 'refused', 503: 'is not available' }[s] || 'answered with an error') + ` (${s})`;
   if (page.error) return /^(?:is|needs|timed|sends|keeps|leads|was not) /.test(page.error) ? page.error : `could not be reached (${page.error})`;
   const other = !doc.form && page.type !== 'pdf' && otherwise(page.body || ''); if (other) return `sent ${other}, and this reader does not take those`;
-  if (page.type !== 'html') { return doc.blocks.length ? '' : page.type === 'pdf' ? 'sent a PDF without any text in it, probably a scan' : page.type === 'docx' ? `sent a Word document without any text in it${page.pictures || page.unread ? ', only pictures or other parts that are not read' : ''}` : page.type === 'epub' ? 'sent a book without any text in it' : 'sent an empty file'; }
+  if (page.type !== 'html') { return doc.blocks.length ? '' : page.type === 'pdf' ? page.told ? 'sent a PDF without any text in it, and OCR read none off its pages' : SCAN + (reads() ? '. --ocr reads the words off its pages, on this machine' : '') : EMPTY[page.type] ? `sent ${EMPTY[page.type]} without any text in it${page.pictures || page.unread ? ', only pictures or other parts that are not read' : ''}` : 'sent an empty file'; }
   if (page.wall || (doc.size < 1500 && walled(doc)) || (doc.size < 600 && WALL_CODE.test(page.body))) return 'shows a bot check';
   return '';
 }

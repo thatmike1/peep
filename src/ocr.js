@@ -4,6 +4,8 @@
 const PAGES = 20, LONG = 3500, EACH = 45e3, PIXELS = 60e6, SURE = 55, TEXT = 4e6;
 const env = () => ({ PATH: process.env.PATH || '', LANG: 'C.UTF-8', OMP_THREAD_LIMIT: '1', ...(process.env.TESSDATA_PREFIX ? { TESSDATA_PREFIX: process.env.TESSDATA_PREFIX } : {}), ...(process.env.HOME ? { HOME: process.env.HOME } : {}) });
 
+// what is said of a pdf that holds pictures of its pages and no words. the site refused nothing, so a call that reads pictures goes on from it
+export const SCAN = 'sent a PDF without any text in it, probably a scan';
 export const reads = () => !!Bun.which('tesseract', { PATH: process.env.PATH }), draws = () => !!Bun.which('pdftoppm', { PATH: process.env.PATH });
 async function run(cmd, input, signal, most) {
   const till = AbortSignal.any([AbortSignal.timeout(EACH), ...(signal ? [signal] : [])]);
