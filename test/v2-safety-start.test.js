@@ -1,0 +1,44 @@
+// one browser for all who need it at the same moment. several programs that read start together, one is slow to come up or slow to answer, one was
+// left behind by a program that is gone, and a note names what belongs to somebody else. a stand-in takes the place of Chrome here: it locks its
+// profile as Chrome does, says where it listens, and writes down when it starts and when it is ended. nothing is opened and no page is read
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+setDefaultTimeout(60e3);
+const ROOT = import.meta.dir + '/..', kids = new Set(), homes = []; let dir, n = 0;
+const STAND_IN = `
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+const at = process.argv.find(a => a.startsWith('--user-data-dir=')).slice(16), say = s => appendFileSync(at + '/../said', s + ' ' + process.pid + '\\n'), lock = at + '/Singleton', name = '/devtools/browser/' + crypto.randomUUID();
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } }, held = () => { try { return alive(+readFileSync(lock, 'utf8')); } catch { return false; } };
+say('start'); mkdirSync(at, { recursive: true }); if (held()) { say('locked out'); console.error('ERROR: The profile appears to be in use by another process'); process.exit(21); } writeFileSync(lock, String(process.pid));
+const end = why => { say(why); rmSync(lock, { force: true }); process.exit(0); }; process.on('SIGTERM', () => end('ended'));
+const slow = () => { try { return +readFileSync(at + '/../slow', 'utf8'); } catch { return 0; } };
+await Bun.sleep(+process.env.COMES_UP || 0);
+const s = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(q, s) { if (q.headers.get('upgrade')) return s.upgrade(q) ? undefined : new Response('', { status: 400 }); await Bun.sleep(slow()); return Response.json({ webSocketDebuggerUrl: 'ws://127.0.0.1:' + s.port + name }); }, websocket: { message(w, m) { const d = JSON.parse(m); if (d.method === 'Browser.close') end('closed'); w.send(JSON.stringify({ id: d.id, error: { message: 'a stand-in' } })); } } });
+writeFileSync(at + '/DevToolsActivePort', s.port + '\\n' + name); say('up');`;
+beforeAll(() => { dir = mkdtempSync(tmpdir() + '/wr-st-'); writeFileSync(dir + '/browser.js', STAND_IN); writeFileSync(dir + '/browser', `#!/bin/sh\nexec '${process.execPath}' '${dir}/browser.js' "$@"\n`); chmodSync(dir + '/browser', 0o755); });
+const env = (h, more = {}) => ({ ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', WEB_READER_CHROME: dir + '/browser', ...more }), home = () => { const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); homes.push(h); return h; };
+const stop = h => Bun.spawn([process.execPath, ROOT + '/read.js', '--stop'], { env: env(h), stdout: 'ignore' }).exited;
+afterAll(async () => { for (const k of kids) k.kill('SIGKILL'); await Promise.all(homes.map(stop)); rmSync(dir, { recursive: true, force: true }); });
+// a program that wants the browser. it gets as far as the stand-in can take it, and that is one step further than a browser that did not start
+const wants = (h, more) => { const c = Bun.spawn([process.execPath, '-e', `import { browser } from ${JSON.stringify(ROOT + '/src/get.js')}; const r = await browser('http://127.0.0.1:1/', { forced: true }); console.log(r.error); process.exit(0);`], { env: env(h, more), stdout: 'pipe', stderr: 'inherit' }); kids.add(c); c.exited.then(() => kids.delete(c)); c.says = new Response(c.stdout).text().then(t => t.trim()); return c; };
+const REACHED = 'could not be opened in the browser: Chrome did not answer', said = h => existsSync(h + '/said') ? readFileSync(h + '/said', 'utf8').trim().split('\n').map(l => l.replace(/ \d+$/, '')) : [], until = async (f, most = 15e3) => { for (const t = Date.now(); Date.now() - t < most;) { if (f()) return true; await Bun.sleep(20); } return false; }, pidOf = h => +readFileSync(h + '/chrome.pid', 'utf8'), alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test('six programs that need it at once start one browser and all get to it', async () => { const h = home(), r = await Promise.all(Array.from({ length: 6 }, () => wants(h, { COMES_UP: '600' }).says)); expect(r).toEqual(Array(6).fill(REACHED)); expect(said(h)).toEqual(['start', 'up']); });
+test('one that takes long to come up is waited for, and nobody ends it to start another', async () => { const h = home(), r = await Promise.all(Array.from({ length: 4 }, () => wants(h, { COMES_UP: '5000' }).says)); expect(r).toEqual(Array(4).fill(REACHED)); expect(said(h)).toEqual(['start', 'up']); });
+test('one that is busy and answers late is not ended while others read in it', async () => { const h = home(); expect(await wants(h).says).toBe(REACHED); const own = pidOf(h); writeFileSync(h + '/slow', '1500'); expect(await Promise.all([wants(h).says, wants(h).says])).toEqual([REACHED, REACHED]); expect([pidOf(h), said(h)]).toEqual([own, ['start', 'up']]); });
+test('one that never answers again holds the profile for nothing, and a new one takes its place', async () => { const h = home(); await wants(h).says; writeFileSync(h + '/slow', '60000'); const old = pidOf(h), c = wants(h); await until(() => said(h).includes('ended')); rmSync(h + '/slow'); expect(await c.says).toBe(REACHED); expect([alive(old), said(h)]).toEqual([false, ['start', 'up', 'ended', 'start', 'up']]); });
+test('one whose starter was ended in the middle is taken over by the next', async () => { const h = home(), a = wants(h, { COMES_UP: '2500' }); expect(await until(() => said(h).includes('start'))).toBe(true); a.kill('SIGKILL'); await a.exited; expect(await wants(h, { COMES_UP: '2500' }).says).toBe(REACHED); expect(said(h)).toEqual(['start', 'up']); });
+test('a start that fails says why, to everybody who waited, and leaves nothing running', async () => { const h = home(), no = dir + '/broken'; writeFileSync(no, '#!/bin/sh\necho "ERROR: nothing works here" >&2\nexit 3\n'); chmodSync(no, 0o755); const r = await Promise.all([1, 2, 3].map(() => wants(h, { WEB_READER_CHROME: no }).says)); for (const t of r) expect(t).toContain('Chrome did not start: ERROR: nothing works here'); expect(existsSync(h + '/chrome.pid')).toBe(false); });
+// what a crash leaves behind: a number and a port, and by now both may belong to somebody else
+test('a port that somebody else has by now is not taken for our browser', async () => {
+  const h = home(); await wants(h).says; const [port, name] = readFileSync(h + '/chrome/DevToolsActivePort', 'utf8').split('\n'); await stop(h); let asked = 0; const other = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(q, s) { asked++; if (q.headers.get('upgrade')) return s.upgrade(q) ? undefined : new Response(''); return Response.json({ webSocketDebuggerUrl: `ws://127.0.0.1:${s.port}/devtools/browser/another` }); }, websocket: { message() { asked += 100; } } });
+  try { writeFileSync(h + '/chrome/DevToolsActivePort', `${other.port}\n${name}`); writeFileSync(h + '/chrome.kind', KIND(h)); expect(port).not.toBe(''); expect(await wants(h).says).toBe(REACHED); expect(asked).toBeLessThan(100); expect(said(h)).toEqual(['start', 'up', 'closed', 'start', 'up']); } finally { other.stop(true); }
+});
+let kinds = {}; const KIND = h => kinds[h] || (kinds[h] = readFileSync(homes.find(x => x !== h && existsSync(x + '/chrome.kind')) + '/chrome.kind', 'utf8'));
+test('a number that belongs to the browser of another home by now ends nothing there', async () => {
+  const mine = home(), theirs = home(); await Promise.all([wants(mine).says, wants(theirs).says]); const pid = pidOf(theirs); await stop(mine); writeFileSync(mine + '/chrome.pid', String(pid)); await stop(mine); expect(await wants(mine).says).toBe(REACHED); await stop(mine);
+  expect([alive(pid), said(theirs)]).toEqual([true, ['start', 'up']]);
+});
+test('nor does one that belongs to a program that has nothing to do with any of this', async () => { const h = home(), own = Bun.spawn(['/bin/sh', '-c', 'sleep 30; : notes on keeper.js in a comment'], { stdio: ['ignore', 'ignore', 'ignore'] }); try { mkdirSync(h + '/chrome'); writeFileSync(h + '/chrome.pid', String(own.pid)); await stop(h); expect(await wants(h).says).toBe(REACHED); expect(own.exitCode).toBe(null); expect(own.signalCode).toBe(null); } finally { own.kill('SIGKILL'); } });
+test('whoever ends the program that owns the browser ends the browser too', async () => { const h = home(); await wants(h).says; const pid = pidOf(h); process.kill(pid, 'SIGTERM'); expect(await until(() => !alive(pid))).toBe(true); expect(said(h)).toEqual(['start', 'up', 'ended']); expect(existsSync(h + '/chrome.pid')).toBe(false); });

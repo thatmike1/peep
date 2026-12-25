@@ -19,6 +19,7 @@ else if (!args.length || /^(?:--help|-h|help)$/.test(args[0]) && args.length < 3
 // "peep fetch https://..." is a guess at a command. the word before an address is no address of its own, and is not looked up as one
 else if (/^[a-z][a-z-]*$/i.test(word) && !/^(?:search|mcp|bridge|read|recall|cite|changes|history|forget|localhost)$/.test(word) && /^https?:\/\//i.test(args[nth + 1] || '')) { const error = `there is no command ${word.length > 24 ? 'like that' : `"${word}"`}. An address and a question are enough: ${READ} <address> "<question>"`; await put(args.includes('--json') ? JSON.stringify({ status: 'usage', exit: 64, error }) : error, 64); }
 else {
-  settled({ to: word === 'mcp' ? 2 : 1 });
+  // the server says it on its own line, and what calls through the bridge gets it as a result like any other
+  if (!/^(?:mcp|bridge)$/.test(word)) settled();
   if (word === 'search') await as(() => import('./search.js')); else if (word === 'mcp') await as(() => import('./mcp.js')); else if (word === 'bridge') await as(() => import('./src/bridge.js')); else if (word === 'read' && args.length > nth + 1) await as(() => import('./read.js')); else await import('./read.js');
 }

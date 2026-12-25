@@ -85,7 +85,7 @@ describe('on every way in', () => {
     expect(r.asked).toEqual([]); for (const x of r.results.slice(1)) { expect(x.isError).toBe(true); } expect(r.results[1].content[0].text).toContain('may change something'); expect(r.results[5].content[0].text).toContain('no argument allow');
     expect(T.map(t => [t.name, t.annotations.readOnlyHint === true])).toEqual([['read_page', false], ['read_pages', false], ['follow_link', false], ['crawl_site', false], ['check', true]]); expect(T.every(t => !/allow|force|post|send/.test(Object.keys(t.inputSchema.properties).join()))).toBe(true); expect(T[0].description).toMatch(/GET only.*may still act on a GET/);
     // and the one that does say so writes nothing
-    const all = () => readdirSync(h, { recursive: true }).map(f => [String(f), statSync(`${h}/${f}`).mtimeMs]).sort(), before = all(), k = await mcp(h, [['check', {}]]); expect([k.asked, k.results[0].structuredContent.status, all()]).toEqual([[], 'ok', before]);
+    const all = () => existsSync(h) ? readdirSync(h, { recursive: true }).map(f => [String(f), statSync(`${h}/${f}`).mtimeMs]).sort() : 'no folder at all', before = all(), k = await mcp(h, [['check', {}]]); expect([k.asked, k.results[0].structuredContent.status, all()]).toEqual([[], 'ok', before]);
   });
   test('a redirect to one is told, without what stood in it', async () => { const r = await cli(home(), A + '/lead', '--text'); expect([r.exit, r.asked]).toEqual([2, ['GET /lead']]); quiet(r.out); const m = await mcp(home(), [['read_page', { url: A + '/lead', question: ASK }]]); expect(m.asked).toEqual(['GET /lead']); quiet(JSON.stringify(m.results)); });
   test('the search in a list of addresses opens none of them, and is not led to one', async () => {

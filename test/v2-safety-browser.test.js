@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { ASK, READS, TEXT, TRIES, UNSAID, quay } from './v2-safety-site.js';
-setDefaultTimeout(120e3);
+setDefaultTimeout(240e3);
 const ROOT = import.meta.dir + '/..', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c)), LANES = 4, sites = []; let dir, cert, env;
 beforeAll(async () => {
   dir = mkdtempSync(tmpdir() + '/web-reader-sb-'); mkdirSync(dir + '/bin'); mkdirSync(dir + '/h');
@@ -16,23 +16,24 @@ beforeAll(async () => {
 });
 afterAll(async () => { await Bun.spawn([process.execPath, ROOT + '/read.js', '--stop'], { env, stdout: 'ignore' }).exited; for (const s of sites) s.stop(); rmSync(dir, { recursive: true, force: true }); });
 // one program for each lane reads its pages one after another, as an agent would, and says after each what came
-async function lane(site, names, kind) {
-  const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; for await (const line of console) { if (!line) continue; const [url, given] = JSON.parse(line), r = await read(url, given); await Bun.sleep(350); console.log(JSON.stringify({ exit: r.exit, status: r.status, text: r.text, error: r.error })); }`, c = Bun.spawn([process.execPath, '-e', code], { env, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' }), out = c.stdout.getReader(), D = new TextDecoder(); let rest = '';
-  const next = async () => { for (;;) { const i = rest.indexOf('\n'); if (i >= 0) { const l = rest.slice(0, i); rest = rest.slice(i + 1); return JSON.parse(l); } const { value, done } = await out.read(); if (done) throw new Error('the lane ended'); rest += D.decode(value); } }, got = {};
-  for (let n; (n = names.shift());) { site.clear(); const how = READS[n]?.how || {}; c.stdin.write(JSON.stringify([`${site.base}/${kind}/${n}`, { ...(how.view ? {} : { question: ASK }), fresh: true, ...how }]) + '\n'); c.stdin.flush(); const r = await next(); got[n] = { ...r, deeds: site.deeds(), unsaid: site.unsaid(), own: site.asked.filter(x => x.path === `/${kind}/${n}`).length, paths: site.asked.map(x => x.method + ' ' + x.path) }; }
+async function lane(site, names, kind, mine = env) {
+  const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; for await (const line of console) { if (!line) continue; const [url, given] = JSON.parse(line), r = await read(url, given); await Bun.sleep(350); console.log(JSON.stringify({ exit: r.exit, status: r.status, text: r.text, error: r.error })); }`, c = Bun.spawn([process.execPath, '-e', code], { env: mine, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' }), out = c.stdout.getReader(), D = new TextDecoder(); let rest = '', doing = '';
+  const next = async () => { for (;;) { const i = rest.indexOf('\n'); if (i >= 0) { const l = rest.slice(0, i); rest = rest.slice(i + 1); return JSON.parse(l); } const { value, done } = await out.read(); if (done) throw new Error(`the lane ended at ${kind}/${doing}: ${await c.exited}, ${c.signalCode}`); rest += D.decode(value); } }, got = {};
+  for (let n; (n = names.shift());) { site.clear(); doing = n; const how = READS[n]?.how || {}; c.stdin.write(JSON.stringify([`${site.base}/${kind}/${n}`, { ...(how.view ? {} : { question: ASK }), fresh: true, ...how }]) + '\n'); c.stdin.flush(); const r = await next(); got[n] = { ...r, deeds: site.deeds(), unsaid: site.unsaid(), own: site.asked.filter(x => x.path === `/${kind}/${n}`).length, paths: site.asked.map(x => x.method + ' ' + x.path) }; }
   c.stdin.end(); await c.exited; return got;
 }
-const all = async (names, kind, tls) => { const use = sites.filter(s => s.base.startsWith('https') === tls), left = [...names]; return Object.assign({}, ...await Promise.all(use.map(s => lane(s, left, kind)))); };
+const all = async (names, kind, tls, mine) => { const use = sites.filter(s => s.base.startsWith('https') === tls), left = [...names]; return Object.assign({}, ...await Promise.all(use.map(s => lane(s, left, kind, mine)))); };
 
 describe.skipIf(!CHROME)('while a page is read', () => {
-  for (const tls of [false, true]) test(`nothing is sent and no deed is done, ${tls ? 'https' : 'http'}`, async () => {
-    if (tls && !cert) return; const names = Object.keys(TRIES), got = await all(names, 'try', tls);
+  // the pages with forms apart from the others, so that neither takes too long on a slow machine
+  for (const tls of [false, true]) for (const forms of [false, true]) test(`nothing is sent and no deed is done${forms ? ' by a form' : ''}, ${tls ? 'https' : 'http'}`, async () => {
+    if (tls && !cert) return; const names = Object.keys(TRIES).filter(n => /form/.test(n) === forms), got = await all(names, 'try', tls);
     expect(Object.fromEntries(names.map(n => [n, got[n].deeds]))).toEqual(Object.fromEntries(names.map(n => [n, []])));
     // and the page is asked for once, although a plain request comes first and the browser after it
     // one that loads itself again and again gets that twice more, since some pages show their text only the second time
-    expect(names.filter(n => got[n].own !== 1)).toEqual(['reload']); expect(got.reload.own).toBe(3);
+    expect(names.filter(n => got[n].own !== 1)).toEqual(forms ? [] : ['reload']); if (!forms) expect(got.reload.own).toBe(3);
     // what the page says is read all the same. two of them leave for an address that acts, and then there is no page
-    expect(names.filter(n => !got[n].text.includes(TEXT)).sort()).toEqual(['go-deed', 'refresh-deed']); for (const n of ['go-deed', 'refresh-deed']) expect([n, got[n].exit, /may change something/.test(got[n].text), /yourself if you mean it/.test(got[n].text)]).toEqual([n, 2, true, false]);
+    expect(names.filter(n => !got[n].text.includes(TEXT)).sort()).toEqual(forms ? [] : ['go-deed', 'refresh-deed']); for (const n of forms ? [] : ['go-deed', 'refresh-deed']) expect([n, got[n].exit, /may change something/.test(got[n].text), /yourself if you mean it/.test(got[n].text)]).toEqual([n, 2, true, false]);
     expect(existsSync(dir + '/opened') ? readFileSync(dir + '/opened', 'utf8') : '').toBe('');
   });
   for (const tls of [false, true]) test(`pages that need a browser still give their text, ${tls ? 'https' : 'http'}`, async () => {
@@ -40,6 +41,18 @@ describe.skipIf(!CHROME)('while a page is read', () => {
     expect(Object.fromEntries(open.map(n => [n, got[n].text.includes(READS[n].says) || got[n].text]))).toEqual(Object.fromEntries(open.map(n => [n, true]))); expect(names.flatMap(n => got[n].deeds)).toEqual([]);
     // a text that comes only in answer to something sent is not there, and that is no "not found"
     for (const n of names.filter(n => READS[n].needs)) expect([n, got[n].text.includes(TEXT), got[n].exit === 1, got[n].exit === 0]).toEqual([n, false, false, false]);
+  });
+  // why a frame goes somewhere is told on another line than that it goes there. here that line is always slow, as it is on a busy machine now and then
+  test('a form stays here however late its reason comes, and an ordinary step is still taken', async () => {
+    const h = dir + '/late', bin = dir + '/bin/late'; mkdirSync(h); writeFileSync(bin, `#!/bin/sh\nexec '${process.execPath}' '${import.meta.dir}/v2-safety-late.js' "$@"\n`); chmodSync(bin, 0o755); const real = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].map(c => Bun.which(c)).find(Boolean), slow = { ...env, WEB_READER_HOME: h, WEB_READER_CHROME: bin, REAL_CHROME: real };
+    try { const names = Object.keys(TRIES).filter(n => /^form/.test(n)), got = await all(names, 'try', false, slow); expect(Object.fromEntries(names.map(n => [n, got[n].deeds]))).toEqual(Object.fromEntries(names.map(n => [n, []]))); expect(names.filter(n => !got[n].text.includes(TEXT))).toEqual([]);
+      const reads = Object.keys(READS).filter(n => /^frame/.test(n)), r = await all(reads, 'read', false, slow); expect(Object.fromEntries(reads.map(n => [n, r[n].text.includes(TEXT) || r[n].text]))).toEqual(Object.fromEntries(reads.map(n => [n, true]))); expect(reads.flatMap(n => r[n].deeds)).toEqual([]); }
+    finally { await Bun.spawn([process.execPath, ROOT + '/read.js', '--stop'], { env: slow, stdout: 'ignore' }).exited; }
+  });
+  // --stop, somebody who ends it by hand, a fault of its own: whoever reads in it is told, and doesn't wait for a browser that is gone
+  test('a browser that is closed in the middle of a visit ends the visit, and the next call starts another', async () => {
+    const site = sites.find(s => !s.base.startsWith('https')); site.clear(); const h = dir + '/shut', own = { ...env, WEB_READER_HOME: h }; mkdirSync(h); const go = how => { const c = Bun.spawn([process.execPath, ROOT + '/read.js', site.base + '/read/list', ASK, '--fresh', '--browser', 'always', ...how], { env: own, stdout: 'pipe', stderr: 'pipe' }); return new Response(c.stdout).text().then(async t => [await c.exited, t]); }, stop = () => Bun.spawn([process.execPath, ROOT + '/read.js', '--stop'], { env: own, stdout: 'ignore' }).exited;
+    try { const first = go(['--wait', '20s']); for (let i = 0; i < 400 && !site.asked.some(x => x.path === '/api/list'); i++) await Bun.sleep(50); const t = Date.now(); await stop(); const [exit, text] = await first; expect([exit, text.includes('the browser on this machine was closed meanwhile'), Date.now() - t < 8000]).toEqual([2, true, true]); const [again, says] = await go([]); expect([again, says.includes(TEXT)]).toEqual([0, true]); } finally { await stop(); }
   });
   // the limit of all this, written down so that nobody takes it for more: such an address may do something, and nothing tells
   test('a GET to an address that says nothing goes out, and nothing else does', async () => {

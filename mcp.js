@@ -4,17 +4,21 @@
 // it adds --allow-local, because a page could talk an agent into asking for them. it keeps a history of what it read only when that person
 // starts it with --project, and then of that one project. it asks sites with GET only and sends nothing, and still
 // says of no tool that opens addresses that it only reads: what a site makes of a GET is up to the site
-import { usage, fault, VIEWS, MOST } from './src/reader.js';
+import { usage, fault, noFile, VIEWS, MOST } from './src/reader.js';
 import { read, readAll, clash, changes, secluded } from './src/history/reads.js';
 import { recall, cite, history } from './src/history/look.js';
 import { walkSite, CRAWL_VIEWS } from './src/walks.js';
 import { BUILT, HERE, MCP, VERSION } from './src/name.js';
 import { program } from './src/program.js';
+import { homeless, settled } from './src/place.js';
+import { HOME } from './src/words.js';
 
 const args = process.argv.slice(2), at = args.findIndex(a => /^--project(?:=|$)/.test(a)), PROJECT = at < 0 ? undefined : args[at].includes('=') ? args[at].slice(10) : args[at + 1] ?? '', PRIVATE = args.includes('--private') || secluded();
 const rest_ = args.filter((a, i) => at < 0 || i !== at && !(i === at + 1 && args[at] === '--project')), no = PROJECT === undefined ? '' : clash({ project: PROJECT, ...(PRIVATE ? { private: true } : {}) }); if (no) { console.log(no); process.exit(64); }
 const odd = rest_.find(a => !/^--(?:allow-local|private)$/.test(a));
 if (odd) { const how = BUILT ? { command: HERE, args: ['mcp'] } : { command: 'bun', args: [import.meta.path] }; console.log(`${MCP} [--allow-local] [--project NAME | --private]\n\nAn MCP server on stdio, the web reader for AI agents. An MCP client starts it. The entry for one that takes JSON:\n\n  ${JSON.stringify({ mcpServers: { peep: how } })}\n\nThis only prints it: no client is set up from here. The options go into args.\n\n--allow-local   also read addresses on this machine and its network\n--project NAME  keep what is read in that project on this machine, and offer recall, cite, changes and history of it\n--private       keep no copy of any page${odd === '--help' || odd === '-h' ? '' : '\n\nno such option'}`); process.exit(/^(?:--help|-h)$/.test(odd) ? 0 : 64); }
+// a client hears nothing on standard output but messages, so what is wrong with the place for copies goes to the other line
+settled({ to: 2 });
 const LOCAL = args.includes('--allow-local'), VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], AT_ONCE = 4;
 
 const text = (description, more = {}) => ({ type: 'string', description, ...more }), yes = description => ({ type: 'boolean', description });
@@ -54,8 +58,8 @@ const ROOM = 60000;
 async function call(name, given, signal, onPage) {
   const priv = { all: true, plainNames: true, publicOnly: !LOCAL, signal }, { url, urls, link, ...o } = given; for (const k of ['fresh', 'rest', 'more', 'ocr']) if (!o[k]) delete o[k];
   if (name === 'recall') return recall(o.words, { project: PROJECT, limit: o.limit }); if (name === 'cite') return cite(o.ref, { project: PROJECT, more: !!o.more }); if (name === 'history') return history(url, { project: PROJECT });
-  if (name === 'changes') return changes(url, { ...o, offline: !!o.offline, project: PROJECT }, priv); if (PRIVATE) o.private = true; else if (o.private !== true) { delete o.private; if (PROJECT !== undefined) o.project = PROJECT; }
-  if (name === 'crawl_site') { if (PRIVATE) return usage('a crawl keeps copies of its pages, and this server was started to keep none'); delete o.private; delete o.project; const { map, ...w } = o; for (const k of ['first']) if (!w[k]) delete w[k]; return walkSite(map ? 'map' : 'crawl', url, { pages: 10, timeout: 60, megabytes: 10, ...(map ? { urls: 200 } : {}), ...w }, { signal, publicOnly: !LOCAL, room: ROOM, onPage }); }
+  if (name === 'changes' && !o.offline) { const no = homeless(HOME); if (no) return noFile(no); } if (name === 'changes') return changes(url, { ...o, offline: !!o.offline, project: PROJECT }, priv); if (PRIVATE) o.private = true; else if (o.private !== true) { delete o.private; if (PROJECT !== undefined) o.project = PROJECT; }
+  if (name === 'crawl_site') { if (PRIVATE) return usage('a crawl keeps copies of its pages, and this server was started to keep none'); { const no = homeless(HOME); if (no) return noFile(no); } delete o.private; delete o.project; const { map, ...w } = o; for (const k of ['first']) if (!w[k]) delete w[k]; return walkSite(map ? 'map' : 'crawl', url, { pages: 10, timeout: 60, megabytes: 10, ...(map ? { urls: 200 } : {}), ...w }, { signal, publicOnly: !LOCAL, room: ROOM, onPage }); }
   if (o.feed === 'auto') o.feed = true; if (!o.why) delete o.why;
   if (name === 'check') return program((await import('./src/check.js')).check());
   if (!o.question && !o.view && o.find !== undefined) o.view = 'find'; if (!o.question && !o.view && o.field !== undefined) o.view = 'field'; if (!o.question && !o.view && o.meta !== undefined) o.view = 'meta'; if (!o.question && !o.view && o.section !== undefined) o.view = 'section';

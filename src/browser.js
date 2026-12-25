@@ -4,6 +4,7 @@
 // a way of sending that nobody thought of ends at the wall, and is no hole
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'fs';
 import { HOME } from './words.js';
+import { hold } from './hold.js';
 import { wall } from './gate.js';
 import { within, bare } from './site.js';
 import { acts } from './acts.js';
@@ -11,7 +12,7 @@ import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
 import { declines, declined, misled, acting, mayHoldText, ledger, placeOf } from './safe.js';
-import { save, barred, resting, wide, askedToWait, deed, away } from './get.js';
+import { save, barred, resting, wide, askedToWait, deed, away, groundless } from './get.js';
 
 // no proxy but a dead one and no names for anything Chrome wants for itself: a visit gets its own wall. the switch for calls was renamed, and an
 // unknown one is passed over without a word, so both stand here. hiding a local address behind a made-up name would announce that name in the
@@ -28,13 +29,17 @@ const PLAIN = plainly(MOST.page);
 // what a browser was started with stands beside it. one that an older reader left running, with other switches, is not used
 const KIND = HOME + '/chrome.kind', kind = () => Bun.hash(SWITCHES.join('\n')).toString(36), ours = () => { try { return readFileSync(KIND, 'utf8') === kind(); } catch { return false; } };
 const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used', PID = HOME + '/chrome.pid';
-// the process that owns the browser, when it is really ours: a number alone may belong to somebody else by now
-const keeperPid = () => { try { const pid = +readFileSync(PID, 'utf8'); if (!pid) return 0; const said = existsSync('/proc') ? readFileSync(`/proc/${pid}/cmdline`, 'utf8') : Bun.spawnSync(['ps', '-o', 'command=', '-p', String(pid)]).stdout.toString(); return said.includes('keeper.js') ? pid : 0; } catch { return 0; } };
+// the process that owns the browser, when it is really ours: a number alone may belong to somebody else by now, also to the keeper of another
+// home. so it has to name this very profile. one that an older reader started names none
+const PROFILE = '--user-data-dir=' + HOME + '/chrome';
+const keeperPid = () => { try { const pid = +readFileSync(PID, 'utf8'); if (!pid) return 0; const said = (existsSync('/proc') ? readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ') : Bun.spawnSync(['ps', '-ww', '-o', 'command=', '-p', String(pid)]).stdout.toString()).trim() + ' '; return /[/\\]keeper\.js /.test(said) && (said.includes(` ${PROFILE} `) || !said.includes(' --user-data-dir=')) ? pid : 0; } catch { return 0; } };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 async function put_down(pid) { try { process.kill(pid, 'SIGTERM'); } catch { return; } for (let n = 0; n < 60 && alive(pid); n++) await Bun.sleep(50); }
-async function endpoint() {
+// where our browser listens. the note of one that ended without cleaning up may name a port that somebody else's program has by now, so what
+// answers there has to know the long name that stands in the note
+async function endpoint(most = 500) {
   if (!ours()) return null;
-  try { const [port, path] = readFileSync(PORT, 'utf8').split('\n'); const r = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(500) }); if (r.ok) return `ws://127.0.0.1:${port}${path}`; } catch {}
+  try { const [port, path] = readFileSync(PORT, 'utf8').split('\n'); const r = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(Math.max(1, most)) }); if (path && r.ok && (await r.json()).webSocketDebuggerUrl?.endsWith(path)) return `ws://127.0.0.1:${port}${path}`; } catch {}
   return null;
 }
 const CHROMES = [process.env.WEB_READER_CHROME, 'google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
@@ -47,19 +52,29 @@ function because() {
   const last = t.trim().split('\n').filter(l => /ERROR|FATAL|cannot|failed/i.test(l)).at(-1)?.replace(/^\[[^\]]*\]\s*/, '').replace(/\/[^\s:]+/g, '…').slice(0, 140); return last ? ': ' + last : '';
 }
 let starting = null;
+const SLOW = 'Chrome did not start in time';
 async function launch(most) {
-  const by = Date.now() + most, bin = chrome(); let ep = null; if (!bin) return { error: 'no Chrome or Chromium was found (WEB_READER_CHROME can name one)' };
-  // one that another call is just starting is waited for. one that runs and does not answer holds the profile, so it goes first
-  const old = keeperPid(); if (old) { while (ours() && Date.now() < by - most / 2 && !ep && alive(old)) { await Bun.sleep(50); ep = await endpoint(); } if (ep) return { ep }; await put_down(old); }
-  mkdirSync(HOME + '/chrome', { recursive: true, mode: 0o700 }); writeFileSync(BEAT, ''); rmSync(PORT, { force: true }); writeFileSync(KIND, kind(), { mode: 0o600 });
-  const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js', ...SWITCHES], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
-  while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
-  if (ep) return { ep };
-  // one that did not come up in time is not left behind
-  await put_down(keeper.pid); return { error: Date.now() >= by ? 'Chrome did not start in time' : 'Chrome did not start' + because() };
+  const by = Date.now() + most, bin = chrome(); let ep = null, free; if (!bin) return { error: 'no Chrome or Chromium was found (WEB_READER_CHROME can name one)' }; mkdirSync(HOME + '/chrome', { recursive: true, mode: 0o700 });
+  // several programs may want it at the same moment, and two browsers cannot share a profile. one of them starts it, the others wait for that one.
+  // whoever gets the turn after a start that failed tries it once itself
+  while (!(free = hold(HOME + '/chrome.lock'))) { if (Date.now() >= by) return { error: SLOW }; await Bun.sleep(50); if ((ep = await endpoint())) return { ep }; }
+  try {
+    // it is our turn, so nobody else is starting one. one that is there and says nothing may be busy with what others read in it, or still be
+    // coming up for somebody who has gone. it gets most of the time, because ending it would end their reads. after that it holds the profile for nothing
+    const old = keeperPid(); while (!(ep = await endpoint(old ? Math.min(2000, by - Date.now()) : 500)) && old && ours() && alive(old) && Date.now() < by - most / 3) await Bun.sleep(50);
+    if (ep) return { ep }; if (old) await put_down(old); if (Date.now() >= by) return { error: SLOW };
+    writeFileSync(BEAT, ''); rmSync(PORT, { force: true }); writeFileSync(KIND, kind(), { mode: 0o600 });
+    const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js', ...SWITCHES, PROFILE], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
+    while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
+    if (ep) return { ep };
+    // one that did not come up in time is not left behind
+    await put_down(keeper.pid); return { error: Date.now() >= by ? SLOW : 'Chrome did not start' + because() };
+  } finally { free(); }
 }
 // what a header of the reply would make the browser do on its own, and what no longer holds once the body is unpacked
 const STRIPPED = /^(?:content-encoding|content-length|transfer-encoding|connection|keep-alive|alt-svc|report-to|reporting-endpoints|nel|speculation-rules|attribution-reporting-.*|observe-browsing-topics|refresh-policy|clear-site-data)$/i;
+// why a frame may go somewhere without anything being sent. a reason that is not among these is none
+const STEPS = new Set(['initialFrameNavigation', 'scriptInitiated', 'anchorClick', 'metaTagRefresh', 'httpHeaderRefresh', 'reload']);
 // so many requests for one visit, and for one address of it. a page that asks for the same thing over and over is not kept busy
 const ALL = 400, SAME = 12;
 // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
@@ -77,14 +92,14 @@ function lettered(headers, b) {
 // first: the page object that plain() gave in this same read. the browser then goes on from that reply, and the address is asked for once
 export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot, show, signal, first } = {}) {
   const replay = replyOf(first, bare(url), lang); if (declines(url)) return declined(url);
-  let end = Date.now() + limit; const left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); let ep = await endpoint();
+  let end = Date.now() + limit; const left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); { const no = groundless(); if (no) return { ...none(''), error: no, passing: true }; } let ep = await endpoint();
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
   const closed = await wall(), net = await wire(url, { resolve, lang, left }), g = net.gate, ws = new WebSocket(ep), pending = new Map(); let id = 0, session, target, off = !!signal?.aborted, over = false;
   // blocked: other sites the page wanted something from. kept: what was held back of its own site. said: how a frame was answered
-  const blocked = new Set(), kept = ledger(), said = new Map(), times = new Map(), streams = new Set(), kin = new Map(), asks = new Map(), quietly = new Set();
-  let status = 200, blockade = false, gone = null, stay = null, held = false, pictures = 0, fonts = 0, deeds = 0, count = 0, trouble = '', partly = false, begun = false;
+  const blocked = new Set(), kept = ledger(), said = new Map(), times = new Map(), streams = new Set(), kin = new Map(), moves = new Map(), passed = new Set(), quietly = new Set();
+  let shut = false, status = 200, blockade = false, gone = null, stay = null, held = false, pictures = 0, fonts = 0, deeds = 0, count = 0, trouble = '', partly = false, begun = false;
   // open: requests that are not answered yet. asked: those of them that may bring text
   let open = 0, asked = 0; const no = new Map(), back = new Map(), live = new Map(); let hush = 0;
   const art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0, refused: 0 }, calm = show ? resting(url) : null; let tired = false;
@@ -98,15 +113,17 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
   const quits = () => { off = true; end = Math.min(end, Date.now() + 700); net.stop(); if (session) say('Page.stopLoading'); if (target) say('Target.closeTarget', { targetId: target }, null, 1500); }; signal?.addEventListener('abort', quits, { once: true });
   // nothing waits past the end of the visit
-  const say = (method, params = {}, to = session, most = 1e9) => new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); try { ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); } catch { ok({ errorText: 'failed' }); } });
+  const say = (method, params = {}, to = session, most = 1e9) => shut ? Promise.resolve({ errorText: 'failed' }) : new Promise(ok => { const n = ++id, t = setTimeout(() => { pending.delete(n); ok({ errorText: 'timed out' }); }, left(most) + 500); pending.set(n, v => { clearTimeout(t); ok(v); }); try { ws.send(JSON.stringify({ id: n, method, params, ...(to ? { sessionId: to } : {}) })); } catch { ok({ errorText: 'failed' }); } });
   try { await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = () => bad(new Error()); setTimeout(bad, left(3000)); }); } catch { net.close(); closed.close(); return none('Chrome did not answer'); }
+  // the browser may be ended while it is in use: by --stop, by somebody else, by a fault of its own. nothing is waited for then
+  ws.onclose = () => { shut = true; net.stop(); for (const f of pending.values()) f({ errorText: 'failed' }); pending.clear(); };
   ws.onmessage = m => { const d = JSON.parse(m.data), p = d.params;
     if (d.id) { pending.get(d.id)?.(d.result || { errorText: d.error?.message || 'failed' }); pending.delete(d.id); return; }
     if (!session || d.sessionId !== session && !kin.has(d.sessionId)) return;
     if (d.method === 'Fetch.requestPaused') return void wanted(p, d.sessionId);
     if (d.method === 'Target.attachedToTarget') return void joined(p);
     if (d.method === 'Target.detachedFromTarget') return void kin.delete(p.sessionId);
-    if (d.method === 'Page.frameRequestedNavigation') return void asks.set(p.frameId, { form: /^formSubmission/.test(p.reason), url: p.url });
+    if (d.method === 'Page.frameRequestedNavigation') return void moves.set(p.frameId, [...(moves.get(p.frameId) || []), { url: bare(p.url), why: /form/i.test(p.reason) ? 'form' : STEPS.has(p.reason) ? '' : 'other' }]);
     // another window is none of this page. nothing in it is let go, and what it wants ends at the wall
     if (d.method === 'Page.windowOpen') return void quietly.add(bare(p.url));
     // a question box holds the page still until somebody answers. nobody is here, and that is a no
@@ -114,11 +131,24 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     // a socket is a line both ways, and what a page says over it cannot be looked at first
     if (d.method === 'Network.webSocketCreated' || d.method === 'Network.webTransportCreated') { let to; try { to = new URL(p.url.replace(/^http/, 'ws')); } catch { return; } if (within(url, to)) kept.add('socket', p.url, true); else blocked.add(to.hostname); }
   };
+  // frames that Chrome keeps in a process of their own, such as sandboxed ones. the page cannot look into them, so they are asked one by one
+  const apart = () => [...kin].filter(([, k]) => k.type === 'iframe');
   // a frame in a process of its own is looked after like the page. a worker of the page may run, since what it asks for is paused with the page.
   // everything else that comes to life beside the page, like a worker that would outlive it, is never let go
   async function joined(p) { const { type, targetId, url: at } = p.targetInfo; kin.set(p.sessionId, { type, id: targetId }); if (type === 'iframe') return attend(p.sessionId, true); if (type === 'worker') return void (say('Network.enable', {}, p.sessionId), say('Runtime.runIfWaitingForDebugger', {}, p.sessionId)); if (type === 'service_worker') quietly.add(bare(at)); }
   const attend = async (s, held) => { const pauses = say('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, s); await Promise.all([pauses, say('Page.enable', {}, s), say('DOM.enable', {}, s), say('Network.enable', {}, s), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }, s), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') }, s)] : []), say('Network.setBypassServiceWorker', { bypass: true }, s), say('Page.setPrerenderingAllowed', { isAllowed: false }, s), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }, s), say('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s), ...(held ? [say('Runtime.runIfWaitingForDebugger', {}, s)] : [])]); return !(await pauses).errorText; };
 
+  // where a frame goes, and why: '' for a link, a script or the frame's own address, 'form' for a form that is sent off, 'other' when nobody says.
+  // the reason comes on another line than the request and may come after it, so nothing is made of its absence. it takes a word that this frame
+  // goes to this address and that no form sends it there, one for each step and none used twice. the process that sends a frame on tells the reason
+  // first and answers a question later, on one line and in that order: once every process has answered, all that they had said is here. only the
+  // process of a frame that is on its way itself is asked nothing, since Chrome hands it no question until then. its word is waited for. a form that
+  // was once sent to an address keeps it shut for that frame, and a step that nobody announced is not taken
+  async function meant(p) {
+    if (p.redirectedRequestId) return passed.has(p.redirectedRequestId) ? '' : 'other'; const to = bare(p.request.url), own = p.frameId === target ? session : apart().find(([, k]) => k.id === p.frameId)?.[0], told = () => (moves.get(p.frameId) || []).filter(m => m.url === to);
+    const said = await Promise.all([session, ...apart().map(([s]) => s)].filter(s => s !== own).map(s => say('Runtime.evaluate', { expression: '0', returnByValue: true }, s, 4000))); for (const t = Date.now(); own && !told().length && !off && !over && !shut && Date.now() - t < 4000;) await Bun.sleep(10);
+    const L = told(); if (L.some(m => m.why === 'form')) return 'form'; if (!L.length || L[0].why || said.some(r => r.errorText)) return 'other'; moves.set(p.frameId, moves.get(p.frameId).filter(m => m !== L[0])); return '';
+  }
   // one thing the page wants. it is judged, asked for by the reader and handed in, or it stays here
   async function wanted(p, s) {
     const { request: q, resourceType: kind, requestId } = p, main = kind === 'Document' && p.frameId === target, fail = (errorReason = main ? 'Aborted' : 'BlockedByClient') => say('Fetch.failRequest', { requestId, errorReason }, s), give = (responseCode, responseHeaders = [], body = '') => say('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body }, s);
@@ -136,8 +166,9 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (wants === 'GET') { const h = n => Object.entries(q.headers).find(([k]) => k.toLowerCase() === n)?.[1]; return give(204, [['access-control-allow-origin', h('origin') || '*'], ['access-control-allow-credentials', 'true'], ['access-control-allow-methods', 'GET'], ['access-control-allow-headers', h('access-control-request-headers') || '']].map(([name, value]) => ({ name, value }))); }
     if (denied && !/^(?:Image|Media|Font)$/.test(kind)) { if (q.method === 'GET') lacked(kind, to.href, denied.status); return give(denied.status); }
     // nothing is sent. a form is one, whatever way it goes, and the page stays as it was
-    if (kind === 'Document' && begun && !asks.has(p.frameId)) await Bun.sleep(30); const form = kind === 'Document' && asks.get(p.frameId)?.form; if (kind === 'Document') asks.delete(p.frameId);
-    if (form || kind === 'Document' && q.method !== 'GET') { if (main) held = true; kept.add('form', to.href, true); return fail(); }
+    // the first step of the page is the reader's own. where a step is not taken, the frame keeps what it shows
+    if (kind === 'Document' && q.method !== 'GET') { if (main) held = true; kept.add('form', to.href, true); return fail('Aborted'); }
+    if (kind === 'Document' && !(main && !begun)) { const why = await meant(p); if (off || over) return fail('Aborted'); if (why) { if (main && why === 'form') held = true; kept.add(why, to.href, true); return fail('Aborted'); } } if (kind === 'Document') passed.add(requestId);
     if (q.method !== 'GET' || Object.keys(q.headers).some(k => OVERRIDE.test(k))) { kept.add('send', to.href, q.method !== 'HEAD' && mayHoldText(to.href, kind, q.postData)); return fail(); }
     // what a page fetches ahead for a later page is no part of this one
     if (Object.entries(q.headers).some(([k, v]) => /^(?:sec-)?purpose$/i.test(k) && /prefetch|prerender/i.test(v))) return fail();
@@ -175,22 +206,22 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
   if (!await attend(session)) return done(none('this Chrome cannot pause what a page asks for, so nothing is opened in it'));
   if (shot) await say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: off ? 0 : stay?.status || 0, error, body: '', via: 'browser', ...(off ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }), led = () => stay ? `sends the reader on to ${placeOf(gone.href)}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
+  // a visit that breaks off gives no page. a no that the site had said by then is kept all the same
+  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${placeOf(gone.href)}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
   if (off) return quit('was stopped'); if (gone) return quit(led());
   if (nav.errorText) return quit(trouble || g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));
   const ask = async (expression, most = 2000, contextId, s = session) => { const r = await say('Runtime.evaluate', { expression, returnByValue: true, ...(contextId ? { contextId } : {}) }, s, most); return r.exceptionDetails ? undefined : r.result?.value; };
-  // frames that Chrome keeps in a process of their own, such as sandboxed ones. the page cannot look into them, so they are asked one by one
-  const apart = () => [...kin].filter(([, k]) => k.type === 'iframe'), LENGTH = `document.readyState[0]+(document.body?(${SHOWN})().length:0)`;
+  const LENGTH = `document.readyState[0]+(document.body?(${SHOWN})().length:0)`;
   // done when the visible text has stopped growing, or when nothing is loading any more and nothing changes
   const settle = async most => { let last = -1, still = 0; const by = Date.now() + left(most);
     while (Date.now() < by) {
       await Bun.sleep(70); const v = String(await ask(LENGTH) ?? ''), more = await Promise.all(apart().map(([s]) => ask(LENGTH, 500, undefined, s))), len = +v.slice(1) + more.reduce((a, x) => a + (+String(x ?? '').slice(1) || 0), 0);
-      if (off || gone || g.full) return true;
+      if (off || shut || gone || g.full) return true;
       if (status >= 400 && v[0] !== 'l') return true; // a refusal is not waited out
       if (len === last && v[0] !== 'l') { still++; if ((len > 350 && still >= 3 && open <= 0) || (len > 350 && still >= 9) || (still >= 14 && open <= 0)) return true; } else still = 0;
       last = len; } return false; };
   let settled = await settle(9e3), unready = ''; const time = () => end - Date.now() > 700, secs = () => (Math.round((limit - Math.max(0, end - Date.now())) / 100) / 10) + ' s';
-  const halt = () => off || gone || g.full || status >= 400;
+  const halt = () => off || shut || gone || g.full || status >= 400;
   if (typeof wait === 'number' && !halt()) { const most = left(wait + 700) - 700; await Bun.sleep(Math.max(0, most)); if (most < wait - 50) unready = `the wait of ${wait / 1000} s was cut short after ${secs()}`; }
   else if (wait === 'ready' && !halt()) { let calm = 0; while (time() && calm < 8 && !halt()) { await Bun.sleep(70); calm = open <= 0 && await ask('document.readyState') === 'complete' ? calm + 1 : 0; } if (calm < 8 && !halt()) unready = `the page was still loading after ${secs()}`; }
   const soon = async () => { try { return JSON.parse(await ask(SOON) || '') || {}; } catch { return { due: -1, busy: 0 }; } };

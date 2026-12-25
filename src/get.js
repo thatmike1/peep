@@ -5,6 +5,7 @@
 import { documentOf, maybeDocument, READING } from './documents.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync, utimesSync } from 'fs';
 import { HOME } from './words.js';
+import { barren, homeless } from './place.js';
 import { gate } from './gate.js';
 import { siteOf, within, pageAt, bare } from './site.js';
 import { SESSION } from './tell.js';
@@ -14,24 +15,33 @@ import { declines, declined, misled, placeOf } from './safe.js';
 export { siteOf };
 export { browser, chrome, stop } from './browser.js';
 const KEEP = 15 * 60e3;
-mkdirSync(HOME + '/pages', { recursive: true, mode: 0o700 });
+// before a site is asked there has to be a place where its no can be written down, or the next call would ask it again. loading this file makes
+// nothing. the place is made with the first request, and it is tried and not only looked at: a full disk looks fine from the outside
+const rooted = () => mkdirSync(HOME + '/pages', { recursive: true, mode: 0o700 }), odd = () => Math.random().toString(36).slice(2, 8);
+export function groundless() {
+  if (homeless(HOME)) return 'was not asked: ' + barren(HOME); const f = `${HOME}/pages/.${process.pid}.${odd()}`;
+  try { rooted(); writeFileSync(f, '0', { mode: 0o600 }); rmSync(f); return ''; } catch { try { rmSync(f, { force: true }); } catch {} return 'was not asked: ' + barren(HOME); }
+}
+// a no that could not be written down after all holds at least for as long as this program runs
+const LOST = new Map();
 // a space keeps copies and what was learned of hosts apart from everything else. how: what was asked for beside the address, a
 // language or a wait for example. a page read one way never answers for the other
-const room = space => { const d = space ? `${HOME}/spaces/${space}` : HOME; if (space) mkdirSync(d + '/pages', { recursive: true, mode: 0o700 }); return d; };
+const room = space => { const d = space ? `${HOME}/spaces/${space}` : HOME; if (space) try { mkdirSync(d + '/pages', { recursive: true, mode: 0o700 }); } catch (e) { if (!homeless(HOME)) throw e; } return d; };
 const key = (u, { space, how } = {}) => `${room(space)}/pages/${Bun.hash(u).toString(36)}${how ? '-' + Bun.hash(how).toString(36) : ''}`;
 // hosts whose pages came back fine but empty until their script ran. an older sites.json also listed refusals, so it is not read.
 const SITES = space => room(space) + '/shells.json';
 export const sites = ({ space } = {}) => { try { return JSON.parse(readFileSync(SITES(space), 'utf8')); } catch { return {}; } };
-export const learn = (host, how, { space } = {}) => { const s = sites({ space }); if (s[host] !== how) { s[host] = how; writeFileSync(SITES(space), JSON.stringify(s), { mode: 0o600 }); } };
+export const learn = (host, how, { space } = {}) => { const s = sites({ space }); if (s[host] !== how) { s[host] = how; try { writeFileSync(SITES(space), JSON.stringify(s), { mode: 0o600 }); } catch {} } };
 // a page that was reached through an address with a key in it, by a redirect of the site or by a script. it is read, and nothing of it is kept:
 // the address stands in the head of a copy. what is only the number of a page ("page_token") is no key
 export const led = p => { if (!p?.url && !p?.place) return false; let u; try { u = new URL(p.url); } catch {} return !!u && (!!(u.username || u.password) || SESSION.test(u.pathname + u.search + u.hash)) || !!p.place && SESSION.test('#' + p.place); };
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
-const opened = (f, any) => { if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); let c; try { c = { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } return led(c) ? purge(f, c) : c; };
+const opened = (f, any) => { const l = LOST.get(f); if (l) { if (Date.now() - l.at <= KEEP) return { ...l.no, at: l.at, body: '', saved: true }; LOST.delete(f); } if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); let c; try { c = { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } return led(c) ? purge(f, c) : c; };
 // one that an older reader kept goes when it is met. a refusal in it stays, for as long as it had
 const purge = (f, c) => { const no = c.refused ? { status: c.status, type: 'text', via: c.via, refused: c.refused, ...(c.again ? { again: c.again } : {}) } : c.barred ? { status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why } : null; if (!no) { rmSync(f, { force: true }); return null; } const at = c.refused ? c.at : c.since || c.at; writeFileSync(f, JSON.stringify(no) + '\n', { mode: 0o600 }); utimesSync(f, at / 1000, at / 1000); return Date.now() - at > KEEP ? null : { at, ...no, body: '', saved: true }; };
+const listed = d => existsSync(d) ? readdirSync(d) : [];
 // every copy of one address in a space, however it was asked for
-const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return readdirSync(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
+const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return listed(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
 // "#fees" is a place on the page the site sent, so one copy does for all its places. a script may show something else for each of them
 const mine = (url, o, any) => opened(key(url, o), any) || (pageAt(url) !== url && (c => c?.via === 'browser' && !c.refused ? null : c)(opened(key(pageAt(url), o), any))) || null;
 // a refusal is kept once for all spaces and all ways of asking, so that none of them is a way around it. only: nothing but that. a scan is no
@@ -44,7 +54,7 @@ export function saved(url, { any, space, how, is, only } = {}) {
 }
 // a site that said "slow down", "not now" or "are you a robot" said it to every call that would go on by itself, not about one page.
 // a walk that met any refusal rests as well. both stand here for 15 minutes, by origin
-const RESTS = HOME + '/walks/refused.json', every = () => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(RESTS, 'utf8'))).filter(([, v]) => Date.now() - v.at < KEEP || v.until > Date.now())); } catch { return {}; } };
+const RESTS = HOME + '/walks/refused.json', UNKEPT = {}, every = () => { let all = {}; try { all = JSON.parse(readFileSync(RESTS, 'utf8')); } catch {} return Object.fromEntries(Object.entries({ ...all, ...UNKEPT }).filter(([, v]) => Date.now() - v.at < KEEP || v.until > Date.now())); };
 export const wide = (status, why = '') => status === 429 || status === 503 || /bot check/.test(why);
 // "Retry-After": seconds, or a date. what is no such thing, is past or is nothing says nothing. nobody is made to wait for longer than a day
 const LONGEST = 86400e3;
@@ -61,7 +71,8 @@ export const until = h => h.until > h.at + KEEP && (h.day || cutToDay(h.until, h
 // go on by themselves, and every call where it said for how long
 export const paused = url => { const h = every()[new URL(url).origin]; return h?.wide && (h.status === 429 || /bot check/.test(h.why) || h.until > Date.now()) ? h : null; };
 export const resting = url => every()[new URL(url).origin] || null;
-export function rests(url, why, status, by = 'read', again = 0) { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; const till = Math.max(w ? again || 0 : 0, was?.until > Date.now() ? was.until : 0), hard = was?.wide && was.status !== 503 && status === 503 && Date.now() - was.at < KEEP; mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); const t = `${RESTS}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify({ ...all, [o]: { at: Date.now(), why: hard ? was.why : why, status: hard ? was.status : status, by, wide: w, ...(till ? { until: till, ...(cutToDay(till, Date.now()) || was?.day && till === was.until ? { day: true } : {}) } : {}) } }), { mode: 0o600 }); renameSync(t, RESTS); }
+export function rests(url, why, status, by = 'read', again = 0) { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; const till = Math.max(w ? again || 0 : 0, was?.until > Date.now() ? was.until : 0), hard = was?.wide && was.status !== 503 && status === 503 && Date.now() - was.at < KEEP; const now = { at: Date.now(), why: hard ? was.why : why, status: hard ? was.status : status, by, wide: w, ...(till ? { until: till, ...(cutToDay(till, Date.now()) || was?.day && till === was.until ? { day: true } : {}) } : {}) };
+  const t = `${RESTS}.${process.pid}.tmp`; try { mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); writeFileSync(t, JSON.stringify({ ...all, [o]: now }), { mode: 0o600 }); renameSync(t, RESTS); delete UNKEPT[o]; } catch { UNKEPT[o] = now; } }
 // what this very address said no to a few minutes ago holds for whoever is led there as well: by a redirect, a page or a picture
 export const barred = u => { let c; try { c = saved(bare(u), { only: true }); } catch {} return c?.refused && c.status >= 400 ? c : null; };
 const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, body: '', saved: true });
@@ -74,10 +85,11 @@ export function save(url, p, o = {}) {
   if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
   if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
 }
-function put(url, p, o = {}) { const { body, saved: _, ...head } = p; const f = key(p.via === 'browser' || p.refused ? url : pageAt(url), p.refused ? {} : o), t = `${f}.${process.pid}.${Math.random().toString(36).slice(2, 8)}`; writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); }
+function put(url, p, o = {}) { const { body, saved: _, ...head } = p, no = p.refused ? head : p.barred ? { status: p.barred.status, type: 'text', via: p.via, refused: p.barred.why } : null; const f = key(p.via === 'browser' || p.refused ? url : pageAt(url), p.refused ? {} : o), t = `${f}.${process.pid}.${odd()}`;
+  try { rooted(); writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); LOST.delete(f); } catch (e) { try { rmSync(t, { force: true }); } catch {} if (!no) throw e; LOST.set(f, { at: Date.now(), no }); } }
 // the copies of one address, or all of a space. a refusal that still holds stays, or this would be a way around it
 export function clear(url, { space } = {}) {
-  const d = room(space) + '/pages/', all = url ? copies(url, space) : readdirSync(d).map(f => d + f); let gone = 0, kept = 0;
+  const d = room(space) + '/pages/', all = url ? copies(url, space) : listed(d).map(f => d + f); let gone = 0, kept = 0;
   for (const f of all) { const c = opened(f); if (c?.refused) { kept++; continue; } if (c?.barred) { const { body, saved: _, at, ...h } = turned(c); writeFileSync(f, JSON.stringify(h) + '\n', { mode: 0o600 }); kept++; continue; } rmSync(f, { force: true }); gone++; } if (!url) rmSync(SITES(space), { force: true }); return { gone, kept };
 }
 
@@ -96,7 +108,7 @@ export const away = (to, from) => `sends the reader on to ${siteOf(to) !== siteO
 // one address, asked for by two calls of the same program at once: the second waits for the first, and a no to that one is a no to both
 const going = new Map();
 export async function plain(url, o = {}) {
-  if (declines(url, { login: !!o.cookie })) return declined(url);
+  if (declines(url, { login: !!o.cookie })) return declined(url); { const no = groundless(); if (no) return { status: 0, error: no, body: '', via: 'none', passing: true }; }
   const k = bare(url), quit = o.step?.signal || o.signal, off = quit && new Promise(ok => quit.aborted ? ok(null) : quit.addEventListener('abort', () => ok(null), { once: true }));
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
   const mine = once(url, o); if (o.cookie) return mine; const told = mine.catch(() => null); going.set(k, told); try { return await mine; } finally { if (going.get(k) === told) going.delete(k); }

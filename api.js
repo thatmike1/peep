@@ -30,10 +30,12 @@
 //
 // { private: true } reads without any copy, and WEB_READER_PRIVATE=1 makes that so for every call.
 // nothing here throws for a page that cannot be read: status says no_page, and usage for a call that makes no sense. an onPage that throws does.
-import { usage } from './src/reader.js';
+import { usage, noFile } from './src/reader.js';
 import { read as one, readAll as several, changes as compared, secluded } from './src/history/reads.js';
 import { recall as found, cite as quoted, history as held } from './src/history/look.js';
 import { listener, ending, flow } from './src/flow.js';
+import { homeless } from './src/place.js';
+import { HOME } from './src/words.js';
 
 const what = given => typeof given === 'string' ? { question: given } : given && typeof given === 'object' && !Array.isArray(given) ? given : null, give = r => ({ ...r.data, text: r.text }), ODD = 'the second argument is a question or an object with options', HOW = { all: true, plainNames: true }, HIDDEN = 'this is a private session (WEB_READER_PRIVATE)';
 export async function read(url, given, { signal } = {}) { const o = what(given); return give(o ? await one({ ...o, url }, { ...HOW, ...(signal ? { signal } : {}) }) : usage(ODD)); }
@@ -43,7 +45,7 @@ async function list(urls, given, { signal, onPage } = {}, loose = false) {
 }
 export const readAll = (urls, given, how) => list(urls, given, how);
 export const stream = (urls, given, { signal } = {}) => flow(how => list(urls, given, how, true), signal);
-const site = async (mode, url, given, { signal, onPage } = {}) => { if (secluded()) return give(usage(HIDDEN + ', and a crawl keeps copies of its pages')); const o = given === undefined ? {} : mode === 'map' && typeof given === 'string' ? null : what(given); return give(o ? await (await import('./src/walks.js')).walkSite(mode, url, o, { signal, onPage }) : usage(ODD)); };
+const site = async (mode, url, given, { signal, onPage } = {}) => { if (secluded()) return give(usage(HIDDEN + ', and a crawl keeps copies of its pages')); { const no = homeless(HOME); if (no) return give(noFile(no)); } const o = given === undefined ? {} : mode === 'map' && typeof given === 'string' ? null : what(given); return give(o ? await (await import('./src/walks.js')).walkSite(mode, url, o, { signal, onPage }) : usage(ODD)); };
 export const crawl = (url, given, how) => site('crawl', url, given, how);
 export const map = (url, given, how) => site('map', url, given, how);
 export const crawlPages = (url, given, { signal } = {}) => flow(how => site('crawl', url, given, how), signal);
@@ -52,6 +54,6 @@ const own = (o, work) => give(secluded() ? usage(HIDDEN + ', and it sees no proj
 export const recall = async (words, o) => own(o, o => found(words, { project: o.project, ...(o.limit !== undefined ? { limit: o.limit } : {}) }));
 export const cite = async (id, o) => own(o, o => quoted(id, { project: o.project, more: o.more === true }));
 export const history = async (url, o) => own(typeof url === 'object' && url ? url : o, o => held(typeof url === 'string' ? url : undefined, { project: o.project }));
-export const changes = async (url, o, { signal } = {}) => secluded() || !o || typeof o !== 'object' ? own(o, () => null) : give(await compared(url, o, { ...HOW, ...(signal ? { signal } : {}) }));
+export const changes = async (url, o, { signal } = {}) => secluded() || !o || typeof o !== 'object' ? own(o, () => null) : !o.offline && homeless(HOME) ? give(noFile(homeless(HOME))) : give(await compared(url, o, { ...HOW, ...(signal ? { signal } : {}) }));
 // one address, or { project, all: true } for everything a project holds
 export async function forget(url, o) { const all = typeof url === 'object' && url, given = all || o; if (secluded() || !given || typeof given !== 'object') return own(given, () => null); if (all ? all.all !== true : typeof url !== 'string' || !url.trim()) return give(usage('forget takes an address, or { project, all: true }')); const { forget: gone } = await import('./src/history/cli.js'); return give(await gone(all ? undefined : url, { project: given.project })); }

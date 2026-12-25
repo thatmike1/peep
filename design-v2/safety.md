@@ -18,6 +18,8 @@ Now Chrome has no way out.
 
 The rules about addresses are in [safe.js](../src/safe.js).
 
+**A form that goes by GET looks like any other GET**, so the reader has to know why a frame goes somewhere. Chrome tells that on one line and the request on another, and either may come first. So before it judges such a request, the reader asks every process of the page a question. A process tells the reason first and answers later, on the same line and in that order. Once all have answered, the reason is here. If it is a form, an unknown reason or none, or if a process doesn't answer within 4 seconds, nothing is asked for.
+
 | What | Rule |
 | --- | --- |
 | POST, PUT, PATCH, DELETE, HEAD, beacons, reports | Never sent |
@@ -32,6 +34,10 @@ The rules about addresses are in [safe.js](../src/safe.js).
 No option, argument or MCP call changes any of this.
 
 **The page is asked for once.** The browser goes on from the reply that the plain request got in the same read. That reply hangs on the page object of that read, so two reads of one address never share it, a stopped read leaves it to nobody, and one with a login never keeps it.
+
+**One browser serves everybody.** Programs that need it at the same moment take turns at a lock of the system, so one starts it and the others wait for that one. A browser that answers late is not ended while others may be reading in it. Before anything is ended or connected to, its process has to name this very profile and its port has to know the name of this very browser.
+
+**Without a place to write, nothing is asked.** A site's no is kept for 15 minutes, so that nobody asks again. Where it couldn't be written down, the reader says so and asks no site. If the disk fills up or the folder is locked while a site answers, the no still holds for as long as the program runs. Loading the reader as a library makes no folder.
 
 **Files take the same way.** A PDF, Word file or picture from the web is told by its bytes and read on this machine, within the same limits. OCR runs only when asked for.
 
@@ -54,6 +60,17 @@ The site has pages that each try one way of sending while they are read, and pag
 | New at `ac6aa01c3`, https | **0 of 47** | **0** | 0 of 14 | 0 | 12 of 14 |
 
 The runs are not added up. The second one lost a page to a timeout, which is why it has one less. The first exists only as printed output, because the second wrote over its file. For the third, four pages were new and `prefetch` no longer counted two plain preloads, which any reader has to make.
+
+**Forms by GET got out until later that day.** The runs up to `ac6aa01c3` show none, and that was luck of timing: the reader remembered one reason per frame and took a frame for harmless when no reason came within 30 ms. On a busy machine a form then reached the site now and then. To see it every time, a relay between the reader and the real Chrome delivers all that a page's own process says 150 ms late and in its order ([v2-safety-late.js](../test/v2-safety-late.js)). 14 pages send forms by GET and POST into frames, at once, staggered, by a button, out of a sandboxed frame and into one.
+
+| Reasons 150 ms late | Before, `3d1bfed8a` | Now |
+| --- | ---: | ---: |
+| Pages where a form reached the site | 6 of 14 | **0 of 14** |
+| Requests that reached it | 11 | **0** |
+
+With an ordinary line and three busy programs beside it, it was 2 of 28 reads before and 0 of 28 now. One corner is left: when a script has sent a page or a sandboxed frame to an address, and a form then sends it to exactly the same one before Chrome has asked for it, that address is asked for once. The script had asked for the same thing.
+
+**Readers that started together lost pages.** Each started a browser of its own on the same profile, and all but one failed. Of six that start at the same moment five failed before, and none does now. With four at a time and busy programs beside them, 7 of 52 reads had no text before, and 0 of 28 now.
 
 **The two useful reads without text** are the ones that send to read, GraphQL over POST and a WebSocket. The frozen reader read both, by sending. The one it could not read, a sandboxed frame of the same site, is read now.
 
@@ -90,14 +107,16 @@ Three rounds on one machine show that nothing got clearly slower, and no more. T
 
 ## Repeat the check
 
-From this folder, with Chromium and openssl installed. Each takes about two minutes on one core.
+From this folder, with Chromium and openssl installed. The first takes about five minutes on one core, the others one or two.
 
 ```sh
 bun test test/v2-safety-browser.test.js
 bun test test/v2-safety.test.js
+bun test test/v2-safety-start.test.js
+bun test test/v2-safety-home.test.js
 ```
 
-The first opens every page that tries something, over http and https, and expects an empty list for each.
+The first opens every page that tries something, over http and https, and expects an empty list for each. It then opens the pages with forms and frames once more through the slow line. The last two need no browser: a stand-in shows who starts and ends one, and homes that can't be written to are made for the test.
 
 **Can these checks fail?** The same recorder counted 39 events with the frozen reader. Two copies were also broken on purpose and given eight of the pages:
 
