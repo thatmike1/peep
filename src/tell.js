@@ -2,7 +2,11 @@
 // wrong place, so it is named by where it stood and why it was turned down, and never by what it said
 
 // somebody's signed-in session, written into the address
-const KEY = '(?:(?:j|php|asp(?:\\.net)?_?)?sess(?:ion)?(?:[_-]?(?:id|key|token))?|sid|cookies?|(?:access|auth|id|refresh|bearer|session)[_-]?token|jwt|cftoken|cfid|(?!(?:next|prev|previous|page|continuation|cursor|sync|start|resume)[\\w.-]*=)(?:[\\w.-]*[_.-])?(?:token|api[_-]?key|secret|password|passwd|pwd|authorization|credentials?|(?:access|private|secret|client)[_-]?key|signature|hmac)|key)';
+// an invitation opens a page to whoever has it. "invite=1" and "invite=yes" only say that there is something of the kind
+const INVITED = '(?:[\\w.-]*[_.-])?(?:invite|invitation|pozvanka|einladung|invitacion)(?:[_.-]?(?:code|key|id|token|hash))?(?==(?!(?:\\d|true|false|yes|no|on|off|new|open)(?:[&#;\\s]|$)))';
+// "auth=basic" and "otp=1" name a way of signing in, "auth=4f8a..." is one
+const PROOF = '(?:[\\w.-]*[_.-])?(?:auth(?:[_.-]?(?:code|key|hash))?|t?otp|passcode|one[_-]?time[_-]?(?:code|password))(?==(?!(?:\\d|true|false|yes|no|on|off|none|any|all|new|basic|digest|bearer|oauth2?|oidc|saml|sso|ldap|jwt|api|key|token|user|guest|login|logout|required|optional|email|sms|app|totp|password)(?:[&#;\\s]|$)))';
+const KEY = '(?:(?:j|php|asp(?:\\.net)?_?)?sess(?:ion)?(?:[_-]?(?:id|key|token))?|sid|cookies?|(?:access|auth|id|refresh|bearer|session)[_-]?token|jwt|cftoken|cfid|(?!(?:next|prev|previous|page|continuation|cursor|sync|start|resume)[\\w.-]*=)(?:[\\w.-]*[_.-])?(?:token|api[_-]?key|secret|password|passwd|pwd|authorization|credentials?|(?:access|private|secret|client)[_-]?key|signature|hmac)|key|' + INVITED + '|' + PROOF + ')';
 // a server reads k%65y as key, so a name is looked at as the server will read it
 const PAIRS = /([;?&#])([^=&;#\s]*%[\da-f]{2}[^=&;#\s]*)=/gi, read_ = n => { try { return decodeURIComponent(n); } catch { return n; } }, HELD = new RegExp(`[;?&#]${KEY}=.`, 'i');
 export const SESSION = { test: s => HELD.test(s) || HELD.test(String(s).replace(PAIRS, (_, a, n) => `${a}${read_(n)}=`)) };

@@ -11,7 +11,9 @@ const THERE = /^(?:have|has|had|be|there|need|needs|take|takes|contain|contains|
 const SUM = /(?<!\p{L})(?:in total|altogether|in all|all told|all together|overall|a total of|total(?: number)? of|celkem|dohromady)(?!\p{L})/iu;
 // something was done to them, or they are meant for something
 const HAPPENED = String.raw`\s+(?:(?:that|which|who)\s+)?(?:(?:were|was|have been|has been|had been|are being|is being|got|will be|to be|are to be|byly?|byla)\s+(?:\p{L}+ly\s+)?(?!(?:there|here|in|on|at|located|available|found|present|included)(?!\p{L}))\p{L}{3,}|(?:left|died|arrived|joined|broke|failed|retired|opened|closed|escaped|won|lost|fell|burned|burnt|sank|moved|went|came)(?!\p{L}))`;
-const MEANT = /(?<!\p{L})(?:reserved?|reserving|set(?:ting)? aside|put aside|ke(?:ep|pt) (?:back|for|aside)|hold back|held back|save|saved|earmarked|allocated|assigned|designated|intended for|dedicated to|out of (?:service|order|use)|under repair|broken|closed off|on loan|rezervov\p{L}*|vyhrazen\p{L}*|odlož\p{L}*)(?!\p{L})/iu;
+const MEANT = /(?<!\p{L})(?:reserved?|reserving|set(?:ting)? aside|put aside|ke(?:ep|pt) (?:back|for|aside)|hold back|held back|save|saved|earmarked|allocated|assigned|designated|intended for|dedicated to|out of (?:service|order|use)|under repair|broken|closed off|on loan|(?:ke(?:ep|pt)|hold|held|set|put|leave|left)s?\s+(?:\S+\s+){1,5}?(?:back|aside|free)|rezervov\p{L}*|vyhrazen\p{L}*|odlož\p{L}*)(?!\p{L})/iu;
+// "it has 34 beds and keeps 6 beds back": two statements, and only the second one is of some of them
+const THEN_KEEPS = /,?\s+(?:and|but|a|ale|und)\s+(?=(?:it\s+|we\s+)?(?:keeps?|kept|holds?|held|sets?|puts?|reserves?|leaves?|left)\s)/iu;
 const MORE = String.raw`(?:extra|additional|further|more|another|spare|other|new|remaining|další\p{L}*|nov[éý]\p{L}*)\s+`, DID = String.raw`(?<!\p{L})(?!(?:seated|based|need|united|limited|need|required|included|listed)(?!\p{L}))(?:\p{L}{2,}ed|bought|got|sold|lost|built|lent|gave|took|sent|won|found|made|brought|koupil\p{L}*|prodal\p{L}*|opravil\p{L}*)\s+(?:(?:up|out|off|down|in|about|around|only|just|another)\s+)?`;
 const REF = /\[\d+\]|(?<=\d)[*†‡]|\s*\(\d{4}\)/g;
 
@@ -73,7 +75,7 @@ const bareRow = (cells, x) => { if (cells?.length !== 2) return ''; const head =
 function counts(ix, part, b, x) {
   const all = v => v ? [{ v, is: 'whole' }] : null; if (b.cells) return all(bareRow(b.cells, x)) || []; const m = /^\W*([^:–|]{3,60}?)\s*[:–]\s*([^:]{1,40})$/u.exec(b.text); if (m) { const v = all(bareRow([m[1], m[2]], x)); if (v) return v; }
   if (b.kind === 'li') { const l = new RegExp(`^\\W*(${NUM}${MEASURE})\\s+(?:of\\s+)?((?:\\p{L}[\\p{L}-]*\\s*){1,3})(?:[,(][^]*)?$`, 'iu').exec(b.text); if (l && x.is((l[2].match(WORD) || []).at(-1) || '')) return all(valueOf(l[1])); }
-  const at = ix.B.indexOf(b), S = sentences(b.text), out = []; for (const [n, s] of S.entries()) { if (/\?\s*$/.test(s)) continue;
+  const at = ix.B.indexOf(b), S = sentences(b.text).flatMap(s => MEANT.test(s) ? s.split(THEN_KEEPS) : [s]), out = []; for (const [n, s] of S.entries()) { if (/\?\s*$/.test(s)) continue;
     // "it lends 30 laptops. it owns 85": the number stands for the same things, and leaves out their name
     if (!spots(s, x.is).length) { const o = OWNS.exec(s), was = n ? S[n - 1] : at > 0 && ix.B[at - 1].kind !== 'h' && ix.B[at - 1].under === b.under ? sentences(ix.B[at - 1].text).at(-1) || '' : ''; if (o && spots(was, x.is).length && (!x.need.length || x.need.every(k => (was.match(WORD) || []).some(w => stem(w) === k)))) out.push({ v: valueOf(o[1]), is: 'whole', ...(n ? {} : { before: at - 1 }) }); continue; }
     const part_ = some(s, x); for (const m of spots(s, x.is)) { const near = new RegExp(`(${NUM}${MEASURE})\\s+(?:of\\s+)?(?:\\p{L}[\\p{L}-]*\\s+){0,2}$`, 'iu').exec(s.slice(0, m.index)) || new RegExp(`^\\s+(?:about\\s+|up to\\s+)?(${NUM}${MEASURE})`, 'iu').exec(s.slice(m.index + m[0].length)); if (!near && part_ === 'a part') { out.push({ v: '', is: 'part', why: 'a part of them' }); continue; } if (!near || x.need.length && !x.need.every(n => (s.match(WORD) || []).some(w => stem(w) === n || x.mine.some(t => t.key === n && (t.near?.get(stem(w)) || 0) >= .8)))) continue; const v = valueOf(near[1]), lim = part_ ? { sure: true, why: part_ } : limited(ix, part, s, m, x);
@@ -100,7 +102,7 @@ export function totals(ix, f) {
   if (L.length && (f.state !== 'full' || some_ || set.size > 1)) return { before: Object.fromEntries(L.filter(c => c.before !== undefined).map(c => [c.j, c.before])), at: set.size > 1 ? [...new Map(L.map(c => [c.v, c.j]).reverse()).values()].reverse().slice(0, 3) : [L[0].j], doubt: set.size > 1 ? 'the page gives different numbers for them' : '' };
   // "parking capacity: 320 vehicles in total": all of them, under the name of what they are for
   if (only && !chapter && x.mine.length) { const j = B.findIndex((b, j) => j !== f.ev.at && b.kind !== 'h' && !b.hidden && !b.edge && !b.data && !b.by && b.text.length < 600 && sentences(b.text).some(s => SUM.test(s) && new RegExp(NUM, 'iu').test(s) && !KINDS.money(s) && !limits(s) && x.mine.every(t => part.match(s)[x.k(t)] >= .7))); if (j >= 0) return { at: [j, f.ev.at], doubt: `the number for all of them does not count “${x.last.word}” by that name` }; }
-  return only ? { doubt: chapter ? 'its number is that of a chapter' : `it tells of some (${mine[0].why}), and not how many there are in all` } : null;
+  return only ? { doubt: chapter ? 'its number is that of a chapter' : `it gives the number for only some of them (${mine[0].why}), not the total` } : null;
 }
 
 // ---- there and back. a page that says when the train arrives has not said when it leaves

@@ -3,12 +3,12 @@
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read.
 import { scansOf } from './pdf.js';
 import { isZip, officeText } from './office.js';
-import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync } from 'fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync, utimesSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
 import { siteOf, within, pageAt, bare } from './site.js';
 import { acts, mutates } from './acts.js';
-import { keyed, shown } from './tell.js';
+import { SESSION, keyed, shown } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 export { siteOf };
 // the one name this reader goes by, in plain requests and in the browser
@@ -22,8 +22,13 @@ const key = (u, { space, how } = {}) => `${room(space)}/pages/${Bun.hash(u).toSt
 const SITES = space => room(space) + '/shells.json';
 export const sites = ({ space } = {}) => { try { return JSON.parse(readFileSync(SITES(space), 'utf8')); } catch { return {}; } };
 export const learn = (host, how, { space } = {}) => { const s = sites({ space }); if (s[host] !== how) { s[host] = how; writeFileSync(SITES(space), JSON.stringify(s), { mode: 0o600 }); } };
+// a page that was reached through an address with a key in it, by a redirect of the site or by a script. it is read, and nothing of it is kept:
+// the address stands in the head of a copy. what is only the number of a page ("page_token") is no key
+export const led = p => { if (!p?.url && !p?.place) return false; let u; try { u = new URL(p.url); } catch {} return !!u && (!!(u.username || u.password) || SESSION.test(u.pathname + u.search + u.hash)) || !!p.place && SESSION.test('#' + p.place); };
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
-const opened = (f, any) => { if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); try { return { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } };
+const opened = (f, any) => { if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); let c; try { c = { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } return led(c) ? purge(f, c) : c; };
+// one that an older reader kept goes when it is met. a refusal in it stays, for as long as it had
+const purge = (f, c) => { const no = c.refused ? { status: c.status, type: 'text', via: c.via, refused: c.refused, ...(c.again ? { again: c.again } : {}) } : c.barred ? { status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why } : null; if (!no) { rmSync(f, { force: true }); return null; } const at = c.refused ? c.at : c.since || c.at; writeFileSync(f, JSON.stringify(no) + '\n', { mode: 0o600 }); utimesSync(f, at / 1000, at / 1000); return Date.now() - at > KEEP ? null : { at, ...no, body: '', saved: true }; };
 // every copy of one address in a space, however it was asked for
 const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return readdirSync(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
 // "#fees" is a place on the page the site sent, so one copy does for all its places. a script may show something else for each of them
@@ -63,6 +68,7 @@ const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text
 export function save(url, p, o = {}) {
   const aside = o.space || o.how, here = mine(url), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
   { const no = p.refused || p.barred?.why, status = p.refused ? p.status : p.barred?.status; if (no && wide(status, no) && /^https?:/.test(url)) rests(url, no, status, 'read', p.again); }
+  if (led(p)) { const { url: _, place: _2, ...rest } = p; if (p.refused) p = rest; else return p.barred ? save(url, { status: p.barred.status, type: 'text', via: 'browser', refused: p.barred.why, body: '' }) : undefined; }
   if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
   if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
 }

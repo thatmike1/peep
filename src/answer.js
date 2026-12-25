@@ -21,6 +21,7 @@ import { otherSide, sameTwo, sameField } from './alike.js';
 import { elsewhereAsked, nextDoor, owed, carried, underEach, thenAlso } from './scope.js';
 import { TONGUES, unread } from './tongues.js';
 import { ease, bearing, lastIn, shutsAt, current, compulsory, borrowedLine, sift, sleeps, pricesOther, whoSaid } from './holds.js';
+import { besides, respelled } from './beside.js';
 import { surcharge, pointed, excepted, allSteps, akin, apart, verbElsewhere } from './near.js';
 import { authorIn, handIn } from './thread.js';
 import { position, bounds } from './nth.js';
@@ -362,6 +363,7 @@ const unsure = (r, why) => r.exit === 1 ? r : { ...r, exit: 3, status: r.exit ==
 // a question about one place of the page: that place, and what the page says elsewhere to limit it. the answer of the whole page
 // is given when the place has none, but not as if it stood there
 export function answer(doc, question, { scope, lost, ...o } = {}) {
+  question = respelled(question, (doc.page || doc.blocks).map(b => b.text).join('\n'));
   if (lost) return unsure(once(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
   if (!scope) {
     // "from the airport", on a page with a section for the way there and one for the way back
@@ -450,6 +452,7 @@ function once(doc, question, { more, all, cap, max, asked } = {}) {
   // the last word on whose lines these are: a name that only looks like one on the page has no answer here, whichever step brought the line
   for (const f of found) if (f.ev && f.state !== 'none' && !f.part.side && f.part.match) { const no = strange(ix, f.part); if (!no) continue; f.other = true; if (f.state === 'full' || !(f.gaps || []).length) { f.state = 'partial'; f.gaps = []; f.doubts = [`the page has others of that kind, and says nothing of “${no}”`]; f.ev = { ...f.ev, state: 'partial', gaps: [], doubts: f.doubts }; } }
   for (const f of found) last(ix, f, line, found, asked);
+  for (const f of found) besides(ix, f, line);
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
   return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
 }
@@ -494,7 +497,7 @@ function write(doc, ix, found, more, all, room, max) {
   // --more reads on around each passage, inside its section
   let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
   // a cut that saves less than two lines is not worth making
-  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
+  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
   if (max) fitted(B, hits, max);
