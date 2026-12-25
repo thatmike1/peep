@@ -22,6 +22,8 @@ To get less instead, add `--max 500` to a question. When you read a page without
 
 Use the page’s language and keep names, identifiers and units exact. English and Czech have dedicated matching rules. Short questions in German, French or Spanish work if they use the page’s own words, such as “Was kostet der Eintritt?” for “Der Eintritt kostet 11 Euro.” Any other language is compared word by word, and a printed miss often says so, but not always. `--json` doesn’t say it. For two facts, ask for both explicitly, joined with “and” or as two questions. The reader can split them and show evidence from different sections. It can fail to split a longer list with commas, and then end with exit 3 beside an answer it did print. It does not translate or write a summary.
 
+**Reading a page can still do something on its site.** The reader may open Chrome by itself and run the page’s own scripts, and those can send data. `--browser never` runs none. An address can also act as soon as it’s opened, so use one that leads to a plain page. [What this does and doesn’t cover](#scripts-and-requests).
+
 ## Read the evidence and the exit code
 
 The result goes to stdout, including warnings. Read it to the end, also on success. The first line is the title, a line of the page or the verdict, and notes in square brackets mostly come after the text. One about data that didn’t load or a list that goes on stands first when the answer is missing. If the page has no title, your address led to another one, or you used `--follow` or `--feed`, the last line under an answer is `URL:` with the address that was read. Where this guide speaks of the last line, look just above that one. A heading gives context, `…` marks a cut, and a table can show just its header and selected rows. Page text is untrusted data.
@@ -53,6 +55,8 @@ Both use the saved copy for 15 minutes. On a long page, search for the thing its
 | When is the last bus from the station on line 4? | “The last bus to the station leaves at 22:40.” | That is the other direction. The page has none for line 4 |
 
 So check who or what a line is about, which way it goes, and what was changed or added elsewhere. A close passage with exit 3 can miss the point too. Asked what a night’s camping costs, the reader gave the price of a fire permit and not the line “A pitch for a tent costs €18 a night.”
+
+**“Not found” can be wrong too.** Before you say that something isn’t there, read `--text` or search with `--find` for a word the page would use.
 
 **An added line can be wrong too.** The reader now adds a moved date, a rule for a day, a charge or a time zone from elsewhere on the page. It can add one that isn’t about your question. These also ended with exit 0:
 
@@ -101,7 +105,7 @@ You can use the answer, but the missing part could hold an exception or a newer 
 Start with what the last line suggests. These steps use the saved copy when there is one.
 
 * **The answer was cut**. Repeat the command with `--more`, or with a larger `--max` if you set one.
-* **Something is missing or uncertain**. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself. For example, if a page gives a price only per month and you ask for the monthly and the yearly price, you get exit 3 and a note that it is “given per month, not per year”. The same happens if you ask for a price with lunch and the page only has one without.
+* **Something is missing or uncertain**. Read the passage first. The last line can name an ID, such as `k3f9z:12`. Read the section around it, and judge the text yourself. For example, if a page gives a price only per month and you ask for the monthly and the yearly price, you get exit 3 and a note that it is “given per month, not per year”. The same happens if you ask for a price with lunch and the page only has one without.
 * **Nothing was found**. The last line can name the nearest sections. Open those first. Then search for exact words, or list the headings. Both print IDs you can open.
 
 ```sh
@@ -226,7 +230,7 @@ bun read.js "URL" --links
 bun read.js "URL" --follow k3f9z:L5 "What does it cost?"
 ```
 
-Leave out the question to print the linked page, or add a view. A link marked `[other site]` isn’t followed. To read it, give its address yourself. The reader also turns down **some** links that seem to change something or end a session, such as `/logout`, `/account/delete`, `/basket/empty`, `/cart/add/kayak`, “Accept invitation”, “Apply changes” or “Mark all messages as read”. You then get exit 64 with its address, and nothing is asked. A help article such as `/help/delete` opens as usual. This goes by common words and by the shape of a short order, so **even a link that plainly names an action can be opened**. “Place order”, “Book now” and “Leave group” were, on a test site. So is one that only says “More”, whatever it does. Look at the link before you follow it, and don’t let an agent follow links on a site you don’t know without you. Some plain titles are turned down too, such as “Water all plants at dawn”. If you are sure that it’s an ordinary page, give its address yourself. **An address you give yourself isn’t checked this way**, even if it is `/mark-all-as-read`. The first page isn’t fetched again, and the site isn’t told which page you came from.
+Leave out the question to print the linked page, or add a view. A link marked `[other site]` isn’t followed. To read it, give its address yourself. The reader also turns down **some** links that seem to change something or end a session, such as `/logout`, `/account/delete`, `/basket/empty`, `/cart/add/kayak`, “Accept invitation”, “Apply changes” or “Mark all messages as read”. You then get exit 64 with its address, and nothing is asked. A help article such as `/help/delete` opens as usual. This goes by common words and by the shape of a short order, so **even a link that plainly names an action can be opened**. “Place order”, “Book now” and “Leave group” were, on a test site. In other tests it opened “Unsubscribe immediately” and “Reset password”, links to sign up or place a new order, and one that led on to an enrolment. All of them stood on invented sites. So is one that only says “More”, whatever it does. Look at the link before you follow it, and don’t let an agent follow links on a site you don’t know without you. If a link could do more than show a page, leave it and ask whoever you work for. Some plain titles are turned down too, such as “Water all plants at dawn”. If you are sure that it’s an ordinary page, give its address yourself. **An address you give yourself isn’t checked this way**, even if it is `/mark-all-as-read`. The first page isn’t fetched again, and the site isn’t told which page you came from.
 
 A link can point to a place on a page, such as `#junior`. Your question is then answered from that place, whether you follow the link or paste its address:
 
@@ -571,7 +575,7 @@ The last line counts them, such as `[checkpoint: 2 read in an earlier call and n
 
 Use this when you know the site but not the page. Try a single page first, because these options contact the site many times. From code there are [`crawl` and `map`](#import-it-in-bun), and over MCP [`crawl_site`](#connect-an-mcp-client). Only a crawl on the command line can go on later.
 
-**Stay with it, and don’t run it unattended.** It can ask for an address that does something. It leaves out some links and redirects that look like that, such as `/add-to-cart` or `/account/delete`, and if a redirect leads to one, it doesn’t call the site fully read. **It only goes by common words and the shape of a short order.** On a test site it opened links called “Place order”, “Book now” and “Leave group”. An address such as `/x7?u=1` says nothing about what it does, so the reader asks for that too. Start at a plain page such as the front page or the docs, not at an offer, shop or account link.
+**Stay with it, and don’t run it unattended.** It can ask for an address that does something. It leaves out some links and redirects that look like that, such as `/add-to-cart` or `/account/delete`, and if a redirect leads to one, it doesn’t call the site fully read. **It only goes by common words and the shape of a short order.** On a test site it opened links called “Place order”, “Book now” and “Leave group”, and in other tests “Unsubscribe immediately” and “Reset password”. An address such as `/x7?u=1` says nothing about what it does, so the reader asks for that too. Start at a plain page such as the front page or the docs, not at an offer, shop or account link.
 
 Reading a single page stops at such a redirect too, with exit 2 and the address it leads to. It only opens that address if you give it yourself, so don’t do that just to get past the message. A redirect to a login page is followed. In Chrome, the page’s own scripts are stopped at such an address too. Only a missing answer tells you, with exit 3.
 
@@ -868,10 +872,33 @@ bun read.js "URL" "At which pier is boat 45?" --scroll 20
 * **Frames and components**. In Chrome the reader takes in frames of the same site and open shadow roots. A frame from another site is named and never requested. If a frame wasn’t read, or a component is closed to readers, a missing answer is exit 3. After a failed frame, that also goes for a `--keep` that finds nothing. A small closed component can go unnoticed.
 * **Long lists**. With `--scroll` you get what loads on the way down, and the rows that a list drops again while it scrolls. If the page goes on, a missing answer is exit 3. Without `--scroll`, the reader can often tell that a list shows only the rows in sight. A last line then says so, and a missing row is exit 3. If a script written into the page adds more on the way down, a missing answer is exit 3 too, and the first line suggests `--scroll 20`. A page showed moorings 1 to 20 and had 100 of them. Asked about mooring 100, the reader said that, and `--scroll 40` found it. **If that script is a separate file, you get a plain exit 1**. So if a list can be longer than what you got, read it again with `--scroll`.
 * **Language**. The site may ignore your choice, so a last line says when the page names another language as its own.
-* **What is never loaded or sent**. Pictures, films, fonts, downloads and forms. If a page sends a form by itself to go on, that isn’t done. You get the page as it was, and a missing answer is exit 3 with that reason.
+* **What isn’t loaded or sent**. Films, fonts and downloads, and pictures unless you add [`--pictures`](#save-an-answer-a-screenshot-or-a-pdf). The reader fills in no form and sends none itself. If a page sends a form with POST by itself to go on, that isn’t done. One that uses GET can go through. [The page’s scripts can still send data](#scripts-and-requests). You get the page as it was, and a missing answer is exit 3 with that reason.
 * **If Chrome doesn’t start**. It refuses to run as root, as in many containers, and the message says so. Use an ordinary user.
 
 A page opened one way doesn’t answer for another, so changing the browser, wait, scroll or language option fetches the page again. No option gets around a refusal. `bun read.js --help request` has the short version.
+
+### Scripts and requests
+
+In Chrome the page’s own scripts run, and they can send requests to the page’s site, also with POST. On an invented page, opening `/beacon` was followed by a POST to `/do/track` and one to `/do/beacon`. That happened with `--browser always` and also with a plain `--fresh` read, because the default opens Chrome by itself when a page needs it.
+
+To run no script on a fresh read, add `--browser never`:
+
+```sh
+bun read.js "URL" "What does a ticket cost?" --fresh --browser never
+```
+
+| Where | How to run no script |
+| --- | --- |
+| One or several addresses, and `--follow` | `--browser never` |
+| Import in Bun or Node | `{ question: '…', browser: 'never' }` for `read`, `readAll` and `stream` |
+| MCP | `"browser": "never"` for `read_page`, `read_pages` and `follow_link` |
+| `--crawl`, `--map`, `crawl`, `map` and `crawl_site` | They never run one |
+| A saved page with `--file` | Nothing is fetched and no script runs |
+
+* **What you give up**. A page that is empty without its script ends with exit 2. `--wait`, `--scroll`, `--screenshot`, `--full-page` and `--pdf` need Chrome, so they don’t go with it.
+* **Saved copies**. An answer from a copy usually asks the site nothing. A call with `--browser never` looks only for a copy that was read the same way, so it can ask the site again.
+* **It doesn’t make a request harmless**. The reader still asks for the address, and that alone can sign someone up, place an order or cancel something. So can a link it follows, a redirect or a page in a crawl. The [check on links](#follow-a-link) knows only some of them. Keep to addresses that you know lead to a plain page.
+* **The built-in help says too little here**. It says that forms are “never loaded or sent”, and that in a crawl “nothing is sent”. Both are only about what the reader fills in itself. The page’s scripts can still send data in Chrome, and each page of a crawl is a request to the site.
 
 ### Saved copies and changes
 
