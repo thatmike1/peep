@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Invented for this benchmark. There is no such program. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Changelog | Larkspool</title></head>
+<body>
+<nav><a href="/">Larkspool</a> <a href="/docs">Docs</a> <a href="/changelog">Changelog</a></nav>
+<main>
+<h1>Changelog</h1>
+<p>Larkspool is a job queue in one file. Dates are the day of the release.</p>
+<h2>5.2.0 (3 November 2026)</h2>
+<ul>
+<li>Workers can be given a name, which shows in <code>larkspool ps</code>.</li>
+<li>The dashboard shows how long the oldest job has been waiting.</li>
+<li>Fixed: a job with an empty payload was retried for ever.</li>
+</ul>
+<h2>5.1.1 (12 September 2026)</h2>
+<ul><li>Fixed: TOML files with a byte order mark could not be read.</li></ul>
+<h2>5.1.0 (30 August 2026)</h2>
+<ul>
+<li>New command <code>larkspool drain</code> finishes running jobs and takes no new ones.</li>
+<li>Queues can have a limit of jobs per minute.</li>
+</ul>
+<h2>5.0.0 (2 June 2026)</h2>
+<p>This release breaks things. Read the <a href="/docs/five">guide for moving to 5</a> before you update.</p>
+<ul>
+<li>Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a <code>larkspool.ini</code>.</li>
+<li>Removed: the <code>--daemon</code> option. Use your system's service manager.</li>
+<li>Changed: a failed job is retried 5 times in place of 3.</li>
+<li>Changed: the default port of the dashboard is 7420.</li>
+</ul>
+<h2>4.8.0 (17 February 2026)</h2>
+<ul>
+<li>New command <code>larkspool migrate-config</code> turns an INI file into TOML and leaves the old file where it is.</li>
+<li>Jobs can carry tags.</li>
+</ul>
+<h2>4.6.0 (9 October 2025)</h2>
+<ul>
+<li>TOML configuration files. INI files still work but are deprecated and print a warning at the start.</li>
+<li>The dashboard has a dark theme.</li>
+</ul>
+<h2>4.5.2 (1 August 2025)</h2>
+<ul><li>Fixed: comments at the end of a line in INI files were taken as part of the value.</li></ul>
+<h2>4.5.0 (20 June 2025)</h2>
+<ul><li>Jobs can be delayed by a number of seconds.</li><li>Payloads may be up to 4 MB large.</li></ul>
+<h2>4.0.0 (11 January 2025)</h2>
+<ul><li>New file format. Queues of version 3 are converted at the first start.</li><li>Removed: support for storing queues on network drives.</li></ul>
+</main>
+<footer>Larkspool is an invented program, made up for a reading benchmark.</footer>
+</body>
+</html>

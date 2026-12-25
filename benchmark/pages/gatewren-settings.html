@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- Invented for this benchmark. There is no such program. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>All settings | Gatewren documentation</title></head>
+<body>
+<div class="top"><a href="/">Gatewren</a> <a href="/docs">Docs</a> <a href="/docs/settings">Settings</a> <a href="/community">Community</a> <select><option>2.4 (current)</option><option>2.3</option><option>1.9</option></select></div>
+<div class="layout">
+<aside><ul><li><a href="#general">General</a></li><li><a href="#listen">Listening</a></li><li><a href="#upstream">Upstreams</a></li><li><a href="#time">Timeouts</a></li><li><a href="#cache">Cache</a></li><li><a href="#limit">Limits</a></li><li><a href="#log">Logging</a></li><li><a href="#tls">TLS</a></li><li><a href="#admin">Admin</a></li></ul></aside>
+<main>
+<h1>All settings</h1>
+<p>Gatewren is a small proxy that stands in front of your services. It reads <code>gatewren.toml</code> at the start and again when it gets the signal HUP. A setting that isn't in the file has the default from this page. Durations are written as <code>500ms</code>, <code>30s</code> or <code>5m</code>, sizes as <code>64k</code> or <code>10m</code>.</p>
+<p>Settings marked with "restart" aren't picked up by HUP.</p>
+<h2 id="general">General</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>workers</code></td><td>one per core</td><td>Number of worker processes. Restart.</td></tr>
+<tr><td><code>user</code></td><td>nobody</td><td>The user that workers run as. Restart.</td></tr>
+<tr><td><code>pid_file</code></td><td>not set</td><td>Where to write the number of the main process.</td></tr>
+<tr><td><code>include</code></td><td>not set</td><td>More files to read, as a pattern. Later files win.</td></tr>
+<tr><td><code>drain</code></td><td>30s</td><td>How long old workers may finish their requests after HUP.</td></tr>
+</tbody></table>
+<h2 id="listen">Listening</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>listen.address</code></td><td>0.0.0.0:8080</td><td>Address and port. Can be a list. Restart.</td></tr>
+<tr><td><code>listen.backlog</code></td><td>511</td><td>How many connections may wait to be accepted.</td></tr>
+<tr><td><code>listen.proxy_header</code></td><td>false</td><td>Expect a line with the real address of the client before each connection. Turn it on only behind a balancer that sends it.</td></tr>
+<tr><td><code>listen.http2</code></td><td>true</td><td>Offer HTTP/2 on addresses with TLS.</td></tr>
+<tr><td><code>listen.max_streams</code></td><td>128</td><td>Streams at a time on one HTTP/2 connection.</td></tr>
+</tbody></table>
+<h2 id="upstream">Upstreams</h2>
+<p>An upstream is a group of servers that answer the same requests. Give each group a name, as in <code>[upstream.shop]</code>.</p>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>upstream.NAME.servers</code></td><td>required</td><td>List of addresses.</td></tr>
+<tr><td><code>upstream.NAME.balance</code></td><td>round_robin</td><td><code>round_robin</code>, <code>least_busy</code> or <code>by_address</code>.</td></tr>
+<tr><td><code>upstream.NAME.retries</code></td><td>1</td><td>How many other servers to try after a failure. Requests that may change something, such as POST, are never retried.</td></tr>
+<tr><td><code>upstream.NAME.keep_alive</code></td><td>32</td><td>Idle connections kept open to each server.</td></tr>
+<tr><td><code>upstream.NAME.check_path</code></td><td>not set</td><td>Path that is asked regularly to see if a server is well.</td></tr>
+<tr><td><code>upstream.NAME.check_every</code></td><td>10s</td><td>Time between two checks.</td></tr>
+<tr><td><code>upstream.NAME.fall</code></td><td>3</td><td>Failed checks in a row until a server is taken out.</td></tr>
+<tr><td><code>upstream.NAME.rise</code></td><td>2</td><td>Good checks in a row until it is taken in again.</td></tr>
+</tbody></table>
+<h2 id="time">Timeouts</h2>
+<p>All of these can also be set inside a route, and then they hold for that route only.</p>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>timeout.client_header</code></td><td>10s</td><td>Time a client has to send all headers.</td></tr>
+<tr><td><code>timeout.client_body</code></td><td>60s</td><td>Longest pause between two pieces of a request body.</td></tr>
+<tr><td><code>timeout.client_idle</code></td><td>75s</td><td>How long a connection without a request stays open.</td></tr>
+<tr><td><code>timeout.connect</code></td><td>5s</td><td>Time to reach an upstream server.</td></tr>
+<tr><td><code>timeout.response</code></td><td>60s</td><td>Time until an upstream server sends its first byte. Clients get a 504 when it runs out.</td></tr>
+<tr><td><code>timeout.read</code></td><td>60s</td><td>Longest pause between two pieces of a response.</td></tr>
+<tr><td><code>timeout.websocket</code></td><td>1h</td><td>Longest silence on a WebSocket.</td></tr>
+</tbody></table>
+<div class="note"><p>For long polling or slow reports, raise <code>timeout.response</code> on that one route. If you raise it for everything, a hanging server blocks all of your workers.</p></div>
+<h2 id="cache">Cache</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>cache.enabled</code></td><td>false</td><td>Keep responses that may be kept.</td></tr>
+<tr><td><code>cache.path</code></td><td>/var/cache/gatewren</td><td>Folder for the cache. Restart.</td></tr>
+<tr><td><code>cache.size</code></td><td>1g</td><td>Largest size of the folder. The oldest responses go first.</td></tr>
+<tr><td><code>cache.max_item</code></td><td>10m</td><td>Larger responses aren't kept.</td></tr>
+<tr><td><code>cache.stale</code></td><td>0s</td><td>How long an old response may be served while no upstream answers.</td></tr>
+<tr><td><code>cache.ignore_query</code></td><td>not set</td><td>Names of query parameters that make no difference, for example those of mail campaigns.</td></tr>
+<tr><td><code>cache.key</code></td><td>host and path</td><td>What tells two responses apart.</td></tr>
+</tbody></table>
+<h2 id="limit">Limits</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>limit.body</code></td><td>10m</td><td>Largest request body. Clients get a 413 when it is larger. 0 takes the limit away.</td></tr>
+<tr><td><code>limit.headers</code></td><td>32k</td><td>Largest size of all request headers together.</td></tr>
+<tr><td><code>limit.rate</code></td><td>not set</td><td>Requests per second from one address, for example <code>20/s</code>. Clients get a 429 above that.</td></tr>
+<tr><td><code>limit.burst</code></td><td>twice the rate</td><td>How many requests may come at once before the rate counts.</td></tr>
+<tr><td><code>limit.connections</code></td><td>10000</td><td>Open connections in each worker. Restart.</td></tr>
+<tr><td><code>limit.exempt</code></td><td>not set</td><td>Networks that have no rate limit.</td></tr>
+</tbody></table>
+<h2 id="log">Logging</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>log.access</code></td><td>stdout</td><td>Where requests are logged. <code>off</code> logs none.</td></tr>
+<tr><td><code>log.format</code></td><td>text</td><td><code>text</code> or <code>json</code>.</td></tr>
+<tr><td><code>log.level</code></td><td>info</td><td><code>error</code>, <code>warn</code>, <code>info</code> or <code>debug</code>.</td></tr>
+<tr><td><code>log.sample</code></td><td>1.0</td><td>Share of the requests that are logged. Errors are always logged.</td></tr>
+<tr><td><code>log.hide_address</code></td><td>false</td><td>Cut off the last part of client addresses.</td></tr>
+<tr><td><code>log.slow</code></td><td>not set</td><td>Mark requests that took longer than this.</td></tr>
+</tbody></table>
+<h2 id="tls">TLS</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>tls.cert</code></td><td>not set</td><td>File with the certificate and its chain.</td></tr>
+<tr><td><code>tls.key</code></td><td>not set</td><td>File with the private key.</td></tr>
+<tr><td><code>tls.min_version</code></td><td>1.2</td><td><code>1.2</code> or <code>1.3</code>. Older versions can't be turned on.</td></tr>
+<tr><td><code>tls.tickets</code></td><td>true</td><td>Let clients come back without a full handshake.</td></tr>
+<tr><td><code>tls.client_ca</code></td><td>not set</td><td>If set, clients need a certificate from this authority.</td></tr>
+<tr><td><code>tls.watch</code></td><td>true</td><td>Load the certificate again when its file changes.</td></tr>
+</tbody></table>
+<h2 id="admin">Admin</h2>
+<table><thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>admin.address</code></td><td>127.0.0.1:8081</td><td>Address of the admin page. <code>off</code> turns it off.</td></tr>
+<tr><td><code>admin.token</code></td><td>not set</td><td>Word that has to be sent along. Needed for any address other than 127.0.0.1.</td></tr>
+<tr><td><code>admin.metrics</code></td><td>true</td><td>Serve numbers for monitoring under <code>/metrics</code>.</td></tr>
+</tbody></table>
+<h2>What changed in 2.4</h2>
+<ul><li>The default of <code>timeout.response</code> went from 30s to 60s.</li><li><code>limit.body</code> was called <code>max_body</code>. The old name still works and prints a warning.</li><li>New: <code>log.hide_address</code> and <code>cache.ignore_query</code>.</li></ul>
+</main></div>
+<footer>Gatewren is an invented program, made up for a reading benchmark.</footer>
+</body>
+</html>

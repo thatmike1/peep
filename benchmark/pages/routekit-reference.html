@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- Invented for this benchmark. There is no such library. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>routes module | Haulmap API reference</title></head>
+<body>
+<nav><a href="index.html">Haulmap 3 reference</a> &gt; <a href="modules.html">Modules</a> &gt; routes</nav>
+<main>
+<h1>routes</h1>
+<p>Plan, split and compare delivery routes. All distances are in metres and all times in seconds unless a parameter says otherwise.</p>
+
+<section id="plan_route">
+<h2><code>plan_route</code></h2>
+<pre><code>plan_route(stops, depot, *, vehicle=None, avoid=(), depart=None) -> Route</code></pre>
+<p>Orders the stops so that the driving time is as short as the solver can make it, starting and ending at the depot.</p>
+<table>
+<thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>stops</code></td><td>list[Stop]</td><td>required</td><td>Two or more places to visit.</td></tr>
+<tr><td><code>depot</code></td><td>Stop</td><td>required</td><td>Where the route starts and ends.</td></tr>
+<tr><td><code>vehicle</code></td><td>Vehicle or None</td><td>None</td><td>Limits for height, weight and load.</td></tr>
+<tr><td><code>avoid</code></td><td>tuple[str, ...]</td><td>()</td><td>Any of "toll", "ferry", "unpaved".</td></tr>
+<tr><td><code>depart</code></td><td>datetime or None</td><td>None</td><td>Uses the traffic that is usual at that time.</td></tr>
+</tbody></table>
+<p><strong>Returns:</strong> a <code>Route</code>. <strong>Raises:</strong> <code>NoRoute</code> if a stop can't be reached.</p>
+</section>
+
+<section id="split_route">
+<h2><code>split_route</code></h2>
+<pre><code>split_route(route, *, max_stops=25, max_hours=None, keep_order=True) -> list[Route]</code></pre>
+<p>Cuts one long route into several that can be driven on their own. Every part starts and ends at the depot of the route it came from.</p>
+<table>
+<thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>route</code></td><td>Route</td><td>required</td><td>The route to cut. It isn't changed.</td></tr>
+<tr><td><code>max_stops</code></td><td>int</td><td>25</td><td>The most stops in one part, without the depot.</td></tr>
+<tr><td><code>max_hours</code></td><td>float or None</td><td>None</td><td>The longest driving time of one part. In hours, not seconds.</td></tr>
+<tr><td><code>keep_order</code></td><td>bool</td><td>True</td><td>If False, stops may move between parts.</td></tr>
+</tbody></table>
+<p><strong>Returns:</strong> a list of <code>Route</code> in driving order. If no cut is needed, the list holds the one route.</p>
+<p><strong>Raises:</strong> <code>ValueError</code> if <code>max_stops</code> is smaller than 1.</p>
+</section>
+
+<section id="compare_routes">
+<h2><code>compare_routes</code></h2>
+<pre><code>compare_routes(a, b, *, by="time") -> Comparison</code></pre>
+<p>Sets two routes side by side. They need not have the same stops.</p>
+<table>
+<thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>a</code>, <code>b</code></td><td>Route</td><td>required</td><td>The routes to compare.</td></tr>
+<tr><td><code>by</code></td><td>str</td><td>"time"</td><td>"time", "distance" or "cost".</td></tr>
+</tbody></table>
+<p><strong>Returns:</strong> a <code>Comparison</code> with <code>better</code>, <code>difference</code> and <code>shared_stops</code>.</p>
+</section>
+
+<section id="merge_routes">
+<h2><code>merge_routes</code></h2>
+<pre><code>merge_routes(routes, *, max_stops=100) -> Route</code></pre>
+<p>Joins routes that share a depot and plans the stops again.</p>
+<table>
+<thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+<tbody>
+<tr><td><code>routes</code></td><td>list[Route]</td><td>required</td><td>Routes with the same depot.</td></tr>
+<tr><td><code>max_stops</code></td><td>int</td><td>100</td><td>Refuses to build a longer route.</td></tr>
+</tbody></table>
+<p><strong>Returns:</strong> a single <code>Route</code>. <strong>Raises:</strong> <code>DepotMismatch</code> if the depots differ.</p>
+</section>
+</main>
+<footer>Haulmap is an invented library, made up for a reading benchmark.</footer>
+</body>
+</html>

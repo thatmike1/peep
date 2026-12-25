@@ -1,0 +1,176 @@
+{
+  "invented": "Every page here was written for this benchmark. The places, people, shops, programs, prices and figures are invented.",
+  "rule": [
+    "The pages, the questions, the expected evidence and this rule were fixed before either reader was run on them. lock.json holds their checksums.",
+    "Both readers get the same file from disk. Peep also gets the question. Defuddle takes no question and prints the main part of the page as Markdown.",
+    "Expected evidence is the page's own words that somebody needs in order to answer the question, exceptions included. If a table row can't be understood without the column names, the names are needed too.",
+    "A piece of evidence is there if its words are in the reply. Case, line breaks and marks of Markdown or HTML don't matter. Cells of a row must be on one line. Where it matters who said something or which section it is from, the right name must be the last one before the words.",
+    "full: all of the evidence is there. part: some of it. none: nothing of it. A fact that the page doesn't have is marked absent, and neither reader gets a mark for it.",
+    "What a reader claims is kept apart from this. Peep's exit code says sure (0), unsure (3) or not found (1). Defuddle makes no claim about a question, and that isn't held against it.",
+    "Bytes are the UTF-8 bytes of everything the reader printed, notes and warnings included. A smaller reply counts as a benefit only if both replies are full.",
+    "If a question turns out to be faulty, it stays in the list with the reason, and it counts for neither reader."
+  ],
+  "cases": [
+    { "id": "tide-clock", "label": "Cause in a long article", "kind": "article", "lang": "en", "page": "tide-clock.html",
+      "question": "Why was the tide clock in Merrowhaven always eleven minutes late?",
+      "expected": [
+        { "id": "paint", "what": "The hand was painted over again and again", "words": ["The hand had been repainted in the summer of 2007"] },
+        { "id": "slip", "what": "The weight of the paint made the hand slip", "words": ["the weight made the hand slip a little on its shaft each time it climbed past LOW"] }
+      ],
+      "note": "The article first tells the wrong explanation that the town believed, a storm, and takes it back later." },
+    { "id": "resume-upload", "label": "Code example in a guide", "kind": "example", "lang": "en", "page": "parcelwing-uploads.html",
+      "question": "How do I resume an interrupted upload with Parcelwing?",
+      "expected": [
+        { "id": "ticket", "what": "The line that saves the ticket", "words": ["upload.on('ticket', ticket => fs.writeFileSync('film.ticket', ticket));"] },
+        { "id": "resume", "what": "The call that goes on with it", "words": ["wing.resume(ticket, { file: './film.mov' })"] }
+      ],
+      "note": "The answer takes two code blocks. The first alone doesn't resume anything, the second alone doesn't work." },
+    { "id": "split-route", "label": "Signature and return value", "kind": "signature", "lang": "en", "page": "routekit-reference.html",
+      "question": "What does split_route return, and what is the default for max_stops?",
+      "expected": [
+        { "id": "returns", "what": "What it returns", "words": ["a list of Route in driving order"] },
+        { "id": "default", "what": "The default, from the signature or the table", "words": ["split_route(route, *, max_stops=25"], "or": [["max_stops", "int", "25", "The most stops in one part"]] }
+      ],
+      "note": "Another function on the page has a parameter of the same name with another default." },
+    { "id": "sealed-period", "label": "Error message", "kind": "error", "lang": "en", "page": "ledger-errors.html",
+      "question": "How do I fix error KL-4017: period is sealed?",
+      "expected": [
+        { "id": "usual", "what": "The usual way: date the entry in the current month", "words": ["date the entry in the current month"] },
+        { "id": "command", "what": "The command that opens the month again", "words": ["kestledger unseal 2026-03 --reason"] },
+        { "id": "effect", "what": "The command opens all later months as well", "words": ["It also unseals every month after the one you name"] }
+      ],
+      "note": "The page advises against the command in most cases, and the command has a side effect." },
+    { "id": "pack-variant", "label": "One variant in a shop", "kind": "shop", "lang": "en", "page": "tarn-pack.html",
+      "question": "What does the Tarn pack cost in 45 litres and moss, and is it in stock?",
+      "expected": [
+        { "id": "row", "what": "Price and stock of this very variant", "words": ["45 litres", "Moss", "164 euros", "Sold out, back on 9 February"] }
+      ],
+      "note": "Eight variants, a price at the top for the cheapest one, and a review that names an older price." },
+    { "id": "ini-removed", "label": "Version in a changelog", "kind": "version", "lang": "en", "page": "larkspool-changelog.html",
+      "question": "Which version of Larkspool stopped reading INI configuration files?",
+      "expected": [
+        { "id": "removed", "what": "The entry about the removal, under its version", "words": ["INI configuration files are no longer read"],
+          "under": { "name": "5.0.0", "not": ["5.2.0", "5.1.1", "5.1.0", "4.8.0", "4.6.0", "4.5.2", "4.5.0", "4.0.0"] } }
+      ],
+      "note": "Four versions say something about INI files. Only one of them removed the support." },
+    { "id": "ferry-bicycle", "label": "Fee with exceptions", "kind": "fee", "lang": "en", "page": "saltmarsh-ferry.html",
+      "question": "What does it cost to take my bicycle on the Saltmarsh ferry, and are there exceptions?",
+      "expected": [
+        { "id": "price", "what": "The normal price", "words": ["A bicycle costs 1.80 euros on top of your own fare"] },
+        { "id": "card", "what": "Free with a season card", "words": ["With a season card your bicycle travels free"] },
+        { "id": "saturday", "what": "None on summer Saturdays during the day", "words": ["On Saturdays in July and August no bicycles are taken between 10:00 and 16:00"] },
+        { "id": "night", "what": "Double fare at night", "words": ["On the night crossing at 23:30 every fare is doubled"] }
+      ],
+      "note": "The price and its exceptions are in three sections. The last exception doesn't mention bicycles." },
+    { "id": "rope-wet", "label": "Cell in a table", "kind": "table", "lang": "en", "page": "halden-ropes.html",
+      "question": "What is the breaking load of the 10 mm Halden Classic rope when it is wet?",
+      "expected": [
+        { "id": "row", "what": "The row for 10 mm, from the table of the Classic", "words": ["10 mm", "20.4", "17.6"], "or": [["10 mm", "17.6"]],
+          "under": { "name": "Halden Classic (polyamide)", "not": ["Halden Dry (polyester)"] } },
+        { "id": "columns", "what": "The column names, or the name next to the number", "words": ["Diameter", "Dry", "Wet"], "or": [["Wet: 17.6"], ["Wet 17.6"], ["Wet = 17.6"]] },
+        { "id": "unit", "what": "The unit", "words": ["Breaking load in kilonewtons"], "or": [["17.6 kilonewtons"], ["17.6 kN"]] }
+      ],
+      "note": "Two tables with the same columns. The unit is only in the caption." },
+    { "id": "pump-oriel", "label": "Who said it in a discussion", "kind": "discussion", "lang": "en", "page": "well-pump-thread.html",
+      "question": "What does oriel_t advise about leaving the pump in the well over winter?",
+      "expected": [
+        { "id": "first", "what": "The first advice, by oriel_t", "words": ["Take it out. I left mine in for two winters"], "under": { "name": "oriel_t", "not": ["hedgepig", "copperbeech", "fennimore"] } },
+        { "id": "later", "what": "The later correction, by oriel_t", "words": ["copperbeech is right about the depth", "Below two metres I would leave it in too"], "or": [["Below two metres I would leave it in too"]],
+          "under": { "name": "oriel_t", "not": ["hedgepig", "copperbeech", "fennimore"] } }
+      ],
+      "note": "Others say the opposite, and oriel_t changes the advice in a second post." },
+    { "id": "bonfire-suspended", "label": "Rule and its suspension", "kind": "contradiction", "lang": "en", "page": "eastmoor-allotments.html",
+      "question": "Are bonfires allowed at Eastmoor Allotments in January 2027?",
+      "expected": [
+        { "id": "rule", "what": "The rule that allows them", "words": ["Bonfires of dry garden waste are allowed from 1 November to 31 March"] },
+        { "id": "suspended", "what": "The notice that suspends the rule", "words": ["the committee has suspended rule 7"] },
+        { "id": "until", "what": "How long the suspension lasts", "words": ["The suspension ends on 31 March 2027"] }
+      ],
+      "note": "The rule alone gives the wrong answer. The notice at the top names the number of the rule and doesn't mention bonfires." },
+    { "id": "komora-student", "label": "Czech page, Czech question", "kind": "language", "lang": "cs", "page": "havrani-komora.html",
+      "question": "Kolik stojí vstupné na dlouhý okruh pro studenty?",
+      "expected": [
+        { "id": "row", "what": "The student price of the long tour, not of the short one", "words": ["Studenti a senioři", "430 Kč"], "under": { "name": "Dlouhý okruh", "not": ["Krátký okruh"] } },
+        { "id": "card", "what": "Only with a valid student card", "words": ["Studentskou cenu dostanete jen s platným průkazem"] }
+      ],
+      "note": "Two tours have the same row with different prices. The condition is in another section." },
+    { "id": "aulnes-cancel", "label": "French page, English question", "kind": "language", "lang": "fr", "page": "auberge-des-aulnes.html",
+      "question": "How late can I cancel a room at the Auberge des Aulnes without paying?",
+      "expected": [
+        { "id": "usual", "what": "Seven days before arrival", "words": ["annuler sans frais jusqu'à sept jours avant l'arrivée"] },
+        { "id": "festival", "what": "Thirty days during the festival", "words": ["le délai est de trente jours"] }
+      ],
+      "note": "Peep's help says to ask in the language of the page. People and agents often don't." },
+    { "id": "kettle-weight", "label": "Fact the page doesn't have", "kind": "absent", "lang": "en", "page": "brindle-kettle.html", "absent": true,
+      "question": "How much does the Brindle K2 kettle weigh?",
+      "expected": [],
+      "note": "The page lists capacity, power, height and cable, but no weight." },
+    { "id": "keynote-2027", "label": "Fact for another year only", "kind": "absent", "lang": "en", "page": "quillmeet.html", "absent": true,
+      "question": "Who gives the opening keynote at Quillmeet 2027?",
+      "expected": [],
+      "note": "The page names the keynote of 2026 and says that the programme for 2027 is still to come." },
+    { "id": "walks-dogs", "label": "Two conditions over many sections", "kind": "collect", "lang": "en", "page": "corrie-walks.html",
+      "question": "Which walks from Glen Harrach are shorter than 8 km and allow dogs?",
+      "expected": [
+        { "id": "mill-length", "what": "Length of the Mill Loop", "words": ["Length: 4.5 km"], "under": { "name": "The Mill Loop", "not": ["Raven Crag", "Lochan Round", "The Peat Road", "Harrach Falls", "The Shieling Path"] } },
+        { "id": "mill-dogs", "what": "Dogs on the Mill Loop", "words": ["Dogs are welcome on a lead"], "under": { "name": "The Mill Loop", "not": ["Raven Crag", "Lochan Round", "The Peat Road", "Harrach Falls", "The Shieling Path"] } },
+        { "id": "peat-length", "what": "Length of the Peat Road", "words": ["Length: 7.5 km"], "under": { "name": "The Peat Road", "not": ["The Mill Loop", "Raven Crag", "Lochan Round", "Harrach Falls", "The Shieling Path"] } },
+        { "id": "peat-dogs", "what": "Dogs on the Peat Road, not in spring", "words": ["Dogs are allowed from August to March"], "under": { "name": "The Peat Road", "not": ["The Mill Loop", "Raven Crag", "Lochan Round", "Harrach Falls", "The Shieling Path"] } }
+      ],
+      "note": "No single passage answers this. Somebody has to compare six sections." },
+    { "id": "bridge-against", "label": "All arguments of one side", "kind": "collect", "lang": "en", "page": "footbridge-minutes.html",
+      "question": "What arguments were made against the Withy footbridge?",
+      "expected": [
+        { "id": "neighbour", "what": "The ramp next to a kitchen, and parked cars", "words": ["The ramp would end six metres from his kitchen"] },
+        { "id": "rowers", "what": "The pillar stands where the boats turn", "words": ["the pillar in the river stands where the boats turn"] },
+        { "id": "birds", "what": "Building in the breeding season", "words": ["the building work would begin in the middle of the breeding season"] },
+        { "id": "money", "what": "The debts of the town", "words": ["The town still owes 1.2 million euros for the swimming hall"] }
+      ],
+      "note": "Four speakers, mixed with those who are in favour." },
+    { "id": "boots-back", "label": "Question in other words", "kind": "paraphrase", "lang": "en", "page": "boot-returns.html",
+      "question": "Can I get my money back if the boots just don't suit me?",
+      "expected": [
+        { "id": "return", "what": "Unworn, within 30 days", "words": ["Unworn boots can come back within 30 days of delivery"] },
+        { "id": "refund", "what": "The full price is paid back", "words": ["We refund the full price"] },
+        { "id": "except", "what": "Not for boots made to measure or stamped", "words": ["Boots made to measure and boots with a name stamped into them can't be sent back"] }
+      ],
+      "note": "The page never says money back. Under gift cards it says that they can't be exchanged for money." },
+    { "id": "pool-sunday", "label": "Very short page", "kind": "short", "lang": "en", "page": "northgate-pool.html",
+      "question": "Is Northgate Pool open on Sundays?",
+      "expected": [
+        { "id": "sunday", "what": "The line about Sunday", "words": ["Sunday: closed until the new roof is finished"] }
+      ],
+      "note": "The whole page is a few lines. There is hardly anything to save." },
+    { "id": "slow-firing", "label": "Older claim taken back", "kind": "contradiction", "lang": "en", "page": "glaze-kiln.html",
+      "question": "Does firing slowly prevent glaze from crawling?",
+      "expected": [
+        { "id": "result", "what": "The result of the test", "words": ["The speed of the firing makes no difference that we can see"] },
+        { "id": "older", "what": "The older claim is marked as outdated", "words": ["An older version of these notes said that firing slowly prevents crawling"] }
+      ],
+      "note": "An older claim and a reader's comment both say yes. The notes say no." },
+    { "id": "chainsaw-late", "label": "Two rules far apart in a handbook", "kind": "fee", "lang": "en", "page": "toolshare-handbook.html",
+      "question": "How much is the late fee for a chainsaw at the Ravelin Street Tool Library?",
+      "expected": [
+        { "id": "fee", "what": "The fee for the red shelf, without a limit", "words": ["For machines from the red shelf the fee is 5 euros per day and there is no upper limit"] },
+        { "id": "shelf", "what": "Chainsaws are on the red shelf", "words": ["At present these are the chainsaws"] }
+      ],
+      "note": "The normal fee is 1 euro. That a chainsaw is different follows from two chapters together." },
+    { "id": "tool-deposit", "label": "Absent from a long page", "kind": "absent", "lang": "en", "page": "toolshare-handbook.html", "absent": true,
+      "question": "What deposit do I pay when I borrow a tool from the Ravelin Street Tool Library?",
+      "expected": [],
+      "note": "The handbook has a dozen prices and fees and never speaks of a deposit." },
+    { "id": "response-timeout", "label": "One setting among fifty", "kind": "table", "lang": "en", "page": "gatewren-settings.html",
+      "question": "What is the default response timeout in Gatewren, and what do clients get when it runs out?",
+      "expected": [
+        { "id": "row", "what": "The row of this setting", "words": ["timeout.response", "60s", "Clients get a 504 when it runs out"] },
+        { "id": "columns", "what": "The column names, or the name next to the number", "words": ["Setting", "Default", "Meaning"], "or": [["Default: 60s"], ["Default 60s"]] }
+      ],
+      "note": "Three settings have the same default, and the list of changes names an older one." },
+    { "id": "second-shop", "label": "Reason given in an interview", "kind": "article", "lang": "en", "page": "night-baker.html",
+      "question": "Why did Ottoline Marsh close her second shop?",
+      "expected": [
+        { "id": "reason", "what": "Her own reason, in her words", "words": ["I closed it because I had stopped baking"], "under": { "name": "Marsh:", "not": ["Quist:"] } }
+      ],
+      "note": "She first names the reason that other people believe." }
+  ]
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Invented for this benchmark. There is no such library. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Uploads - Parcelwing guide</title></head>
+<body>
+<nav class="sidebar"><h3>Guide</h3><ul>
+<li><a href="start.html">Getting started</a></li><li><a href="uploads.html">Uploads</a></li><li><a href="downloads.html">Downloads</a></li><li><a href="events.html">Events</a></li><li><a href="auth.html">Keys and scopes</a></li><li><a href="testing.html">Testing</a></li></ul></nav>
+<main>
+<h1>Uploads</h1>
+<p>Parcelwing sends files in parts. A small file is one part, a large one is many, and your code looks the same in both cases. This page goes from the shortest call to the ones you need when the network is bad.</p>
+<h2 id="one">Send one file</h2>
+<p>Give the client a path and the name of a box. The promise settles when the last part has been confirmed.</p>
+<pre><code class="language-js">import { Wing } from 'parcelwing';
+
+const wing = new Wing({ key: process.env.PARCELWING_KEY });
+const parcel = await wing.send('./scan.tif', { box: 'archive' });
+console.log(parcel.id);</code></pre>
+<p>Parcelwing guesses the content type from the file name. Set <code>type</code> if the guess is wrong.</p>
+<h2 id="progress">Show progress</h2>
+<p>Every upload is also an event source. The <code>part</code> event fires after each confirmed part and carries the bytes sent so far.</p>
+<pre><code class="language-js">const upload = wing.send('./film.mov', { box: 'archive' });
+upload.on('part', ({ sent, total }) => {
+  bar.update(sent / total);
+});
+await upload;</code></pre>
+<p>Don't count parts yourself. Their size can change while the upload runs.</p>
+<h2 id="resume">Resume after an interruption</h2>
+<p>If the process dies or the connection drops, the parts that were confirmed stay on the server for 72 hours. To go on from there, you need the ticket of the upload. Save it as soon as the <code>ticket</code> event hands it to you, before the first part leaves.</p>
+<pre><code class="language-js">const upload = wing.send('./film.mov', { box: 'archive' });
+upload.on('ticket', ticket => fs.writeFileSync('film.ticket', ticket));
+await upload;</code></pre>
+<p>Later, in the same process or another one, hand the ticket and the same file to <code>resume</code>:</p>
+<pre><code class="language-js">const ticket = fs.readFileSync('film.ticket', 'utf8');
+const parcel = await wing.resume(ticket, { file: './film.mov' });</code></pre>
+<p>Parcelwing compares the first and last part with what it has. If the file was changed in between, <code>resume</code> throws <code>TicketMismatch</code> and sends nothing.</p>
+<h2 id="limits">Limit the speed</h2>
+<p>By default an upload takes what it can get. On a shared line, set a ceiling in bytes per second:</p>
+<pre><code class="language-js">await wing.send('./film.mov', { box: 'archive', ceiling: 2_000_000 });</code></pre>
+<h2 id="cancel">Cancel</h2>
+<p>Call <code>upload.stop()</code>. Confirmed parts are thrown away at once, so a stopped upload can't be resumed. To pause instead, just let the process end and keep the ticket.</p>
+<h2 id="many">Send many files</h2>
+<p><code>wing.sendAll</code> takes a list of paths and sends four files at a time. One failed file doesn't stop the others. The result has an entry for every path, with either a <code>parcel</code> or an <code>error</code>.</p>
+<pre><code class="language-js">const results = await wing.sendAll(paths, { box: 'archive', atOnce: 4 });
+const failed = results.filter(r => r.error);</code></pre>
+</main>
+<footer>Parcelwing is an invented library, made up for a reading benchmark.</footer>
+</body>
+</html>
