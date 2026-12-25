@@ -30,11 +30,11 @@ peep forget ADDRESS --project NAME         removes a page. --all: the project
 | Call | Network |
 | --- | --- |
 | a read with a project | Like any read. The copy of the last 15 minutes is used, and `--fresh` asks again |
-| `changes`, and "What changed since my last visit?" in a project | Asks the site once, now, with GET. The answer says so |
+| `changes`, and a question about changes since your last visit in a project | Asks the site once, now, with GET. The answer says so |
 | `changes --offline`, and that question with `--cache only` | Never |
 | `changes`, or anything that needs the copies of a project, when its history can't be opened | Never |
 | `changes` of an address that no project keeps, like a private link | Never |
-| "What changed since my last visit?" without a project, of one address | Never |
+| A question about changes since your last visit without a project, of one address | Never |
 | `recall`, `cite`, `history`, `forget` | Never. They load no code that could |
 
 When a site gave a page an `ETag` or `Last-Modified`, the next read asks whether that very copy still holds. A 304 costs no page and confirms the old words again. The mark goes only to the same final address, in the same project, asked for in the same way.
@@ -151,6 +151,7 @@ const o = { project: 'camp' };
 
 const r = await read('https://example.com/fees', { question: 'How much does a tent cost?', ...o });
 r.history;   // { project: 'camp', kept: true, page: 'new', version: 1, ref: 'rwpysmj8cp', whole: true, same_since: '2026-12-25T…', cite: { 'w7m66:3': 'rwpysmj8cp:2' } }
+             // from the copy of the last 15 minutes: page: 'copy' and read: '2026-12-25T…' in place of same_since, because the site was not asked
              // or { project, kept: false, why: '…' }. a read never fails because it could not be kept
 
 const f = await recall('tent costs', o);
@@ -200,9 +201,37 @@ No page can answer that, only a project that was there. So with a project this q
 
 The data has `view: "changes"`, `question`, `source`, `history` and an empty `parts` beside the lists of `changes`.
 
-Only the plain question is taken this way, in English and Czech (`src/history/since.js` has the forms). One about a thing ("Has the rent changed since my last visit?"), a version, another visit ("to the dentist"), or with words in quotes stays with the page. In the few pages that hold these very words themselves, `--find "last visit"` looks there.
+### About one thing
 
-It can't be asked of several addresses at once in a project (exit 64, nothing is asked), nor of a crawl, which has no project. Several addresses without a project are still read one by one, because each of them is promised its own result, and the hint stands once below them. In other languages, or when the question names a thing, the hint of the reader leads to `changes`.
+```
+$ peep https://example.com/terms "Did the refund period change since last time?" --project camp
+Terms
+https://example.com/terms
+[the site was asked now, project camp]
+[2 changed, 0 new, 0 gone from version 1, read 2026-12-24 09:12 UTC, to version 2, read 2026-12-25 18:40 UTC]
+[about “refund period”: 1 of these changes fits and stands first]
+
+# Terms > Refunds
+- You can have your money back within 30 days.  (6r8b652haj:2)
++ You can have your money back within 14 days.  (w5mep2naq8:2)
+  numbers: 30 → 14
+
+[the other changes:]
+…
+```
+
+A question is taken this way when three things hold: it names one earlier read of whoever asks ("since my last visit", "since last time", "same as last time I checked", "od minula", and "than last time" only beside "still" or "this page"), every part of it asks for a change, and nothing in it says that it is about something else. What is left of its words is the subject. `src/history/since.js` has the rules, for English and for Czech with and without accents.
+
+- **A change fits** when it has every word of the subject: the word itself, a word of its family or a synonym, a heading or a column with it, or a thing of that kind, like an amount for "price" or "30 days" for "period". A counter is told only when it is what was asked about.
+- **A yes** (exit 0, `about.changed: true`) needs a change that fits, and no unchanged line that fits as well or better. With "Kayak" and "Kayak and canoe course" in one table, a new price of the course is no answer about the kayak.
+- **A no** (exit 0, `false`) needs a line that has the words and is the same, and no change with any of the words, or nothing changed at all. A change in the same section makes it uncertain, because it may tell of the same thing in other words. In a table the row with that very name is enough, as long as no column got another name.
+- **Everything else** is `uncertain` with exit 3 and `null`. All changes are listed, whatever was asked.
+- **Nothing new since the last read** shows the lines about the subject as they stand now. If an older change is kept, that is said, and `changes` shows it.
+- Left without `--max` or `--more`, such an answer has up to 6,000 characters of the page. With a size, what fits comes first.
+
+These stay with the page: why, who, when and where, advice, another visit ("to the dentist", "the president's last visit"), a day ("since my last visit on Monday", "since last week"), two versions, "your last visit", a comparison that may be about something else ("Was the turnout higher than last time?"), words in quotes, and a question that also asks something else ("… and how much is the rent?"). In the few pages that hold the words themselves, `--find "last visit"` looks there.
+
+It can't be asked of several addresses at once in a project (exit 64, nothing is asked), nor of a crawl, which has no project. Several addresses without a project are still read one by one, because each of them is promised its own result, and the hint stands once below them. In other languages the hint of the reader leads to `changes`.
 
 ## When a history can't be opened
 
@@ -215,13 +244,15 @@ It is damaged, belongs to another user, or was written by another version. The f
 ## What counts as a change
 
 - The same words again are no new version. The old one is confirmed, and its time moves on.
-- Lines that only moved, counters like "1,204 views" and ages like "3 minutes ago" make a small version. It is counted, not listed.
+- Lines that only moved, counters like "1,204 views", "1,356 people read this today" and "page made in 8 ms", and ages like "3 minutes ago" make a small version. It is counted, not listed.
 - When only such lines are different from the last read, `changes` says that nothing changed since then, and what it lists is an older change.
 - Any other number is news. "40 downloads per day" is a promise and no counter. In a table every number is news.
 - Part of a page never replaces the whole one and never proves that something is gone.
 - A redirect gives one page two addresses. When an address starts to lead elsewhere, that is said and not called a change.
 - Another language, or the page after its scripts ran, is a page of its own.
 - A slow read that ends after a later one is put where it belongs in time.
+
+**`--changes` without a project** is another thing. It keeps two snapshots of its own, taken only when somebody asks for `--changes`. It does not compare with the copy that a normal read left. That copy belongs to the whole machine, so it need not be from your last visit. It may have been read with other options or only in part, the next read replaces it, and it was kept for 15 minutes of use and not as a record.
 
 ## What is never kept
 
@@ -248,6 +279,7 @@ The code is in [src/history](../src/history): `store.js` is the file and its rul
 
 - **A refusal is shared.** "Do not ask this address again for 15 minutes" holds for all projects and is also left by a private read. It holds the reason and no word of the page. The file is named by a hash of the address, but a 429 or 503 also notes the name of the site.
 - When several reads of a page that differs every time end in the same moment, the last is kept. The others say that they are not.
+- A question about one thing is matched by words, and a page that tells it in quite other words gives `uncertain`. "What was the rent last time?" is no question about a change and gets what the page says now. `recall` and `changes` have the old words.
 - Words are matched by their beginning, without accents. In languages without spaces between words, a whole run of characters has to match.
 - After an update of peep the same page can be read a little differently, and that shows up as a change.
 - Whoever can read the files of this user can read the history. It is private, not encrypted, and what the disk keeps of overwritten files is out of its hands.

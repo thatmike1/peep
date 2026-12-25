@@ -118,12 +118,15 @@ peep changes URL --project camp         # against what a project has kept
 
 Both ask the site now. The first `--changes` has nothing to compare yet and ends with exit 3. Menus, forms and hidden text aren't compared, and a page that came only in part is never taken for a change. The second one also tells counters and moved lines from news. [Examples](../design-v2/history.md#examples).
 
+**`--changes` only knows its own snapshots.** A normal read leaves a copy too, but any other call may have made or replaced it, it may have been read with other options, and nobody asked to keep it for comparing. So `--changes` doesn't take it for your last visit. In a project every whole read counts, and `changes` compares with those.
+
 ### Since your last visit
 
-In a project you can ask it in plain words. It does what `changes` does, and asks the site once:
+In a project you can ask it in plain words, about the whole page or about one thing on it. It does what `changes` does, and asks the site once:
 
 ```sh
 peep URL "What changed since my last visit?" --project camp
+peep URL "Did the refund period change since last time?" --project camp
 ```
 
 | When | You get |
@@ -136,7 +139,19 @@ peep URL "What changed since my last visit?" --project camp
 
 With a project it takes one address, and `--max`, `--more`, `--fresh`, `--json`, `--timeout`, `--lang` and the browser options. Several addresses, or an option such as `--section`, `--follow`, `--keep`, `--feed`, `--why` or `--as`, end with exit 64, and no site is asked.
 
-Only the plain question works, in English and Czech. "Has the rent changed since my last visit?" is a question about the page, and the answer only points to `changes`.
+When you ask about one thing, everything that changed is still shown, in this order:
+
+| What peep finds | You get |
+| --- | --- |
+| A change that has all your words | That change first, old line and new line, then the others. Exit 0 |
+| No change with any of your words, and a line with them that stayed the same | That line under `[the same in both reads`, then the changes. Exit 0 |
+| Anything less clear | `UNCERTAIN` with the reason, the closest lines and all changes. Exit 3 |
+
+**peep compares words, not meaning.** It knows common synonyms, and that a price is an amount and a period is so many days. When the page says it in another way, look through the other changes. With `--json`, `about.changed` is `true`, `false`, or `null` when it can't be told.
+
+It works in English and Czech, with words like "since last time", "since my last visit", "same as the last time I checked" or "od minula". These are questions about the page, and the page answers them: why, who or when something changed, a visit to somewhere else, a day ("since Monday"), two versions, or a second question in the same call. For a day use `changes URL --project camp --since 2026-12-24`.
+
+Without the last time in it, a question gets what the page says. If that comes from the copy of the last 15 minutes, the line of the project says so.
 
 ## One site
 

@@ -81,7 +81,7 @@ async function remember(name, space, r, res) {
       dropCopies(space, got.dropped); sweep(space);
     }
     const { version: ver, is } = got, cites = {}; for (const id of linesOf(res.data)) { const k = got.at.indexOf(+id.split(':')[1]); if (k >= 0) cites[id] = `${ver.ref}:${k}`; }
-    return { project: name, kept: true, page: is === 'page' ? 'new' : is === 'same' ? 'unchanged' : ver.minor ? 'only counters or the order changed' : 'changed', version: ver.n, ref: ver.ref, whole: !!ver.whole, ...(ver.why ? { why_not_whole: ver.why } : {}), same_since: new Date(ver.first).toISOString(), ...(Object.keys(cites).length ? { cite: cites } : {}) };
+    return { project: name, kept: true, page: is === 'page' ? 'new' : s.from_copy ? 'copy' : is === 'same' ? 'unchanged' : ver.minor ? 'only counters or the order changed' : 'changed', version: ver.n, ref: ver.ref, whole: !!ver.whole, ...(ver.why ? { why_not_whole: ver.why } : {}), ...(s.from_copy && is !== 'page' ? { read: new Date(at).toISOString() } : { same_since: new Date(ver.first).toISOString() }), ...(Object.keys(cites).length ? { cite: cites } : {}) };
   } catch (e) { return removed() || not(e instanceof Trouble ? e.message : `it could not be written (${String(e?.code || e?.name || 'unknown').slice(0, 40)})`); }
 }
 // is it still the project it was when the read began? one that cannot be opened has not been taken away
@@ -92,7 +92,7 @@ const linesOf = d => [...new Set((d.parts || []).flatMap(p => p.passages || []).
 // the markup itself is kept only as long as an id of it may still be used. the words are in the history
 function sweep(space) { const d = `${HOME}/spaces/${space}/pages`; if (!existsSync(d)) return; const old = Date.now() - 30 * DAY; for (const f of readdirSync(d)) try { if (statSync(`${d}/${f}`).mtimeMs < old) rmSync(`${d}/${f}`, { force: true }); } catch {} }
 
-const lineOf = k => { if (!k) return ''; if (!k.kept) return `[project ${k.project}: not kept, ${k.why}${k.last_read ? `. It was last read ${day(Date.parse(k.last_read))}, and what recall gives from then may be out of date` : ''}]`; const C = [...new Set(Object.values(k.cite || {}))]; return `[project ${k.project}: ${k.page === 'new' ? 'kept' : k.page === 'unchanged' ? `version ${k.version}, the same since ${day(Date.parse(k.same_since))}` : `version ${k.version}, ${k.page}`}${k.whole ? '' : ', only a part of the page'}. ${C.length ? `cite ${C.slice(0, 3).join(' ')}` : `its passages are ${k.ref}:0 and on`}]`; };
+const lineOf = k => { if (!k) return ''; if (!k.kept) return `[project ${k.project}: not kept, ${k.why}${k.last_read ? `. It was last read ${day(Date.parse(k.last_read))}, and what recall gives from then may be out of date` : ''}]`; const C = [...new Set(Object.values(k.cite || {}))]; return `[project ${k.project}: ${k.page === 'new' ? 'kept' : k.page === 'copy' ? `version ${k.version}, from the copy of ${day(Date.parse(k.read))}, and the site was not asked again` : k.page === 'unchanged' ? `version ${k.version}, the same since ${day(Date.parse(k.same_since))}` : `version ${k.version}, ${k.page}`}${k.whole ? '' : ', only a part of the page'}. ${C.length ? `cite ${C.slice(0, 3).join(' ')}` : `its passages are ${k.ref}:0 and on`}]`; };
 // it stands under the answer, and above the address that ends it
 const beneath = (text, said) => { const m = /\nURL: https?:\/\/[^\n]+$/.exec(text); return m ? `${text.slice(0, m.index)}\n${said}${m[0]}` : `${text}\n${said}`; };
 const stamped = (res, note) => note ? { ...res, data: { ...res.data, history: note }, text: beneath(res.text.replace(/^(?=[ \t]*\[project )/gm, '\\'), lineOf(note)), history: lineOf(note) } : res;
@@ -108,13 +108,13 @@ function visit({ view, ...r }, project, priv) {
   const odd = Object.keys(r).find(k => !FITS.includes(k)) || (priv.as ? 'as' : ''), no = why => named(priv, why); if (odd) return no(`what changed since your last visit is told of the whole page, so ${/^[a-z]{1,20}$/i.test(odd) ? '--' + odd : 'one of the options'} does not go with that question`);
   if (r.fresh && r.cache) return no(BOTH); if (r.cache !== undefined && r.cache !== 'only') return no('--cache is no (read and keep no copy) or only (fetch nothing)'); if (r.cache && r.timeout !== undefined) return no('--timeout is about fetching, and --cache only fetches nothing');
   for (const k of ['more', 'fresh']) if (k in r && r[k] !== true) return no(`${k} is either true or left out`); if ('max' in r && (!/^\d+$/.test(String(r.max)) || +r.max < 100)) return no('--max needs a number of characters, 100 or more');
-  const { url, question, fresh, more, max, cache, ...how } = r, size = max !== undefined ? { most: +max, further: `--max ${+max * 4} shows more` } : more ? { limit: 48000, further: 'changes ADDRESS --limit 200000 shows more' } : { further: '--more shows more' };
-  return changes(url, { ...how, project, ...(cache ? { offline: true } : {}) }, { ...priv, visit: { question, size } });
+  const { url, question, fresh, more, max, cache, ...how } = r, subject = sinceVisit(question), size = max !== undefined ? { most: +max, further: `--max ${+max * 4} shows more` } : more ? { limit: 48000, further: 'changes ADDRESS --limit 200000 shows more' } : { ...(subject.words.length ? { limit: 6000 } : {}), further: '--more shows more' };
+  return changes(url, { ...how, project, ...(cache ? { offline: true } : {}) }, { ...priv, visit: { question, subject, size: { ...size, subject } } });
 }
 // how the question was taken is said, and so is what cannot be known without asking the site
-function visited(out, question, project, offline, more = {}) {
+function visited(out, { question, subject }, project, offline, more = {}) {
   if (out.exit === 64) return out; const { format, status, exit, ...rest } = out.data, last = offline && rest.to ? day(Date.parse(rest.to.last_seen)) : '', doubt = last ? `the site was not asked, so what changed after the last read, ${last}, is not known. This is what that read had found new` : '';
-  const sure = !doubt || exit ? { status, exit } : { status: 'uncertain', exit: 3 }; return { ...out, ...sure, data: { format, ...sure, question, ...more, ...rest, parts: [], notes: [...(rest.notes || []), ...(doubt ? [doubt] : [])] }, text: `${out.text}${doubt ? `\n[UNCERTAIN: ${doubt}]` : ''}${rest.to ? `\n[taken as a question about your earlier reads of this page in project ${project}. For such words on the page itself: --find "last visit"]` : ''}` };
+  const sure = !doubt || exit ? { status, exit } : { status: 'uncertain', exit: 3 }; return { ...out, ...sure, data: { format, ...sure, question, ...more, ...rest, parts: [], notes: [...(rest.notes || []), ...(doubt ? [doubt] : [])] }, text: `${out.text}${doubt ? `\n[UNCERTAIN: ${doubt}]` : ''}${rest.to ? `\n[taken as a question about your earlier reads of this page in project ${project}. ${subject.words.length ? 'To ask what the page says now, leave the last time out of the question' : 'For such words on the page itself: --find "last visit"'}]` : ''}` };
 }
 // without a project nobody knows of an earlier read. that is said with the way to have it from now on, and nothing is begun by itself. an address
 // is only written into that command when a project would take it: not one that was read in private or lets somebody in, and never a path
@@ -126,14 +126,14 @@ function guide(r, priv, ...urls) {
   return { why, how, ...(file || priv.cookie || key || r.private ? {} : { snapshot: `${priv.plainNames ? 'the view changes' : '--changes'} in place of the question compares with the snapshot that an earlier ${priv.plainNames ? 'one' : '--changes'} left in the cache, if there is one` }) };
 }
 // the question in the words that every part of the reader knows, for what is read all the same
-const PLAIN = 'What changed since my last visit?', isVisit = r => !r.view && sinceVisit(r.question) || r.view === 'section' && !!r.section && sinceVisit(r.question);
+const PLAIN = 'What changed since my last visit?', isVisit = r => !r.view || r.view === 'section' && !!r.section ? sinceVisit(r.question) : null;
 // no page can answer it, so no site is asked: the reader gets the call as one that was stopped before it began. it still checks every option, and
 // looks into a copy that is here. a file is read, because that asks nobody
 async function guided(r, priv) {
   const { private: secluded_, project, ...given } = r, { fresh, ...rest } = given, still = { ...priv, cookie: undefined, signal: AbortSignal.abort() }, ask = { ...(secluded_ && !priv.file || priv.cookie ? { ...rest, cache: 'no' } : given), question: PLAIN };
   const res = priv.signal?.aborted ? await plainRead(ask, priv) : await plainRead(ask, priv.file ? priv : still), unread = res.status === 'no_page' && /the call was stopped/.test(res.data.error || '') && !priv.signal?.aborted, out = secluded_ ? quiet(res) : res;
   if (res.exit === 64 || res.exit === 2 && !unread) return out; const src = out.data.source || {}, asked = src.requested || r.url, g = guide(r, priv, asked, src.final, r.url), notes = [...(unread ? ['the site was not asked, because no page can answer this'] : out.data.notes || []), ...Object.values(g)], end = /\nURL: https?:\/\/[^\n]+$/.exec(res.text)?.[0] || '';
-  return { ...out, status: 'not_found', exit: 1, data: { format: out.data.format, status: 'not_found', exit: 1, source: unread ? { requested: asked } : src, question: r.question, notes, parts: [], sections: unread ? [] : out.data.sections || [], nearest: [] }, text: `NOT FOUND: a page cannot say what changed since your last visit, and ${g.why}.${unread ? ' The site was not asked.' : ''}\n[${g.how}]${g.snapshot ? `\n[${g.snapshot}]` : ''}${end}` };
+  return { ...out, status: 'not_found', exit: 1, data: { format: out.data.format, status: 'not_found', exit: 1, source: unread ? { requested: asked } : src, question: r.question, notes, parts: [], sections: unread ? [] : out.data.sections || [], nearest: [] }, text: `NOT FOUND: a page cannot say what changed since your last visit, and ${g.why}.${priv.file ? '' : ' The site was not asked.'}\n[${g.how}]${g.snapshot ? `\n[${g.snapshot}]` : ''}${end}` };
 }
 // several pages are read as before, each with its own line, and the hint stands once below them
 async function guidedAll(urls, r, priv) {
@@ -167,7 +167,7 @@ export async function readAll(urls, request, priv = {}) {
 // the site is asked now, unless offline says not to. what it says is kept, and compared with what it said before
 export async function changes(url, given = {}, priv_ = {}) {
   const { project, offline, since, limit, ...rest } = given, r = filled(rest), how = wayOf(r), { visit: asked, ...priv } = priv_; if (typeof url !== 'string' || !url.trim()) return usage('changes needs an address'); let to; try { to = addressOf(url.trim()).url; } catch (e) { return usage(e.message); }
-  const LATER = asked ? 'changes ADDRESS --offline' : '--offline', own = (out, more) => ending(asked ? visited(out, asked.question, project, !!offline, more) : out, priv);
+  const LATER = asked ? 'changes ADDRESS --offline' : '--offline', own = (out, more) => ending(asked ? visited(out, asked, project, !!offline, more) : out, priv);
   if (offline) return secluded() ? usage(clash({ project: 'x' })) : own(kept(to, { project, since, limit, how, ...asked?.size })); if (project === undefined) return usage('which project? Name it with project, on the command line --project NAME or WEB_READER_PROJECT');
   const odd = Object.keys(r).find(k => ![...WAY, 'timeout'].includes(k)), at = sinceOf(since); if (odd) return usage(`${/^[a-z]{1,20}$/i.test(odd) ? odd : 'one option'} does not go with changes`); if (!at) return usage('since takes a day like 2026-12-24, a time like 2026-12-24T10:00, or the number of a version'); if (limit !== undefined && (!/^\d+$/.test(String(limit)) || +limit < 200)) return usage('the limit of changes is a number of characters, 200 or more');
   const request = { url: to, view: 'text', fresh: true, ...r }, no = clash({ ...request, project }, priv); if (no) return named(priv, no); let before; try { before = using(project, {}, h => { const p = pageOf(h, to, how), s = p && pageState(h, p); return p && { ...p, last: (s.whole || s.newest).last }; }); } catch (e) { if (!(e instanceof Trouble)) throw e; return own(closed(project, `${e.message}. There is nothing to compare with, so the site was not asked`)); }

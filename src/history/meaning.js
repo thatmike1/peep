@@ -9,8 +9,11 @@ const COUNTED = 'views?|viewers?|visits?|visitors?|likes?|upvotes?|downvotes?|co
 const TIME = '(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?)', CZECH = '(?:sekund\\p{L}*|minut\\p{L}*|hodin\\p{L}*|dny|dnem|dní|týdn\\p{L}*|měsíc\\p{L}*|rok\\p{L}*|lety)';
 const N = '\\d[\\d\\s.,]{0,15}(?:[kKmM]\\b)?', OPENS = '(?<=^\\s*|[|·•,;(–—\\n]\\s*)', ENDS = '(?=\\s*(?:$|[|·•,;)–—.\\n]))';
 const COUNTERS = [
-  new RegExp(`${OPENS}${N}\\s*\\+?\\s*(?=(?:${COUNTED})${ENDS})`, 'giu'),
-  new RegExp(`(?<=(?:^|[|·•,;(–—\\n])\\s*(?:${COUNTED})\\s*[:|]\\s*)${N}${ENDS}`, 'giu'),
+  new RegExp(`${OPENS}${N}\\s*\\+?\\s*(?=(?:${COUNTED})(?:\\s+(?:online|now|today|so far|in total|dnes|teď|celkem))?${ENDS})`, 'giu'),
+  new RegExp(`(?<=(?:^|[|·•,;(–—\\n])\\s*(?:${COUNTED})(?:\\s+(?:online|now|today|so far|in total|dnes|teď|celkem))?\\s*[:|]\\s*)${N}${ENDS}`, 'giu'),
+  // "1382 people read this today", and how long it took to make the page
+  new RegExp(`(?<=(?:^|[|·•,;(–—\\n.])\\s*)${N}\\s*(?=(?:people|users|readers|visitors|guests|others|lidí|uživatelů|čtenářů)\\s+(?:(?:have|are|has|is)\\s+)?(?:read|viewed|visited|watched|seen|viewing|reading|watching|online|here|čte|četlo|si prohlíží)(?:\\s+(?:this|it|here|the|page|post|article|now|right|today|so|far|already|tuto|stránku|dnes|právě|teď))*${ENDS})`, 'giu'),
+  new RegExp(`(?<=(?:^|[|·•,;(–—\\n.])\\s*(?:(?:this |the )?page (?:was )?(?:made|generated|rendered|served|loaded|created|built|processed)|generated|rendered)\\s+in\\s*)${N}(?=\\s*(?:ms|milliseconds?|s|secs?|seconds?)${ENDS})`, 'giu'),
 ], CLOCKS = [
   new RegExp(`(?:(?:about|over|almost)\\s+)?(?:an?|${N})\\s*${TIME}\\s+ago(?!\\p{L})|(?<!\\p{L})(?:just now|yesterday|moments ago)(?!\\p{L})`, 'giu'),
   new RegExp(`(?<!\\p{L})před\\s+(?:${N}\\s*)?${CZECH}(?!\\p{L})|(?<!\\p{L})(?:právě teď|včera)(?!\\p{L})`, 'giu'),
