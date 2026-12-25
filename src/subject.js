@@ -41,10 +41,29 @@ const within = (a, b) => [...a].every(x => b.has(x));
 // a page about one thing often ends in tiles that lead to others of its kind. asked about this one, "this lamp", "which of these pages' lamps",
 // they are not read at all. asked for others, or for one of them by name, they are
 const ELSE = /(?<!\p{L})(?:alternatives?|others?|another|else|instead|similar|related|than|also|jin[éáýí]\p{L}*|ostatní|podobn\p{L}*|ander\p{L}*|ähnlich\p{L}*|autres?|similaires?|otr[oa]s?)(?!\p{L})/iu, THESE = /(?<!\p{L})(?:this|these|those|its?|compar\p{L}*|t(?:ento|ato|oto|yto|ěchto)|srovn\p{L}*|porovn\p{L}*|diese[rsmn]?|vergleich\p{L}*|ce(?:tte|t|s)?|est[eao]s?)(?!\p{L})/iu;
+// the word a name is about: the last one before "for", "in", a dash or a comma
+const headOf = name => nameWords(name.split(/\s+(?:[–—|-]|for|with|of|in|on|from|by|für|mit|von|im|pro|na|ve?|pour|de|en|avec|para|con)\s+|[,(:|–—]/iu)[0] || name).filter(w => !ID.test(w)).at(-1);
+// the tiles of a page that is about one thing: what it tells comes first, and they lead on to others
+function tiles(ix, doc) {
+  const { groups, page } = things(ix, doc), { B } = ix; if (!page || page.at < 0) return null; const G = groups.filter(g => g.kind === 'tile' && g.items.every(y => y.name !== page.name && B[y.at].up !== page.at && B[y.at].up > page.at)); if (!G.length) return null;
+  const own = new Set(G.flatMap(g => g.items.flatMap(y => [...y.own]))), first = Math.min(...own), before = B.filter((b, i) => i > page.at && i < first && shown(b) && !b.edge && b.kind !== 'h').length, after = B.filter((b, i) => i > Math.max(...own) && shown(b) && !b.edge && b.kind !== 'h').length; return before < 2 || after > before ? null : { page, G, own };
+}
+// is a tile named: by most of its name, or by the word it is about. "the drill light" on the page of a drill is a light of that drill, though
+// a work light stands among the tiles
+function called(y, T, q, page) { const N = hits(y, T); if (!N.size) return N; if (N.size / y.words.length >= .5 && !y.words.some(w => ID.test(w) && !N.has(w))) return N; const h = headOf(y.name), t = T.find(t => (t.forms.get(h) || 0) >= .75), top = T.find(t => (t.forms.get(headOf(page.name)) || 0) >= .75); return !N.has(h) || t && top && new RegExp(`(?<!\\p{L})${top.word}(?:['’]s)?\\s+${t.word}(?!\\p{L})`, 'iu').test(q) ? new Set() : N; }
 export function aside(ix, doc, q) {
-  const { groups, page } = things(ix, doc), { B } = ix; if (!page || page.at < 0 || ELSE.test(q)) return null; const G = groups.filter(g => g.kind === 'tile' && g.items.every(y => y.name !== page.name && B[y.at].up !== page.at && B[y.at].up > page.at)); if (!G.length) return null;
-  const own = new Set(G.flatMap(g => g.items.flatMap(y => [...y.own]))), first = Math.min(...own), before = B.filter((b, i) => i > page.at && i < first && shown(b) && !b.edge && b.kind !== 'h').length, after = B.filter((b, i) => i > Math.max(...own) && shown(b) && !b.edge && b.kind !== 'h').length; if (before < 2 || after > before) return null;
-  const T = termsOf(ix, q), M = hits(page, T), named = G.some(g => g.items.some(y => { const N = hits(y, T); return N.size && (!within(N, M) || N.size > M.size || N.size === M.size && y.words.every(w => N.has(w))); })); return !named && (M.size && M.size / page.words.length >= .5 && !page.words.some(w => ID.test(w) && !M.has(w)) || THESE.test(q)) ? own : null;
+  if (ELSE.test(q)) return null; const s = tiles(ix, doc); if (!s) return null; const { page, G, own } = s, T = termsOf(ix, q), M = hits(page, T);
+  const named = G.some(g => g.items.some(y => { const N = called(y, T, q, page); return N.size && (!within(N, M) || N.size > M.size || N.size === M.size && y.words.every(w => N.has(w))); })); return !named && (M.size && (M.size / page.words.length >= .5 || M.has(headOf(page.name))) && !page.words.some(w => ID.test(w) && !M.has(w) && T.some(t => ID.test(t.word) && t.word.length === w.length)) || THESE.test(q)) ? own : null;
+}
+// lines that all stand in tiles nobody asked for: whose they are
+export function tileOf(ix, doc, q, L) {
+  if (OPEN.test(q) || ELSE.test(q) || !L.length) return ''; const s = tiles(ix, doc); if (!s || !L.every(i => s.own.has(i))) return ''; const T = termsOf(ix, q), Y = s.G.flatMap(g => g.items).filter(y => L.some(i => y.own.has(i))); return Y.some(y => called(y, T, q, s.page).size) ? '' : Y[0].name;
+}
+// "exit code 1" where the codes are 0, 2 and 3: the list has no such row, and no row of it is the answer
+const CODE = /^\p{L}{0,3}[-_ ]?\d+[\p{L}\d.]*$/u;
+export function uncoded(ix, doc, q) {
+  const { B } = ix; for (const g of things(ix, doc).groups) { if (g.kind !== 'row' || g.items.length < 3 || !g.items.every(y => CODE.test(y.name.trim()))) continue; const at = g.items[0].at, head = ix.table.get(B[at].table), H = [...wordsOf(B[head]?.cells?.[0] || ''), ...wordsOf(B[B[at].up]?.text || '')].filter(w => w.length > 2 && !PLAIN.has(w)); if (!H.length) continue;
+    for (const m of q.matchAll(/(\p{L}{3,})\s+(?:(?:no|nr|number|č)\.?\s*|#)?(\p{L}{0,3}[-_]?\d+[\p{L}\d]*(?:\.\d+)*)(?![\p{L}\d])/giu)) { if (!wordsOf(m[1]).some(w => H.includes(w) || H.includes(stem(w)))) continue; const id = m[2].toLowerCase(); if (g.items.some(y => y.name.trim().toLowerCase() === id || y.name.trim().toLowerCase().endsWith(id) && !/\d/.test(y.name.trim().toLowerCase().slice(0, -id.length).at(-1) || ''))) return null; return { id: m[2], own: new Set(g.items.flatMap(y => [...y.own])), names: g.items.map(y => y.name.trim()), what: m[1] }; } } return null;
 }
 // { name, own, rest, foreign, of } : the thing a question names, the blocks that are its own, and those that belong to something else beside it
 export function subject(ix, doc, q) {

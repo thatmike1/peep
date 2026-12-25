@@ -26,6 +26,10 @@ const named = ix => new Set(wordsOf(`${ix.B.find(b => b.kind === 'h' && b.level 
 // "what is the noise", "how loud is each", "which is the quietest" and nothing else in the question
 // "under 100 euros" picks among several things. the price of this one is then part of the answer
 const BUDGET = /(?<!\p{L})(?:(?:for |at )?(?:under|below|up to|less than|within|no more than|at most|over|above|more than|do|pod|unter|bis|moins de|menos de))\s+(?:\p{Sc}\s?\d[\d.,]*|\d[\d.,]*\s?(?:\p{Sc}|euros?|dollars?|pounds?|Kč|CZK|EUR|USD|GBP))(?!\p{L})/iu;
+// "how bright is it" is not answered by "a light drill for shelves": a sure answer gives the figure, or says "silent", "no limit"
+export function unmeasured(ix, q, given) {
+  const m = /(?<!\p{L})how (bright|heavy|loud|noisy|quiet|powerful)(?!\p{L})/iu.exec(q), kind = m && KINDS.find(k => k.asked.test(m[1])); if (!kind || !given.length) return ''; return given.some(i => { const t = ix.B[i].text; return kind.unit.test(t) || kind.not?.test(t); }) ? '' : `it gives no ${kind.name}`;
+}
 export function measured(ix, q) {
   const budget = BUDGET.test(q); if (budget) q = q.replace(BUDGET, ' ');
   const kind = KINDS.find(k => k.asked.test(q)); if (!kind || q.length > 90) return null; const { B } = ix, own = new Set([...named(ix), ...ix.title]), most = MOST.test(q);
