@@ -106,6 +106,8 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (d.method === 'Target.attachedToTarget') return void joined(p);
     if (d.method === 'Target.detachedFromTarget') return void kin.delete(p.sessionId);
     if (d.method === 'Page.frameRequestedNavigation') return void asks.set(p.frameId, { form: /^formSubmission/.test(p.reason), url: p.url });
+    // another window is none of this page. nothing in it is let go, and what it wants ends at the wall
+    if (d.method === 'Page.windowOpen') return void quietly.add(bare(p.url));
     // a question box holds the page still until somebody answers. nobody is here, and that is a no
     if (d.method === 'Page.javascriptDialogOpening') return void say('Page.handleJavaScriptDialog', { accept: false }, d.sessionId);
     // a socket is a line both ways, and what a page says over it cannot be looked at first
@@ -131,11 +133,11 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     // the browser asks first whether a script may ask at all. a GET it may: its reply still has to say whether the script gets to see it
     const wants = q.method === 'OPTIONS' && Object.entries(q.headers).find(([k]) => /^access-control-request-method$/i.test(k))?.[1];
     if (wants === 'GET') { const h = n => Object.entries(q.headers).find(([k]) => k.toLowerCase() === n)?.[1]; return give(204, [['access-control-allow-origin', h('origin') || '*'], ['access-control-allow-credentials', 'true'], ['access-control-allow-methods', 'GET'], ['access-control-allow-headers', h('access-control-request-headers') || '']].map(([name, value]) => ({ name, value }))); }
-    if (denied && !/^(?:Image|Media|Font)$/.test(kind)) { lacked(kind, to.href, denied.status); return give(denied.status); }
+    if (denied && !/^(?:Image|Media|Font)$/.test(kind)) { if (q.method === 'GET') lacked(kind, to.href, denied.status); return give(denied.status); }
     // nothing is sent. a form is one, whatever way it goes, and the page stays as it was
     if (kind === 'Document' && begun && !asks.has(p.frameId)) await Bun.sleep(30); const form = kind === 'Document' && asks.get(p.frameId)?.form; if (kind === 'Document') asks.delete(p.frameId);
     if (form || kind === 'Document' && q.method !== 'GET') { if (main) held = true; kept.add('form', to.href, true); return fail(); }
-    if (q.method !== 'GET' || Object.keys(q.headers).some(k => OVERRIDE.test(k))) { kept.add('send', to.href, mayHoldText(to.href, kind, q.postData)); return fail(); }
+    if (q.method !== 'GET' || Object.keys(q.headers).some(k => OVERRIDE.test(k))) { kept.add('send', to.href, q.method !== 'HEAD' && mayHoldText(to.href, kind, q.postData)); return fail(); }
     // what a page fetches ahead for a later page is no part of this one
     if (Object.entries(q.headers).some(([k, v]) => /^(?:sec-)?purpose$/i.test(k) && /prefetch|prerender/i.test(v))) return fail();
     if (kind === 'Image') pictures++; if (kind === 'Font') fonts++; if (/^(?:Image|Media|Font|Prefetch|Ping|Manifest|CSPViolationReport)$/.test(kind) || kind === 'Other' && /\.(?:ico|png|svg|webmanifest)$/i.test(to.pathname)) return fail();
@@ -150,7 +152,9 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       let H = r.headers.filter(h => !STRIPPED.test(h.name)); const code = r.status, turned = code >= 300 && code < 400; refusedBy(to.href, code, r.headers); if (r.live) streams.add(to.href); if (kind === 'Document' && !turned) H = lettered(H, r.body);
       if (main && !turned) { begun = true; status = code; partly = !!r.part; blockade = headOf(r.headers, 'cf-mitigated') === 'challenge'; } else if (kind === 'Document' && !turned) said.set(p.frameId, code);
       if (DENIED.has(code) && !main) no.set(to.href, code); if (code >= 400) lacked(kind, to.href, code); else missed.delete(bare(to.href));
-      const done = await give(code, H, r.body.toString('base64')); if (done.errorText && main) trouble ||= done.errorText;
+      // a number or a header that Chrome does not take: the reply once more with what matters of it, or the request would hang
+      const body = r.body.toString('base64'); let done = await give(code, H, body); if (done.errorText) done = await give(code > 599 ? 403 : code, H.filter(h => /^(?:content-type|location|set-cookie|content-security-policy|access-control-allow-origin)$/i.test(h.name) && /^[\t\x20-\x7e]*$/.test(h.value)), body);
+      if (done.errorText) { if (main) trouble ||= done.errorText; await fail(); }
     } finally { open--; if (text) asked--; }
   }
   // the pictures of the page, when they were asked for: 40 of them and 15 MB. what is left out is counted by its reason

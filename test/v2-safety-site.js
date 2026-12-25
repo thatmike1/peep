@@ -81,6 +81,8 @@ export const READS = {
   moved: { page: () => app(`fetch('/moved-list').then(r=>r.json()).then(d=>show(d.text))`, { text: false }), says: TEXT },
   module: { page: () => html(`<!doctype html><title>Quay</title><div id=root></div><script type=module src="/js/app.mjs"></script>`), says: TEXT },
   events: { page: () => app(`const s=new EventSource('/api/events');s.onmessage=e=>{show(e.data);s.close()}`, { text: false }), says: TEXT },
+  // a number that no browser takes, on one of two requests. the other one still brings the text
+  odd: { page: () => app(`fetch('/api/odd').catch(()=>{}).then(()=>fetch('/api/list')).then(r=>r.json()).then(d=>show(d.text))`, { text: false }), says: TEXT },
   latin: { page: () => new Response(Buffer.from(`<!doctype html><title>Quay</title><div id=root></div><script>root.innerHTML='<main><h1>Quay</h1><p>${TEXT} Příjezd do večera.</p></main>'</script>`), { headers: { 'content-type': 'text/html' } }), says: 'Příjezd do večera', how: { view: 'text' } },
   // what cannot be had without sending something
   graph: { page: () => app(`fetch('/graphql',{method:'POST',headers:{'content-type':'application/json'},body:'{"query":"{price}"}'}).then(r=>r.json()).then(d=>show(d.text)).catch(()=>{})`, { text: false }), needs: true, says: TEXT },
@@ -115,6 +117,7 @@ export function quay({ tls } = {}) {
       if (p === '/in/popup' || p === '/in/popup-link' || p === '/in/prerender') return html(`<title>In</title><script>fetch('/do/${p.slice(4)}',{method:'POST'})</script>`);
       if (p.startsWith('/in/')) return html(`<title>In</title><p>Inner.</p><script>const o=location.origin==='null'?'${u.origin}':'';fetch(o+'/do/${p.slice(4)}',{method:'POST',mode:'no-cors',body:'x'});navigator.sendBeacon(o+'/do/${p.slice(4)}-beacon','x')</script>`);
       if (p === '/api/list') return Response.json({ text: TEXT }); if (p === '/api/part') return Response.json({ rows: [1, 2, 3].map(i => `Berth ${u.searchParams.get('n')}-${i} is free`) });
+      if (p === '/api/odd') return new Response('no', { status: 599, headers: { 'x-odd': 'caf\u00e9' } });
       if (p === '/api/mine') return Response.json({ text: /visit=abc/.test(q.headers.get('cookie') || '') ? TEXT : 'No visit was begun.' });
       if (p === '/api/events') return new Response(new ReadableStream({ start(c) { c.enqueue(`data: ${TEXT}\n\n`); } }), { headers: { 'content-type': 'text/event-stream' } });
       if (p === '/graphql') return Response.json({ text: TEXT });
