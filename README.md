@@ -97,7 +97,7 @@ Canoe | 8 | 30
 | Way | How |
 | --- | --- |
 | Command line | It only has to know the command. `peep --help` fits on one screen, `peep --help topics` lists the rest |
-| Skill | `peep skill` prints [the guide for agents](SKILL.md), about 6 KB. Save it where your agent looks for skills |
+| Skill | `peep skill` prints [the guide for agents](SKILL.md), under 7 KB. Save it where your agent looks for skills |
 | MCP | `peep mcp --help` prints the entry for your client, with the path on your machine. [More](MCP.md) |
 | Code | `import { read } from './api.js'` in Bun, `./node.mjs` in Node. [More](docs/code.md) |
 
