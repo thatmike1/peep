@@ -33,6 +33,8 @@ peep forget ADDRESS --project NAME         removes a page. --all: the project
 | `changes`, and "What changed since my last visit?" in a project | Asks the site once, now, with GET. The answer says so |
 | `changes --offline`, and that question with `--cache only` | Never |
 | `changes`, or anything that needs the copies of a project, when its history can't be opened | Never |
+| `changes` of an address that no project keeps, like a private link | Never |
+| "What changed since my last visit?" without a project, of one address | Never |
 | `recall`, `cite`, `history`, `forget` | Never. They load no code that could |
 
 When a site gave a page an `ETag` or `Last-Modified`, the next read asks whether that very copy still holds. A 304 costs no page and confirms the old words again. The mark goes only to the same final address, in the same project, asked for in the same way.
@@ -192,13 +194,15 @@ No page can answer that, only a project that was there. So with a project this q
 - **A first visit** has nothing to compare with, says so, and exits with 3.
 - **With `--cache only`** nobody is asked. It shows what the last read had found new, and exits with 3, because what came after that read is not known.
 - **`--max N`** bounds the words of the page, in the text and in the data. `--more`, `--fresh`, `--timeout`, `--lang`, `--browser`, `--wait` and `--scroll` fit as well. `--why`, `--section`, `--follow`, `--keep`, `--feed`, `--as` and the like exit with 64 before anybody is asked.
-- **Without a project**, or in a private read, the page is read as before and the answer is `NOT FOUND`, with the command that compares from now on. Nothing is begun by itself. In JSON the hint stands in `notes`.
+- **Without a project**, or in a private read, the answer is `NOT FOUND` (exit 1) with the command that compares from now on. Nothing is begun by itself. In JSON the hint stands in `notes`.
+- **No site is asked without a project**, because no page could answer. `source` then holds only `requested`. A copy that is here already, or a file, is still looked into, and then `source` and `sections` are complete. So an address that can't be reached gives 1 for this question and not 2. Wrong options and addresses give 64 as ever, and `--cache only` without a copy gives 2.
+- **The hint writes the address into the command only when a project would take it.** For a file, a login, a private read or an address that looks like a private link it says `ADDRESS`, and that another call with a public address is needed. In JSON `source.requested` is what the caller gave, as in every read.
 
 The data has `view: "changes"`, `question`, `source`, `history` and an empty `parts` beside the lists of `changes`.
 
 Only the plain question is taken this way, in English and Czech (`src/history/since.js` has the forms). One about a thing ("Has the rent changed since my last visit?"), a version, another visit ("to the dentist"), or with words in quotes stays with the page. In the few pages that hold these very words themselves, `--find "last visit"` looks there.
 
-It can't be asked of several addresses at once in a project (exit 64, nothing is asked), nor of a crawl, which has no project. In other languages, or when the question names a thing, the hint of the reader leads to `changes`.
+It can't be asked of several addresses at once in a project (exit 64, nothing is asked), nor of a crawl, which has no project. Several addresses without a project are still read one by one, because each of them is promised its own result, and the hint stands once below them. In other languages, or when the question names a thing, the hint of the reader leads to `changes`.
 
 ## When a history can't be opened
 
