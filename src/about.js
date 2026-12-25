@@ -2,6 +2,7 @@
 // machines. it becomes one tree like that of a json page, so a path names each value, and a value comes out as it was supplied
 import { attrs, decode } from './page.js';
 import { elements } from './select.js';
+import { made } from './office.js';
 import { jsonOf, isPlain, step } from './json.js';
 import { SECRET, BLANK } from './source.js';
 
@@ -14,7 +15,7 @@ const named = n => !n ? '' : n.t === 'array' ? n.e.map(([, x]) => named(x)).filt
 const things = n => !n || isPlain(n) ? [] : n.t === 'array' ? n.e.flatMap(([, x]) => things(x)) : [n, ...things(get(n, '@graph'))];
 
 export function about(page, doc, final, isMain, path = []) {
-  const html = /^(?:html|docx|epub)$/.test(page.type) && !doc.json ? page.body || '' : '', all = html ? elements(html) : [], hidden = { n: 0 }, tags = new Map(), links = [], broken = [], data = [], other = []; let lang = '', charset = '', base = final;
+  const html = (page.type === 'html' || made(page.type)) && !doc.json ? page.body || '' : '', all = html ? elements(html) : [], hidden = { n: 0 }, tags = new Map(), links = [], broken = [], data = [], other = []; let lang = '', charset = '', base = final;
   const go = href => { try { return new URL(href, base).href; } catch { return href; } };
   for (const e of all) { if (e.up && /^(?:svg|template)$/.test(e.up.tag)) continue;
     if (e.tag === 'html') lang ||= tidy(e.a.lang || e.a['xml:lang']); else if (e.tag === 'base' && e.a.href) { base = final; base = go(e.a.href); }
