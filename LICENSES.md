@@ -13,7 +13,11 @@ Checked on 25 December 2026. This is an inventory, not legal advice.
 
 ## In the source
 
-Reading needs Bun and the folder `src/`. No npm package is installed, and the MCP server uses no SDK. The readers for feeds, captions, Office files, EPUB, comments and selectors, and the ranking, are peep's own code. `src/learned.js` holds weights learned from questions written for peep, and no text of a page.
+Reading needs Bun and the folder `src/`. No npm package is installed, and the MCP server uses no SDK. The readers for feeds, captions, Office files, EPUB, comments and selectors, and the ranking, are peep's own code.
+
+**[src/learned.js](src/learned.js) holds 219 numbers in five tables, and no text of a page or a question.** They say how much each sign of a passage counts. A training program of peep fitted them locally. By its own count it was given 582 questions with known answers on 103 saved web pages. It also took 103 headings of saved pages that are questions themselves, with the text under the heading as the answer. The headings went into `WEIGHTS` only, and not every question went into every table. The saved pages belong to whoever wrote them. Only the numbers are supplied here, without the pages, the questions, the answers or the training program.
+
+Two of the tables, `VERDICT_LOCAL` and `THERE_LOCAL`, were fitted with scores of the optional [MiniLM model](#an-experiment-that-is-off) among their signs. peep reads them only when that model is switched on. The other three were fitted without its scores. The model itself isn't supplied. This describes the file as it is now, and says nothing about older revisions.
 
 ### tldts and the Public Suffix List
 

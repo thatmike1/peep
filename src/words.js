@@ -5,8 +5,8 @@ export const HOME = process.env.WEB_READER_HOME || homedir() + '/.cache/web-read
 // WEB_READER_MODEL points at a word table elsewhere, WEB_READER_NO_MODEL=1 reads without one. it is never downloaded from here.
 const FILE = process.env.WEB_READER_MODEL || homedir() + '/.cache/web-reader/model/words.bin', N = 1 << 20, V = 500353, D = 256;
 let chk, score, idx, norms, vecs, ready, off = false;
-// for a while as if there were none. the learned search finds more without the table than with it (design-v2/retrieval.md), and nobody should get a
-// worse answer for having installed one
+// runs f as if no word table were installed, whether or not one is. the learned search finds more without the table than with it, and nobody
+// should get a worse answer for having installed one
 export const without = f => { const had = off; off = true; try { return f(); } finally { off = had; } };
 export const hasModel = () => { if (off) return false; if (ready !== undefined) return ready; if (/^(?:1|true|yes)$/i.test(process.env.WEB_READER_NO_MODEL || '') || !existsSync(FILE) || statSync(FILE).size !== N * 12 + V * 4 + V * D) return ready = false;
   const b = Bun.mmap(FILE, { shared: true }).buffer;

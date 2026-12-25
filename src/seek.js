@@ -1,6 +1,6 @@
 // finds where a page says what a question asks. every statement of the page is measured the same way, by what it, its heading, its label
 // and its neighbours share with the question and by whether it holds the kind of thing that was asked for. how much each of these counts
-// was learned from questions with known answers (design-v2/retrieval/fit.js), and is no rule about any page. local arithmetic, no model
+// was fitted to questions with known answers (WEIGHTS in learned.js), and is no rule about any page. local arithmetic, no model
 import { costIn, stem, synonyms, abroad, sameFamily, sentences, KINDS, IRREGULAR } from './lex.js';
 import { concepts, written } from './concepts.js';
 import { TONGUES, tongueOf, kindIn } from './tongues.js';
