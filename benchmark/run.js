@@ -173,7 +173,10 @@ ${data.cases.flatMap(c => ['peep', 'defuddle'].filter(r => c[r].evidence.missing
 
 // ---- what the terminal says
 
-const say = text => process.stdout.write(text + '\n');
+// "| head" closes the pipe early. that is no failure to explain, but it is no success either
+const closed = e => { if (e.code !== 'EPIPE') throw e; process.exit(141); };
+process.stdout.on('error', closed);
+const say = text => { try { process.stdout.write(text + '\n'); } catch (e) { closed(e); } };
 const mark = o => `${o.evidence.status}, ${o.bytes} bytes`;
 function difference(was, is) {
   const out = []; if (was.exit !== is.exit) out.push(`exit ${is.exit}, recorded ${was.exit}`);
