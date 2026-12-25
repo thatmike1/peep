@@ -69,7 +69,8 @@ Raise `READING` in `src/documents.js` whenever a document gives other text than 
 
 `pdftotext -tsv` tells where each word stands. `src/sheet.js` makes rows, heads, headings and running lines of that and hands them to `fromPlain` with control characters as marks. If the two readings disagree about the number of pages, or more than 0.2% of the letters are missing, the plain text stands.
 
-- Tables line by line where figures stand in columns, and block by block where cells are paragraphs.
+- Tables line by line where figures stand in columns, and block by block where cells are paragraphs. Parts under each other keep their own title and heads.
+- Labels with what stands beside them ("Published:", "June 2022") are rows without a head.
 - Headings by size, or by a bold face that only short lines of their own are set in.
 - A table that a printer moved to the head or foot of a page stands under the title only.
 - A hyphen at the end of a line stays if the rest of the text knows the word with it ("case-insensitive"), if both halves are words there, or in an address.
@@ -79,6 +80,6 @@ Raise `READING` in `src/documents.js` whenever a document gives other text than 
 - **Proven on real pages:** Hacker News, Discourse, a GitHub issue and repository, arXiv, ACL, PLOS, Javadoc, docs.rs, pkg.go.dev, MDN and eight PDFs.
 - **Proven on made-up pages only:** Reddit, Stack Exchange, XenForo, phpBB, Lobsters, GitHub pull requests, LaTeXML, Shopify, WooCommerce, product data, YouTube and podcast pages. Their markup may have changed.
 - **Not in the page, so not read:** comments behind "load more", release files GitHub loads later, prices that a script fetches, captions a video only names. The missing part is told where the page gives a sign of it.
-- **PDF:** no names for columns whose heads are turned sideways, no reading of drawings and formulas, a table that goes on over the page is two tables, and no table where the checks are in doubt.
+- **PDF:** no names for columns whose heads are turned sideways, no reading of drawings and formulas, a table that goes on over the page is two tables, and no table where the checks are in doubt. A page with more than 2500 separate lines stays plain text, so that no file can keep the reader busy. The fullest real page seen has 615.
 - **OCR:** only when asked for, only with languages already installed, 20 pages at most. It is a guess and says so.
 - **Not taken:** Office files from before 2007, files with a password, macros, RTF, Keynote, Pages, Numbers.

@@ -90,6 +90,10 @@ describe('words', () => {
   });
   test('a table of contents heads nothing', () => { const d = read(Array.from({ length: 10 }, (_, i) => [50, 60 + i * 20, `${i + 1}. Part about ropes`, 13]), [[50, 60, '1. Part about ropes', 13], ...Array.from({ length: 12 }, (_, i) => [50, 100 + i * 12, 'people came to the harbour and waited there for the boat to come'])]); expect(d.blocks.filter(b => b.kind === 'h').map(b => [b.page, b.text])).toEqual([[2, '1. Part about ropes']]); });
   test('no mark reaches the text of a block', () => { const d = read([...PROSE, [50, 60, 'Title of it', 20], [50, 100, 'A'], [150, 100, 'B1'], [50, 115, 'C'], [150, 115, '2'], [50, 130, 'D'], [150, 130, '3'], [50, 145, 'E'], [150, 145, '4']]); for (const b of d.blocks) expect(b.text + (b.cells || []).join('')).not.toMatch(/[\x00-\x08\x0b-\x1f]/); expect(Object.values(MARK).length).toBe(8); });
+  test('a page crowded with words beyond anything printed stays plain, whole and quick, and the next page is read as ever', () => {
+    const row = i => [5, 1, 0, i, 0, 0, 40 + (i % 8) * 60, 20 + Math.floor(i / 8) * 12, 30, 10, 100, 'n' + i], L = ['l', [1, 1, 0, 0, 0, 0, 0, 0, 600, 800, -1, '#'].join('\t'), ...Array.from({ length: 30000 }, (_, i) => row(i).join('\t')), page([[50, 100, 'Boat'], [200, 100, 'Seats'], [300, 100, 'Price'], [50, 115, 'Ferry'], [200, 115, '120'], [300, 115, '4.50'], [50, 130, 'Taxi'], [200, 130, '8'], [300, 130, '19.00'], [50, 145, 'Raft'], [200, 145, '4'], [300, 145, '1.00']], 2)].join('\n');
+    const t = performance.now(), body = sheets(L).body; expect(performance.now() - t).toBeLessThan(4000); expect(new Set(body.match(/\bn\d+\b/g)).size).toBe(30000); const d = fromPlain(body, true); expect(d.blocks.filter(b => b.cells).map(b => b.page)).toEqual([2, 2, 2, 2]);
+  });
   test('a page without a word keeps its number', () => { const d = read(PROSE, [], PROSE); expect(d.blocks.map(b => b.page)).toEqual([1, 1, 3, 3]); });
 });
 
