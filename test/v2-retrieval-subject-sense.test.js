@@ -35,6 +35,11 @@ const T=[
  ['new2','Village fair',p('The village fair is on 9 June.')+h('News')+ul('New date for the book market: 16 June.','The bakery is closed on Monday.'),'When is the village fair?',[0],[/9 June/],/16 June/],
  ['every','Kayak hire',h('Prices')+p('A kayak costs €35 a day.')+h('On the day')+p('Every guest pays €4 for the locker.'),'How much does a kayak cost for a day?',[3],[/€35/,/€4/]],
  ['every2','Kayak hire',h('Prices')+p('A kayak costs €35 a day.')+h('On the day')+p('Guests can rent a locker for €4.'),'How much does a kayak cost for a day?',[0],[/€35/]],
+ ['deed','House plants',h('Fern')+p('Mist every three days. Grows to 40 cm.')+h('Aloe')+p('Water once a month.'),'How often do I repot the fern?',[1,3],[]],
+ ['deed2','House plants',h('Fern')+p('Mist every three days. Grows to 40 cm.')+h('Aloe')+p('Water once a month.'),'How often do I mist the fern?',[0],[/every three days/],/once a month/],
+ ['ages','Night hike',p('Meet at the mill at 21:00.','You must be 14 on the day.','Bring a torch.'),'Can my 11 year old come along?',[3],[/must be 14/]],
+ ['season','Rope park',p('Open from 1 May to 30 September.')+h('Prices')+p('€18 for two hours.'),'Can I come on 12 October?',[3],[/30 September/]],
+ ['season2','Rope park',p('Open from 1 May to 30 September.')+h('Prices')+p('€18 for two hours.'),'Can I come on 12 June?',[0,3],[/30 September/]],
  ['neigh','Leisure centre',h('Gym')+p('Open from 6:00 to 22:00.')+h('Climbing wall')+p('In August it closes at 17:00.'),'When does the gym close in August?',[1,3],[/22:00/]],
  ['neigh2','Leisure centre',h('Gym')+p('Open from 6:00 to 22:00. In August it closes at 20:00.')+h('Climbing wall')+p('In August it closes at 17:00.'),'When does the gym close in August?',[0,3],[/20:00/],/17:00/],
 ];

@@ -3,7 +3,7 @@
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
-import { casesOf, daysIn, holds, spansIn } from './cases.js';
+import { casesOf, daysIn, holds, offDate, spansIn } from './cases.js';
 
 const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const bare = t => t.trim().replace(/^[`"“'‘]+|[`"”'’:,;.?!]+$/gu, '').replace(/\(.*$/s, '').toLowerCase();
@@ -81,6 +81,18 @@ export function elseThere(ix, q) {
   const { B } = ix, T = termsOf(ix, q).filter(t => !t.kind && t.word.length > 2), lost = T.filter(t => !t.n), met = T.filter(t => t.n); if (!lost.length || !lost.every(t => SMALL_VERB.test(t.word) || t.name || /^\p{Lu}/u.test(new RegExp(`(?<!\\p{L})${esc(t.word)}`, 'iu').exec(q.slice(1))?.[0] || '')) || !met.length) return null; if (lost.every(t => SMALL_VERB.test(t.word))) return null; const L = [];
   B.forEach((b, i) => { if (!shown(b) || b.kind === 'h' || b.by || b.text.length > 400 || !REST.test(b.text)) return; const over = new Set(wordsOf([b.path.slice(1).join('\n'), b.label || '', b.text].join('\n'))), n = met.filter(t => degree(t, w => over.has(w)) >= .75).length; if (n) L.push({ i, n }); });
   const top = Math.max(0, ...L.map(x => x.n)), P = L.filter(x => x.n === top); if (!P.length || P.length > 2) return null; return { at: P.map(x => x.i), lines: all(B, P.map(x => x.i)), sure: false, doubt: `the page does not mention ${lost.filter(t => !SMALL_VERB.test(t.word)).map(t => t.word).join(' or ')}, this is said of all others` };
+}
+// "can my 15 year old run": the rule about ages on the page is about that, in whatever words it is put
+const AGES = /(?<!\p{L})(?:must be|have to be|at least|minimum age|over|under|from|up to|older than|younger than|ages?|aged)(?: \p{L}+){0,2} \d{1,2}(?!\d|[.,:]\d|\s*(?:%|\p{Sc}|km|kg|cm|m|min\p{L}*|h|hours?|days?|weeks?|months?|people|persons|metres|meters|steps|euros?|pounds)(?!\p{L}))/iu;
+export function agesOf(ix, q) {
+  const C = casesOf(q).filter(c => c.d === 'age'); if (C.length !== 1 || !/^\W*(?:can|may|could|is|are|am|do|does|will|what|which|how|můž\p{L}*|smí|kann|darf|peut|puede)(?!\p{L})/iu.test(q)) return null; const { B } = ix, L = B.map((b, i) => i).filter(i => shown(B[i]) && !B[i].by && B[i].kind !== 'h' && B[i].kind !== 'pre' && B[i].text.length < 400 && (AGES.test(B[i].text) && /(?<!\p{L})(?:must|have to|minimum age|ages?|aged|years?|olds?|children|kids|under|over)(?!\p{L})/iu.test(B[i].text) || spansIn(B[i].text).some(s => s.d === 'age')));
+  return L.length && L.length < 4 ? { at: L, lines: all(B, L), sure: false, doubt: `this is what the page says about ages, ${C[0].text} is the asker's own` } : null;
+}
+// the statement with far more of the question in it than what was shown
+export function nearer(ix, q, given, skip = new Set()) {
+  const { B, S } = ix, T = termsOf(ix, q).filter(t => t.n && !ASKING.test(t.word) && t.word.length > 1), total = T.reduce((a, t) => a + t.idf, 0); if (T.length < 2 || !total) return null; const part = text => { const bag = new Set(wordsOf(text)); return T.reduce((a, t) => a + (degree(t, w => bag.has(w)) >= .75 ? t.idf : 0), 0) / total; }, had = Math.max(0, ...given.map(i => part(B[i].text))), has = new Set(given); let best = null;
+  for (const s of S) { const b = B[s.i]; if (!shown(b) || b.by || b.kind === 'h' || b.kind === 'pre' || b.head || s.nav || s.ref || has.has(s.i) || skip.has(s.i) || b.text.length > 420) continue; const p = part(s.text); if (p >= .6 && p >= had + .3 && (!best || p > best.p)) best = { p, i: s.i }; }
+  if (!best) return null; const head = B[best.i].table !== undefined && ix.table.get(B[best.i].table), L = [...(head !== undefined && head !== false ? [head] : []), best.i]; return { word: '', why: 'the line with most of the words stands in another place', at: [best.i], lines: all(B, L) };
 }
 // asked for one of them, and the line tells of all: "removes every item" does not say how to remove a single one
 const ONLY = /(?<!\p{L})(?:only|just)\s+(?:one|a single|1|part|some)(?!\p{L})|(?<!\p{L})(?:a single|one single|individual|jen(?:om)? jed\p{L}+|pouze jed\p{L}+|nur ein\p{L}*|un seul|una sola?)(?!\p{L})/iu, EVERY = /(?<!\p{L})(?:every|all|whole|entire|everything|vš\p{L}+|každ\p{L}+|cel[ýáéou]\p{L}*|alle[sn]?|jede[rsn]?|ganze?[rsn]?|tou[ts]\p{L}*|todo[s]?)(?!\p{L})/iu, SINGLE = /(?<!\p{L})(?:one|single|only|each|individual|a given|jed\p{L}+|ein\p{L}*|une?|uno?|una)(?!\p{L})/iu;

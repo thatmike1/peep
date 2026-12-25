@@ -35,6 +35,6 @@ const C=[
 ].map(([id,p,q,must,not=[],absent=0])=>({id,p,q,must,not,absent}));
 
 const load = html => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return d; };
-// three that it does not find are left out: s5, d5, b2
-const SURE = 'f2 f3 p1 p2 p3 p4 p6 e1 e2 e6 o2 o3 o5 c1 c2 s2 r1 r2 r4 y1 y4 k2 k3 k4 d1 d2 d3 t1 t3 b1 b3 b5 b6'.split(' '), MISSED = 's5 d5 b2'.split(' ');
+// what it does not find yet is left out: d5
+const SURE = 'f2 f3 p1 p2 p3 p4 p6 e1 e2 e6 o2 o3 o5 c1 c2 s2 r1 r2 r4 y1 y4 k2 k3 k4 d1 d2 d3 t1 t3 b1 b3 b5 b6'.split(' '), MISSED = 'd5'.split(' ');
 for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page && !MISSED.includes(c.id))) { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); } });

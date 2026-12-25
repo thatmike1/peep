@@ -36,7 +36,10 @@ optional voluntary may-be-omitted not-required
 own personal private individual self
 company organisation organization firm business corporation vendor provider
 staff employee employees worker workers personnel people team
-boss head chief ceo director leader manager president
+boss head chief ceo director leader manager president chair chairman chairwoman chairperson
+vede vedoucí ředitel ředitelka šéf předseda předsedkyně jednatel
+leitet leiter leiterin leitung vorsitz vorsitzender vorsitzende vorstand chef chefin
+carry carries load loads payload capacity hold holds
 maintainer maintained maintain maintains looks responsible owner
 author wrote written writer creator created by
 status state condition progress stage
@@ -44,6 +47,7 @@ resolved solved closed fixed done completed settled
 say said state stated claim claimed argue argued according comment commented
 explain explained explanation describe described clarify
 suggest suggested recommend recommended recommendation advise advice propose proposed should
+recommend recommended recommendation pick choice verdict favourite favorite
 disagree disagreement dispute disputed object objection criticise criticism against oppose
 agree agreement support endorse favour favor
 reason because cause caused why due motivation rationale
