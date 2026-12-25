@@ -26,8 +26,9 @@ const closing = (h, tag, from) => { const re = new RegExp(`<(/?)${tag}\\b[^>]*>`
 const TALL = 15000, PAGES = 100;
 const tongues = l => l.split(',').map(x => x.split(';')[0].trim()).filter(Boolean).join(',');
 const PLAIN = plainly(MOST.page);
-// what a browser was started with stands beside it. one that an older reader left running, with other switches, is not used
-const KIND = HOME + '/chrome.kind', kind = () => Bun.hash(SWITCHES.join('\n')).toString(36), ours = () => { try { return readFileSync(KIND, 'utf8') === kind(); } catch { return false; } };
+// what a browser was started with stands beside it. one that an older reader left running, with other switches or in the user's own folders, is
+// not used
+const KIND = HOME + '/chrome.kind', kind = () => Bun.hash([...SWITCHES, 'folders of its own'].join('\n')).toString(36), ours = () => { try { return readFileSync(KIND, 'utf8') === kind(); } catch { return false; } };
 const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used', PID = HOME + '/chrome.pid';
 // the process that owns the browser, when it is really ours: a number alone may belong to somebody else by now, also to the keeper of another
 // home. so it has to name this very profile. one that an older reader started names none
@@ -209,8 +210,10 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // a visit that breaks off gives no page. a no that the site had said by then is kept all the same
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${placeOf(gone.href)}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
   if (off) return quit('was stopped'); if (gone) return quit(led());
+  // which wait it was that ran out is said, since each has another cause: the site, the browser, or the page in it
+  if (nav.errorText === 'timed out' && !trouble && !g.trouble) return quit('timed out: the page did not come up in the browser in time'); if (trouble === 'timed out') trouble += ': the site did not answer what the browser asked for';
   if (nav.errorText) return quit(trouble || g.trouble || (/ERR_ABORTED/.test(nav.errorText) && forced ? 'is a file to download, not a page the browser shows. --browser auto reads it if it can' : nav.errorText.replace('net::', '')));
-  const ask = async (expression, most = 2000, contextId, s = session) => { const r = await say('Runtime.evaluate', { expression, returnByValue: true, ...(contextId ? { contextId } : {}) }, s, most); return r.exceptionDetails ? undefined : r.result?.value; };
+  let mute = ''; const ask = async (expression, most = 2000, contextId, s = session) => { const r = await say('Runtime.evaluate', { expression, returnByValue: true, ...(contextId ? { contextId } : {}) }, s, most); mute = r.errorText || (r.exceptionDetails ? 'a script failed in it' : ''); return r.exceptionDetails ? undefined : r.result?.value; };
   const LENGTH = `document.readyState[0]+(document.body?(${SHOWN})().length:0)`;
   // done when the visible text has stopped growing, or when nothing is loading any more and nothing changes
   const settle = async most => { let last = -1, still = 0; const by = Date.now() + left(most);
@@ -241,7 +244,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   const rows = await (async () => { await note(); try { return JSON.parse(world && await ask(LISTS, 4000, world) || '{}'); } catch { return {}; } })(), still_ = halt() ? { due: -1, busy: 0 } : await soon(), later = Math.max(-1, still_.due ?? -1), waiting = asked, y = shot || scroll ? await ask('Math.round(scrollY)') : 0;
   // what a page loads only once it is scrolled to has not come, and one that came may still be no picture
   if (show && !halt()) { for (let k = 0; k < 40 && open > 0 && time(); k++) await Bun.sleep(80); art.late = await ask("[...document.images].filter(i => i.loading === 'lazy' && !i.complete).length") || 0; art.blank = await ask("[...document.images].filter(i => i.complete && !i.naturalWidth && i.currentSrc).length") || 0; }
-  const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
+  const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit(mute === 'timed out' ? 'timed out: the page stood open in the browser and did not hand over its text' : `is open in the browser and could not be read there (${mute || 'nothing came back'})`); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
   // what ran into the wall. a script that would go on in the background of the site holds no text of this page, and Chrome's own calls are none of the page's
@@ -260,9 +263,10 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     const data = Buffer.from(r.data, 'base64'), size = data.toString('latin1', 1, 4) === 'PNG' ? [data.readUInt32BE(16), data.readUInt32BE(20)] : [wide, tall];
     return { data, width: size[0], height: size[1], ...(panel ? { panel } : {}), ...(kind === 'view' ? { top: Math.round(y || 0) } : {}), of: Math.ceil(box.height), ...(kind === 'full' && (box.height > TALL || box.width > 4000) ? { cut: `the top ${tall} of ${Math.ceil(box.height)} pixels` + (box.width > 4000 ? ', and 4000 across' : '') } : {}) };
   }
+  // everything before was for this, so the page gets what is left of the visit to hand its text over.
   // the markup with everything a visitor sees in it: open shadow roots in place, and frames of the same site after the spot they stand at
   async function whole(top) {
-    const first = await ask(PLAIN, 4000); if (!first) return null; const [at, odd, html] = JSON.parse(first); if (!odd || html === null) return { at, html, unread: [], closed: 0 };
+    const first = await ask(PLAIN, Math.max(4000, end - Date.now())); if (!first) return null; const [at, odd, html] = JSON.parse(first); if (!odd || html === null) return { at, html, unread: [], closed: 0 };
     const tree = (await say('Page.getFrameTree', {}, session, 2000)).frameTree, own = "function(n){if(this.ownerDocument!==document)return false;this.readerFrame=n;return true}", unread = []; let frames = 0, closed = 0, size = 0;
     const grab = async (node, deep, s = session) => {
       const world = (await say('Page.createIsolatedWorld', { frameId: node.frame.id, worldName: 'reader' }, s, 1500)).executionContextId; if (!world) return null; const kids = [];
