@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-// makes the standalone program: one executable for this system with Bun, the reader and its texts inside, node.mjs beside it, and what both are
-// made of. it asks nothing of the network and installs nothing. what goes in is what is committed, never what lies about in the folder
+// makes the standalone program: one executable for this system with Bun, the reader and its texts inside, node.mjs and the notices beside it, and
+// what they are made of. it asks nothing of the network and installs nothing. what goes in is what is committed, never what lies about in the
+// folder. the folder this lies in is all it needs, as a repository of its own or inside another one
 //
 //   bun pack.js --to FOLDER [--commit REVISION] [--test]
 //
@@ -8,8 +9,6 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
-import { digest } from './src/install.js';
-import { VERSION } from './src/name.js';
 
 // what this was made and checked with. another one can work, and then the bytes differ
 const BUN = '1.5.0', HERE = import.meta.dir, args = process.argv.slice(2), o = {};
@@ -27,18 +26,20 @@ if (!o.here) {
     const c = Bun.spawnSync([process.execPath, 'pack.js', '--here', '--to', to, '--commit', commit, '--day', day, ...(o.test ? ['--test'] : [])], { cwd: join(dir, 'tree'), stdio: ['ignore', 'inherit', 'inherit'] }); process.exitCode = c.exitCode;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 } else {
+  // only here, where every file is a committed one. the folder of whoever calls it may be in the middle of a change
+  const { digest } = await import('./src/install.js'), { VERSION } = await import('./src/name.js'), { lacking, termsIn } = await import('./src/terms.js');
   if (!/^[\da-f]{7,40}$/.test(o.commit || '') || !/^\d{4}-\d\d-\d\d$/.test(o.day || '')) stop('--here builds the folder this lies in, and needs --commit and --day to write into it');
   if (existsSync(join(to, 'peep')) && !existsSync(join(to, 'build.json'))) stop(`${join(to, 'peep')} was not made by this, and is left alone`);
-  mkdirSync(to, { recursive: true }); const work = mkdtempSync(join(realpathSync(to), '.new-')), exe = join(work, 'peep');
+  const terms = termsIn(HERE), lack = lacking(terms); mkdirSync(to, { recursive: true }); const work = mkdtempSync(join(realpathSync(to), '.new-')), exe = join(work, 'peep');
   try {
     // a settings file beside whoever calls it is none of the program's: no .env, no bunfig.toml, no package.json, no tsconfig.json
-    run([process.execPath, 'build', '--compile', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', '--no-compile-autoload-tsconfig', '--no-compile-autoload-package-json', '--sourcemap=none', '--define', `PEEP_BUILD=${JSON.stringify({ commit: o.commit, day: o.day })}`, `--outfile=${exe}`, './peep.js'], { cwd: HERE, env: quiet });
+    run([process.execPath, 'build', '--compile', '--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig', '--no-compile-autoload-tsconfig', '--no-compile-autoload-package-json', '--sourcemap=none', '--define', `PEEP_BUILD=${JSON.stringify({ commit: o.commit, day: o.day })}`, '--define', `PEEP_TERMS=${JSON.stringify(terms)}`, `--outfile=${exe}`, './peep.js'], { cwd: HERE, env: quiet });
     chmodSync(exe, 0o755); const said = JSON.parse(run([exe, '--version', '--json'], { cwd: '/', env: { HOME: work } })); if (said.version !== VERSION || said.commit !== o.commit) stop('the finished program names another version');
-    copyFileSync(join(HERE, 'node.mjs'), join(work, 'node.mjs')); chmodSync(join(work, 'node.mjs'), 0o644);
-    const files = {}; for (const f of ['peep', 'node.mjs']) files[f] = { sha256: await digest(join(work, f)), bytes: statSync(join(work, f)).size };
-    writeFileSync(join(work, 'SHA256SUMS'), Object.entries(files).map(([f, x]) => `${x.sha256}  ${f}\n`).join('')); writeFileSync(join(work, 'build.json'), JSON.stringify({ name: 'peep', version: VERSION, commit: o.commit, day: o.day, system: `${process.platform} ${process.arch}`, bun: { version: Bun.version, revision: Bun.revision, sha256: await digest(process.execPath) }, files }, null, 1) + '\n');
-    for (const f of ['peep', 'node.mjs', 'SHA256SUMS', 'build.json']) renameSync(join(work, f), join(to, f));
-    console.log(`${join(to, 'peep')}\npeep ${VERSION}, commit ${o.commit}, ${(files.peep.bytes / 1e6).toFixed(1)} MB\nsha256 ${files.peep.sha256}\n\nput it in your PATH:  ${join(to, 'peep')} install`);
+    copyFileSync(join(HERE, 'node.mjs'), join(work, 'node.mjs')); chmodSync(join(work, 'node.mjs'), 0o644); writeFileSync(join(work, 'NOTICES.txt'), run([exe, 'licenses'], { cwd: '/', env: { HOME: work } }) + '\n');
+    const files = {}; for (const f of ['peep', 'node.mjs', 'NOTICES.txt']) files[f] = { sha256: await digest(join(work, f)), bytes: statSync(join(work, f)).size };
+    writeFileSync(join(work, 'SHA256SUMS'), Object.entries(files).map(([f, x]) => `${x.sha256}  ${f}\n`).join('')); writeFileSync(join(work, 'build.json'), JSON.stringify({ name: 'peep', version: VERSION, commit: o.commit, day: o.day, system: `${process.platform} ${process.arch}`, bun: { version: Bun.version, revision: Bun.revision, sha256: await digest(process.execPath) }, files, lacks: lack }, null, 1) + '\n');
+    for (const f of ['peep', 'node.mjs', 'NOTICES.txt', 'SHA256SUMS', 'build.json']) renameSync(join(work, f), join(to, f));
+    console.log(`${join(to, 'peep')}\npeep ${VERSION}, commit ${o.commit}, ${(files.peep.bytes / 1e6).toFixed(1)} MB\nsha256 ${files.peep.sha256}\n\nput it in your PATH:  ${join(to, 'peep')} install${lack.length ? `\n\nnot to be given to others yet. It lacks\n${lack.map(l => `  ${l}`).join('\n')}` : ''}`);
   } finally { rmSync(work, { recursive: true, force: true }); }
   if (o.test) { const c = Bun.spawnSync([process.execPath, 'test', '--timeout', '120000', './test/v2-packaging-built.test.js'], { cwd: HERE, env: { ...process.env, PEEP_ARTIFACT: to }, stdio: ['ignore', 'inherit', 'inherit'] }); process.exitCode = c.exitCode; }
 }

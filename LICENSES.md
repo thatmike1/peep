@@ -10,7 +10,9 @@ Checked 24 December 2026. This is a dependency inventory. It grants no license f
 
 ### In the standalone program
 
-[pack.js](pack.js) puts the reader and Bun 1.5.0 into one executable, so there **Bun is supplied and not separate**. `peep licenses` prints this file with the tldts notice and the MPL text, and `peep licenses --suffix-list` prints the source of the suffix list. Bun's own license file isn't inside, and neither are the texts it names, such as LGPL-2 for JavaScriptCore and WebKit. I only had the runtime here, not its license file. Add them, and check what they ask for, before the program is given to anybody else.
+[pack.js](pack.js) puts the reader and Bun 1.5.0 into one executable, so there **Bun is supplied and not separate**. `peep licenses` prints [NOTICE.md](NOTICE.md) with the texts it needs, and `peep licenses --suffix-list` prints the source of the suffix list. The build writes the same into `NOTICES.txt` beside the program.
+
+Two texts aren't here yet: a license for peep itself, and the license file of exactly that Bun. I only had the runtime, not its license file. The build takes them up from `LICENSE` and `licenses/bun-1.5.0.md`, and says what is missing until they are there. **Don't give the program to anybody else before that**, and check first what Bun's file asks for the parts under LGPL-2.
 
 ### Bundled code and data
 

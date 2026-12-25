@@ -172,11 +172,10 @@ In a checkout, with Bun 1.5.0 and git:
 bun pack.js --to FOLDER
 ```
 
-It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](../test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
+It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](../test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `NOTICES.txt`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
 
 **The same commit and the same Bun give the same bytes.** Two builds in different folders, with different homes and temporary folders, had the same digest. The path of whoever built it is not in the file. Another version of Bun gives other bytes, and the recipe says so.
 
-Nothing built belongs in git.
 
 ## How it works inside
 
@@ -197,10 +196,19 @@ The tests give the program new homes and an invented site on this machine. For w
 
 The second needs no built program. The browser part needs Chrome, and the bare root needs `bwrap`. What is missing is skipped, and the last lines of the test count it.
 
-## Before it is given to the public
+## Before anybody else gets it
 
-None of this is done, and each needs a decision or a download:
+The build says at its end what is missing, and writes it into `build.json` under `lacks`. As long as that isn't empty, **don't pass the program on**.
 
-- The reader has no license of its own ([LICENSES.md](../LICENSES.md)).
-- Bun's license file names parts under LGPL-2, JavaScriptCore and WebKit among them. `peep licenses` names them and doesn't print their texts.
-- A place to get it, a signature, and builds for other systems.
+- **peep has no license.** Put one into `LICENSE`. Until then nobody else may copy, change or pass on the code or the program.
+- **The license file of Bun 1.5.0 isn't here**, only its address. Put the file of exactly that version into `licenses/bun-1.5.0.md`. It names LGPL-2 for JavaScriptCore and WebKit, which are linked into the program. That license lets people change those parts and link the program again, so read what Bun's file asks for. This is a reading, not legal advice.
+- **The program must not go into git.** It has 164 MB. Nothing built belongs in a repository, and the digest of a build that was handed out belongs beside it.
+- **The build names a commit.** Build what you hand out from a commit that the other person can see.
+
+Then `peep licenses` and `NOTICES.txt` hold both texts, without a change to the code.
+
+Still open after that: a place to get it, a signature, and builds for other systems.
+
+## In a repository of its own
+
+The folder needs nothing around it. `bun pack.js`, `install`, the notices, the guides and the packaging tests work the same when it is the root of a repository, and a test builds the program from one.
