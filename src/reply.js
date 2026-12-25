@@ -13,7 +13,7 @@ import { between, fromTo, ordered, partFor } from './order.js';
 import { casesOf, inCase, besides, onDay, onDate, sinceVersion, forFree } from './cases.js';
 import { offered, priceless, PRICE } from './offers.js';
 import { elsewhere, strangers } from './namesake.js';
-import { clauses, traits, usage, spelled, ideas, code, suits, leadsOn, linkTo } from './facets.js';
+import { clauses, traits, usage, spelled, sinceRead, ideas, code, suits, leadsOn, linkTo } from './facets.js';
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
@@ -219,7 +219,6 @@ function aspect(doc, c) {
   if (c.what === 'price') { const p = formed(doc, 'What does it cost?'); if (p && p.state !== 'none') return { ...p, text: c.text }; const l = linkTo(ix, doc, PRICES); return { ...none, text: c.text, label: 'what it costs', away: l && `the prices stand on another page, “${l.label.trim()}” ${l.href}` }; }
   const r = c.what === 'ideas' ? ideas(ix, doc) : code(ix); if (r) return { ...made(ix, c.text, r), ...(r.away ? { light: true } : {}) }; return { ...none, label: c.what === 'ideas' ? 'its concepts' : 'example code' };
 }
-const SINCE = /(?<!\p{L})(?:since|from) (?:my|our|the) (?:last|previous) (?:visit|time|read(?:ing)?|look|check)(?!\p{L})|(?<!\p{L})since (?:i|we) (?:last |was |were )(?:\p{L}+ )?(?:visited|read|looked|checked|here|saw|opened)(?!\p{L})|(?<!\p{L})od (?:mé |poslední |minulé )+návštěvy(?!\p{L})/iu;
 // the careful reader's answer, held against what the question cannot do without
 const OTHER = 'the page says it of itself, and may not say it of what was asked about';
 const checked = (doc, texts, ask) => x => {
@@ -234,7 +233,7 @@ function opinionOf(slow, k, n) { const U = slow.units?.length === n ? [slow.unit
 // words it. where they differ, both places are shown and the doubt is said
 function reply(doc, question, o = {}, heard = null) {
   // no page knows when somebody was here last. the copy that was kept then does
-  if (SINCE.test(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
+  if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
   let first = null; const several = apart(doc, question, () => first ||= (heard || (x => careful(doc, question, x)))({})); if (several) return told(compose(doc, question, { ...o, cut: several.map(c => c.what ? c : { ...c, second: opinionOf(checked(doc, [c.text], x => careful(doc, c.text, x))({}), 0, 1) }) }));
   if (texts.length > 1 && formed(doc, question)?.plans) return told(compose(doc, question, { ...o, cut: [{ text: question }] }));
@@ -281,7 +280,7 @@ function followed(doc, r, question, { max } = {}) {
 }
 const NEWS = /^\W*(?:what|co|was)(?:['’]s| is| has| was| were| je| se| bylo| ist| hat sich| wurde)?(?: been)? (?:new|changed|removed|added|fixed|different|deprecated|nového|změnilo|odstraněno|neu|geändert|entfernt)(?:(?: \p{L}+){0,3})\W*$/iu, CHANGES = /(?<!\p{L})(?:releases?|released|change ?logs?|(?:version|release|revision) history|what['’]?s (?:new|changed)|new(?: in .*| features?)?\W*$|news(?!letter)|updates?|chang(?:es|ed)|migrat(?:ion|ing)|upgrading|added|removed|fix(?:es|ed)|deprecat(?:ed|ions?)|novink\p{L}*|změny|neu(?:erungen|es|igkeiten)|änderungen|nouveautés|novedades)(?!\p{L})/iu, STATED = /(?<!\p{L})(?:(?:changed|new|added|removed|fixed|deprecated) (?:in|since) (?:version |v)?\d|(?:has been|have been|was|were) (?:removed|replaced by|renamed|dropped)|(?:is|are) no longer|now (?:requires?|supports?|returns?))/iu;
 const OLDER = /(?<!\p{L})(?:age[ds]?|ages|years? old|year-olds?|years? of age|adults?|child(?:ren)?|kids?|minors?|parents?|guardian|juniors?|seniors?|young\p{L}*|teen\p{L}*|students?|pupils?|pensioners?|bab(?:y|ies)|toddlers?|infants?|everyone|everybody|anyone|all visitors|years|věk\p{L}*|let|děti|dětí|dospěl\p{L}*|alter|jahre|kinder|erwachsene\p{L}*|ans|enfants?|adultes?|años|niños|adultos?)(?!\p{L})/iu;
-const SOURCE = /^\W*(?:\[?\w{1,3}\]?\W+)*[\^↑]|(?<!\p{L})(?:abgerufen|retrieved|accessed|archived|isbn|doi|navštíveno|citováno|consulté|consultado|archiviert|vgl\.)(?!\p{L})|(?<!\p{L})(?:In: |pp?\. ?\d|S\. ?\d)/iu;
+const SOURCE = /^.{0,80}?[\^↑]|(?<!\p{L})(?:abgerufen|retrieved|accessed|archived|isbn|doi|navštíveno|citováno|consulté|consultado|archiviert|vgl\.)(?!\p{L})|(?<!\p{L})(?:In: |pp?\. ?\d|S\. ?\d)/iu;
 const LASTS = /(?<!\p{L})how long\b.*(?<!\p{L})(?:supported|maintained|updated|patched)(?!\p{L})/iu, KEEPS = /(?<!\p{L})(?:support\p{L}*|maint\p{L}*|updat\p{L}*|fix(?:es|ed)?|patch\p{L}*|end[- ]of[- ]life|eol|retire\p{L}*|discontinu\p{L}*|lts)(?!\p{L})/iu, YEAR = /(?<!\d)(?:19|20)\d\d(?!\d)/;
 // what a sure answer still has to have, whichever reader gave it
 function owing(doc, question, r) {

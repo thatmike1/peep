@@ -144,7 +144,7 @@ export function sinceVersion(ix, q) {
   const lines = new Map(); for (const i of L) { if (B[i].table !== undefined && ix.table.has(B[i].table)) lines.set(ix.table.get(B[i].table), line(B[ix.table.get(B[i].table)])); lines.set(i, line(B[i])); } return { at: L, lines, weak: true, sure: false, doubt: `${v} itself is not named on the page, the line says which versions it holds for` };
 }
 // "on 8 January": a line that says from which day to which something holds, and the day of the question falls between them
-const MONTH = w => { const m = [...months(w[0].toUpperCase() + w.slice(1).toLowerCase())]; return m.length === 1 ? m[0] : -1; }, DATE = String.raw`(\d{1,2})(?:st|nd|rd|th|\.)?(?:\s+(?:of\s+)?(\p{L}{3,}))?(?:,?\s+((?:19|20)\d\d))?`;
+const MONTH = w => { if (!w) return -1; const m = [...months(w[0].toUpperCase() + w.slice(1).toLowerCase())]; return m.length === 1 ? m[0] : -1; }, DATE = String.raw`(\d{1,2})(?:st|nd|rd|th|\.)?(?:\s+(?:of\s+)?(\p{L}{3,}))?(?:,?\s+((?:19|20)\d\d))?`;
 const RANGE = new RegExp(`(?<![\\d.:])${DATE}\\s*(?:to|until|till|–|—|-|and|až|a|do|bis|und|au|et)\\s*${DATE}(?![\\d:])`, 'giu'), ASKED_DAY = /(?<![\d.:])(\d{1,2})(?:st|nd|rd|th|\.)?\s+(?:of\s+)?(\p{L}{3,})(?:,?\s+((?:19|20)\d\d))?|(?<!\p{L})(\p{L}{3,})\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+((?:19|20)\d\d))?(?!\d)/iu;
 export function onDate(ix, q) {
   const m = ASKED_DAY.exec(q); if (!m) return null; const month = MONTH(m[2] || m[4]), day = +(m[1] || m[5]), year = +(m[3] || m[6] || 0); if (month < 0 || day < 1 || day > 31) return null; const { B } = ix, L = [], T = termsOf(ix, q.replace(m[0], ' ')).filter(t => !t.kind && !SMALL_TALK.test(t.word.toLowerCase()) && !/^(?:visit|come|go|enter|open|closed?|day|date|on)$/iu.test(t.word) && !ix.title.has(t.key));

@@ -54,3 +54,7 @@ test('for free: each line that gives it to somebody, and none that only has the 
 test('the one limit of age on a page is held against the asker’s own', () => {
   const kart = page('Kart track', p('Drivers must be over 16.') + p('A race costs €18 and lasts 10 minutes.') + p('We lend helmets.')); says(kart, 'I am 14, can I drive a kart?', 3, ['over 16'], ['€18']); says(kart, 'Can I rent a boat? I am 14', 1, [], ['€18']);
 });
+test('a day is asked for on a page whose ranges name no month', () => { const r = answer(page('Lake', p('Boats hold 1 to 2 people.') + p('The pier is 40 m long.')), 'Is it open on 12 May?'); expect(r.exit).not.toBe(0); });
+test('a dump of figures is read once and not from each of them to its end', () => {
+  const dump = page('Readings', p('2.0 '.repeat(4000)) + p('The meter costs €40.')); const t = performance.now(); for (const q of ['What does it cost?', 'How long does it take?', 'Compare price and weight']) answer(dump, q); expect(performance.now() - t).toBeLessThan(4000);
+});
