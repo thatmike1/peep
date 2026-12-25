@@ -53,7 +53,7 @@ export function given(part) {
 }
 const PEOPLE = [[/^(?:adults?|grown-?ups?|dospěl\p{L}*|erwachsene\p{L}*|adultes?|adultos?)$/iu, n => n > 17], [/^(?:child|children|kids?|dět\p{L}*|dítě|kinder|kind|enfants?|niñ[oa]s?)$/iu, n => n < 13], [/^(?:seniors?|pensioners?|toddlers?|infants?|bab(?:y|ies)|teenagers?|students?)$/iu, () => false]];
 // in: it is meant for just this. out: it is meant for others. '' : it does not say
-function bound(x, g, part) {
+export function bound(x, g, part) {
   let yes = false; const put = v => { if (v === false) return true; if (v) yes = true; return false; };
   if (g.age !== undefined && x.age && put(g.age >= x.age[0] && g.age <= x.age[1])) return 'out'; if (g.age !== undefined && !x.age) { const who = PEOPLE.find(([re]) => subjectOf(x.s).some(w => re.test(w))); if (who && put(who[1](g.age))) return 'out'; } if (g.hour !== undefined) { const H = hours(x.s, g.hour); if (H.length && put(H.some(([a, z]) => g.hour >= a && g.hour < z))) return 'out'; }
   if (g.count) { const own = stem(g.count.noun), L = x.counts.filter(c => !c.noun || c.noun === own || GENERAL.test(g.count.noun) || part.match?.(c.noun).some(v => v >= .7)); if (L.length && put(L.some(c => g.count.n >= c.lo && g.count.n <= c.hi))) return 'out'; }

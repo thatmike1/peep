@@ -9,6 +9,7 @@ import { matcher } from './rank.js';
 import { whose, nthDay } from './whose.js';
 import { undone, onlySome, thatMonth } from './undone.js';
 import { spelledAs } from './frame.js';
+import { sides } from './sides.js';
 import { hard, noun, readDate, names, like, OPENS, CHOICE, LOSS, BACK, ASKS_BACK } from './last.js';
 
 const r = s => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu'), words = s => s.match(WORD) || [], shown = b => !b.hidden && !b.unseen && !b.edge && !b.data && b.kind !== 'h';
@@ -184,7 +185,7 @@ export function besides(ix, f, line) {
   const S = statements(ix), K = hard(part), at = f.ev.at, c = { part, S, K, at, title: ix.title, own: S.filter(x => x.i === at), cells: !!B[at].cells, hit: (k, s) => part.match(s)[k] >= .7, clocky: /^(?:time|date|either)$/.test(part.kind || '') && !/^(?:age|version|often|percent|length)$/.test(part.of?.[0] || ''),
     less: why => { f.state = 'partial'; f.gaps = f.gaps || []; f.doubts = [...new Set([...(f.doubts || []), why])]; f.ev = { ...f.ev, state: 'partial', gaps: f.gaps, doubts: f.doubts }; }, beside: (i, how) => { f.ev.lines.set(i, line(B[i])); f.ev.answers?.delete(i); f.ev.also = (f.ev.also || []).filter(e => e.at !== i); (f.ev.bound ||= new Map()).set(i, how); (f.ev.far ||= new Set()).add(i); },
     put: (i, why, keep) => { const ev = { at: i, lines: new Map([[i, line(B[i])]]), side: new Set(), cut: '', path: B[i].path, score: 3, covered: 1, anchor: 1, state: 'full', gaps: [], doubts: [], also: [], bound: new Map() }; for (const j of keep) ev.lines.set(j, line(B[j])); f.gone = false; f.remark = ''; Object.assign(f, ev, { ev }); } };
-  if (part.foreign || part.neg) { zoned(ix, f, c); return f; } moved(ix, f, c); off(ix, f, c); onThatDay(ix, f, c); overtaken(ix, f, c); takenBack(ix, f, c); isNow(ix, f, c); c.at = f.ev.at; c.own = S.filter(x => x.i === c.at); c.cells = !!B[c.at].cells; owed(ix, f, c); needed(ix, f, c); zoned(ix, f, c); nthDay(ix, f, c); whose(ix, f, c); thatMonth(ix, f, c); onlySome(ix, f, c); undone(ix, f, c); return f;
+  if (sides(ix, f, c)) return f; if (part.foreign || part.neg) { zoned(ix, f, c); return f; } moved(ix, f, c); off(ix, f, c); onThatDay(ix, f, c); overtaken(ix, f, c); takenBack(ix, f, c); isNow(ix, f, c); c.at = f.ev.at; c.own = S.filter(x => x.i === c.at); c.cells = !!B[c.at].cells; owed(ix, f, c); needed(ix, f, c); zoned(ix, f, c); nthDay(ix, f, c); whose(ix, f, c); thatMonth(ix, f, c); onlySome(ix, f, c); undone(ix, f, c); return f;
 }
 
 // ---- nothing was found. a line on the same matter in other words is shown, and it is never the answer
