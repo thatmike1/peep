@@ -3,8 +3,8 @@
 // this works on the positions pdftotext gives and changes no word. whatever is not clear stays the plain text it was
 const LEVEL = 0, PAGE = 1, FLOW = 2, BLOCK = 3, LINE = 4, LEFT = 6, TOP = 7, WIDE = 8, HIGH = 9, TEXT = 11;
 // how the text is marked for the parser: a row of a table and its head, the border of two cells, a cell that is the one before it reaching on,
-// a line that repeats on every page, a heading with its rank, a line that is none
-export const MARK = { row: '\x1e', head: '\x1d', cell: '\x1f', same: '\x1a', edge: '\x0e', title: '\x01', plain: '\x0f' };
+// a line that repeats on every page, a heading with its rank, a line that is none, the title over the table that follows
+export const MARK = { row: '\x1e', head: '\x1d', cell: '\x1f', same: '\x1a', edge: '\x0e', title: '\x01', plain: '\x0f', over: '\x10' };
 const median = L => { const s = [...L].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
 // pages of flows of lines of words
@@ -43,7 +43,15 @@ function columns(rows) {
   return cols;
 }
 const lined = (L, off) => { const m = median(L); return L.filter(v => Math.abs(v - m) <= off).length / L.length; };
+// "Published:   June 2022": labels under each other, and beside them what they stand for, which may go on in the next line. a form to be filled in
+// has labels beside labels, or nothing beside them
+function labels(run) {
+  const name = p => /\p{L}[^:]*:$/u.test(p.text) && p.text.length < 60, x = run[0].P[0].x, L = []; if (!name(run[0].P[0]) || run[0].P.length < 2) return null; const from = run[0].P[1].x;
+  for (const r of run) { const own = r.P[0].x < from - 3; if (own ? Math.abs(r.P[0].x - x) > 3 || !name(r.P[0]) || r.P[0].right > from || r.P.length < 2 || r.P[1].x < from - 3 : r.P[0].x < from - 3) break; if (r.P.slice(own ? 1 : 0).some(name)) return null; L.push({ r, own }); }
+  const named = L.filter(l => l.own); if (named.length < 3 || lined(named.map(l => l.r.P[1].x), 3) < .7) return null; return { cols: [{ x, right: from - 1 }, { x: from, right: Infinity }], at: p => [p.x < from - 3 ? 0 : 1], top: 0, rows: L.map(l => l.r), keyed: true };
+}
 function tableOf(run) {
+  const list = labels(run); if (list) return list;
   // heads often reach over several columns, so the borders are taken from the rows below them. how many rows those are is tried out
   for (let top = 0; top <= Math.min(4, run.length - 3); top++) {
     const body = run.slice(top), full = body.filter(r => r.P.length > 1); if (full.length < 3) return null; const cols = columns(full); if (cols.length < 2 || cols.length > 24) continue; const n = cols.length;
@@ -81,7 +89,9 @@ const reach_ = (cols, at, rows) => { const held = cols.map((_, i) => rows.flatMa
   return p => { const L = at(p), wide = p.right - p.x, mid = (p.x + p.right) / 2, midst = (a, z) => Math.abs(mid - (cols[a].x + cols[z].right) / 2) <= Math.max(3, Math.min(8, wide * .1));
     if (L.length > 1) { const a = L[0], z = L.at(-1); if (midst(a, z) || L.every(i => lap(p, cols[i]) >= (cols[i].right - cols[i].x) * .6)) return L; if (Math.abs(p.x - left[a]) <= 2.5) return [a]; if (Math.abs(p.right - right[z]) <= 2.5) return [z]; const most = L.reduce((x, i) => lap(p, cols[i]) > lap(p, cols[x]) ? i : x); return lap(p, cols[most]) >= wide * .7 ? [most] : L; }
     if (L.length && lap(p, cols[L[0]]) >= wide * .6) return L; const k = cols.findIndex((c, i) => i && i + 1 < cols.length && c.x <= mid && mid <= cols[i + 1].right && midst(i, i + 1)); return k > 0 ? [k, k + 1] : L; }; };
-function build({ cols, at, top, rows }) {
+function build({ cols, at, top, rows, keyed }) {
+  // a list of labels: what has none goes on with the value before it
+  if (keyed) { const res = []; for (const r of rows) { const [k, v] = [0, 1].map(i => r.P.filter(p => (at(p)[0] ?? 1) === i).map(p => p.text).join(' ')), p = res.at(-1); if (!k && p) p.c[1] = glue(p.c[1], v); else res.push({ c: [k, v] }); } return res.length > 2 && res.every(r => r.c[0]) ? res : null; }
   let lines = whole(rows, at); if (lines && !lines.some((r, i) => i && r.parts > 1 && lines.slice(0, i).reduce((a, x) => a + x.parts, 0) > top)) lines = null; if (lines) { rows = lines; top = Math.min(top, 1); } rows = rows.map(r => ({ ...r, P: r.P.flatMap(p => cut(p, cols, at)) }));
   const reach = reach_(cols, at, rows.slice(top)), n = cols.length, out = rows.map((r, k) => { const c = Array(n).fill(''), own = Array(n).fill(false); for (const p of r.P) { let L = k < top ? over_(cols, at)(p) : reach(p); if (!L.length) { const mid = (p.x + p.right) / 2; L = [cols.reduce((a, x, i) => Math.abs((x.x + x.right) / 2 - mid) < Math.abs((cols[a].x + cols[a].right) / 2 - mid) ? i : a, 0)]; } L.forEach((i, j) => { if (j && !c[i]) { c[i] = MARK.same; } else if (!j || c[i] !== MARK.same) c[i] = c[i] && c[i] !== MARK.same ? glue(c[i], p.text) : p.text; own[i] = true; }); } return { c, r, k }; });
   // the head goes as far as nothing below the first column is a figure
@@ -93,17 +103,25 @@ function build({ cols, at, top, rows }) {
     if (empty && p && !p.head && x.r.y - p.end < x.r.h * .35 && !x.c.some(t => FIGURE.test(t)) && x.c.every((t, i) => !t || t !== MARK.same && p.c[i] && p.c[i] !== MARK.same)) { x.c.forEach((t, i) => { if (t) p.c[i] = glue(p.c[i], t); }); p.end = x.r.end; continue; } res.push({ c: x.c, end: x.r.end }); }
   // a second line of a head, over some of the columns only
   while (res.length > 3 && res[0].head && !res[1].c[0] && res[1].c.every(t => !t || t !== MARK.same && !/\d/.test(t) && t.split(' ').length < 3)) { res[1].c.forEach((t, i) => { if (t) res[0].c[i] += ' ' + t; }); res.splice(1, 1); }
+  // several tables under each other, in the same columns: a title over all of them, the names of the columns, and then the figures
+  // a name that stands alone in the middle over the columns is said of all of them
+  const spread = c => { const L = c.slice(1).filter(t => t && t !== MARK.same); return L.length === 1 && c.slice(1).filter(Boolean).length > 1 ? [c[0], L[0], ...Array(n - 2).fill(MARK.same)] : c; }; let parts = 0;
+  for (let k = 0; k < res.length; k++) { if (res[k].head) continue; const own = res[k].c.filter(t => t && t !== MARK.same); if (own.length !== 1 || res[k].c[0] && res[k].c.filter(t => t === MARK.same).length < Math.max(2, n * .4) || !/\p{L}{3}/u.test(own[0]) || FIGURE.test(own[0])) continue; const plain = r => { const L = r.c.slice(1).filter(t => t && t !== MARK.same); return L.filter(t => FIGURE.test(t)).length >= Math.max(1, L.length * .6); }; let z = k + 1; while (z < res.length && z < k + 4 && !plain(res[z])) z++; const H = res.slice(k + 1, z); if (!H.length || !res[z] || !plain(res[z])) continue;
+    if (H.at(-1).c.slice(1).filter(Boolean).length < (n - 1) * .7) continue;
+    parts++; res.splice(k, z - k, { over: own[0], c: [] }, ...H.map(r => ({ head: true, c: spread(r.c) }))); k += H.length; }
+  // and the first of them has its title in what was taken for one head
+  { const own = heads[0]?.c.filter(t => t && t !== MARK.same) || []; if (parts && heads.length > 1 && own.length === 1 && !heads[0].c[0] && res[0].head) res.splice(0, 1, { over: own[0], c: [] }, ...heads.slice(1).map(x => ({ head: true, c: spread(x.c) }))); }
   // sentences cut up line by line are no rows. then the plain text, cell after cell, is the better reading
-  const rest = res.filter(r => !r.head), odd = rest.filter(r => { const full = r.c.filter(t => t && t !== MARK.same); return (!r.c[0] || full.length < 2 && n > 2) && !full.some(t => FIGURE.test(t)); }).length; if (rest.length < 2 || odd > rest.length * .15 || median(rest.flatMap(r => r.c.slice(1).filter(t => t && t !== MARK.same).map(t => t.length))) > 110 || rest.filter(r => r.c.some((t, i) => i && /^\p{Ll}/u.test(t) && t.includes(' ') && !r.c[0])).length > 1) return null;
+  const rest = res.filter(r => !r.head && !r.over), odd = rest.filter(r => { const full = r.c.filter(t => t && t !== MARK.same); return (!r.c[0] || full.length < 2 && n > 2) && !full.some(t => FIGURE.test(t)); }).length; if (rest.length < 2 || odd > rest.length * .15 || median(rest.flatMap(r => r.c.slice(1).filter(t => t && t !== MARK.same).map(t => t.length))) > 110 || rest.filter(r => r.c.some((t, i) => i && /^\p{Ll}/u.test(t) && t.includes(' ') && !r.c[0])).length > 1) return null;
   return res;
 }
 // the tables of a page, each with the lines it is made of
 function tablesOf(page) {
   const P = page.lines.filter(l => !l.edge && !l.turned && l.right - l.x > 0).flatMap(pieces), rows = rowsOf(P), out = []; let run = [], single = 0;
-  const end = () => { while (run.length && run.at(-1).P.length < 2) run.pop(); while (run.length && run[0].P.length < 2) run.shift(); let L = run; run = []; single = 0; if (L.length < 3) return;
+  const end = () => { const every = run.slice(); while (run.length && run.at(-1).P.length < 2) run.pop(); while (run.length && run[0].P.length < 2) run.shift(); let L = run; run = []; single = 0; if (L.length < 3) return;
     // what is no table as a whole may have one in it, below some lines that only look like its head
-    for (let from = 0; from <= Math.min(12, L.length - 3); from++) { const t = L[from].P.length > 1 && tableOf(L.slice(from)); if (t) { // a name over several columns, alone on its line above the head
-      const over = rows[rows.indexOf(L[from]) - 1], q = over?.P[0]; if (over?.P.length === 1 && !/\d|[.:;,]$/.test(q.text) && L[from].y - over.end < over.h * .8 && q.x > t.cols[0].right && over_(t.cols, t.at)(q).length > 1) { t.rows = [over, ...t.rows]; t.top++; } const built = build(t); if (built) out.push({ ...t, built }); return; } } };
+    for (let from = 0; from <= Math.min(12, L.length - 3); from++) { let t = L[from].P.length > 1 && tableOf(L.slice(from)); if (t?.keyed) t = labels(every.slice(every.indexOf(L[from]))); if (t) { // names over several columns, alone on their line above the head
+      for (let k = 0; k < 3 && !t.keyed; k++) { const first = t.rows[0], over = rows[rows.indexOf(first) - 1], q = over?.P[0]; if (over?.P.length !== 1 || /\d|[.:;,]$/.test(q.text) || first.y - over.end >= over.h * .8 || q.x <= t.cols[0].right || over_(t.cols, t.at)(q).length < 2) break; t.rows = [over, ...t.rows]; t.top++; } const built = build(t); if (built) out.push({ ...t, built }); return; } } };
   rows.forEach((r, i) => { const p = rows[i - 1]; if (run.length && r.y - p.end > Math.max(r.h, p.h) * 1.9) end(); if (r.P.length > 1) { run.push(r); single = 0; } else if (run.length) { if (++single > 2) end(); else run.push(r); } }); end(); return out;
 }
 const CAPTION = /^(?:table|tab|tabulka|tabelle|tableau|tabla|tabela|tabel|exhibit)\.?\s+\S{0,4}\d/i;
@@ -151,7 +169,7 @@ export function sheets(tsv) {
   // the sizes that headings come in, those that hardly differ taken as one
   const ranks = []; for (const h of [...new Set(pages.flatMap(p => p.lines.filter(large).map(l => l.h)))].sort((a, b) => b - a)) if (!ranks.length || h < ranks.at(-1) * .93) ranks.push(h); const rank = h => h < usual * 1.12 ? Math.min(4, ranks.length + 1) : Math.min(4, 1 + Math.max(0, ranks.findLastIndex(r => h <= r * 1.001)));
   let tables = 0; const out = pages.map(p => { const T = tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
-    for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); tables++; L.push(t.built.map(r => (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `)).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
+    for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); tables++; L.push(t.built.map((r, i) => (r.over ? (i ? '\n' : '') + MARK.over + r.over + '\n' : (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `))).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
       const how = large(l) && big < all * .3 || bold.has(l) ? 'title' : l.turned || l.h < usual * .94 ? 'plain' : ''; if (part && l.block === block && how === part.how) { part.L.push(l); continue; } close(); block = l.block; part = { how, L: [l], h: l.h }; } close();
     // a table of contents is made of headings that head nothing there
     const near = x => typeof x !== 'string' && (x.how === 'title' || x.L.every(l => /^(?:Appendix\s)?(?:\d+|[A-Z])(?:\.\d+)*\.?\s+\S/.test(textOf(l)) && textOf(l).length < 100)), own = L.filter(x => typeof x !== 'string' || !x.startsWith(MARK.edge)), many = own.filter(near); if (many.reduce((n, x) => n + x.L.length, 0) >= 8 && many.length >= own.length * .6) return L.flatMap(x => typeof x === 'string' ? x : x.how === 'title' && many.filter(y => y.how === 'title').length < many.length * .4 ? MARK.title + rank(x.h) + x.L.map(textOf).join(' ') : near(x) ? x.L.map(l => MARK.plain + textOf(l)) : x.L.map(textOf).join('\n')).join('\n\n');
