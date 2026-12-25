@@ -20,6 +20,7 @@ import { STALE, belongings, conditions } from './unit.js';
 import { eaten, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
 import { whys } from './why.js';
 import { laterWords } from './thread.js';
+import { forAll, moved, strained } from './sense.js';
 import { around, aside, crossing, strays, subject, tileOf, uncoded } from './subject.js';
 import { furniture, outcome, saidBy } from './speaker.js';
 import { dayOff, earlier, elseThere, entries, fits, fuller, lacking, signature, tooWide, trouble } from './entries.js';
@@ -318,7 +319,8 @@ export function answer(doc, question, o) {
 // same trouble. it is shown as what it is
 function named_(doc, question, r, o) {
   if (!r.units?.length) { if (r.exit !== 1 || !r.units) return r; } const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()); if (r.exit === 0) {
-    const at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => at.has(l.id)).map(l => at.get(l.id)))].filter(i => ix.B[i].kind !== 'h'), wide = tooWide(ix, question, L) || unmeasured(ix, question, L); if (wide) return unsure(r, wide); // the row for adults is no answer about a girl of 12, where the row below it says "under 18"
+    const at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => at.has(l.id)).map(l => at.get(l.id)))].filter(i => ix.B[i].kind !== 'h'), all_ = forAll(ix, question, L) || moved(ix, question, L); if (all_ && L.length) return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [...L, ...all_.keys()].sort((a, b) => a - b), lines: new Map([...L.map(i => [i, line(ix.B[i])]), ...all_].sort((a, b) => a[0] - b[0])), sure: false, doubt: forAll(ix, question, L) ? 'everybody pays a further sum, it stands with it' : 'another line of the page moves it, both are shown' }) }] });
+    const wide = tooWide(ix, question, L) || unmeasured(ix, question, L) || strained(ix, question, answers(r, at)); if (wide) return unsure(r, wide); // the row for adults is no answer about a girl of 12, where the row below it says "under 18"
     const own = L.length && L.every(i => ix.B[i].table !== undefined) && fits(ix, question); if (own && own.at.every(i => ix.B[i].table === ix.B[L[0]].table) && !own.at.some(i => L.includes(i))) return compose(doc, question, { ...o, cut: [{ part: made(ix, question, own) }] });
     const x = r.units.length === 1 && !ix.B.some(b => b.by) ? fuller(ix, question, L, new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])) : null; if (!x) return r; const lines = new Map([...L, x.i].map(i => [i, line(ix.B[i])])); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [x.i, ...L.slice(0, 3)], lines, sure: true }) }] }); }
   const ids = new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => l.id)), fresh = x => x && x.at.some(i => !ids.has(ix.B[i].id));
