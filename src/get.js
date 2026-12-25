@@ -2,8 +2,7 @@
 // a refusal is final: nothing in this file asks again in another way. and nothing leaves the page's own site: a redirect or
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read. an address that says that it
 // does something is not asked for either, and there is no option that changes that (safe.js). the visit itself is in browser.js
-import { scansOf } from './pdf.js';
-import { isZip, officeText } from './office.js';
+import { documentOf, maybeDocument } from './documents.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync, utimesSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
@@ -100,9 +99,10 @@ export async function plain(url, o = {}) {
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
   const mine = once(url, o); if (o.cookie) return mine; const told = mine.catch(() => null); going.set(k, told); try { return await mine; } finally { if (going.get(k) === told) going.delete(k); }
 }
-async function once(url, { limit = 10e3, resolve, cookie, lang, step, signal } = {}) {
+// ocr: words may be read off pages and pictures. that takes its time, and where the caller set none it gets three minutes of its own
+async function once(url, { limit: given, resolve, cookie, lang, step, signal, ocr = false } = {}) {
   // passing: the trouble is here or on the way, and the site has refused nothing
-  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(limit), halt = step?.signal || signal, till = halt ? AbortSignal.any([late, halt]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG };
+  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(given ?? 10e3), halt = step?.signal || signal, till = halt ? AbortSignal.any([late, halt]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG };
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
   const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }), hops = []; let r, at = url, spot = '';
@@ -119,21 +119,15 @@ async function once(url, { limit = 10e3, resolve, cookie, lang, step, signal } =
       if (!within(at, next)) return fail(away(next, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(next), r.status);
       hops.push({ url: at, status: r.status, headers: headsOf(r), body: Buffer.alloc(0) }); at = next.href; if (place) spot = place;
     }
-    const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
+    const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), kind = maybeDocument(type, at, { ocr }) || maybeDocument(type, url, { ocr }), most = step?.most || (kind === 'pdf' ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with
     if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at, ...(wall ? { wall } : {}), ...(again ? { again } : {}) }; }
-    const zipped = !pdf && (/officedocument|ms-word\.document|epub/i.test(type) || /octet|zip/.test(type) && /\.(?:docx|docm|epub)(?:$|\?)/i.test(at)); if (!pdf && !zipped && type && !/html|xml|text|json|subrip/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
-    if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
+    if (!kind && type && !/html|xml|text|json|subrip/.test(type)) { r.body?.cancel().catch(() => {}); return fail(/^\s*image\/(?:png|jpe?g)\b/i.test(type) ? `is a picture (${type.split(';')[0].trim()}). --ocr reads the words in it, on this machine` : `is not a readable page (${type.split(';')[0]})`, r.status); }
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
-    if (!pdf && isZip(b)) { const o = officeText(b); return o.error ? fail(o.error, r.status) : { status: r.status, ...o, via: 'request', url: at }; } if (zipped) return fail('is not the document its type says', r.status);
-    if (!pdf) {
-      const html = /html|xml/.test(type), page = { status: r.status, type: html ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}), ...(again ? { again } : {}) };
-      return html && !cookie && !step ? remember(page, { asked: bare(url), lang: lang || '', hops: [...hops, { url: at, status: r.status, headers: headsOf(r), body: Buffer.from(b.buffer, b.byteOffset, b.byteLength) }] }) : page;
-    }
-    const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: till, killSignal: 'SIGKILL' }), text = await capped(p.stdout, MOST.page);
-    if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
-    // a broken converter is not an empty document
-    if (await p.exited && !text.length) return fail('is a PDF that pdftotext could not convert', r.status, true);
-    const body = new TextDecoder().decode(text), scans = await scansOf(b, body, till); return { status: r.status, type: 'pdf', body, via: 'request', url: at, ...scans };
+    // a file that is no page. what it is shows in its bytes, whatever its type says, and a broken converter is not an empty document
+    const work = ocr && given === undefined ? AbortSignal.any([AbortSignal.timeout(180e3), ...(halt ? [halt] : [])]) : till, doc = await documentOf(b, { signal: work, most: MOST.page, ocr }); if (halt?.aborted) return fail('was stopped', 0, true);
+    if (doc) return doc.error ? fail(doc.error, r.status, doc.passing) : { status: r.status, ...doc, via: 'request', url: at }; if (kind) return fail('is not the document its type says', r.status, kind === 'pdf');
+    const html = /html|xml/.test(type), page = { status: r.status, type: html ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}), ...(again ? { again } : {}) };
+    return html && !cookie && !step ? remember(page, { asked: bare(url), lang: lang || '', hops: [...hops, { url: at, status: r.status, headers: headsOf(r), body: Buffer.from(b.buffer, b.byteOffset, b.byteLength) }] }) : page;
   } catch (e) { return fail(halt?.aborted ? 'was stopped' : g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { if (step) step.bytes = g.spent; g.close(); }
 }
