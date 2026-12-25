@@ -98,3 +98,5 @@ export function between(ix, q) {
   const doubt = [...(missing ? [`${to} is not on the list, the newest there is ${says_(top)}`] : []), ...(next ? [] : [`the list goes back to ${says_(old)} only, and what came between ${from} and that is not on it`]), ...(hard && !tough.length ? ['nothing in it is marked as breaking, so all of it is shown'] : [])];
   return { at, lines: new Map([...lines].sort((x, y) => x[0] - y[0])), sure: !doubt.length, doubt: doubt.join(', '), note: [hard && tough.length && left ? `${left} more ${left > 1 ? 'changes' : 'change'} in ${rows.length > 1 ? 'these versions' : 'this version'}, not worded as breaking, ${left > 1 ? 'are' : 'is'} left out` : '', next && pre(old, a) > 0 ? `the list starts at ${says_(old)}` : ''].filter(Boolean).join('; ') };
 }
+// the versions a question goes from and to, as they are written there. null where it speaks of none
+export function fromTo(q) { const m = FROM_TO.exec(q) || TO_FROM.exec(q); return m && new RegExp(MOVES.source, 'iu').test(q) && (m[1].includes('.') || m[2].includes('.')) ? [m[1], m[2]] : null; }

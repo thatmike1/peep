@@ -494,8 +494,8 @@ function write(doc, ix, found, more, all, room, max) {
     const here = [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])].filter((h, k) => !twice(h, k)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
     // the names stand in the line of the place, the one replied to before the one who replies
-    if (B[j].by !== by && B[j].by && (B[j].by.date || B[j].by.reply_to || !B[j].by.author)) text += `\n[written by ${[(B[j].by.author ? short(B[j].by.author) : 'somebody the page does not name') + (B[j].by.date ? ', ' + short(B[j].by.date) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
-    place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + (B[j].aside === 'quote' && B[j].by ? guard(lines.get(j)).replace(/^/gm, '> ') : guard(lines.get(j)));
+    if (B[j].by !== by && B[j].by && (B[j].by.date || B[j].by.reply_to || !B[j].by.author)) text += `\n[written by ${[(B[j].by.author ? short(B[j].by.author) : B[j].by.maybe ? B[j].by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (B[j].by.date ? ', ' + short(B[j].by.date) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
+    place = here; prev = j; if (B[j].kind !== 'h') text += '\n' + (B[j].aside === 'quote' && B[j].by ? guard(lines.get(j)).replace(/^(?!>)/gm, '> ') : guard(lines.get(j)));
   }
   const notes = [], many = found.length > 1, say = f => many ? ` for ${f.part.text.replace(/\?$/, '')}` : '';
   const open = found.filter(f => f.state !== 'full' || late.includes(f)), nothing = found.filter(f => f.state === 'none');

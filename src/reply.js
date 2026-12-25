@@ -9,7 +9,7 @@ import { wants, whole, parts as partsOf, menu } from './overview.js';
 import { arrange, pictures, dataBlocks, stated } from './layers.js';
 import { sentences, together, closed, rivals, KINDS } from './lex.js';
 import { narrows } from './concepts.js';
-import { between, ordered } from './order.js';
+import { between, fromTo, ordered } from './order.js';
 import { inCase, besides, onDay, onDate, sinceVersion, forFree } from './cases.js';
 import { offered, priceless, PRICE } from './offers.js';
 import { elsewhere, strangers } from './namesake.js';
@@ -17,8 +17,9 @@ import { clauses, traits, usage, spelled, ideas, code, suits, leadsOn, linkTo } 
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
-import { eaten, measured, mustSay, required, stillThere } from './measures.js';
+import { eaten, measured, mustSay, notOf, required, stillThere } from './measures.js';
 import { whys } from './why.js';
+import { laterWords } from './thread.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
 // from where on an answer is given as sure: where both readers point at one place, where only the search has a view, against a doubt of the
@@ -192,8 +193,8 @@ function print(doc, parts) {
   let text = doc.named ? '' : guard(title), place = null, prev = null, by = null;
   for (const x of L) { const { b, t, j } = x, here = [...(x.path || b.path), ...(b.kind === 'h' ? [b.text] : [])].filter((h, k) => !twice(h, k)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && j > prev.j + 1 && !(b.table && b.table === prev.b.table)) text += '\n…';
-    if (b.by !== by && b.by && (b.by.date || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : 'somebody the page does not name') + (b.by.date ? ', ' + short(b.by.date) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
-    place = here; prev = x; if (b.kind !== 'h') text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^/gm, '> ') : guard(t)); }
+    if (b.by !== by && b.by && (b.by.date || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (b.by.date ? ', ' + short(b.by.date) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
+    place = here; prev = x; if (b.kind !== 'h') text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
   return text;
 }
 // an answer that stands somewhere, but maybe not where it was looked for
@@ -270,8 +271,23 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
   for (const p of shown) if (p.note && p.state !== 'none') notes.push(p.note);
   return { found: true, agreed: parts.every(p => p.g.same), shared: parts.every(p => p.g.f.oldSame && p.g.p >= BOTH), why, exit: open ? 3 : 0, status: !open ? 'answered' : notes.some(n => n.startsWith('PARTIAL')) ? 'partial' : 'uncertain', near: closest, units, debug, text: (print(doc, shown.filter(p => !p.listed)) + shown.map(p => p.state !== 'none' && p.tail || '').join('') + (notes.length ? `\n[${[...new Set(notes)].join('; ')}]` : '')).replace(/^\n/, '') };
 }
+// an opinion is not given without what became of it: what the same person wrote later about it comes along, under its own name and day
+function followed(doc, r, question, { max } = {}) {
+  if (!r.units || r.exit === 1) return r; const B = doc.blocks, at = new Map(B.map((b, i) => [b.id, i])), L = r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.id !== undefined && at.has(l.id)), shown = new Set(L.map(l => at.get(l.id))), given = L.filter(l => l.role === 'answer' || l.role === 'other').map(l => at.get(l.id)).filter(i => B[i].by?.author); if (!given.length) return r;
+  const w = laterWords(B, given, question, max ? { most: max - L.reduce((n, l) => n + l.text.length, 0) } : {}), more = w.at.filter(i => !shown.has(i)), left = w.more ? `${w.more} more by the same person, --thread` : ''; if (!more.length && !left) return r;
+  let text = '', by = null; for (const i of more) { const b = B[i]; if (b.by !== by) text += `\n# ${b.path.join(' > ')}\n[written by ${[short(b.by.author) + (b.by.date ? ', ' + short(b.by.date) : ''), 'later', ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by; text += '\n' + guard(line(b)); }
+  const end = /\n\[[^\n]*\]$/.exec(r.text)?.[0] || '', note = [...shown].some(i => B[i].text.trimEnd().endsWith(end.trim())) ? '' : end, head = r.text.slice(0, r.text.length - note.length); return { ...r, text: head + text + (!left ? note : note ? note.replace(/\]$/, `; ${left}]`) : `\n[note: ${left}]`),
+    units: r.units.map((u, k) => k || !more.length ? u : { ...u, passages: [...u.passages, ...more.map(i => ({ at: i, id: B[i].id, place: B[i].path, lines: [{ block: i, id: B[i].id, from: 'text', role: 'qualified', text: B[i].text, cut: false }] }))] }) };
+}
+// what a sure answer still has to have, whichever reader gave it
+function owing(doc, question, r) {
+  const at = new Map(doc.blocks.map((b, i) => [b.id, i])), shown = r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => at.get(l.id)).filter(i => i !== undefined); if (!shown.length) return ''; const v = fromTo(question), ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]());
+  // from one version to another, with no list to read it off: a part that is about just that step may answer it, any other line may not
+  if (v && !between(ix, question)) { const both = t => v.every(x => new RegExp(`(?<![\\d.])${x.replace(/\./g, '\\.')}(?!\\d)`).test(t)); if (!both(doc.title || '') && !shown.some(i => both(doc.blocks[i].path.join('\n')) || doc.blocks[i].kind === 'h' && both(doc.blocks[i].text))) return `the page has no list of what came between ${v[0]} and ${v[1]}`; }
+  return r.units.length === 1 && ix.B.length === doc.blocks.length ? notOf(ix, question, shown) : '';
+}
 export function answer(doc, question, o) {
-  const r = settled(doc, question, o); if (!r.units || r.exit === 1) return r; const at = new Map(doc.blocks.map((b, i) => [b.id, i])), notes = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.role === 'answer' && at.has(l.id)).map(l => shared(doc.blocks, at.get(l.id), question)).filter(Boolean))].slice(0, 2); if (!notes.length) return r;
+  let r = settled(doc, question, o); if (r.exit === 0 && r.units?.length) { const why = owing(doc, question, r); if (why) r = unsure(r, why); } r = followed(doc, r, question, o); if (!r.units || r.exit === 1) return r; const at = new Map(doc.blocks.map((b, i) => [b.id, i])), notes = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.role === 'answer' && at.has(l.id)).map(l => shared(doc.blocks, at.get(l.id), question)).filter(Boolean))].slice(0, 2); if (!notes.length) return r;
   return { ...r, text: /\n\[[A-Z][^\n]*\]$/.test(r.text) ? r.text.replace(/\]$/, `; ${notes.join('; ')}]`) : `${r.text}\n[${notes.join('; ')}]`, units: r.units.map((u, k) => k ? u : { ...u, unsaid: u.unsaid || [], notes }) };
 }
 function settled(doc, question, { scope, lost, ...o } = {}) {
