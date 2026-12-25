@@ -48,7 +48,7 @@ for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c
 // a code the list does not have is said to be missing from it, unless a line speaks of all others
 const codes = rest => `<title>Codes</title><main><h1>Codes</h1><table><tr><th>Code</th><th>Meaning</th></tr><tr><td>E10</td><td>No water</td></tr><tr><td>E20</td><td>No drain</td></tr><tr><td>E40</td><td>Door open</td></tr></table>${rest}</main>`;
 test('a code that is not in the list', () => {
-  const none = answer(load(codes('')), 'What does code E33 mean?'); expect([none.exit, none.text.includes('The page lists E10, E20, E40, and no code E33.')]).toEqual([1, true]);
+  const none = answer(load(codes('')), 'What does code E33 mean?'); expect([none.exit, none.text.includes('The page lists E10, E20, E40, and no code E33.')]).toEqual([1, true]); expect(none.units[0].why).toEqual(['the page lists E10, E20, E40, and no code E33']);
   const others = answer(load(codes('<p>For any other code, call the service.</p>')), 'What does code E33 mean?'); expect([others.exit, others.text.includes('call the service'), others.text.includes('No drain')]).toEqual([3, true, false]);
   const there = answer(load(codes('<p>For any other code, call the service.</p>')), 'What does code E20 mean?'); expect([there.exit, there.text.includes('No drain')]).toEqual([0, true]);
 });
