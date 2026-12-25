@@ -46,7 +46,8 @@ describe('nothing is followed that does something', () => {
   test('links and redirects inside a walk: the action is left out, the price sheet behind a redirect is read', async () => {
     const r = await run(home(), '--crawl', '/shop', 'How much is a lamp?', '--pause', '0'); expect(r.out).toContain('29 euros'); expect(r.log).toContain('/prices'); for (const p of ['/add-to-cart', '/account/delete', '/k1', '/k2', '/konto/loeschen']) expect([p, r.log.includes(p)]).toEqual([p, false]);
   });
-  test('a single read does not follow one either, and reads it when it is given itself', async () => {
-    const a = await run(home(), '/offer', '--text'); expect([a.exit, a.log]).toEqual([2, ['/offer']]); expect((await run(home(), '/add-to-cart?item=4', '--text')).log).toEqual(['/add-to-cart']); expect((await run(home(), '/retail', 'How much is a lamp?')).out).toContain('29 euros');
+  // until 25 Dec 2026 such an address was read when it was given itself. a reader for agents opens what they were handed, so now it is not
+  test('a single read does not follow one either, and does not ask for it when it is given itself', async () => {
+    const a = await run(home(), '/offer', '--text'); expect([a.exit, a.log]).toEqual([2, ['/offer']]); const g = await run(home(), '/add-to-cart?item=4', '--text'); expect([g.exit, g.log, /may change something/.test(g.out), g.out.includes('item=4')]).toEqual([2, [], true, false]); expect((await run(home(), '/account/delete', '--text')).log).toEqual(['/account/delete']); expect((await run(home(), '/retail', 'How much is a lamp?')).out).toContain('29 euros');
   });
 });
