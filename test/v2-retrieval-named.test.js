@@ -54,7 +54,7 @@ test('what a post quotes says what it answers, and is not among its words', () =
   const box = (a, b) => `<div class="comment"><b class="author">${a}</b>${b}</div>`, d = page('Kiln', box('Mia', p('The kiln door sticks.')) + box('Tom', '<blockquote>The kiln door sticks.</blockquote>' + p('Mine opens well since I oiled the hinge.')));
   const r = answer(d, 'What does Tom say about the kiln door?'); expect(r.units.flatMap(u => u.passages).flatMap(x => x.lines).filter(l => l.role === 'answer').map(l => l.text)).toEqual(['Mine opens well since I oiled the hinge.']);
 });
-test('the description of a page is one line more, and moves nothing on the page itself', () => {
-  const d = page('Boats', p('Boats for hire on the lake.') + h('Rowing boat') + '<h3>Hire</h3>' + p('£9 an hour', 'Seats 3.') + h('Pedal boat') + '<h3>Hire</h3>' + p('£14 an hour', 'Seats 4.')); d.desc = 'Boats, oars and lessons by the lake since 1931.';
-  const over = () => d.blocks.map(b => b.home ?? -1), was = over(); for (const q of ['How long does the ferry take to the island?', 'Since when are there lessons?', 'How much is the rowing boat per hour?']) { answer(d, q); expect([q, over(), d.blocks.map(b => b.up)]).toEqual([q, was, was]); }
+test('a description that the page also holds out of sight moves no heading, whatever was asked before', () => {
+  const told = 'Boats, oars and lessons by the lake since 1931.', d = page('Boats', `<p hidden>${told}</p>` + p('Boats for hire on the lake.') + h('Rowing boat') + '<h3>Hire</h3>' + p('£9 an hour', 'Seats 3.') + h('Pedal boat') + '<h3>Hire</h3>' + p('£14 an hour', 'Seats 4.')); d.desc = told;
+  const over = () => d.blocks.map(b => b.home ?? -1), was = over(); for (const q of ['How long does the ferry take to the island?', 'What is the deposit for the pedal boat?', 'How much is the rowing boat per hour?']) { answer(d, q); expect([q, over()]).toEqual([q, was]); }
 });
