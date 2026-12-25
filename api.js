@@ -6,7 +6,7 @@
 //
 // the second argument is a question, or the same options the command line has: { view: 'outline' }, { find: 'words' },
 // { meta: 'author' }, { view: 'records' }, { rows: '.card', col: ['name=h3', 'price=.price'] }, { view: 'thread' }, { question: '...', max: 500 },
-// { question: '...', browser: 'never', lang: 'cs', timeout: 10 }, { question: '...', why: true }, { question: '...', feed: true },
+// { question: '...', browser: 'never', lang: 'cs', timeout: 10 }, { question: '...', why: true }, { question: '...', ocr: true }, { question: '...', feed: true },
 // { follow: 'k3f9z:L5', question: '...' }. what comes back is the object --json prints, with the printed form in `text`.
 //
 // the last argument is about the call: { signal, onPage }. a signal that is aborted ends it: no further page is asked for, and what is

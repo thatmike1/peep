@@ -34,7 +34,7 @@ export const TOPICS = {
   cards      repeated boxes, own columns, forms, discussions
   links      links, pictures, --feed         select   only some elements
   parts      what is left out, hidden or cut off
-  formats    feeds, captions, Word, EPUB
+  formats    feeds, captions, office files, EPUB, PDF, --ocr
   request    browser, waits, languages, time limits, refusals
   cache      copies, --fresh, --space, --changes
   site       go through one site: --map, --crawl
@@ -159,14 +159,19 @@ May, in reply to Ann]. This goes by the markup. A comment marked as one and not
 signed is given to nobody ("somebody the page does not name", in --json author
 null). One without markup is plain text.
 
-Word documents (docx, docm), EPUB books: headings, text, lists, tables, notes.
+Word (docx, docm), OpenDocument (odt), EPUB: headings, text, lists, tables, notes.
 Headers, footers and margin comments are in --rest. Tracked deletions are left
-out. List numbers and page numbers are not given. Pictures are read by their
-description only. Charts, embedded files and pictures without one are named, not
-read. Files with a password, encrypted chapters, spreadsheets, presentations,
-RTF, ASS subtitles, PostScript and MHTML are not read. Other XML is printed raw.
-Nothing inside any of them is opened or fetched. All of them go with a question,
-the views, --json and --file. --keep and --remove are for html.`,
+out. Pictures are read by their description only.
+Sheets (xlsx, xlsm, ods): each sheet as a section, its rows as a table, cells as
+they are shown, with saved results and not formulas. 200,000 cells at most.
+Slides (pptx, pptm, odp): in order, with the speaker's notes under "Notes".
+PDF: text by page. --ocr reads pages that are only a picture, and png or jpeg
+files, with tesseract if it is installed. It guesses, so check what it gives.
+
+What is there and not read is named. Not read at all: doc, xls, ppt, RTF, files
+with a password, ASS subtitles, PostScript, MHTML. Other XML is printed raw. No
+macro is run, and nothing inside is opened or fetched. --keep and --remove are
+for html.`,
   file: `A page on this machine: html, text, markdown, JSON, PDF and --help formats.
 
   read --file page.html "question"     read --file page.html --outline

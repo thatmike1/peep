@@ -67,7 +67,7 @@ export function fromHtml(html) {
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
-    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; }
+    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
     if (hidden) b.hidden = hidden; else if (b.kind !== 'h') said++;
     // what waits behind a click is still said to everybody
     if (folded || (b.kind !== 'summary' && boxes.some(x => x.shut))) b.collapsed = true;
@@ -264,7 +264,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
     if (tag === 'dt' && !close && terms.length) { const d = terms.at(-1); d.in = false; if (d.used) { d.names = []; d.used = false; } }
     if (BOX.has(tag) || EDGE.has(tag)) {
-      if (!close) { const apart = tag === 'template' || tag === 'dialog' || tag === 'section' && /\sdata-chapter(?=[\s=>])/i.test(html.slice(lt, e)); boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
+      if (!close) { const apart = tag === 'template' || tag === 'dialog' || tag === 'section' && /\sdata-chapter(?=[\s=>])/i.test(html.slice(lt, e)); boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, ...(apart && /\sdata-page="\d+"/.test(html.slice(lt, e)) ? { page: +/\sdata-page="(\d+)"/.exec(html.slice(lt, e))[1] } : {}), shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
       else if (boxes.some(b => b.tag === tag)) for (let b; (b = boxes.pop());) { if (b.outer) path.splice(0, path.length, ...b.outer); else if (!(/^(?:section|article)$/.test(b.tag) && path.length && said === headed)) path.length = Math.min(path.length, b.depth); if (EDGE.has(b.tag)) edge--; if (b.tag === tag) break; }
     }
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;

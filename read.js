@@ -23,7 +23,7 @@ function kept(r) {
   const w = put(path, shot ? r.file : (json ? JSON.stringify(r.data) : r.text) + '\n'); if (w.error) return { exit: 2, data: { ...(shot ? r.data : { format: r.data.format, source: r.data.source }), status: 'not_saved', exit: 2, error: w.error, saved: null }, text: 'NOT SAVED: ' + w.error };
   const saved = { path, bytes: w.bytes, status: r.data.status, exit: r.exit }, last = shot ? '' : warn ? warn : r.exit === 3 ? r.text.split('\n').filter(l => /^\[(?!from the site's own data|the feed )/.test(l)).slice(-2).join('\n') : ''; return { exit: r.exit, data: shot ? { ...r.data, saved } : { format: r.data.format, status: r.data.status, exit: r.exit, ...(r.data.source ? { source: r.data.source } : {}), ...(r.data.question ? { question: r.data.question } : {}), ...(r.data.view ? { view: r.data.view } : {}), notes: r.data.notes || [], saved }, text: shot ? `${r.text}\n[saved to ${path}, ${w.bytes} bytes. It answers no question]` : `[saved to ${path}, ${w.bytes} bytes, ${r.data.status} (exit ${r.exit})]${last ? '\n' + last : ''}` };
 }
-const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta|stream|cards|form|thread|regions|why|feed|pictures)$/, VALUE = /^--(list|checkpoint|as|find|field|keep|remove|rows|col|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|api|screenshot|full-page|pdf|meta(?==)|feed(?==))(?:=([^]*))?$/;
+const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta|stream|cards|form|thread|regions|why|feed|pictures|ocr)$/, VALUE = /^--(list|checkpoint|as|find|field|keep|remove|rows|col|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|out|api|screenshot|full-page|pdf|meta(?==)|feed(?==))(?:=([^]*))?$/;
 const args = process.argv.slice(2);
 // a whole site is asked for in so many words, and never by reading a page
 if (args.some(a => /^--(?:map|crawl|resume)(?:=|$)/.test(a))) { const { forSite, siteRequest, walk } = await import('./src/crawl.js'), it = forSite(args); if (it.help) await out(TOPICS.site); if (it.site) await site(siteRequest(args), walk); }
@@ -36,7 +36,7 @@ async function site(r, walk) {
 }
 const flags = new Set(), words = [], given = {}, plainWord = a => !/^--?[a-z]/i.test(a), isWeb = a => /^https?:\/\/\S+$/i.test(a);
 const NAMES = { list: 'a file name', checkpoint: 'a file name', out: 'a file name', screenshot: 'a file name', 'full-page': 'a file name', pdf: 'a file name', file: 'a file name', login: 'a file name', follow: 'the id of a link', section: 'an id', from: 'an id' }; let lacks = '';
-const ALL = 'more fresh stop debug help clear changes text markdown rest outline links media fields json check records source cleaned meta stream cards form thread regions why pictures list checkpoint as find field keep remove rows col section from limit max follow feed api login file browser wait scroll lang timeout cache space out screenshot full-page pdf map crawl resume pages depth include exclude megabytes pause urls first'.split(' ');
+const ALL = 'more fresh stop debug help clear changes text markdown rest outline links media fields json check records source cleaned meta stream cards form thread regions why pictures ocr list checkpoint as find field keep remove rows col section from limit max follow feed api login file browser wait scroll lang timeout cache space out screenshot full-page pdf map crawl resume pages depth include exclude megabytes pause urls first'.split(' ');
 const SITE = /^--(?:map|crawl|resume|pages|depth|include|exclude|megabytes|pause|urls|first)(?:=\S*)?$/; let plainly = false;
 for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
   // after -- everything is a word, also what looks like an option
@@ -79,7 +79,7 @@ if ((!urls.length && !local && !batch) || (!question && !views.length && !has('r
 if (has('text') && has('markdown')) await wrong('either --text or --markdown');
 const only = views.filter(v => v !== 'text' && !(v === 'markdown' && 'section' in given)); if (only.length > 1 || (only.length && has('text') && !('section' in given))) await wrong(`one view at a time: --${views.join(' or --')}`);
 if (has('feed') && /^\d{1,3}$/.test(question)) console.error(`"${question}" was taken as the question. --feed=${question} reads feed number ${question}`);
-const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : 'section' in given && has('text') && question ? 'text' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, why: has('why') || undefined, feed: 'feed' in given ? given.feed : has('feed') || undefined, api: given.api, fresh: has('fresh') || undefined };
+const request = { question: question || undefined, view: 'section' in given && has('markdown') ? 'markdown' : 'section' in given && has('text') && question ? 'text' : views.at(-1) || (bare ? 'text' : undefined), rest: has('rest') || undefined, more: has('more') || undefined, why: has('why') || undefined, feed: 'feed' in given ? given.feed : has('feed') || undefined, api: given.api, fresh: has('fresh') || undefined, ocr: has('ocr') || undefined };
 for (const k of ['find', 'field', 'meta', 'keep', 'remove', 'rows', 'col', 'section', 'from', 'limit', 'max', 'follow', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space']) if (k in given) request[k] = given[k];
 
 let lay = null; if ('as' in given) {
@@ -96,7 +96,7 @@ if (file) {
 if (local) {
   const clash = ['login', 'follow', 'browser', 'wait', 'scroll', 'lang', 'timeout', 'cache', 'space'].find(k => k in given) || ['fresh', 'stop'].find(has); if (clash) await wrong(`--${clash} is about reading from the web, and with --file nothing is fetched`); if (!given.file) await wrong('--file needs a path, or - for standard input');
   if (files.length > 1) { if (files.some(f => !f)) await wrong('--file needs a path, or - for standard input'); if (files.filter(f => f === '-').length > 1) await wrong('standard input can be read once'); }
-  const { pageFrom } = await import('./src/file.js'); if (files.length > 1) files.open = pageFrom; else try { priv.file = await pageFrom(given.file); } catch (e) { await show(noFile(e.message)); }
+  const { pageFrom } = await import('./src/file.js'), how = { ocr: has('ocr') }; if (files.length > 1) files.open = path => pageFrom(path, how); else try { priv.file = await pageFrom(given.file, how); } catch (e) { await show(noFile(e.message)); }
 }
 if (secret) {
   const clash = urls.length > 1 ? 'several addresses' : [...['debug', 'fresh', 'stop', 'feed'].filter(has), ...['section', 'from', 'follow', 'api', 'limit', 'wait', 'scroll', 'cache', 'space'].filter(k => k in given), ...(/^(?:auto|always)$/.test(given.browser) ? ['browser ' + given.browser] : [])].map(k => '--' + k)[0];

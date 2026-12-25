@@ -1,10 +1,9 @@
 // a page that is already on this machine, from a file or from standard input. nothing here reaches the network: no address is
 // opened, no script is run, no browser is started, and nothing of it is kept in the cache.
-import { scansOf } from './pdf.js';
 import { statSync, realpathSync } from 'fs';
 import { pathToFileURL } from 'url';
 import { textOf } from './get.js';
-import { isZip, officeText } from './office.js';
+import { documentOf } from './documents.js';
 import { named } from './tell.js';
 
 const MOST = 25e6, big = `is too big to read (over ${MOST / 1e6} MB)`;
@@ -16,7 +15,7 @@ const NAMES = 'html|head|body|title|meta|link|base|style|script|noscript|templat
 // a piece of a page may begin with any of these, or with some words before its first block
 const OPENS = new RegExp('^\\s*(?:<\\?xml[^>]*>\\s*)?(?:<!--[^]*?-->\\s*)*<(?:!doctype\\s+html|(?:' + NAMES + ')(?=[\\s/>]))', 'i'), TAGGED = /^\s*<(header|footer|nav|main|article|section|aside|div|h[1-6]|p|ul|ol|table)(?:\s[^<>]*)?>[^]*?<\/\1\s*>/im;
 const isHtml = (name, text) => /\.x?html?$/i.test(name) || !/\.(?:md|markdown|txt|text|log|csv|json|vtt|srt)$/i.test(name) && (OPENS.test(text.slice(0, 20000)) || TAGGED.test(text.slice(0, 20000)));
-export async function pageFrom(path) {
+export async function pageFrom(path, { ocr = false } = {}) {
   const std = path === '-', called = () => std ? 'standard input' : named(path, 'the file'), fail = why => { throw new Error(why); }; let b, url = 'file:///dev/stdin', name = '';
   if (std) { if (process.stdin.isTTY) fail('--file - reads standard input, and nothing is piped in'); b = await bytes(Bun.stdin.stream(), MOST); }
   else {
@@ -24,12 +23,8 @@ export async function pageFrom(path) {
     if (!s.isFile()) fail(`${called()} is not a file`); if (s.size > MOST) fail(`${called()} ${big}`); try { b = Buffer.from(await Bun.file(path).arrayBuffer()); } catch { fail(`${called()} cannot be read`); } url = pathToFileURL(path).href; name = path;
   }
   if (!b) fail('standard input ' + big); if (!b.length) fail(`${called()} is empty`);
-  if (b.subarray(0, 1024).includes('%PDF-')) {
-    if (!Bun.which('pdftotext')) fail('it is a PDF and pdftotext is not installed (package poppler or poppler-utils)');
-    const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: AbortSignal.timeout(20e3), killSignal: 'SIGKILL' }), text = await bytes(p.stdout, MOST); if (!text) { p.kill('SIGKILL'); fail(`its text ${big}`); }
-    if (await p.exited && !text.length) fail('it is a PDF that pdftotext could not convert'); const body = new TextDecoder().decode(text), scans = await scansOf(b, body, AbortSignal.timeout(20e3)); return { status: 200, type: 'pdf', body, via: std ? 'stdin' : 'file', url, ...scans };
-  }
-  if (isZip(b)) { const r = officeText(b); if (r.error) fail(`${called()} ${r.error}`); return { status: 200, ...r, via: std ? 'stdin' : 'file', url }; }
-  const text = decode(b).replace(/^\ufeff/, ''); if (text.slice(0, 4000).includes('\0')) fail(`${called()} is not text, html, PDF, docx or epub`);
+  // a document of another make than text. ocr: words may be read off the pages that are pictures, which takes its time
+  const doc = await documentOf(b, { signal: AbortSignal.timeout(ocr ? 180e3 : 20e3), most: MOST, ocr }); if (doc?.error) fail(`${called()} ${doc.error}`); if (doc) return { status: 200, ...doc, via: std ? 'stdin' : 'file', url };
+  const text = decode(b).replace(/^\ufeff/, ''); if (text.slice(0, 4000).includes('\0')) fail(`${called()} is not text, html, PDF, a Word, Excel, PowerPoint or OpenDocument file or an EPUB book`);
   return { status: 200, type: isHtml(name, text) ? 'html' : 'text', body: text, via: std ? 'stdin' : 'file', url };
 }
