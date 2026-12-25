@@ -11,7 +11,7 @@ const DO = String.raw`(?:reply|report|share|permalink|edit|delete|flag|like|like
 const SAYS = /^(?:\s*[,·•|–—-])?\s*(?:(?:says|said|wrote|writes|píše|napsal[a]?)(?!\p{L})[^:\n]{0,40}(?::\d\d[^:\n]{0,8})?:)?\s*:?\s*/iu;
 const lines = s => decode(s).split('\n').map(l => l.replace(/[^\S\n]+/g, ' ').trim()).filter(Boolean).join('\n');
 
-// { talks, list, notes }. list: n, by (author, date, and what else the page says of the writer), to (the number of the one it answers) or lost
+// { talks, list, notes, gaps }. gaps: what the page as a whole lacks, which the reader tells for every view of it. list: n, by (author, date, and what else the page says of the writer), to (the number of the one it answers) or lost
 // (it answers one that is not here), depth, kind, talk, text, quotes, and parts: the writer's words and the quoted ones, in their order
 export function threadOf(html) {
   const all = treeOf(html), at = new Map(all.map(e => [e.at, e])), said = voices(html).sort((a, b) => a.from - b.from); if (!said.length) return { talks: 0, list: [], notes: [] };
@@ -35,8 +35,7 @@ export function threadOf(html) {
   // two talks on one page are two: each one says which it belongs to. a page made for one talk holds one
   const root = x => { let u = x, d = 0; while (u.to && d++ < 40) u = L[u.to - 1]; const e = at.get(u.at); return known ? null : u.typed && L.some(y => y.to === u.n) ? e : e.up; }, talks = []; for (const x of L) { const r = root(x); if (!talks.includes(r)) talks.push(r); x.talk = talks.indexOf(r) + 1; }
   const lost = L.filter(x => x.lost).length, turns = L.filter(x => x.turn).length, bare = L.filter(x => !x.by.author).length, later = !known && all.some(e => !e.shut && /^(?:a|button|summary|span|div)$/.test(e.tag) && !e.kids.some(k => /^(?:a|button|div|p|ul)$/.test(k.tag)) && e.inside - e.start < 200 && MORE.test(decode(html.slice(e.start, e.inside).replace(/<[^>]*>/g, ' ')).trim()));
-  // what the page itself says is missing comes in its own words
-  notes.push(...(doc.gaps || []).map(g => 'PARTIAL: ' + g)); if (later) notes.push('PARTIAL: the page offers more replies that are not in it, so some are missing'); if (doc.cut) notes.push(`PARTIAL: the page breaks off ${doc.cut}, so what came after that is missing`);
+  if (later) notes.push('PARTIAL: the page offers more replies that are not in it, so some are missing');
   if (lost) notes.push(`PARTIAL: ${lost} ${lost > 1 ? 'replies answer' : 'reply answers'} something that is not on this page`); if (turns) notes.push(`PARTIAL: ${turns} of them answer each other in a circle, so their order is not known`); if (shut) notes.push(`${shut} more ${shut > 1 ? 'are' : 'is'} hidden on the page and left out`); if (bare) notes.push(`${bare} ${bare > 1 ? 'have' : 'has'} no name in the markup`);
-  return { talks: talks.length, list: L, notes };
+  return { talks: talks.length, list: L, notes, ...(doc.gaps?.length || doc.cut ? { gaps: [...(doc.gaps || []), ...(doc.cut ? [`the page breaks off ${doc.cut}`] : [])] } : {}) };
 }
