@@ -41,6 +41,9 @@ const SITES = [
     up(p, L) { const boxOf = new Map(p.pick('li.comments_subtree').map(li => [li, p.first(li, 'div.comment[data-shortid]')])), rows = new Set(boxOf.keys()); return new Map(L.map(e => { const own = p.around(e, rows), over = own && p.around(own, rows), u = over && boxOf.get(over); return [e, u && u !== e ? u : null]; })); } },
 ];
 
+// quoted by hand, with a ">" at the head of the line, and answered in the next line of the same paragraph: each line is a thing of its own
+export const typed = { name: 'typed quotes', might: h => /<br\s*\/?>/i.test(h) && /(?:<(?:p|div|span|td)\b[^>]*>|<br\s*\/?>)\s*(?:&gt;|&#62;|>)\s?[^\s<&>]/i.test(h), read(p) { const own = p.pick('p, div').filter(e => { const s = p.html.slice(e.start, e.inside); return s.length < 20000 && /<br/i.test(s) && !/<(?:p|div|pre|table|ul|ol|blockquote)\b/i.test(s) && /(?:^|<br\s*\/?>)\s*(?:<(?:i|em|span)\b[^>]*>\s*)?(?:&gt;|&#62;|>)\s?[^\s<&>]/i.test(s); }); return own.length ? { zones: zones(own, { lines: true }) } : null; } };
+
 let memo = { html: '', out: null };
 // one page is asked twice, for its text and for its thread
 export function talkOf(html) { if (memo.html !== html) memo = { html, out: read(html) }; return memo.out; }

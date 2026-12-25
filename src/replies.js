@@ -24,7 +24,7 @@ export function threadOf(html) {
     const add = (text, quote, id) => { const p = parts.at(-1); if (p && !!p.quote === quote && (!quote || box === id)) p.text += '\n' + text; else parts.push({ text, ...(quote ? { quote } : {}) }); box = quote ? id : null; };
     // where all of it stands in a part of the page that is no text, a footer or a form, it is still what was said. a menu inside a comment is not
     for (const b of mine) {
-      if (b.byline) { named = true; continue; } if (b.edge && (plain || v.known)) continue; if (b.aside === 'quote') { add(b.text, true, b.box); continue; } if (b.kind === 'pre' || b.cells) { add(b.text, false); continue; }
+      if (b.byline) { named = true; continue; } if (b.edge && (plain || v.known)) continue; if (b.aside === 'quote') { add(b.text.replace(/^>[ \t]?/gm, ''), true, b.box); continue; } if (b.kind === 'pre' || b.cells) { add(b.text, false); continue; }
       let text = b.text; const who = v.by.author; if (who && !named && !parts.length && text.startsWith(who) && !/^[\p{L}\p{N}'’]/u.test(text.slice(who.length))) { text = text.slice(who.length); if (v.by.date) text = text.replace(v.by.date, ' '); text = text.replace(SAYS, ''); } named = true;
       text = text.split('\n').filter(l => l.trim() && !MORE.test(l) && (!DOES.test(l) || written(b))).join('\n').trim(); if (text) add(text, false);
     }

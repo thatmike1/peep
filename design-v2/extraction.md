@@ -51,6 +51,12 @@ The example above is run by the test "the example in the design note works".
 
 `threadOf(html)` gives `{ talks, list, notes, gaps }`. An item has `text`, `quotes` and `parts`, the last with own and quoted words in their order. `gaps` says what the page itself says is missing, such as "106 remaining items".
 
+**Forums set out with tables** (`src/adapters/board.js`): a post is a table row with a name in the first cell and at least two of four signs: a day at the head of the words, member facts ("Joined:", "Posts:"), a class or id for the words, a header "Author, Message". A page with one post needs three. A quotation, nested ones too, is marked as quoted and keeps its "Ann wrote:" line.
+
+**Quotations outside comments** (`src/signed.js`): the author is the name the page puts beside the words. That is a dash, a `<cite>` or `<footer>`, "name, role" under them, "Ann said:" above them, or the one marked name in a testimonial. A card that closed before the quotation does not name it. If a line could belong to the quotation above or the one below, `by` is `{ author: null, maybe: [names] }`. A signed quotation has `aside: 'signed'`, one inside a comment keeps `aside: 'quote'`.
+
+**What somebody wrote later** (`laterWords(blocks, shown, question)` in `src/thread.js`): the same person's later posts that go on about what is shown, and a count of the others. Dates decide what is later if every post has one, else the order on the page. "Guest", "Anonymous" and the like are never taken for one person. The answer engine has to call it.
+
 ## The door for documents
 
 ```js
@@ -78,7 +84,7 @@ Raise `READING` in `src/documents.js` whenever a document gives other text than 
 ## Limits
 
 - **Proven on real pages:** Hacker News, Discourse, a GitHub issue and repository, arXiv, ACL, PLOS, Javadoc, docs.rs, pkg.go.dev, MDN and eight PDFs.
-- **Proven on made-up pages only:** Reddit, Stack Exchange, XenForo, phpBB, Lobsters, GitHub pull requests, LaTeXML, Shopify, WooCommerce, product data, YouTube and podcast pages. Their markup may have changed.
+- **Proven on made-up pages only:** table forums (phpBB 2, vBulletin 3, Simple Machines, Invision), Reddit, Stack Exchange, XenForo, phpBB 3, Lobsters, GitHub pull requests, LaTeXML, Shopify, WooCommerce, product data, YouTube and podcast pages. Their markup may have changed.
 - **Not in the page, so not read:** comments behind "load more", release files GitHub loads later, prices that a script fetches, captions a video only names. The missing part is told where the page gives a sign of it.
 - **PDF:** no names for columns whose heads are turned sideways, no reading of drawings and formulas, a table that goes on over the page is two tables, and no table where the checks are in doubt. A page with more than 2500 separate lines stays plain text, so that no file can keep the reader busy. The fullest real page seen has 615.
 - **OCR:** only when asked for, only with languages already installed, 20 pages at most. It is a guess and says so.

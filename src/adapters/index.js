@@ -2,14 +2,14 @@
 // the words under it. an adapter says of parts of the page's own source what they are. it never writes a word of its own, so what is
 // printed is what the page says, and a page it does not know is read as any other. how to add one: design-v2/extraction.md
 import { pageOf } from './page.js';
-import { talkOf } from './talk.js';
+import { talkOf, typed } from './talk.js';
 import { github } from './github.js';
 import { papers } from './paper.js';
 import { docs } from './docs.js';
 import { shops } from './shop.js';
 import { media } from './media.js';
 
-const ALL = [github, ...papers, ...docs, ...shops, ...media];
+const ALL = [typed, github, ...papers, ...docs, ...shops, ...media];
 // name       what it is called
 // might      a cheap look at the source: false for nearly every page. it goes by the markup, never by the address, so a saved page counts
 // read       null when it is not that page after all, else any of
