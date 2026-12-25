@@ -8,7 +8,9 @@ import { KIND_NAME } from './evidence.js';
 
 const NAME = /(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’-]*(?:\s+(?:\p{Lu}|\d)[\p{L}\p{N}'’-]*)+(?![\p{L}\p{N}])/gu, OPENS = /^(?:how|what|when|where|who|which|why|is|are|was|were|do|does|did|can|could|will|has|have|the|a|an|and|in|on|for|kolik|co|kdy|kde|kdo|jak|wie|was|wann|quand|combien)$/i;
 const names = t => (t.match(NAME) || []).map(n => { const W = n.split(/\s+/); while (W.length && OPENS.test(W[0])) W.shift(); return W.join(' ').replace(/['’]s$/, ''); }).filter(n => /\s/.test(n));
-const holds = (t, n) => new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[^\p{L}\p{N}\s]/gu, '.').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}]|\\s+(?:\\p{Lu}|\\d))`, 'u').test(t);
+// a page may have thousands of names: the pattern of each is made once, and only tried on a text that has all of its words
+const known = new Map(), of_ = n => { let k = known.get(n); if (!k) { if (known.size > 9000) known.clear(); known.set(n, k = { W: n.match(/[\p{L}\p{N}]+/gu) || [], re: null }); } return k; };
+const holds = (t, n) => { const k = of_(n); for (const w of k.W) if (!t.includes(w)) return false; return (k.re ||= new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[^\p{L}\p{N}\s]/gu, '.').replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}]|\\s+(?:\\p{Lu}|\\d))`, 'u')).test(t); };
 // the one name of a question and the names on the page that share a word with it, or null
 function rivalry(ix, q) {
   let N = [...new Set(names(q))]; if (!N.length) N = [...new Set(q.trim().split(/\s+/).slice(1).map(w => w.replace(/['’]s$|[?.!,]+$/gu, '')).filter(w => /^\p{Lu}[\p{L}\p{N}-]{2,}$/u.test(w) && !OPENS.test(w)))]; if (N.length !== 1) return null; const mine = N[0], words = new Set(mine.toLowerCase().split(/\s+/)), seen = ix.B.filter(b => b.text && !b.hidden); if (!seen.some(b => holds(b.text, mine) || holds(b.label || '', mine)) || holds(ix.doc.title || '', mine)) return null;
