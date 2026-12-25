@@ -54,7 +54,7 @@
 
   // ---- the first screen: three questions, one that went well, one that cost something, one without an answer
   const pick = (wanted, fits) => B.cases.find(c => c.id === wanted && fits(c)) || B.cases.find(c => !c.invalid && fits(c));
-  const three = [pick('second-shop', c => c.smaller?.reader === 'peep' && c.peep.claim === 'sure'), pick('ferry-bicycle', c => c.peep.claim === 'sure' && c.peep.evidence.status === 'part'), pick('keynote-2027', c => c.absent && c.peep.claim === 'not found') || pick('', c => c.absent)].filter((c, i, all) => c && all.indexOf(c) === i);
+  const three = [pick('second-shop', c => c.smaller?.reader === 'peep' && c.peep.claim === 'sure'), pick('ferry-bicycle', c => c.peep.claim === 'sure' && c.peep.evidence.status === 'part') || pick('', c => c.peep.evidence.missing.length > 0), pick('keynote-2027', c => c.absent && c.peep.claim === 'not found') || pick('', c => c.absent)].filter((c, i, all) => c && all.indexOf(c) === i);
   const sheets = $('sheets'); sheets.replaceChildren(); let asked = null;
   const asks = three.map(c => { const s = el('div', { class: 'under', inert: true }, sheet(c)); sheets.append(s); return { c, s, b: el('button', { type: 'button', role: 'radio', 'aria-checked': 'false', tabindex: -1, onclick: () => ask(c.id) }, c.question) }; });
   $('asks').append(...asks.map(a => a.b));
@@ -62,7 +62,7 @@
     if (asked === id) return; asked = id; lift(false);
     for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); }
     const a = asks.find(a => a.c.id === id), t = told(a.c);
-    $('told').replaceChildren(el('strong', {}, t.says), ' ', t.holds, ' ', t.size, t.size ? ' ' : '', el('a', { href: '#' + id }, 'See both replies'));
+    $('told').replaceChildren(el('span', {}, el('strong', {}, t.says), ' ', t.holds, ' ', t.size, t.size ? ' ' : '', el('a', { href: '#' + id }, 'See both replies')));
     $('hero-code').querySelector('code').textContent = [...B.readers.peep.install, a.c.rerun.peep].join('\n');
     $('k-miss').classList.toggle('off', !t.lost.length);
     // on a narrow screen the page slides under the card until the opening is in view
@@ -111,7 +111,7 @@
   arrows($('index'), () => [...tiles.values()], b => b.click());
 
   // ---- one case. the names of the two readers stay hidden until somebody guesses or asks for them
-  const known = new Map(); let always = false, at = null, score = [0, 0];
+  const known = new Map(); let always = false, at = null, told_at = 0, score = [0, 0];
   const sides = c => { let h = 0; for (const x of c.id) h = (h * 31 + x.charCodeAt(0)) >>> 0; return (h >>> 3) % 2 ? ['peep', 'defuddle'] : ['defuddle', 'peep']; };
   const open = c => always || known.has(c.id);
   const parts = {};
@@ -157,12 +157,13 @@
     page.swap.classList.toggle('off', !on); page.swap.disabled = !on; measure();
     // the guess
     const g = $('guess'), was = known.get(c.id), next = order[(order.indexOf(c) + 1) % order.length], hidden = always ? 'Ask me again' : 'Always show the names';
-    const other = el('button', { type: 'button', class: 'button quiet', onclick: () => { always = !always; if (!always) known.delete(c.id); show(); g.querySelector('button').focus({ preventScroll: true }); } }, hidden), go = el('button', { type: 'button', class: 'button', onclick: () => { choose(next.id); $('question').focus({ preventScroll: true }); if ($('case').getBoundingClientRect().top < 0) $('case').scrollIntoView({ block: 'start' }); } }, 'Next case');
+    const other = el('button', { type: 'button', class: 'button quiet', onclick: () => { always = !always; if (!always) known.delete(c.id); show(); g.querySelector('button').focus({ preventScroll: true }); } }, hidden), go = el('button', { type: 'button', class: 'button', onclick: () => { if (performance.now() - told_at < 300) return; choose(next.id); $('question').focus({ preventScroll: true }); if ($('case').getBoundingClientRect().top < 0) $('case').scrollIntoView({ block: 'start' }); } }, 'Next case');
     if (!on) { const say = p => el('button', { type: 'button', class: 'button', onclick: () => { const right = p.reader === 'peep'; score[0] += right; score[1]++; reveal(right); } }, `${p.letter} is peep`); g.replaceChildren(el('p', {}, el('strong', {}, 'Which one is peep? '), 'One reader was given the question. The other got only the page.'), el('div', {}, say(parts.a), say(parts.b), el('button', { type: 'button', class: 'button quiet', onclick: () => reveal(null) }, 'Just tell me'), other)); }
     else { const p = parts.a.reader === 'peep' ? 'A' : 'B', right = was?.right; g.replaceChildren(el('p', { role: 'status' }, el('strong', {}, right === true ? `Right, ${p} is peep. ` : right === false ? `No, ${p} is peep. ` : `${p} is peep. `), score[1] > 1 && was && right !== null ? `You have spotted it ${score[0]} of ${score[1]} times.` : `The other one is Defuddle. It gets no question and prints the whole main part.`), el('div', {}, go, other)); }
     proof(c, on);
   }
-  function reveal(right) { known.set(at.id, { right }); show(); $('guess').querySelector('button').focus({ preventScroll: true }); }
+  // the button that had the focus is gone then, so it moves on. a second press that was still meant for the guess does nothing
+  function reveal(right) { told_at = performance.now(); known.set(at.id, { right }); show(); $('guess').querySelector('button').focus({ preventScroll: true }); }
 
   // evidence, claim and size are three things, and no mark is made of them together
   function proof(c, on) {

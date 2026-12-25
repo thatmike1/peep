@@ -22,7 +22,7 @@ p { max-width: 68ch; text-wrap: pretty; }
 code, pre { font-family: var(--code); font-size: .86em; }
 ul, ol { list-style: none; }
 a { color: inherit; text-decoration-thickness: .08em; text-underline-offset: .18em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color .15s, background-color .15s; }
-a:hover { text-decoration-color: currentColor; background: color-mix(in srgb, var(--paper) 55%, transparent); }
+@media (hover: hover) { a:hover { text-decoration-color: currentColor; background: color-mix(in srgb, var(--paper) 55%, transparent); } }
 :focus-visible { outline: 3px solid var(--miss); outline-offset: 3px; }
 .reply :focus-visible, .copy:focus-visible, .end :focus-visible { outline-color: var(--need); }
 main > section { --ground: var(--card); background: var(--ground); padding: clamp(3rem, 5vw, 6.5rem) var(--pad); }
@@ -36,10 +36,10 @@ main > section { --ground: var(--card); background: var(--ground); padding: clam
 
 /* one button, and a quiet one */
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .5rem 1.25rem; border: 2px solid var(--ink); border-radius: 99rem; background: var(--ink); color: var(--paper); font-size: 1rem; line-height: 1.15; text-decoration: none; cursor: pointer; transition: background-color .16s, color .16s, border-color .16s, transform .16s var(--out), opacity .2s, visibility .2s; }
-.button:hover { background: var(--miss); border-color: var(--miss); color: var(--paper); }
+@media (hover: hover) { .button:hover { background: var(--miss); border-color: var(--miss); color: var(--paper); } }
 .button:active { transform: scale(.96); }
 .button.quiet { background: transparent; color: var(--ink); }
-.button.quiet:hover { background: var(--paper); border-color: var(--ink); }
+@media (hover: hover) { .button.quiet:hover { background: var(--paper); border-color: var(--ink); } }
 .button.small { min-height: 2.25rem; padding: .3rem .9rem; font-size: .88rem; }
 
 /* a command to copy */
@@ -47,7 +47,7 @@ main > section { --ground: var(--card); background: var(--ground); padding: clam
 .code pre { padding: .95rem 5.2rem .95rem 1.1rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9rem; }
 .code pre code { font-size: inherit; }
 .copy { position: absolute; top: .4rem; right: .4rem; min-width: 4rem; min-height: 2.25rem; padding: 0 .8rem; border: 0; border-radius: 99rem; background: color-mix(in srgb, var(--paper) 16%, var(--ink)); color: var(--paper); font: 700 .86rem/1 var(--voice); cursor: pointer; transition: background-color .16s, color .16s, transform .16s var(--out); }
-.copy:hover { background: var(--card); color: var(--ink); }
+@media (hover: hover) { .copy:hover { background: var(--card); color: var(--ink); } }
 .copy:active { transform: scale(.94); }
 
 /* the wordmark */
@@ -74,7 +74,7 @@ main > .hero { padding-top: 0; padding-bottom: clamp(2rem, 2.4vw, 3.4rem); displ
 .try { min-width: 0; display: grid; align-content: start; gap: .8rem; }
 .asks { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .asks button { min-height: 3.6rem; padding: .6rem 1.7rem; text-align: left; border: 2px solid var(--ink); border-radius: 99rem; background: transparent; color: var(--ink); font-size: 1.02rem; line-height: 1.25; cursor: pointer; transition: background-color .18s, color .18s, transform .16s var(--out); }
-.asks button:hover { background: color-mix(in srgb, var(--paper) 60%, transparent); }
+@media (hover: hover) { .asks button:hover { background: color-mix(in srgb, var(--paper) 60%, transparent); } }
 .asks button:active { transform: scale(.985); }
 .asks button[aria-checked=true] { background: var(--ink); color: var(--paper); }
 .told { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem 2rem; align-items: start; min-height: 2.9rem; }
@@ -113,7 +113,7 @@ mark { color: inherit; background: none; }
 
 /* what comes back */
 main > .reply { --ground: var(--ink); color: var(--paper); --soft: color-mix(in srgb, var(--paper) 72%, var(--ink)); display: grid; gap: clamp(2rem, 4vw, 6rem); }
-.reply a:hover { background: var(--miss); }
+@media (hover: hover) { .reply a:hover { background: var(--miss); } }
 .head { display: grid; gap: 1.1rem; align-content: start; }
 .reply .code { background: color-mix(in srgb, var(--paper) 11%, var(--ink)); }
 .exits { display: grid; }
@@ -146,7 +146,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: .7rem; padding: .3rem; border: 0; background: transparent; color: var(--ink); font: .92rem/1.25 var(--plain); text-align: left; cursor: pointer; transition: background-color .15s, transform .16s var(--out); }
 .tile svg { width: 40px; height: 52px; background: var(--card); transition: background-color .15s, transform .2s var(--out); }
 .tile .c { fill: color-mix(in srgb, var(--ink) 34%, var(--card)); } .tile .s { fill: var(--paper); } .tile .m { fill: var(--miss); }
-.tile:hover { background: var(--paper); }
+@media (hover: hover) { .tile:hover { background: var(--paper); } }
 .tile:active { transform: scale(.97); }
 .tile[aria-current=true] { background: var(--ink); color: var(--paper); }
 .case { min-width: 0; display: grid; gap: 1.3rem; align-content: start; scroll-margin-top: 1.5rem; }
@@ -170,7 +170,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .long pre { padding: 1rem 1.1rem 1.2rem; font-size: .88rem; line-height: 1.58; white-space: pre-wrap; overflow-wrap: anywhere; }
 .long pre:focus-visible { outline-offset: -3px; }
 .more { min-height: 2.75rem; border: 0; background: var(--paper); color: var(--ink); font: 700 .95rem var(--voice); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; transition: background-color .15s, opacity .2s, visibility .2s; }
-.more:hover { background: var(--need); }
+@media (hover: hover) { .more:hover { background: var(--need); } }
 .both { display: grid; height: calc(31rem + 2.75rem); }
 .frame, .card { grid-area: 1 / 1; min-height: 0; transition: opacity .3s, visibility .3s; }
 .frame iframe { width: 100%; height: 100%; border: 0; background: var(--paper); opacity: 0; transition: opacity .2s; }
@@ -189,7 +189,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .proof td { font-weight: 700; }
 .proof .no { color: var(--miss); }
 .proof .veiled { color: color-mix(in srgb, var(--ink) 58%, var(--blush)); font-weight: 400; }
-.open .proof td, .open .pane h4 { animation: come .35s ease-out; }
+.ready .told span, .ready .guess > *, .open .proof td, .open .pane h4 { animation: come .35s ease-out; }
 .size { margin-top: .8rem; }
 .rerun, .run-all { display: grid; gap: .7rem; align-content: start; min-width: 0; }
 .rerun h4 { font-size: 1.16rem; }
@@ -219,7 +219,8 @@ main > .install { --ground: var(--sun); }
 .thanks h3:not(:first-child) { margin-top: 1.1rem; }
 .end { background: var(--ink); color: var(--paper); padding: 2rem var(--pad); display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2.4rem; font-size: .92rem; }
 .end .mark { width: 7.6rem; } .end .mark .line { stroke: var(--card); } .end .mark circle { fill: var(--ink); }
-.end a:hover { background: none; } .end p:last-child { margin-left: auto; display: flex; gap: 1.6rem; }
+.end p:last-child { margin-left: auto; display: flex; gap: 1.6rem; }
+@media (hover: hover) { .end a:hover { background: none; } }
 .end p a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
 .toast { position: fixed; left: 50%; bottom: 1.6rem; z-index: 5; max-width: calc(100vw - 2rem); padding: .8rem 1.4rem; border-radius: 99rem; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); font-weight: 700; text-align: center; transform: translate(-50%, 160%); visibility: hidden; transition: transform .32s var(--out), visibility .32s; pointer-events: none; }
@@ -249,6 +250,7 @@ main > .install { --ground: var(--sun); }
   .try { gap: .6rem; } .asks { grid-template-columns: repeat(3, minmax(0, 1fr)); } .asks button { padding: .5rem 1.2rem; font-size: .92rem; } .told p { font-size: .94rem; } .told .button { min-width: 11.4rem; }
   .sheet { column-gap: 2.4rem; } .under .l { font-size: .67rem; line-height: 1.42; } .under .win { padding: .4rem .75rem .5rem; margin-inline: -.75rem; } .under .win .l, .under .cut { font-size: 1rem; line-height: 1.4; } .under .miss { font-size: .95rem; }
   .index { grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1.2rem 1.6rem; } .set:first-child .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .again { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; } .run-all { grid-row: 1 / 3; }
   .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wont { grid-template-columns: repeat(3, minmax(0, 1fr)); } .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 112rem) {

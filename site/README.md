@@ -10,8 +10,8 @@ A static page. Open `index.html` from a checkout, or serve the folder of the rep
 | `check.mjs` | Checks all of it |
 
 ```sh
-node site/check.mjs --files               # links, commands, anchors, the cover against the record
-node site/check.mjs --shots ../peep-shots # the same, then every case in headless Chrome at five sizes, with pictures
+bun site/check.mjs --files                # links, commands, anchors, the cover against the record
+bun site/check.mjs --shots ../peep-shots  # the same, then every case in headless Chrome at five sizes, with pictures
 ```
 
-Nothing has to be installed for either. The second needs Chrome or Chromium, and neither uses the network.
+Nothing has to be installed for either, and Node 22 or later does as well as Bun. The second needs Chrome or Chromium. Neither uses the network.
