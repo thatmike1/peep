@@ -22,7 +22,7 @@ import { whys } from './why.js';
 import { laterWords } from './thread.js';
 import { around, aside, crossing, strays, subject, tileOf, uncoded } from './subject.js';
 import { furniture, outcome, saidBy } from './speaker.js';
-import { dayOff, entries, fits, fuller, lacking, signature, tooWide, trouble } from './entries.js';
+import { dayOff, earlier, elseThere, entries, fits, fuller, lacking, signature, tooWide, trouble } from './entries.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
 // from where on an answer is given as sure: where both readers point at one place, where only the search has a view, against a doubt of the
@@ -318,10 +318,11 @@ export function answer(doc, question, o) {
 // same trouble. it is shown as what it is
 function named_(doc, question, r, o) {
   if (!r.units?.length) { if (r.exit !== 1 || !r.units) return r; } const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()); if (r.exit === 0) {
-    const at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => at.has(l.id)).map(l => at.get(l.id)))].filter(i => ix.B[i].kind !== 'h'), wide = tooWide(ix, question, L) || unmeasured(ix, question, L); if (wide) return unsure(r, wide);
+    const at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => at.has(l.id)).map(l => at.get(l.id)))].filter(i => ix.B[i].kind !== 'h'), wide = tooWide(ix, question, L) || unmeasured(ix, question, L); if (wide) return unsure(r, wide); // the row for adults is no answer about a girl of 12, where the row below it says "under 18"
+    const own = L.length && L.every(i => ix.B[i].table !== undefined) && fits(ix, question); if (own && own.at.every(i => ix.B[i].table === ix.B[L[0]].table) && !own.at.some(i => L.includes(i))) return compose(doc, question, { ...o, cut: [{ part: made(ix, question, own) }] });
     const x = r.units.length === 1 && !ix.B.some(b => b.by) ? fuller(ix, question, L, new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])) : null; if (!x) return r; const lines = new Map([...L, x.i].map(i => [i, line(ix.B[i])])); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [x.i, ...L.slice(0, 3)], lines, sure: true }) }] }); }
   const ids = new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => l.id)), fresh = x => x && x.at.some(i => !ids.has(ix.B[i].id));
-  const p = [signature, ...(r.exit === 1 ? [entries, fits, dayOff, crossing] : []), trouble].map(f => f(ix, question, doc)).find(fresh); if (!p || r.exit === 3 && !p.sure && !(p.part >= .6)) return r.exit === 3 && r.units.length === 1 && new Set(ix.B.map(b => b.by?.author).filter(Boolean)).size < 2 ? added(doc, question, r, o, ix) : r; return compose(doc, question, { ...o, cut: [{ part: made(ix, question, p) }] });
+  const p = [signature, ...(r.exit === 1 ? [entries, fits, dayOff, crossing, elseThere] : []), trouble].map(f => f(ix, question, doc)).find(fresh); if (!p || r.exit === 3 && !p.sure && !(p.part >= .6)) return r.exit === 3 && r.units.length === 1 && new Set(ix.B.map(b => b.by?.author).filter(Boolean)).size < 2 ? added(doc, question, r, o, ix) : r; const one = compose(doc, question, { ...o, cut: [{ part: made(ix, question, p) }] }); return one.exit === 3 && one.units.length === 1 ? added(doc, question, one, o, ix) : one;
 }
 const bare = new WeakMap(), words = (doc, q) => { if (WHEN.test(q)) return doc; let d = bare.get(doc); if (!d) { const F = furniture(doc.blocks); bare.set(doc, d = F.size ? { ...doc, full: indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()).N, blocks: arrange(doc.blocks, (b, i) => !F.has(i)) } : doc); } return d; };
 // who wrote when, and how often, stands in the lines that are left out for every other question
@@ -363,8 +364,8 @@ function roomy(doc, question, r, o) {
 }
 // an unsure answer with the one place on the page that has a word it lacks
 function added(doc, question, r, o, ix) {
-  const [u] = r.units, at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = u.passages.flatMap(p => p.lines).filter(l => at.has(l.id)); if (!u.missing?.length || !L.length || L.length !== u.passages.flatMap(p => p.lines).length) return r; const x = lacking(ix, question, u.missing, L.map(l => at.get(l.id)), new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])); if (!x) return r;
-  const lines = new Map([...L.map(l => [at.get(l.id), l.text]), ...x.lines].sort((a, b) => a[0] - b[0])), own = L.filter(l => l.role === 'answer').map(l => at.get(l.id)); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [...new Set([...own, ...x.at])].sort((a, b) => a - b), lines, sure: false, gaps: u.missing.filter(w => w !== x.word), doubt: [...u.why.filter(w => !/^it (?:does not mention|has )/.test(w)), `“${x.word}” stands in another place than the rest`].join('; ') }) }] });
+  const [u] = r.units, at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = u.passages.flatMap(p => p.lines).filter(l => at.has(l.id)); if (!L.length || L.length !== u.passages.flatMap(p => p.lines).length) return r; const given = L.map(l => at.get(l.id)), x = earlier(ix, question, given) || u.missing?.length && lacking(ix, question, u.missing, given, new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])); if (!x) return r;
+  const lines = new Map([...L.map(l => [at.get(l.id), l.text]), ...x.lines].sort((a, b) => a[0] - b[0])), own = L.filter(l => l.role === 'answer').map(l => at.get(l.id)); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [...new Set([...own, ...x.at])].sort((a, b) => a - b), lines, sure: false, gaps: (u.missing || []).filter(w => w !== x.word), doubt: [...u.why.filter(w => !/^it (?:does not mention|has )/.test(w)), x.why || `“${x.word}” stands in another place than the rest`].join('; ') }) }] });
 }
 const POLAR = /^\W*(?:is|are|was|were|do|does|did|can|could|may|must|should|will|would|has|have|je|jsou|byl\p{L}*|má|mají|mohu|můžu|může|lze|dá se|umí|ist|sind|hat|haben|kann|darf|est-ce|peut-on|a-t-|es|está|tiene|hay|puede)(?!\p{L})/iu;
 function settled(doc, question, { scope, lost, ...o } = {}) {
