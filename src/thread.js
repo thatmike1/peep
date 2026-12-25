@@ -62,13 +62,15 @@ function likely(blocks, html) {
 }
 export const handIn = (B, q) => B.find(b => b.handle && new RegExp(`(?<![\\p{L}\\p{N}])${b.hand.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(q))?.hand || null;
 // the blocks of a page, each under the one who wrote it
-export function spoken(blocks, html) {
+// said: the voices, when the caller has them already. then each block also tells whether it was a paragraph (para)
+export function spoken(blocks, html, said = null) {
   likely(blocks, html);
-  const L = voices(html).sort((a, b) => a.from - b.from), open = [], heads = []; let k = 0;
-  for (const b of blocks) { const at = b.pos; delete b.pos; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
+  const L = (said || voices(html)).sort((a, b) => a.from - b.from), open = [], heads = []; let k = 0;
+  for (const b of blocks) { const at = b.pos; delete b.pos; const para = at !== undefined && /^<\/(?:p|li|pre|td|dd)\b/i.test(html.slice(at, at + 6)); if (said) b.para = para; if (at === undefined || !L.length) continue; while (k < L.length && L[k].from < at) open.push(L[k++]); while (open.length && open.at(-1).to < at) open.pop(); const v = open.findLast(x => x.from < at && at <= x.to); if (!v) continue;
     // a heading inside the comment stays below the name
     const path = b.path || []; let own = 0; while (own < path.length && heads.some(h => h.at > v.from && h.text === path.at(-1 - own))) own++; if (b.kind === 'h') heads.push({ at, text: b.text }); if (heads.length > 50) heads.shift();
-    const top = path.length - own; b.by = v.by; delete b.hand; delete b.handle; if (!/\p{L}{3,}/u.test([v.by.author, v.by.date].reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (!v.known && b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
+    const top = path.length - own; b.by = v.by; delete b.hand; delete b.handle; // a paragraph such as "42" is an answer, and no line about who wrote it
+    const names = [v.by.author, v.by.name, v.by.date].filter(Boolean); if (!(para && /^[^\p{L}]*\d[^\p{L}]*$/u.test(b.text) && !names.some(x => b.text.includes(x))) && !/\p{L}{3,}/u.test(names.reduce((t, x) => x ? t.replace(x, ' ') : t, b.text).replace(/(?<!\p{L})(?:says|said|wrote|by|on|at|reply|replied|report|share|permalink|napsal\p{L}?|odpovědět)(?!\p{L})/giu, ' '))) b.byline = true; b.path = [...path.slice(0, top), ...v.chain, ...path.slice(top)]; if (!v.known && b.edge && b.text.length < 160 && [v.by.author, v.by.date].some(x => x && b.text.includes(x))) { b.edge = false; b.main = true; } }
 }
 // the one of those who write here whom the question names. of two, the first: "what did ann reply to bo" asks for ann's words
 export function authorIn(B, q) {

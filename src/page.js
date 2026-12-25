@@ -74,7 +74,7 @@ export function fromHtml(html, known) {
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
-    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } if (inside.length) { const z = inside.findLast(x => x.label && !x.edge), q = !own && inside.findLast(x => x.aside); if (z) b.zoned = z.label; if (q) { b.aside = q.aside; b.box = q.no; } if (inside.some(x => x.byline)) b.byline = true; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
+    const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } if (inside.length) { const z = inside.findLast(x => x.label && !x.edge), q = inside.findLast(x => x.aside); if (z) b.zoned = z.label; if (q) { b.aside = q.aside; b.box = q.no; } if (inside.some(x => x.byline)) b.byline = true; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
     if (hidden) b.hidden = hidden; else if (b.kind !== 'h') said++;
     // what waits behind a click is still said to everybody
     if (folded || (b.kind !== 'summary' && boxes.some(x => x.shut))) b.collapsed = true;
@@ -297,7 +297,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; asker = b; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
     else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) { b.label = ask; b.asker = asker; }
   }
-  nameTables(blocks); nameTerms(blocks); spoken(blocks, html); // what somebody asks is not what the next one speaks of
+  nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   for (const b of blocks) if (b.asker) { if (b.asker.by !== b.by && b.by) delete b.label; delete b.asker; }
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
