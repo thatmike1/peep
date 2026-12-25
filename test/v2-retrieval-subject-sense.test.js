@@ -5,7 +5,7 @@ import { test, expect } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/reply.js';
 
-const p=(...t)=>t.map(x=>`<p>${x}</p>`).join(''),h=t=>`<h2>${t}</h2>`,ul=(...t)=>`<ul>${t.map(x=>`<li>${x}</li>`).join('')}</ul>`;
+const p=(...t)=>t.map(x=>`<p>${x}</p>`).join(''),h=t=>`<h2>${t}</h2>`,post=(a,w,t)=>`<article class="comment"><header><b class="author">${a}</b> <time datetime="${w}">${w}</time></header>${t}</article>`,ul=(...t)=>`<ul>${t.map(x=>`<li>${x}</li>`).join('')}</ul>`;
 const T=[
  ['past','Orchestra',p('We began with 14 players in a school hall.','Rehearsals are on Tuesdays.'),'How many players does the orchestra have?',[1,3],[/14 players/]],
  ['past2','Orchestra',p('The orchestra has 52 players.','We began with 14 in a school hall.'),'How many players does the orchestra have?',[0,3],[/52 players/]],
@@ -35,6 +35,12 @@ const T=[
  ['new2','Village fair',p('The village fair is on 9 June.')+h('News')+ul('New date for the book market: 16 June.','The bakery is closed on Monday.'),'When is the village fair?',[0],[/9 June/],/16 June/],
  ['every','Kayak hire',h('Prices')+p('A kayak costs €35 a day.')+h('On the day')+p('Every guest pays €4 for the locker.'),'How much does a kayak cost for a day?',[3],[/€35/,/€4/]],
  ['every2','Kayak hire',h('Prices')+p('A kayak costs €35 a day.')+h('On the day')+p('Guests can rent a locker for €4.'),'How much does a kayak cost for a day?',[0],[/€35/]],
+ ['told','Tool fund',p('The fund helps people in Marl to have things mended.')+h('Who')+p('Anyone who lives in Marl and is 21 or older.'),'My son is 19. Can he apply?',[3],[/21 or older/]],
+ ['lives','Tool fund',p('The fund helps people to have things mended.')+h('Who')+p('Anyone who lives in Marl and is 21 or older.'),'I live in Tolvan. Can I apply?',[3],[/lives in Marl/]],
+ ['found','Lost key',h('What happens now')+p('The old key stops working. A new one takes 5 days, elsewhere 10.')+h('Found it after all?')+p('A blocked key stays blocked. Hand it in.'),'I found my key after all. Can I use it?',[0,3],[/stays blocked/]],
+ ['size','Stove',p('€900')+h('Who it is for')+p('Rooms up to 60 m².'),'Is it enough for 85 m²?',[3],[/up to 60 m²/]],
+ ['size2','Stove',p('€900')+h('Who it is for')+p('Rooms up to 60 m².'),'Is it enough for 45 m²?',[0,3],[/up to 60 m²/]],
+ ['fixed','Radiator bangs',post('ute','2026-01-10T10:00:00Z',p('Ours bangs at night.'))+post('Ben','2026-01-10T12:00:00Z',p('Bleed it.'))+post('ute','2026-01-12T08:00:00Z',p('Bled it, no change. I turned the pump down and now it is quiet.')),'What fixed it?',[0,3],[/pump down/]],
  ['deed','House plants',h('Fern')+p('Mist every three days. Grows to 40 cm.')+h('Aloe')+p('Water once a month.'),'How often do I repot the fern?',[1,3],[]],
  ['deed2','House plants',h('Fern')+p('Mist every three days. Grows to 40 cm.')+h('Aloe')+p('Water once a month.'),'How often do I mist the fern?',[0],[/every three days/],/once a month/],
  ['ages','Night hike',p('Meet at the mill at 21:00.','You must be 14 on the day.','Bring a torch.'),'Can my 11 year old come along?',[3],[/must be 14/]],
