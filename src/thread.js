@@ -69,7 +69,7 @@ export const handIn = (B, q) => B.find(b => b.handle && new RegExp(`(?<![\\p{L}\
 // a quotation whose author the page names beside it is that person's own words, and not something that a writer here only quotes
 const VOTES = /(?<![\d.,])(-?\d[\d.,]*k?)\s*(?:points?|votes?|upvotes?|likes?|bodů)(?!\p{L})/iu;
 const QUOTED = /^(?:quote|quoted|quotemain|quotetop|quoteheader|quotebody|quotecontent|quotetitle|quote[-_]?(?:text|container|block|header)|gmail_quote|bbc?_?quote|bbcode[-_]?quote|cited?-?text)$/i, QUOTING = /class\s*=\s*["']?[^"'>]*quote/i;
-const sign = (b, s) => { if (!s) return; b.by = s.by; delete b.hand; delete b.handle; if (s.shut) { b.path = b.path.slice(0, -s.shut); b.home = s.home; } if (s.by.author) b.path = [...b.path, s.by.author]; if (s.words && b.aside === 'quote') b.aside = 'signed'; };
+const sign = (b, s) => { if (!s) return; b.by = s.by; delete b.hand; delete b.handle; if (s.shut) { b.path = b.path.slice(0, -s.shut); b.home = s.home; } if (s.by.author) b.path = [...b.path, s.by.author]; if (b.aside === 'quote') b.aside = 'signed'; };
 // the blocks of a page, each under the one who wrote it
 // said: the voices, when the caller has them already. then each block also tells whether it was a paragraph (para)
 export function spoken(blocks, html, said = null) {

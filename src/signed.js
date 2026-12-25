@@ -22,9 +22,9 @@ function boxed(blocks, html, out, units) {
   for (const e of inner) { const N = all.filter(x => x.at > e.at && x.at < e.inside && (x.a.class || '').split(/\s+/).some(c => NAMES.test(c))), names = [...new Set(N.map(x => plain(html.slice(x.start, x.inside)).replace(/^[\s—–―~-]+/, '')).filter(Boolean))], own = N.filter(x => !N.some(y => y !== x && y.at > x.at && y.end <= x.end)), name = own.length === 1 ? plain(html.slice(own[0].start, own[0].inside)).replace(/^[\s—–―~-]+/, '') : ''; if (!name || name.length > 60 || !/^[\p{L}@]/u.test(name) || names.length > 2) continue;
     const mine = blocks.filter(b => b.pos > e.at && b.pos <= e.inside && !b.by && !b.hidden && b.kind !== 'h' && !b.cells); if (!mine.some(b => b.text.length > 20 && !b.text.startsWith(name)) || mine.length > 12) continue; const by = { author: clip(name) };
     let shut = 0, h = blocks.indexOf(mine[0]); h = blocks[h].home ?? -1; while (h >= 0 && blocks[h]?.kind === 'h' && blocks[h].pos < e.at && all.some(x => x.tag === e.tag && (x.a.class || '') === (e.a.class || '') && x !== e && blocks[h].pos > x.at && blocks[h].pos <= x.inside)) { shut++; h = blocks[h].home ?? -1; }
-    for (const b of mine) out.set(b, { by, shut, home: h, words: !b.text.startsWith(name) }); for (let k = units.length; k--;) if (mine.includes(blocks[units[k].a])) units.splice(k, 1); }
+    for (const b of mine) out.set(b, { by, shut, home: h }); for (let k = units.length; k--;) if (mine.includes(blocks[units[k].a])) units.splice(k, 1); }
 }
-// { block: { by, words, closed } } for the blocks of the page that are the words of somebody named beside them
+// { block: { by, shut, home } } for the blocks of the page that are the words of somebody named beside them
 export function signedOf(blocks, html) {
   const out = new Map(), units = [], cards = CARDS.test(html); for (let i = 0; i < blocks.length; i++) { const b = blocks[i]; if (b.pos === undefined || b.by || b.hidden || b.kind === 'h' || b.cells) continue; if (b.aside === 'quote') { let z = i; while (blocks[z + 1]?.aside === 'quote' && blocks[z + 1].box === b.box && blocks[z + 1].kind !== 'h') z++; units.push({ a: i, z, box: true }); i = z; } else if (WORDS.test(b.text) && b.text.length < 1500) units.push({ a: i, z: i }); }
   if (cards) boxed(blocks, html, out, units); if (!units.length || units.length > 400 || !units.some(u => [blocks[u.a - 1], blocks[u.z], blocks[u.z + 1]].some(b => b && (signature(b, true) || SAYS.test(b.text))))) return out;
@@ -45,8 +45,8 @@ export function signedOf(blocks, html) {
   for (const u of units) { if (!u.own && !u.open) continue; const by = u.own ? { author: u.own.name } : { author: null, maybe: [...new Set(u.open.map(x => x.name))] };
     // the heading above stands in a card that was closed before the quotation began: it says nothing of it
     let shut = 0, h = blocks[u.a].home ?? -1; while (h >= 0 && blocks[h]?.kind === 'h') { let e = at(blocks[h]); if (!e || !u.e) break; while (e.up && !(e.up.at <= u.e.at && u.e.end <= e.up.end)) e = e.up; if (!blocks.some((b, j) => j > h && b.kind !== 'h' && b.pos > e.at && b.pos <= e.inside)) break; shut++; h = blocks[h].home ?? -1; }
-    for (let i = u.a; i <= u.z; i++) out.set(blocks[i], { by, shut, home: h, words: i !== u.own?.i }); if (u.own?.i > u.z) out.set(blocks[u.own.i], { by, shut, home: h, words: false });
+    for (let i = u.a; i <= u.z; i++) out.set(blocks[i], { by, shut, home: h }); if (u.own?.i > u.z) out.set(blocks[u.own.i], { by, shut, home: h });
     // the lines that may name them go with the words, so that whoever asks sees what there is to choose from
-    if (u.open) for (const x of u.open) if (!out.has(blocks[x.i])) out.set(blocks[x.i], { by, shut: 0, home: h, words: false }); }
+    if (u.open) for (const x of u.open) if (!out.has(blocks[x.i])) out.set(blocks[x.i], { by, shut: 0, home: h }); }
   return out;
 }
