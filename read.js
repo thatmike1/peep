@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // read <address> "<question>": one call, the text on that page that answers it, and an exit code that says how completely.
 // this file only turns the words of a command line into a request and prints what comes back. the reading is in src/reader.js
+import './src/ready.js';
 import { usage, fault, noFile, tidyAll } from './src/reader.js';
 import { read, readAll, clash, secluded } from './src/history/reads.js';
 import { stop } from './src/get.js';

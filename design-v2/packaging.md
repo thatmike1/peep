@@ -118,8 +118,7 @@ installed 0.2.0-dddddf89ce7a
 
 ```
 $ peep http://127.0.0.1:46600/fees "How much does a tent cost?"
-NO PAGE: peep keeps copies and refusals in /home/you/.cache/web-reader, and nothing can be written there. Nothing was asked for. Name a folder that can be written to:
-  WEB_READER_HOME=/path/to/folder peep ...
+NO PAGE: copies and refusals are kept in /home/you/.cache/web-reader, and nothing can be written there. Nothing was asked for. Name a folder that can be written to: WEB_READER_HOME=/path/to/folder peep ...
 ```
 
 ## What is inside, and what is not

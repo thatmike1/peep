@@ -77,9 +77,9 @@ also when the page's script runs in the browser. No option changes that. Only
 
 A site can still act on a GET, and nobody can tell that from outside. Give
 addresses that are meant for reading, not links that confirm, cancel, order or
-unsubscribe. An address that says so by itself (/item/12/delete) is turned down,
-exit 64, and so is one with a password, session or key in it. Others pass: look
-at an address from a page before you open it.
+unsubscribe. An address that says so by itself (/item/12/delete) is not asked
+for, exit 2. One with a password, session or key in it is turned down, exit 64.
+Others pass: look at an address from a page before you open it.
 
 What stayed out is told: a page that gets its text by POST or a socket is NO
 PAGE or PARTIAL, never NOT FOUND. --json has it in withheld.

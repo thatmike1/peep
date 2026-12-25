@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 // finding addresses. this is a command of its own: read.js never calls it and never tells anybody what is being looked for
+import './src/ready.js';
 import { web, within, service, forgetSearches, USUAL, TOP } from './src/search.js';
 import { usage, fault } from './src/reader.js';
 import { textFrom } from './src/list.js';

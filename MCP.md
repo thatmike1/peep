@@ -50,7 +50,7 @@ With all of them, a refusal is noted for 15 minutes without any page text, so th
 
 **peep asks with GET and sends nothing else**, also when a page's script runs in Chrome. No form, POST or socket gets out. [How that works, and what was measured](design-v2/safety.md).
 
-**A site can still act on a GET**, and nobody can tell that from outside. So only `check`, `recall`, `cite` and `history` are marked as read-only. The tools that open addresses, `read_page`, `read_pages`, `follow_link`, `crawl_site` and `changes`, are not, and a client may ask you before each call. That is on purpose. An address that says it acts, such as `/item/12/delete`, is refused, and no argument changes that. Others pass, so look at a link before an agent follows it.
+**A site can still act on a GET**, and nobody can tell that from outside. So only `check`, `recall`, `cite` and `history` are marked as read-only. The tools that open addresses, `read_page`, `read_pages`, `follow_link`, `crawl_site` and `changes`, are not, and a client may ask you before each call. That is on purpose. An address that says it acts, such as `/item/12/delete`, isn't asked for, and no argument changes that. Others pass, so look at a link before an agent follows it.
 
 ## Check the status
 
@@ -66,8 +66,8 @@ Every result has a `status` in `structuredContent`, and the printed text with th
 | none | The server didn’t answer | It didn’t start, or the client stopped waiting |
 
 * **`answered`** can still be wrong or incomplete, so [check it against the page](README.md#check-an-answer-against-the-page).
-* **`usage`** for an address means that it was turned down before anything was requested: a local one, one with a parameter such as `api_key` or `invite`, or one that says it changes something. An address with a `door_code` that you give yourself is still sent, and the value stands in the structured reply.
-* **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes, or longer if the site asked for it. It would still ask for another page there, so don’t try one.
+* **`usage`** for an address means that it was turned down before anything was requested: a local one, one with a parameter such as `api_key` or `invite`, or a link in `follow_link` that may change something. An address with a `door_code` that you give yourself is still sent, and the value stands in the structured reply.
+* **`no_page`** also stands for an address that says it changes something, such as `/item/12/delete`. That one isn’t requested. Otherwise it can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes, or longer if the site asked for it. It would still ask for another page there, so don’t try one.
 * **No `status`** means you don’t have the reader’s result. The page may already have been requested if the client only stopped waiting.
 
 **Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be about something else, such as drinks in a reading room when you asked about eating. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
