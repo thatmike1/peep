@@ -1,6 +1,16 @@
 # Project history
 
-A project remembers what was read into it, on this machine only. A later session finds a passage again, cites it word for word with its source, time and version, and sees what changed on the page since. Nothing is kept unless a call names a project.
+A project remembers what was read into it, on this machine only. A later session finds a passage again, cites it word for word with its source, time and version, and sees what changed on the page since. No project is written to unless a call names one.
+
+**That is not the same as keeping nothing.** Three things can stay on this machine after a read:
+
+| | Kept by default | With `--project NAME` | With `--private` |
+| --- | --- | --- | --- |
+| A copy of the page, used for 15 minutes. After that it stays unused until a new read replaces it or `--clear` removes it | Yes | Yes, in a place of the project's own | No |
+| The words of the page, for later sessions | No | Yes | No |
+| That a site refused, and why, for 15 minutes or as long as the site asked. No word of the page. After a 429, a 503 or a bot check also the name of the site | Yes | Yes | **Yes** |
+
+The last row holds on purpose for a private read too, so that no call asks a site again that has just said no.
 
 ## Help
 
@@ -13,7 +23,7 @@ peep history [ADDRESS] --project NAME      pages, versions and links. --projects
 peep forget ADDRESS --project NAME         removes a page. --all: the project
 ```
 
-`WEB_READER_PROJECT=NAME` stands for `--project` in a whole session. `--private` keeps nothing of one read, `WEB_READER_PRIVATE=1` of all. Every command takes `--json`. The same text is in `peep --help history`. Until peep is installed, write `bun read.js` in its place.
+`WEB_READER_PROJECT=NAME` stands for `--project` in a whole session. `--private` keeps no copy and no words of one read, `WEB_READER_PRIVATE=1` of all. Every command takes `--json`. The same text is in `peep --help history`. In a checkout without the program, write `bun read.js` in its place. Where peep is installed as `peep-reader`, that is the word, and all it prints says so.
 
 ## Who asks a site
 
@@ -135,10 +145,10 @@ await history(o);   await forget('https://example.com/fees', o);   await forget(
 **From an MCP client.** The server is started with its project, and no call can name another one.
 
 ```json
-{ "command": "bun", "args": ["/path/to/mcp.js", "--project", "camp"] }
+{ "command": "/home/you/.local/bin/peep", "args": ["mcp", "--project", "camp"] }
 ```
 
-That adds the tools `recall`, `cite`, `changes` and `history`, and reads are kept. A read with `private: true` leaves no trace of the page. There is no tool that forgets, because it can't be undone. A server without `--project` has the same tools as before, and one started with `--private` keeps no copies either.
+That adds the tools `recall`, `cite`, `changes` and `history`, and reads are kept. A read with `private: true` leaves no copy and no words of the page, only a refusal if the site refused. There is no tool that forgets, because it can't be undone. A server without `--project` has the same tools as before, and one started with `--private` keeps no copies either.
 
 ## What the answer means
 

@@ -4,20 +4,22 @@ import { web, within, service, forgetSearches, USUAL, TOP } from './src/search.j
 import { usage, fault } from './src/reader.js';
 import { textFrom } from './src/list.js';
 import { optionIn } from './src/tell.js';
+import { BUILT, SEARCH, astray, told } from './src/name.js';
 
-const to = service(), HELP = `search "<words>"     addresses from the web. The words go to ${to.host}
-                     (${to.name}) as you type them, and to nobody else
+const to = service(), HELP = `{search} "<words>"   asks ${to.host} for addresses
+The words go to ${to.name} as you type them, and to nobody else.
 
-  bun search.js "sqlite join limit"
-  bun search.js --in SOURCE "words"      looks in a source you name instead
+  {search} "sqlite join limit"
+  {search} --in SOURCE "words"      looks in a source you name instead
 
   --max N     how many to print, ${USUAL} if left out. For the web up to ${TOP}, out of the
               one page that came: more of them cost no second request
   --fresh     ask again. The same words are otherwise answered from a copy for
               15 minutes, which only you can read. --clear removes the copies
   --json      as data: title, url, snippet, who was asked and with what
-  -- -- --w   words that begin with a dash, or: word -- --w. A first -- never
-              gets here, Bun takes it: -- --clear alone clears the copies
+{+}  -- --w      words that begin with a dash
+{-}  -- -- --w   words that begin with a dash, or: word -- --w. A first -- never
+{-}              gets here, Bun takes it: -- --clear alone clears the copies
 
 SOURCE is matched on this machine, and the words stay here:
   a file, or - for standard input: addresses one a line, markdown, html
@@ -26,14 +28,14 @@ SOURCE is matched on this machine, and the words stay here:
   @node-releases @go-blog @python-stdlib @pypi-updates @pypi-new  public lists
 
 One call is one request: no account, key, cookie or script. No result is opened,
-read ADDRESS "question" does that. A refusal, or being asked to prove that you
-are a person, is told, and that service rests for 15 minutes. No other is asked.
+{read} ADDRESS "question" does that. A refusal or a bot check is told,
+and that service rests for 15 minutes. No other is asked.
 Exit 0 results, 1 none, 2 no answer, 3 more fit than were printed, 64 usage`;
 const args = process.argv.slice(2), words = [], o = {}; let json = false, source = null, bad = '', help = !args.length, clear = false, literal = false;
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (literal) { words.push(a); continue; } if (a === '--') { literal = true; continue; } if (/^(?:--help|-h)$/.test(a)) help = true; else if (a === '--json') json = true; else if (a === '--fresh') o.fresh = true; else if (a === '--clear') clear = true;
-  else { const v = /^--(max|in)(?:=([^]*))?$/.exec(a); if (v) { const x = v[2] ?? args[++i]; if (!x || v[2] === undefined && /^--?[a-z]/i.test(x)) { bad ||= `--${v[1]} needs a value`; continue; } if (v[1] === 'in') { if (source !== null) bad ||= 'one --in at a time'; source = x; } else if (!/^\d+$/.test(x)) bad ||= '--max needs a number'; else o.max = +x; } else if (/^--?[a-z][\w-]*(?:=\S*)?$/i.test(a)) bad ||= `${optionIn(a)}. Words that begin with a dash go after the other words, or after -- twice: bun search.js -- -- ${/^--?[a-z][a-z-]{0,24}$/i.test(a) ? a : '--word'}`; else words.push(a); } }
+  else { const v = /^--(max|in)(?:=([^]*))?$/.exec(a); if (v) { const x = v[2] ?? args[++i]; if (!x || v[2] === undefined && /^--?[a-z]/i.test(x)) { bad ||= `--${v[1]} needs a value`; continue; } if (v[1] === 'in') { if (source !== null) bad ||= 'one --in at a time'; source = x; } else if (!/^\d+$/.test(x)) bad ||= '--max needs a number'; else o.max = +x; } else if (/^--?[a-z][\w-]*(?:=\S*)?$/i.test(a)) bad ||= `${optionIn(a)}. Words that begin with a dash go after the other words, or after --${BUILT ? '' : ' twice'}: ${SEARCH} --${BUILT ? '' : ' --'} ${/^--?[a-z][a-z-]{0,24}$/i.test(a) ? a : '--word'}`; else words.push(a); } }
 const end = new AbortController(); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (end.signal.aborted) process.exit(130); end.abort(); });
 const show = async r => { await Bun.write(Bun.stdout, (json ? JSON.stringify(r.data) : r.text) + '\n'); process.exit(r.exit); };
-if (help) { await Bun.write(Bun.stdout, HELP + '\n'); process.exit(args.length ? 0 : 64); }
+if (help) { const no = astray(); if (no) console.error(no); await Bun.write(Bun.stdout, told(HELP, { short: true }) + '\n'); process.exit(args.length ? 0 : 64); }
 if (bad) await show(usage(bad)); if (clear) { if (words.length || source !== null) await show(usage('--clear goes alone')); const n = forgetSearches(); await show({ exit: 0, data: { status: 'ok', exit: 0, removed: n }, text: `${n} ${n === 1 ? 'copy' : 'copies'} removed` }); }
 try { await show(source !== null ? await within(source, words.join(' '), { ...o, signal: end.signal }, { open: p => textFrom(p, '--in') }) : await web(words.join(' '), { ...o, signal: end.signal })); } catch (e) { await show(fault(e)); }

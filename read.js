@@ -8,10 +8,14 @@ import { clean } from './src/view.js';
 import { say } from './src/say.js';
 import { optionIn, secretIn } from './src/tell.js';
 import { HELP, TOPICS } from './src/help.js';
+import { READ, astray, told } from './src/name.js';
+import { program } from './src/program.js';
 
 let json = false, secret = false; const files = [];
 const out = async (s, code = 0) => { await Bun.write(Bun.stdout, s + '\n'); process.exit(code); };
 let keep = null;
+// where typing the name would start somebody else's program, or none, that is said beside the text and not in it
+const helpOn = topic => { const no = astray(); if (no) console.error(no); return Object.hasOwn(TOPICS, topic) ? told(TOPICS[topic], { short: true }) : told(HELP); };
 const show = r => { if (keep) r = kept(r); return out(json ? JSON.stringify(r.data) : r.text, r.exit); }, wrong = why => show(usage(why));
 // an uncaught error would exit with 1, and that means "not found"
 const trouble = e => { const r = fault(secret ? 'something went wrong while reading with a login' : e); console.log(json ? JSON.stringify(r.data) : r.text); process.exit(2); };
@@ -27,9 +31,9 @@ function kept(r) {
 const KNOWN = /^--(?:more|fresh|stop|debug|help)$|^-h$/, NEW = /^--(?:private|clear|changes|text|markdown|rest|outline|links|media|fields|json|check|records|source|cleaned|meta|stream|cards|form|thread|regions|why|feed|pictures|ocr)$/, VALUE = /^--(list|checkpoint|as|find|field|keep|remove|rows|col|section|from|limit|max|follow|login|file|browser|wait|scroll|lang|timeout|cache|space|project|out|api|screenshot|full-page|pdf|meta(?==)|feed(?==))(?:=([^]*))?$/;
 const args = process.argv.slice(2), standing = process.env.WEB_READER_PROJECT || undefined;
 // recall, cite, changes, history and forget are about what a project holds (src/history). all but changes stay on this machine
-if (args.some(a => /^(?:recall|cite|changes|history|forget)$/.test(a))) { const { commandIn, run } = await import('./src/history/cli.js'); if (commandIn(args)) { json = args.includes('--json'); const { given, help, out: r } = await run(args, { project: standing, secluded: secluded() }); if (help) await out(TOPICS.history); if (given.debug && r.debug) console.error(clean(JSON.stringify(r.debug, null, 1))); await show(r); } }
+if (args.some(a => /^(?:recall|cite|changes|history|forget)$/.test(a))) { const { commandIn, run } = await import('./src/history/cli.js'); if (commandIn(args)) { json = args.includes('--json'); const { given, help, out: r } = await run(args, { project: standing, secluded: secluded() }); if (help) await out(helpOn('history')); if (given.debug && r.debug) console.error(clean(JSON.stringify(r.debug, null, 1))); await show(r); } }
 // a whole site is asked for in so many words, and never by reading a page
-if (args.some(a => /^--(?:map|crawl|resume)(?:=|$)/.test(a))) { const { forSite, siteRequest, walk } = await import('./src/crawl.js'), it = forSite(args); if (it.help) await out(TOPICS.site); if (it.site) { json = args.includes('--json'); const own = args.find(a => /^--(?:project|private)(?:=|$)/.test(a)); if (own || secluded()) await wrong(`a crawl keeps copies of its pages and how far it came, so it does not go with ${own ? own.split('=')[0] : 'a private session (WEB_READER_PRIVATE)'}. Read the pages by their addresses, up to 50 with --list`); const at = args.findIndex(a => /^--space(?:=|$)/.test(a)), no = at < 0 ? '' : clash({ space: args[at].split('=')[1] ?? args[at + 1] }); if (no) await wrong(no); if (standing) console.error(`[project ${standing}: a crawl is not kept in it]`); await site(siteRequest(args), walk); } }
+if (args.some(a => /^--(?:map|crawl|resume)(?:=|$)/.test(a))) { const { forSite, siteRequest, walk } = await import('./src/crawl.js'), it = forSite(args); if (it.help) await out(helpOn('site')); if (it.site) { json = args.includes('--json'); const own = args.find(a => /^--(?:project|private)(?:=|$)/.test(a)); if (own || secluded()) await wrong(`a crawl keeps copies of its pages and how far it came, so it does not go with ${own ? own.split('=')[0] : 'a private session (WEB_READER_PRIVATE)'}. Read the pages by their addresses, up to 50 with --list`); const at = args.findIndex(a => /^--space(?:=|$)/.test(a)), no = at < 0 ? '' : clash({ space: args[at].split('=')[1] ?? args[at + 1] }); if (no) await wrong(no); if (standing) console.error(`[project ${standing}: a crawl is not kept in it]`); await site(siteRequest(args), walk); } }
 async function site(r, walk) {
   json = !!r.json; if (r.error) await wrong(r.error); const end = new AbortController();
   // every page is printed when it is finished. whoever stops listening, or stops the call, stops the walk
@@ -56,8 +60,8 @@ for (let i = 0; i < args.length; i++) { const a = args[i], v = VALUE.exec(a);
 json = flags.has('--json'); secret = 'login' in given;
 const has = f => flags.has('--' + f);
 if (lacks) { json ||= args.includes('--json'); await wrong(lacks); }
-if (has('help') || flags.has('-h')) await out(TOPICS[words[0]] || HELP);
-if (has('check') && !words.length) await show((await import('./src/check.js')).check());
+if (has('help') || flags.has('-h')) await out(helpOn(words[0]));
+if (has('check') && !words.length) await show(program((await import('./src/check.js')).check()));
 if (has('stop') && !words.length && !('file' in given)) await out(await stop() ? 'browser closed' : 'no browser was running');
 if (has('clear')) {
   const { addressOf } = await import('./src/reader.js'), other = [...flags].find(f => !/^--(?:clear|json)$/.test(f)) || Object.keys(given).filter(k => k !== 'space').map(k => '--' + k)[0]; if (other || words.length > 1) await wrong(`--clear takes an address or none, and --space, and not ${other || 'a question'}`); if ('space' in given && !/^[a-z\d][\w-]{0,39}$/i.test(given.space)) await wrong('--space needs a short name of letters, digits, - and _'); { const no = clash({ space: given.space }); if (no) await wrong(no); }
@@ -78,7 +82,7 @@ function far(a, b) { let row = Array.from({ length: b.length + 1 }, (_, i) => i)
 const urls = words.slice(0, n), rest = words.slice(n), question = rest.join(' ').trim(), odd = !plainly && rest.some(a => /\s/.test(a.trim())) && rest.find(a => /^--?[a-z][\w-]*$/i.test(a)) || !plainly && (misspelt(rest) || slip(rest));
 if (odd) await wrong(`${optionIn(odd)}, see --help${/=/.test(odd) || slip([odd]) ? '. an option that is part of the question goes with it in quotes, or after --' : ''}`); { const no = [question, ...rest, ...(batch || local ? words : [])].map(secretIn).find(Boolean); if (no) await wrong(`an address with ${no} in it stands among the words, and none is taken`); } for (const [k, v] of Object.entries(given)) if (!/^(?:file|list|login|out|screenshot|full-page|pdf)$/.test(k)) { const no = [v].flat().map(secretIn).find(Boolean); if (no) await wrong(`--${k} holds an address with ${no} in it, and none is taken`); }
 const views = ['text', 'markdown', 'outline', 'links', 'media', 'fields', 'find', 'field', 'meta', 'records', 'source', 'cleaned', 'changes', 'cards', 'form', 'thread', 'regions', 'section'].filter(v => has(v) || v in given), bare = json && (urls.length || local || batch) && !question && !views.length && !has('rest') && !('from' in given) && !('follow' in given) && !['rows', 'screenshot', 'full-page', 'pdf'].some(k => k in given);
-if ((!urls.length && !local && !batch) || (!question && !views.length && !has('rest') && !has('feed') && !['from', 'follow', 'feed', 'api', 'keep', 'remove', 'rows', 'screenshot', 'full-page', 'pdf'].some(k => k in given) && !bare)) await wrong('usage: read <address> "<question>" [--more] [--fresh]   or   read <address> --text   (--help for the rest)');
+if ((!urls.length && !local && !batch) || (!question && !views.length && !has('rest') && !has('feed') && !['from', 'follow', 'feed', 'api', 'keep', 'remove', 'rows', 'screenshot', 'full-page', 'pdf'].some(k => k in given) && !bare)) await wrong(`usage: ${READ} <address> "<question>" [--more] [--fresh]   or   ${READ} <address> --text   (--help for the rest)`);
 if (has('text') && has('markdown')) await wrong('either --text or --markdown');
 const only = views.filter(v => v !== 'text' && !(v === 'markdown' && 'section' in given)); if (only.length > 1 || (only.length && has('text') && !('section' in given))) await wrong(`one view at a time: --${views.join(' or --')}`);
 if (has('feed') && /^\d{1,3}$/.test(question)) console.error(`"${question}" was taken as the question. --feed=${question} reads feed number ${question}`);

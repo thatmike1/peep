@@ -1,100 +1,80 @@
-# Use the reader from an MCP client
+# Use peep from an MCP client
 
-Here are two command-line clients you can use with [the reader’s MCP server](README.md#connect-an-mcp-client). One setup file works for both. Both are optional, and the reader needs neither.
-
-## Set it up
-
-You need [Bun](https://bun.sh/docs/installation) for the reader, and Node with npm for the client. Work in a new folder, so that nothing ends up in the reader or in another project:
+The standalone program is its own MCP server. It talks over standard input and output, opens no port, and needs no Bun or Node.
 
 ```sh
-mkdir web-reader-mcp
-cd web-reader-mcp
+peep mcp --help
 ```
 
-Save this there as `web-reader.json`, with the real path to the reader. The path can have spaces in it.
+That prints the entry for a client, with the full path of the program on this machine. Nothing is set up by it.
 
 ```json
-{
-  "mcpServers": {
-    "web-reader": {
-      "command": "bun",
-      "args": ["/full/path/to/web-reader/mcp.js"]
-    }
-  },
-  "imports": []
-}
+{ "mcpServers": { "peep": { "command": "/home/you/.local/bin/peep", "args": ["mcp"] } } }
 ```
 
-This setup reads public pages only. It refuses an address on your own machine or network before it requests anything. If a client can’t find `bun`, give its full path.
+Use the path that `peep mcp --help` prints, because many clients start programs with another `PATH` than your shell has. If peep was installed as `peep-reader`, the path says so. In a checkout without the program, the command is `bun` with `["/full/path/to/mcp.js"]`.
 
-## MCP Inspector 2.20.0
+| Client | Command |
+| --- | --- |
+| Claude Code | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Codex | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
 
-It needs Node 22.23.4 or newer within version 22, 24.22.1 or newer within version 24, or else 26.12.1 or newer. Install it into its own folder:
+**An agent should ask before it runs one of these**, because it changes the person's settings.
 
-```sh
-npm install --prefix ./inspector --ignore-scripts --save-exact @modelcontextprotocol/inspector@2.20.0
+## Options
+
+They go into `args`, after `mcp`. A tool call can't change any of them.
+
+| Option | What it does |
+| --- | --- |
+| none | Reads public pages. Keeps copies for 15 minutes of use, like the command line |
+| `--project NAME` | Also keeps what is read in that project, and adds the tools `recall`, `cite`, `changes` and `history` |
+| `--private` | Keeps no copy of any page. `crawl_site` is refused then, because a crawl keeps copies |
+| `--allow-local` | Also reads addresses on this machine and its network. Without it they are refused before anything is requested |
+
+With all of them, a refusal is noted for 15 minutes without any page text, so that the site isn't asked again. After a 429, a 503 or a bot check the note names the site.
+
+## The tools
+
+`read_page` with a `url` and a `question` is the one to start with. When its `status` isn't `answered`, or when something depends on the answer, look around it in the same tool:
+
+```json
+{ "url": "https://docs.example.com/fees", "find": "tent" }
+{ "url": "https://docs.example.com/fees", "view": "outline" }
+{ "url": "https://docs.example.com/fees", "view": "section", "section": "k3f9z:4" }
 ```
 
-List the tools, then ask a question:
+`read_pages` takes up to 10 addresses, `follow_link` opens a link by its ID, `crawl_site` [reads one site](#read-one-site), and `check` says what this machine can read. No tool searches the web, takes a login, reads a file or runs a command.
 
-```sh
-export MCP_INSPECTOR_SECRET_STORE=memory
-./inspector/node_modules/.bin/mcp-inspector --cli --config web-reader.json --server web-reader --method tools/list --format json
-./inspector/node_modules/.bin/mcp-inspector --cli --config web-reader.json --server web-reader --method tools/call --tool-name read_page --tool-arg "url=https://www.iana.org/help/example-domains" --tool-arg "question=Are example domains available for registration or transfer?" --format json
-```
+## What a read can do
 
-* **Keep `--cli`**. Without it, the Inspector starts its web app.
-* **Keep the `export` line**. Without it, the Inspector tries to open your system’s keychain, even though the reader has no secrets to store.
-* **Your own settings**. The Inspector doesn’t pass `WEB_READER_HOME` from your shell on to the reader. If you use it, add it to the file under `"env"`.
+**peep asks with GET and sends nothing else**, also when a page's script runs in Chrome. No form, POST or socket gets out. [How that works, and what was measured](design-v2/safety.md).
 
-## MCPorter 0.18.0
-
-It needs Node 24 or newer. Install it into its own folder:
-
-```sh
-npm install --prefix ./mcporter --ignore-scripts --save-exact mcporter@0.18.0
-```
-
-List the tools, then ask a question:
-
-```sh
-./mcporter/node_modules/.bin/mcporter --config web-reader.json list web-reader --json
-./mcporter/node_modules/.bin/mcporter --config web-reader.json call web-reader.read_page "url=https://www.iana.org/help/example-domains" "question=Are example domains available for registration or transfer?" --output json
-```
-
-* **Keep `"imports": []` in the file**. Without it, MCPorter also looks up servers from other programs, such as Claude Code and Cursor, and can start them.
-* **Keep `--output json`**. It has the status and the quoted lines. `--output text` prints a warning line where there is one, but has no status field.
+**A site can still act on a GET**, and nobody can tell that from outside. So only `check`, `recall`, `cite` and `history` are marked as read-only. The tools that open addresses, `read_page`, `read_pages`, `follow_link`, `crawl_site` and `changes`, are not, and a client may ask you before each call. That is on purpose. An address that says it acts, such as `/item/12/delete`, is refused, and no argument changes that. Others pass, so look at a link before an agent follows it.
 
 ## Check the status
 
-The exit code belongs to the client. Both clients end with 0 when the reader found nothing or isn’t sure, so check `status` instead. In the Inspector it is under `result.structuredContent`, and in MCPorter’s JSON it is at the top.
+Every result has a `status` in `structuredContent`, and the printed text with the reader’s notes in `content`.
 
-| What happened | `status` | Inspector exit | MCPorter exit |
-| --- | --- | --- | --- |
-| The reader found an answer | `answered` | 0 | 0 |
-| It found nothing that answers | `not_found` | 0 | 0 |
-| It found a close passage | `uncertain` | 0 | 0 |
-| The page couldn’t be read, or the site refused | `no_page` | 5 | 1 |
-| The reader turned down an address, such as a local one | `usage` | 5 | 1 |
-| The reader didn’t start, because its path was wrong | none | 14 | 1 |
-| The file or the server name is wrong | none | 1 | 1 |
+| `status` | What happened | What to do |
+| --- | --- | --- |
+| `answered` | Words and kind of answer fit | Check the heading and the exact name, then quote it with its address |
+| `partial`, `uncertain` | Part of it, or only close | Read `notes`, then look with `find` or `section`. Report the gap |
+| `not_found` | Nothing answers | Try the page’s own words with `find`. Say you found no match, not that the page lacks it |
+| `no_page`, with `isError` | Refused, login, bot check or unreachable | Give the reason and stop |
+| `usage`, with `isError` | The call was wrong, or the address was turned down | Read `error` |
+| none | The server didn’t answer | It didn’t start, or the client stopped waiting |
 
-* **`answered`** can still be wrong or incomplete, so [check it against the page](README.md#check-an-answer-against-the-page). `read_page` with `"view": "text"` gives the rest.
-* **`usage`** means the reader didn’t accept the call. Here that was a local address, and it was turned down before anything was requested. The same goes for an address with a parameter such as `api_key` or `invite`, and for some links in `follow_link` that seem to change something, such as “Accept invitation” or “Mark all messages as read”. It goes by common words and the shape of a short order, so “Place order” and “Leave group” were opened on a test site. Look at a link before an agent follows it, and check a list of links for private values before you share it. An address with a `door_code` that you give yourself is still sent, and the value stands in the structured reply.
+* **`answered`** can still be wrong or incomplete, so [check it against the page](README.md#check-an-answer-against-the-page).
+* **`usage`** for an address means that it was turned down before anything was requested: a local one, one with a parameter such as `api_key` or `invite`, or one that says it changes something. An address with a `door_code` that you give yourself is still sent, and the value stands in the structured reply.
 * **`no_page`** can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes, or longer if the site asked for it. It would still ask for another page there, so don’t try one.
-* **No `status`** means you don’t have the reader’s result. With a wrong path, a missing setup file or a wrong server name, nothing was requested in our tests. If the client stopped waiting, the page may already have been requested. The client’s error can tell these apart. Without an error, you can’t know whether the page was requested. After a time limit, MCPorter says the reader “appears offline”, even though it had started.
-
-**A read can do something on the site.** `read_page`, `read_pages` and `follow_link` can open Chrome by themselves, and the page’s scripts can then send data. Add `"browser": "never"` to run none. `crawl_site` never runs one. The address itself can still act, for example sign someone up, so [open only plain pages](README.md#scripts-and-requests). The server marks all its tools as read-only. **Don’t take that as a promise that nothing changes on the site.** A client may skip asking you because of it, so set yours to ask before each call if that matters.
+* **No `status`** means you don’t have the reader’s result. The page may already have been requested if the client only stopped waiting.
 
 **Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be about something else, such as drinks in a reading room when you asked about eating. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
 
 **If the page couldn’t load its own data**, `status` is `partial` and `notes` has the reason, such as “(/prices answered 403)”. The part itself is `not_found`. A second call for the `text` view doesn’t bring that data.
 
 **After a 429 or a bot check**, other pages of that host end with `no_page` and “was not asked” for 15 minutes, or longer if the site asked for it, and [the site gets no request](README.md#when-a-site-asks-for-a-pause). `error` then has the time. The same goes for a 503 that names one. Don’t let a client retry in a loop.
-
-MCPorter can print other lines before the JSON of an error.
-
-**MCPorter’s JSON is only the data part of the reply.** For a question about one page, that leaves out the printed text with its warning line, and the mark for a failed call. The state and the reasons are still there. `read_pages` and the views `text`, `markdown`, `source` and `cleaned` have the printed text in the data as well, under `text`. The Inspector prints the whole reply.
 
 ## Cancelling a call
 
@@ -109,7 +89,7 @@ A call can end early in different ways, and only some of them stop the reading. 
 
 The page that was loading had already been asked for in all four. With addresses on several sites, up to four pages can be loading at once, one from each site. So no reply doesn’t mean that nothing was requested. After a cancel the server goes on with other calls.
 
-We sent these messages with a test client of our own. With the two clients above we stopped `read_pages` from outside, while the first of three pages was loading. Ctrl-C also ended the reader, and so did MCPorter’s own `--timeout`, so the other two weren’t asked for. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came.
+We sent these messages with a test client of our own. With MCP Inspector and MCPorter we stopped `read_pages` from outside, while the first of three pages was loading. Ctrl-C also ended the reader. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](README.md#read-several-pages) and keeps what came.
 
 ## Read one site
 
@@ -142,12 +122,17 @@ If your client sends a `progressToken` with `read_pages` or `crawl_site`, the se
 
 ## What we tried
 
-On 25 December 2026 we ran the setup file and the list and question commands above on Linux, with Bun 1.5.0, Node 24.24.0 and an empty home folder. The page was an invented one on the same machine, read with a separate copy of the file that allows this. The default file refused it and requested nothing. We also tried a wrong path, a missing file, a wrong server name, a page that answered with a 403 and one that took too long.
+All on 25 December 2026, on Linux, with invented pages on the same machine and no other network.
 
-* **Also with both clients**. `crawl_site` on two invented pages, with the arguments above and only the address, question and path changed. And `read_pages`, ended early as described under [Cancelling a call](#cancelling-a-call).
-* **With our own test client only**. Progress, `why`, `feed` and the messages in the table of ways to end a call.
-* **Not tried**. These commands on a public page, macOS, Windows, desktop apps, agents that choose the tools themselves, and sessions with many calls.
-* **Installing**. We installed these two versions from npm with their dependencies as of 20 December 2026. The install commands above can bring newer dependencies.
-* **One call at a time**. Each command starts the reader and ends it again. Don’t count on a later command finding the page an earlier one saved.
+| Client | With | Result |
+| --- | --- | --- |
+| Our own test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](test/v2-packaging-built.test.js) |
+| Claude Code 2.1.355, new and empty profile | The standalone program | `claude mcp add` and `claude mcp list`, which starts the server and reported it connected. No model was asked, so whether one picks the tools well is not shown here |
+| Codex 0.179.0, new and empty profile | The standalone program | `codex mcp add` wrote the entry. Codex doesn’t start a server for that, so nothing more is shown |
+| [MCP Inspector 2.20.0](https://github.com/modelcontextprotocol/inspector) and [MCPorter 0.18.0](https://github.com/steipete/mcporter) | An earlier version in a checkout, with Bun | Tools, questions, links, several pages and broken setups. Not repeated with the standalone program |
 
-Their own guides are [Inspector’s command line](https://github.com/modelcontextprotocol/inspector/blob/main/clients/cli/README.md) and [server files](https://github.com/modelcontextprotocol/inspector/blob/main/docs/mcp-server-configuration.md), and [MCPorter’s configuration](https://github.com/steipete/mcporter/blob/main/docs/config.md) and [commands](https://github.com/steipete/mcporter/blob/main/docs/cli-reference.md). They can describe newer versions. Their licenses are in [the dependency list](LICENSES.md#supplied-separately).
+* **Keep `--cli` for the Inspector**, or it starts its web app, and set `MCP_INSPECTOR_SECRET_STORE=memory`, or it tries to open your keychain. It doesn’t pass `WEB_READER_HOME` on from your shell, so that goes under `"env"` in its file.
+* **Keep `"imports": []` in the file for MCPorter**, or it also looks up servers of other programs and can start them. Its JSON is only the data part of a reply, so ask for `--output json` and read `status`.
+* **Not tried**: public pages through a client, macOS, Windows, desktop apps, and sessions with many calls.
+
+Their licenses are in [the dependency list](LICENSES.md#supplied-separately).

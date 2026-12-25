@@ -47,7 +47,7 @@ const site = async (mode, url, given, { signal, onPage } = {}) => { if (secluded
 export const crawl = (url, given, how) => site('crawl', url, given, how);
 export const map = (url, given, how) => site('map', url, given, how);
 export const crawlPages = (url, given, { signal } = {}) => flow(how => site('crawl', url, given, how), signal);
-export async function check() { return (await import('./src/check.js')).check().data; }
+export async function check() { return (await import('./src/program.js')).program((await import('./src/check.js')).check()).data; }
 const own = (o, work) => give(secluded() ? usage(HIDDEN + ', and it sees no project') : !o || typeof o !== 'object' ? usage('the last argument is an object that names the project') : work(o));
 export const recall = async (words, o) => own(o, o => found(words, { project: o.project, ...(o.limit !== undefined ? { limit: o.limit } : {}) }));
 export const cite = async (id, o) => own(o, o => quoted(id, { project: o.project, more: o.more === true }));

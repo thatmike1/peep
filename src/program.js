@@ -1,0 +1,16 @@
+// what this program is and where it keeps things, beside what it can read (check.js). told to whoever asks for --check or --version
+import { existsSync } from 'fs';
+import { BUILT, HERE, NAME, READ, VERSION, astray, onPath, same } from './name.js';
+import { HOME } from './words.js';
+import { ROOT } from './history/store.js';
+
+const system = `${process.platform} ${process.arch}`;
+export const itself = () => ({ name: BUILT ? NAME : 'peep', version: VERSION, ...(BUILT ? { commit: BUILT.commit, built: BUILT.day } : {}), system, runtime: { bun: Bun.version, inside: !!BUILT } });
+export const version = () => { const d = itself(); return { exit: 0, status: 'ok', data: { status: 'ok', exit: 0, ...d }, text: `peep ${d.version} (${BUILT ? `${d.commit}, ${d.built}` : 'from a checkout'}, ${system})` }; };
+// the runtime inside the program is not one that anybody has to install, and the one a checkout runs in is
+export function program(r) {
+  const d = itself(), at = BUILT ? HERE : import.meta.dir.replace(/\/src$/, '/read.js'), first = BUILT ? onPath(NAME)[0] : undefined, called = BUILT ? !!first && same(first, process.execPath) : null, no = astray();
+  const data = { ...r.data, program: { ...d, path: at, call: BUILT ? called ? NAME : HERE : READ, ...(BUILT ? { in_path: called, ...(first && !called ? { other: first } : {}) } : {}), keeps: { copies: HOME, projects: ROOT, any_project: existsSync(ROOT) } } };
+  const text = `peep ${d.version}${BUILT ? `, ${d.commit} of ${d.built}` : ', from a checkout'}, ${system}, ${at}\n${BUILT ? `Bun ${Bun.version} is inside, nothing has to be installed for it` : `runs in the Bun of this machine, ${Bun.version}`}${no ? '\n' + no : BUILT ? `\ncalled as ${NAME}: yes, that is this program` : ''}\ncopies of pages: ${HOME}\nprojects: ${ROOT}${existsSync(ROOT) ? '' : ', none yet'}\n${r.text}`;
+  return { ...r, data, text };
+}

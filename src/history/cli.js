@@ -2,6 +2,7 @@
 // ask a site, and only without --offline. an address that is really called that is written with its https://
 import { cite, history, names, recall, say, usage } from './look.js';
 import { optionIn } from '../tell.js';
+import { READ } from '../name.js';
 
 export const COMMANDS = ['recall', 'cite', 'changes', 'history', 'forget'];
 const VALUE = /^--(project|limit|since|lang|browser|wait|scroll|timeout)(?:=([^]*))?$/, FLAG = /^--(json|offline|all|more|debug|ocr|projects|private|help)$|^-h$/;
@@ -15,7 +16,7 @@ export async function run(args, { project: standing, secluded } = {}) {
   if (given.help) return { given, help: true }; if (given.private) return { given, out: usage('a private read sees no project, so --private does not go with ' + what) }; const odd = Object.keys(given).find(k => !TAKES[what].includes(k)); if (odd) return { given, out: usage(`--${odd} does not go with ${what} (--help history)`) };
   if (what === 'history' && given.projects) return { given, out: secluded ? usage('this is a private session (WEB_READER_PRIVATE), and it sees no project') : names() };
   if (secluded) return { given, out: usage('this is a private session (WEB_READER_PRIVATE), and it sees no project') };
-  const { json, debug, project = standing, ...o } = given, said = words.join(' ').trim(); if (project === undefined) return { given, out: usage(`which project? peep ${what} ... --project NAME, or WEB_READER_PROJECT=NAME for a whole session`) };
+  const { json, debug, project = standing, ...o } = given, said = words.join(' ').trim(); if (project === undefined) return { given, out: usage(`which project? ${READ} ${what} ... --project NAME, or WEB_READER_PROJECT=NAME for a whole session`) };
   if (what !== 'recall' && words.length > 1) return { given, out: usage(what === 'changes' || what === 'cite' ? `${what} takes one ${what === 'cite' ? 'reference' : 'address'}` : `${what} takes one address or none`) };
   if (what === 'recall') return { given, out: recall(said, { project, ...(o.limit ? { limit: o.limit } : {}) }) }; if (what === 'cite') return { given, out: cite(said, { project, more: !!o.more }) };
   const { addressOf } = await import('../reader.js'); let url; if (said) try { url = addressOf(said).url; } catch (e) { return { given, out: usage(e.message) }; }

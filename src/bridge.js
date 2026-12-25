@@ -1,6 +1,6 @@
-// the other end of node.mjs. one line of JSON comes in on standard input: what to do. out go lines of JSON: {type: page} for each page of
-// a stream or a crawl, then {type: end, result}. after each page it waits for a line that says the caller took it. when standard input
-// closes, the caller is gone or wants no more, and so nothing more is asked
+// the other end of node.mjs, and in the standalone program the word "bridge". one line of JSON comes in on standard input: what to do. out go
+// lines of JSON: {type: page} for each page of a stream or a crawl, then {type: end, result}. after each page it waits for a line that says
+// the caller took it. when standard input closes, the caller is gone or wants no more, and so nothing more is asked
 import { read, readAll, crawl, map, stream, crawlPages, check, recall, cite, changes, history, forget } from '../api.js';
 import { say } from './say.js';
 import { plainError } from './tell.js';

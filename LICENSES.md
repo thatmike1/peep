@@ -8,6 +8,10 @@ Checked 24 December 2026. This is a dependency inventory. It grants no license f
 
 [Search](src/search.js) uses no library either. Without `--in`, it asks DuckDuckGo’s HTML results page, an external service with its own [terms](https://duckduckgo.com/terms) and [acceptable use policy](https://duckduckgo.com/acceptable-use). They are linked for reference. This inventory makes no claim about rights to use that page from a program. The short names after `--in` ask [nodejs.org](https://nodejs.org/en/feed/releases.xml), [go.dev](https://go.dev/blog/feed.atom), [docs.python.org](https://docs.python.org/3/library/index.html) or pypi.org ([updates](https://pypi.org/rss/updates.xml), [new packages](https://pypi.org/rss/packages.xml)) for one public list. The lists aren’t supplied here, and this inventory makes no claim about rights to their text. I didn’t look up the terms of these sites. The same goes for a WordPress post read with `--api=wordpress`. Its text belongs to whoever wrote it.
 
+### In the standalone program
+
+[pack.js](pack.js) puts the reader and Bun 1.5.0 into one executable, so there **Bun is supplied and not separate**. `peep licenses` prints this file with the tldts notice and the MPL text, and `peep licenses --suffix-list` prints the source of the suffix list. Bun's own license file isn't inside, and neither are the texts it names, such as LGPL-2 for JavaScriptCore and WebKit. I only had the runtime here, not its license file. Add them, and check what they ask for, before the program is given to anybody else.
+
 ### Bundled code and data
 
 **[tldts 7.4.19](https://registry.npmjs.org/tldts/7.4.19)** includes [tldts-core](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/packages/tldts-core/package.json). Copyright © 2017 Thomas Parisot, 2018 Rémi Berson. Keep the [MIT copyright and permission notice](src/vendor/tldts.LICENSE) with [the bundle](src/vendor/tldts.js). The notice matches the [upstream license](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/LICENSE) byte for byte.

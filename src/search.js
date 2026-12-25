@@ -16,6 +16,7 @@ import { local, siteOf } from './site.js';
 import { stem, WORD } from './lex.js';
 import { shown, named, secretIn } from './tell.js';
 import { misled, placeOf } from './safe.js';
+import { READ } from './name.js';
 
 export const WEB = { name: 'DuckDuckGo', host: 'html.duckduckgo.com', at: 'https://html.duckduckgo.com/html/' }, USUAL = 8, TOP = 30;
 const ROOM = HOME + '/searches', KEEP = 15 * 60e3, SECRET = /(?<![\w-])(?:sk|pk|ghp|gho|xox[bp]|AKIA|eyJ)[-_A-Za-z\d]{16,}|(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S+|:\/\/[^\s/]+:[^\s/]+@/i;
@@ -56,7 +57,7 @@ export async function web(query, { max = USUAL, fresh = false, signal } = {}, { 
   }
   const list = got.list.slice(0, max), rest = got.list.length - list.length, age = Math.round((Date.now() - got.at) / 1000), head = `[${to.name}, ${to.host}, asked for: ${query}${copy ? `; from ${age} s ago, not asked again` : ''}]`;
   if (!got.list.length) return done('not_found', 1, { provider, query, from_copy: copy, age_seconds: age, came: 0, results: [] }, `${head}\nNOTHING FOUND: ${to.name} says it has no results for these words`);
-  return done('ok', 0, { provider, query, from_copy: copy, age_seconds: age, came: got.list.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of the ${got.list.length} that came${rest ? `. --max ${Math.min(TOP, got.list.length)} shows all of them, without another request` : ''}. None was opened: read ADDRESS "question" does that]`);
+  return done('ok', 0, { provider, query, from_copy: copy, age_seconds: age, came: got.list.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of the ${got.list.length} that came${rest ? `. --max ${Math.min(TOP, got.list.length)} shows all of them, without another request` : ''}. None was opened: ${READ} ADDRESS "question" does that]`);
 }
 
 // ---- a source the caller names

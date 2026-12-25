@@ -1,17 +1,19 @@
-// the reader for code that runs in Node 18 or newer. Bun has to be installed too: each call starts it once, on this machine, with this
-// folder's reader, and hands over the call as JSON. no shell, no port, nothing is installed
+// the reader for code that runs in Node 18 or newer. each call starts it once, on this machine, and hands over the call as JSON: in a checkout
+// Bun with this folder's reader, and where this file lies alone the standalone program "peep" beside it. no shell, no port, nothing is installed
 //
-//   import { read, readAll, stream, crawl, map, crawlPages, check, recall, cite, changes, history, forget, ReaderError } from '/path/to/web-reader/node.mjs';
+//   import { read, readAll, stream, crawl, map, crawlPages, check, recall, cite, changes, history, forget, ReaderError } from '/path/to/node.mjs';
 //   const r = await read('https://example.com', 'What is this domain for?');
 //   for await (const page of stream([one, two], 'What does it cost?')) console.log(page.n, page.status);
 //
 // what comes back is what api.js gives: the object --json prints, with the printed form in `text`. a page that cannot be read has status
 // no_page and a call that makes no sense has status usage; neither throws. a ReaderError says that there is no such object at all, by code:
 //   NO_BUN     no Bun was found, or it could not be started. WEB_READER_BUN or the option bun names one
+//   NO_PEEP    the standalone program could not be started. WEB_READER_PEEP or the option peep names it, and then no Bun is needed
 //   CANCELLED  the signal was aborted     USAGE  the call cannot be handed over     FAILED  the reader ended without an answer
-// the last argument holds what is about the call and not about the page: { signal, bun, onPage }. readAll, crawl and map tell onPage of every page
+// the last argument holds what is about the call and not about the page: { signal, bun, peep, onPage }. readAll, crawl and map tell onPage of every page
 // when it is finished, and wait for it before they go on. stream and crawlPages are the same as iterators. a crawl takes the options api.js names
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export class ReaderError extends Error { constructor(code, message, cause) { super(message, cause === undefined ? undefined : { cause }); this.name = 'ReaderError'; this.code = code; } }
@@ -20,13 +22,15 @@ const quiet = s => String(s).replace(/\S*(?::\/|@)\S*/g, '…');
 const HERE = fileURLToPath(new URL('.', import.meta.url)), BRIDGE = fileURLToPath(new URL('./src/bridge.js', import.meta.url));
 
 // every page as it comes, and at the end the result
-async function* call(message, { signal, bun = process.env.WEB_READER_BUN || 'bun' } = {}) {
+async function* call(message, { signal, bun, peep } = {}) {
+  // what the call names goes first, then what the environment names, then what lies here. a peep in the PATH may be somebody else's, so none is looked for
+  if (bun === undefined && peep === undefined) { bun = process.env.WEB_READER_BUN || undefined; if (!bun) peep = process.env.WEB_READER_PEEP || (existsSync(BRIDGE) ? undefined : HERE + 'peep'); } if (peep === undefined) bun ??= 'bun';
   let line; try { line = JSON.stringify(message, (k, v) => { if (typeof v === 'function' || typeof v === 'symbol') throw new TypeError(`${k} is a ${typeof v}`); return v; }); } catch (e) { throw new ReaderError('USAGE', `the call cannot be handed over: ${e.message}`, e); }
-  if (typeof bun !== 'string' || !bun) throw new ReaderError('USAGE', 'bun is the path of a program'); const gone = () => new ReaderError('CANCELLED', 'the call was cancelled', signal.reason); if (signal?.aborted) throw gone();
+  if (typeof (peep ?? bun) !== 'string' || !(peep ?? bun)) throw new ReaderError('USAGE', `${peep === undefined ? 'bun' : 'peep'} is the path of a program`); const gone = () => new ReaderError('CANCELLED', 'the call was cancelled', signal.reason); if (signal?.aborted) throw gone();
   // it runs in the reader's own folder, so that no settings file beside the caller is taken for one of Bun's
-  const child = spawn(bun, [BRIDGE], { cwd: HERE, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }), ready = []; let wake = () => {}, over = null, rest = '', said = '', off = false;
+  const child = spawn(peep ?? bun, [peep === undefined ? BRIDGE : 'bridge'], { cwd: HERE, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }), ready = []; let wake = () => {}, over = null, rest = '', said = '', off = false;
   const put = x => { ready.push(x); wake(); }, close = () => { if (over || off) return; off = true; child.stdin.end(); const t = setTimeout(() => child.kill('SIGKILL'), 2000); t.unref(); child.once('close', () => clearTimeout(t)); }, abort = () => { close(); put({ type: 'cancelled' }); };
-  child.on('error', e => { over = over || new ReaderError(child.pid === undefined ? 'NO_BUN' : 'FAILED', child.pid === undefined ? `Bun could not be started as ${bun} (${e.code || e.message}). Install it from bun.sh, or name it in WEB_READER_BUN` : e.message, e); wake(); });
+  child.on('error', e => { over = over || new ReaderError(child.pid !== undefined ? 'FAILED' : peep === undefined ? 'NO_BUN' : 'NO_PEEP', child.pid !== undefined ? e.message : peep === undefined ? `Bun could not be started as ${bun} (${e.code || e.message}). Install it from bun.sh, or name it in WEB_READER_BUN` : `the program could not be started as ${peep} (${e.code || e.message}). WEB_READER_PEEP or { peep } names it`, e); wake(); });
   child.on('close', (code, by) => { over = over || new ReaderError('FAILED', `the reader ended without an answer (${by || `exit ${code}`})${said ? ': ' + quiet(said.trim()).slice(-500) : ''}`); wake(); }); child.stdin.on('error', () => {});
   child.stderr.setEncoding('utf8').on('data', s => { said = (said + s).slice(-2000); }); child.stdout.setEncoding('utf8').on('data', s => { rest += s; const L = rest.split('\n'); rest = L.pop(); for (const l of L) { let x; try { x = JSON.parse(l); } catch { x = { type: 'error', message: 'the reader answered with something that is no JSON' }; } put(x); } });
   signal?.addEventListener('abort', abort, { once: true }); child.stdin.write(line + '\n');

@@ -1,0 +1,205 @@
+# One program
+
+`peep` is one executable file. It needs no Bun, no Node, no account, no key and no download on the machine it runs on. This note says how it is made, put in place and taken away, what it can't do, and what was tried.
+
+## The limits first
+
+- **It exists only as a file somebody hands you.** There is no public address to get it from, and nothing is signed. Compare its digest with the one you were told.
+- **Linux on x86_64 with glibc only.** Not macOS, not Windows, not ARM, not Alpine.
+- **No new processor is needed.** It answered a question on an emulated one from 2008 without AVX, slowly.
+- **164 MB**, because Bun is inside. An installed update keeps the version before, so that is twice as much.
+- **Chrome, the PDF tools and OCR are not inside.** What works without them is in [the table below](#what-is-inside-and-what-is-not).
+
+## Get it running
+
+```sh
+/path/to/peep install
+```
+
+That copies the program to `~/.local/share/peep/program`, starts the copy once to see that it runs there, and puts a link to it into `~/.local/bin`. Without `install` it works from wherever it lies.
+
+| Call | What it does |
+| --- | --- |
+| `peep install --dry-run` | Says what it would do |
+| `peep install --to DIR --name NAME` | Another folder, another name |
+| The same `install` from a newer program | Updates. It switches in one step, and running calls go on with the version they started with |
+| `peep install --back` | The version before again. Once more undoes that |
+| `peep uninstall` | Removes the links and the program. Leaves pages and projects, and prints where they are |
+| `peep --version`, `peep --check` | Which build this is, and what this machine can read |
+| `peep skill` | Prints [the guide for agents](../SKILL.md). `peep skill > FILE` saves it where you want it |
+| `peep licenses` | Prints what is inside and under which terms |
+
+All of them take `--json`, and none asks the network for anything.
+
+**It never touches** a shell file, `PATH`, an agent's settings, an MCP setup or anything that needs root.
+
+### When there is another peep
+
+| What is there | What happens | Exit |
+| --- | --- | --- |
+| Nothing | `peep` | 0 |
+| Another `peep` in the `PATH`, before or after the target folder, or a file, folder or link of that name in it | It stays as it is. This one becomes **`peep-reader`** | 3 |
+| Both names are taken, or the one given with `--name` | Nothing is done | 64 |
+| `~/.local/bin` is not in the `PATH` | Installed. The last line has the full path to call | 3 |
+
+Exit 3 keeps `install && peep URL ...` from starting somebody else's program with your address.
+
+The program prints the name it was started by. Under `peep-reader`, the help, the errors, the guide, the MCP entry and the line that goes on with a crawl all say `peep-reader`. An alias or a function of your shell can't be seen from inside. A `peep` that comes into the `PATH` later isn't noticed by itself, but `peep --check` and `--help` say so when the name leads elsewhere.
+
+## How to use it responsibly
+
+Before each call:
+
+1. **Is this address meant for reading, and did the user ask for this?** peep asks with GET and sends nothing else. A site can still act on a GET, and [nobody can tell that from outside](safety.md#the-limit-first). Leave alone what confirms, orders, cancels or unsubscribes.
+2. **Is anything private in it?** The site sees the whole address. The question stays on this machine.
+3. **Did the site refuse?** Then stop there.
+
+After each call, read the lines and not only the exit code. When something depends on the answer, open what stands around it with `--find` and `--section`. The full guide is [SKILL.md](../SKILL.md).
+
+**`--private` leaves one thing behind.** It keeps no copy and no words, but a refusal is noted for 15 minutes, or for as long as the site asked. After a 429, a 503 or a bot check the note names the site. [All three ways of keeping](history.md) side by side.
+
+## Tried
+
+Printed by the built program on 25 December 2026. The first four ran in a root folder that held only the loader, four glibc libraries and the program, with a small site on the same machine.
+
+**A question.** Exit 0.
+
+```
+$ peep http://127.0.0.1:46600/fees "How much does a tent cost?"
+Fees | Lake camp
+# Camping
+A tent costs 9 euros per night.
+```
+
+**Look around it.** Exit 0.
+
+```
+$ peep http://127.0.0.1:46600/fees --find "tent"
+Fees | Lake camp
+http://127.0.0.1:46600/fees
+[copy 11wx0, fetched 2026-12-25 17:21 UTC]
+
+11wx0:2  # Camping | A tent costs 12 euros per night.
+11wx0:3  # Camping | A dog sleeps for free in every tent.
+```
+
+The fee had changed between the two calls. The citation from before still opens the old words, and says what became of them. Exit 3.
+
+```
+$ peep cite hzafxc8qsw:2 --project camp
+> A tent costs 9 euros per night.
+
+http://127.0.0.1:46600/fees#camp | Fees | Lake camp > Fees > Camping
+read 2026-12-25 17:21 UTC, version 1 of 2, project camp, hzafxc8qsw:2
+[GONE: last seen a moment ago, 2026-12-25 17:21 UTC. The whole read of 2026-12-25 17:21 UTC no longer has it]
+[the nearest to it there now, cite cjq2wfrvmw:2]
+> A tent costs 12 euros per night.
+[from this machine, nothing was fetched]
+```
+
+**A page that needs what isn't there.** Exit 2, never "not found".
+
+```
+$ peep http://127.0.0.1:46600/late "When does the sauna open?"
+NO PAGE: 127.0.0.1:46600 needs JavaScript and no Chrome or Chromium was found (WEB_READER_CHROME can name one).
+```
+
+**Beside another peep.** Exit 3.
+
+```
+$ ./peep install
+installed 0.2.0-dddddf89ce7a
+  /home/you/.local/bin/peep-reader
+[/home/you/other/peep is another program called peep. It stays as it is and keeps the name.]
+[call it as peep-reader]
+```
+
+**Nowhere to write**, as in a sandbox that shuts the home folder. Exit 2, and nothing was asked for.
+
+```
+$ peep http://127.0.0.1:46600/fees "How much does a tent cost?"
+NO PAGE: peep keeps copies and refusals in /home/you/.cache/web-reader, and nothing can be written there. Nothing was asked for. Name a folder that can be written to:
+  WEB_READER_HOME=/path/to/folder peep ...
+```
+
+## What is inside, and what is not
+
+| | Where it comes from | Without it |
+| --- | --- | --- |
+| Reading, questions, links, JSON, feeds, Office files, EPUB | Inside | |
+| Project history with SQLite | Inside | |
+| MCP server | Inside, `peep mcp`. [How to connect it](../MCP.md) | |
+| Search | Inside, `peep search`. Asks DuckDuckGo, and only when called | |
+| Pages built by a script, screenshots | Chrome or Chromium of the machine | Exit 2, and it says that none was found |
+| PDF | `pdftotext`, `pdfimages` (package poppler or poppler-utils) | Exit 2, and it names the tool |
+| `--ocr` | `tesseract`, and `pdftoppm` for PDF pages | Says that it isn't installed |
+| Odd character sets | `iconv` | Read as Western European |
+| Import from code in Node | [node.mjs](../node.mjs) beside the program. It starts the program for each call, so it needs no Bun | |
+| Import from code in Bun | Only a checkout, `api.js` | |
+| Word table | Only a checkout can make one. Not needed | |
+
+`peep --check` looks for all of these and tells them apart from the Bun inside.
+
+Two names are still the old one, so that nothing kept before is lost: the settings begin with `WEB_READER_`, and copies lie in `~/.cache/web-reader`. A site also sees `web-reader/0.1`, and a rule for `web-reader` in its robots.txt still counts.
+
+The old ways go on in a checkout: `bun read.js`, `bun search.js`, `bun mcp.js`, `api.js` and `node.mjs`. `bun peep.js` is the same as the program.
+
+## The limits count characters, not tokens
+
+No limit here is a number of tokens, and none can be turned into one safely. What a token is depends on the model.
+
+| Limit | What it counts |
+| --- | --- |
+| `--max N` | At most N characters of page text in an answer, printed or with `--json`. **The only firm limit** |
+| Nothing said | Aims at 3,400 characters in a printed answer. **It can go far over**: a list of 79 steps came whole, with 9,727 characters and exit 0 |
+| `--limit N` | Characters of a view |
+
+The title, headings, notes and the frame of `--json` come on top of all three. Characters are UTF-16 units, so an emoji counts as two. This is what `--max 500` and `--limit` gave on invented pages:
+
+| Page | Page text | Printed, all of it | With `--json`, all of it |
+| --- | ---: | ---: | ---: |
+| English, `--max 500` | 441 | 552 characters, 554 bytes | 1,284 characters |
+| Czech, `--max 500` | 410 | 531 characters, 599 bytes | 1,466 characters |
+| English with emoji, `--max 500` | 481 | 594 characters, 756 bytes | 1,340 characters |
+| A list, `--text --limit 1000` | | 1,241 characters | |
+
+So a caller with a budget sets `--max`, leaves room for what comes on top, and measures what came.
+
+## Build it
+
+In a checkout, with Bun 1.5.0 and git:
+
+```sh
+bun pack.js --to FOLDER
+```
+
+It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](../test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
+
+**The same commit and the same Bun give the same bytes.** Two builds in different folders, with different homes and temporary folders, had the same digest. The path of whoever built it is not in the file. Another version of Bun gives other bytes, and the recipe says so.
+
+Nothing built belongs in git.
+
+## How it works inside
+
+- **[peep.js](../peep.js)** hands the first word to the file that had a name of its own in a checkout. No address can be one of these words, because an address has a dot or a colon.
+- **The browser's keeper** is the same program again. [browser.js](../src/browser.js) starts its own executable with the path of `keeper.js` as it is inside the program, and `peep.js` knows that path. `--stop` finds it by the number it leaves, as before, and the browser runs with its sandbox.
+- **Settings beside the caller are none of the program's.** Programs made with Bun read `.env` and `bunfig.toml` of the folder they are called in, unless they are built not to. A project with `WEB_READER_CHROME=./something` in its `.env` could otherwise have chosen what is started.
+- **[name.js](../src/name.js)** knows the name that was typed, from `/proc/self/cmdline`. A name with odd characters is never printed.
+- **[install.js](../src/install.js)** knows its own links by where they lead, not by a list, so a file that somebody put in their place is left alone. One install runs at a time.
+
+## Check it
+
+```sh
+bun pack.js --to /tmp/peep-check --test
+bun test test/v2-packaging.test.js
+```
+
+The second needs no built program. The browser part needs Chrome, and the bare root needs `bwrap`. What is missing is skipped, and the last lines of the test count it.
+
+## Before it is given to the public
+
+None of this is done, and each needs a decision or a download:
+
+- The reader has no license of its own ([LICENSES.md](../LICENSES.md)).
+- Bun's license file names parts under LGPL-2, JavaScriptCore and WebKit among them. `peep licenses` names them and doesn't print their texts.
+- A place to get it, a signature, and builds for other systems.
