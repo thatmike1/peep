@@ -75,3 +75,9 @@ test('a price for storage is a price, one that nobody pays is none', () => {
   for (const [q, k] of [['How much does storage cost per TB?', 'money'], ['What does an hour of GPU time cost?', 'money'], ['What is the training cost in FLOPs?', 'number'], ['What is the memory cost of attention?', 'bytes']]) expect([q, kindOf(q)]).toEqual([q, k]);
   const d = page('Cloud', h('Basic') + p('$6.95 / TB / mo') + h('Why us') + p('No $1/TB rate could ever support that, and storage is our trade.') + CREW), r = answer(d, 'How much does storage cost per TB?'); expect(r.text).toContain('$6.95');
 });
+test('--check says that answers need no model and no download, and still says whether a word table is here', async () => {
+  const at = async (args, env = {}) => { const p = Bun.spawn(['bun', import.meta.dir + '/../peep.js', '--check', ...args], { env: { ...process.env, WEB_READER_RERANKER: '', ...env }, stdout: 'pipe', stderr: 'pipe' }); return new Response(p.stdout).text(); };
+  const [text, json, bare, wrong] = await Promise.all([at([]), at(['--json']), at([], { WEB_READER_NO_MODEL: '1' }), at(['--json'], { WEB_READER_RERANKER: '/nowhere' })]), d = JSON.parse(json), w = JSON.parse(wrong);
+  for (const t of [text, bare]) { expect(t).toContain('\nanswers: without a model, nothing has to be downloaded\n'); expect(t).not.toContain('setup.js'); } expect(bare).not.toContain('word table');
+  expect(d.answers).toEqual({ model: null, needs_download: false }); expect(typeof d.can.word_table).toBe('boolean'); expect([w.exit, w.answers.model, w.answers.needs_download]).toEqual([0, null, false]); expect(w.answers.problem).toContain('WEB_READER_RERANKER was not used');
+});
