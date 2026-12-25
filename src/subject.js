@@ -98,6 +98,10 @@ export function subject(ix, doc, q) {
   for (const [i, f] of [...foreign]) if (said(i, f.X, f.M, f.N) || picks.some(p => p.kind !== 'page' && p.it !== f.X && p.it.own.has(i) && p.it.own.size < f.y.own.size)) foreign.delete(i);
   return { picks, foreign, T };
 }
+// a sentence that names another thing of the page and not the one that was asked for, in whatever part it stands: "the bakery stays shut" and the mill
+export function ofAnother(ix, doc, q) {
+  const s = subject(ix, doc, q), G = (s?.picks || []).filter(p => p.g); if (!G.length) return () => false; return i => { const bag = ix.bag(i), full = y => y.words.length > 0 && y.words.every(w => bag.has(w)); return G.some(p => !full(p.it) && p.g.items.some(y => y !== p.it && !p.it.words.some(w => y.words.includes(w)) && full(y) && !hits(y, s.T).size)); };
+}
 // a row that is named in full, in a table with a column the question names too, is no "not found", though its cells hold bare figures
 export function crossing(ix, q, doc) {
   const s = subject(ix, doc, q), { B } = ix, row = s?.picks.find(p => p.kind === 'row' && p.M.size === p.it.words.length), i = row?.it.at, h = row && ix.table.get(B[i].table); if (h === undefined) return null; const head = new Set(wordsOf(B[h].text));
