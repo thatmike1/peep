@@ -1,6 +1,7 @@
 // discussions whose markup is known: which box is a comment, who signed it, when, how it was voted, and what it answers. all of it is
 // read from the page. what a page does not say stays unsaid
 import { pageOf, plain, zones, zone } from './page.js';
+import { boardOf } from './board.js';
 
 const at = e => e ? (e.a.datetime || e.a.title || e.a['data-time'] || '').trim() : '';
 // an exact time beside words such as "3 hours ago", which say nothing on a copy that is kept
@@ -44,7 +45,7 @@ let memo = { html: '', out: null };
 // one page is asked twice, for its text and for its thread
 export function talkOf(html) { if (memo.html !== html) memo = { html, out: read(html) }; return memo.out; }
 function read(html) {
-  const S = SITES.find(s => s.might(html)); if (!S) return null; const p = pageOf(html), L = p.pick(S.box).filter(e => e.inside > e.start), set = new Set(L); if (L.length > 20000) return null;
+  const S = SITES.find(s => s.might(html)); if (!S) return boardOf(html); const p = pageOf(html), L = p.pick(S.box).filter(e => e.inside > e.start), set = new Set(L); if (L.length > 20000) return null;
   const own = (b, sel) => sel ? p.inside(b, sel).filter(e => p.around(e, set) === b) : [], up = S.up?.(p, L), seen = new Map();
   for (const e of L) { const who = S.name_?.(p, e, own) || {}, w = own(e, S.who).find(x => p.text(x)), t = own(e, S.when)[0], v = own(e, S.votes)[0], date = p.text(t) || at(t); let author = who.author ?? p.text(w);
     seen.set(e, { from: e.at, to: e.inside, e, who: author || null, by: { author: author || null, ...(who.name && who.name !== author ? { name: who.name } : {}), ...(who.role ? { role: who.role } : {}), ...(date && date.length <= 60 ? { date } : {}), ...(exact(at(t)) && exact(at(t)) !== date ? { at: exact(at(t)) } : {}), ...(v && count(v.a.title || p.text(v)) ? { votes: count(v.a.title || p.text(v)) } : {}), ...(who.by || {}) } }); }
