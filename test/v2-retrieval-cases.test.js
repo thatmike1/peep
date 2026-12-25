@@ -51,3 +51,6 @@ test('a version the page does not name is held against the one it needs, and the
 test('for free: each line that gives it to somebody, and none that only has the word', () => {
   const m = page('Mill museum', '<dl><dt>Tickets</dt><dd>Adults £8, under-16s free</dd><dt>Free entry</dt><dd>Every first Monday. Special shows still cost £4.</dd><dt>Access</dt><dd>The mill is step-free.</dd></dl>'); says(m, 'When can I get in for free?', 0, ['under-16s free', 'first Monday', '£4'], ['step-free']);
 });
+test('the one limit of age on a page is held against the asker’s own', () => {
+  const kart = page('Kart track', p('Drivers must be over 16.') + p('A race costs €18 and lasts 10 minutes.') + p('We lend helmets.')); says(kart, 'I am 14, can I drive a kart?', 3, ['over 16'], ['€18']); says(kart, 'Can I rent a boat? I am 14', 1, [], ['€18']);
+});

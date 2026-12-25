@@ -49,6 +49,7 @@ license licence licensed
 student students education educational university
 discount reduction off sale
 refund reimburse reimbursement money-back
+mile mileage kilometre kilometer distance
 invest investor invested investment funding funded backer venture
 cancel cancellation terminate
 buy purchase order

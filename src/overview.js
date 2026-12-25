@@ -37,7 +37,10 @@ export function whole(ix, room = 1700) {
   // what the page says of itself in one line, then its first lines that are prose
   const self = B.findIndex(b => b.id === undefined && !b.data && b.kind === 'p' && b.text); if (self >= 0 && B[self].text.length > 30) put(self);
   const h1 = B.findIndex(b => b.kind === 'h' && b.level === 1 && !b.edge && !b.hidden), from = h1 < 0 ? 0 : h1, prose = (a, z, n, least) => { let got = 0; for (let i = a; i < Math.min(z, B.length) && got < n && left > 200; i++) { const b = B[i]; if (!reads(b) || b.cells || b.kind === 'pre' && !b.prose || b.text.length < least || !/[.!?。:]\W*$/u.test(b.text) && b.text.length < 90) continue; const S = sentences(b.text); let t = ''; for (const s of S) { if (t && t.length + s.length > 420) break; t += (t ? ' ' : '') + s; } if (put(i, t.length < b.text.trimEnd().length ? t + ' …' : t === b.text ? undefined : t)) { got++; used.push(i); } } return got; };
-  const heads = B.map((b, i) => i).filter(i => B[i].kind === 'h' && !B[i].edge && !B[i].hidden && i !== h1 && B[i].text.length < 160), first = heads.find(i => i > from) ?? B.length; if (!prose(from, Math.max(first, from + 1), 3, 40)) prose(from, B.length, 2, 40); if (!used.length) prose(0, B.length, 2, 24);
+  const heads = B.map((b, i) => i).filter(i => B[i].kind === 'h' && !B[i].edge && !B[i].hidden && i !== h1 && B[i].text.length < 160), first = heads.find(i => i > from) ?? B.length, few = B.map((b, i) => i).filter(i => reads(B[i]) && i !== self);
+  // a page of a few lines is its own summary
+  if (few.length && few.reduce((n, i) => n + B[i].text.length, 0) < Math.min(700, room)) { for (const i of few) if (put(i)) used.push(i); return { lines: out, used, heads, h1, left }; }
+  if (!prose(from, Math.max(first, from + 1), 3, 40)) prose(from, B.length, 2, 40); if (!used.length) prose(0, B.length, 2, 24);
   return { lines: out, used, heads, h1, left };
 }
 // the parts of the page by name, the upper ones first where all of them are too many

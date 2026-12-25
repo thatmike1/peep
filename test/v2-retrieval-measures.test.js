@@ -86,3 +86,12 @@ test('a line about something else that is available does not push the search asi
   const town = ['Tickets for the tram are sold at the yellow machines at every stop.', 'Taxis are available at the north gate.', ...Array.from({ length: 40 }, (_, i) => `House number ${i + 1} was built by a merchant in the old style.`)]; const r = ask('Old town', p(...town), 'Where can I buy tickets for the tram?'); expect(r.text).toContain('yellow machines');
   expect(ask('Old town', p(...town), 'Can I buy tickets for the tram at the airport?').text).toContain('yellow machines');
 });
+test('a guide from one version to the next is the list of what changed', () => {
+  const guide = `<h2>Moving from 4 to 5</h2>${p('Set aside an hour.')}<h3>What stops working</h3>${ul('save() needs a path.', 'The old theme is gone.')}<h3>New</h3>${ul('Tabs can be pinned.')}<h2>Help</h2>${p('Write to the forum.')}`;
+  says(ask('Quill manual', guide, 'What breaks when I upgrade from 4 to 5?'), 0, 'save() needs a path', 'old theme is gone', '!pinned', '!forum', '1 more under'); says(ask('Quill manual', guide, 'What is new?'), 0, 'pinned', '!needs a path'); expect(ask('Quill manual', guide, 'What breaks when I upgrade from 3 to 4?').exit).not.toBe(0);
+});
+test('a page that tells of no changes is not told as news, and an age is no figure to look for', () => {
+  const shed = p('The shed holds 15 bicycles.', 'You can use it from dawn to dusk.', 'The roof is made of slate.');
+  says(ask('The bicycle shed', shed, 'What is new?'), 3, 'no list of what is new'); expect(ask('The bicycle shed', shed, 'I am 15, can I use it?').exit).not.toBe(0);
+  says(ask('Ferret 2.1 release notes', p('Ferret 2.1 digs faster.', 'It no longer needs a lamp.'), 'What is new?'), 0, 'digs faster');
+});
