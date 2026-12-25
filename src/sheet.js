@@ -22,6 +22,11 @@ export function wordsOf(tsv) {
 const join = L => { let out = ''; L.forEach((w, i) => { const p = L[i - 1]; if (!p) { out = w.text; return; } const gap = w.x - (p.x + p.w), power = (/\d$/.test(p.text) && /^[-−–]?\d{1,3}$/.test(w.text) || /(?:^|[\s(·*/+−-])(?:\p{L}|[kcdm]m|ft)$/u.test(p.text) && /^[-−–]?\d$/.test(w.text)) && w.h < p.h * .85 && w.y + w.h < p.y + p.h - p.h * .12 && gap < p.h * .2; out += power ? '^' + w.text : (gap < Math.min(p.h, w.h) * .08 && gap > -p.h ? '' : ' ') + w.text; }); return out; };
 export const textOf = l => l.turned ? l.words.map(w => w.text).join(' ') : join(l.words);
 
+// a hyphen at the end of a line either cuts a word or belongs to it, "authenti-cation" or "x-compress". the rest of the text knows: a word that
+// stands there whole is whole, and two halves that are words there, or a first one of a single letter, keep their hyphen, and so does an address
+export function mender(text) { let W = null; const has = w => (W ||= new Set(text().toLowerCase().replace(/\p{L}+[-‐]\s*\n\s*\p{L}+/gu, ' ').match(/\p{L}+(?:-\p{L}+)*/gu) || [])).has(w); return (a, b) => { if (/(?:https?:\/\/|www\.)\S*$/i.test(a)) return '-'; const x = (/\p{L}+$/u.exec(a)?.[0] || '').toLowerCase(), y = (/^\p{L}+/u.exec(b)?.[0] || '').toLowerCase(); return has(x + y) ? '' : has(x + '-' + y) || [...x].length < 2 || has(x) && has(y) ? '-' : ''; }; }
+let mend = () => '-';
+const glue = (a, b) => !a ? b : /\p{L}[-‐]$/u.test(a) && /^\p{L}/u.test(b) ? a.slice(0, -1) + (/^\p{Ll}/u.test(b) ? mend(a.slice(0, -1), b) : '-') + b : a + ' ' + b;
 const AMOUNT = /^[(−–-]?\p{Sc}?\d[\d.,]*%?\)?$/u;
 // pieces of a line that stand apart from each other. two amounts side by side are two, also where a narrow table leaves little room
 function pieces(line) { const out = []; for (const w of line.words) { const p = out.at(-1); if (p && w.x - p.right < Math.max(w.h, p.h) * (AMOUNT.test(p.words.at(-1).text) && AMOUNT.test(w.text) ? .42 : 1.1)) { p.words.push(w); p.right = Math.max(p.right, w.x + w.w); } else out.push({ words: [w], x: w.x, right: w.x + w.w, y: w.y, h: w.h, line }); } for (const p of out) { p.y = median(p.words.map(w => w.y)); p.h = median(p.words.map(w => w.h)); p.text = join(p.words); } return out; }
@@ -78,14 +83,14 @@ const reach_ = (cols, at, rows) => { const held = cols.map((_, i) => rows.flatMa
     if (L.length && lap(p, cols[L[0]]) >= wide * .6) return L; const k = cols.findIndex((c, i) => i && i + 1 < cols.length && c.x <= mid && mid <= cols[i + 1].right && midst(i, i + 1)); return k > 0 ? [k, k + 1] : L; }; };
 function build({ cols, at, top, rows }) {
   let lines = whole(rows, at); if (lines && !lines.some((r, i) => i && r.parts > 1 && lines.slice(0, i).reduce((a, x) => a + x.parts, 0) > top)) lines = null; if (lines) { rows = lines; top = Math.min(top, 1); } rows = rows.map(r => ({ ...r, P: r.P.flatMap(p => cut(p, cols, at)) }));
-  const reach = reach_(cols, at, rows.slice(top)), n = cols.length, out = rows.map((r, k) => { const c = Array(n).fill(''), own = Array(n).fill(false); for (const p of r.P) { let L = k < top ? over_(cols, at)(p) : reach(p); if (!L.length) { const mid = (p.x + p.right) / 2; L = [cols.reduce((a, x, i) => Math.abs((x.x + x.right) / 2 - mid) < Math.abs((cols[a].x + cols[a].right) / 2 - mid) ? i : a, 0)]; } L.forEach((i, j) => { if (j && !c[i]) { c[i] = MARK.same; } else if (!j || c[i] !== MARK.same) c[i] = c[i] && c[i] !== MARK.same ? c[i] + ' ' + p.text : p.text; own[i] = true; }); } return { c, r, k }; });
+  const reach = reach_(cols, at, rows.slice(top)), n = cols.length, out = rows.map((r, k) => { const c = Array(n).fill(''), own = Array(n).fill(false); for (const p of r.P) { let L = k < top ? over_(cols, at)(p) : reach(p); if (!L.length) { const mid = (p.x + p.right) / 2; L = [cols.reduce((a, x, i) => Math.abs((x.x + x.right) / 2 - mid) < Math.abs((cols[a].x + cols[a].right) / 2 - mid) ? i : a, 0)]; } L.forEach((i, j) => { if (j && !c[i]) { c[i] = MARK.same; } else if (!j || c[i] !== MARK.same) c[i] = c[i] && c[i] !== MARK.same ? glue(c[i], p.text) : p.text; own[i] = true; }); } return { c, r, k }; });
   // the head goes as far as nothing below the first column is a figure
   let h = out.findIndex(x => x.c.slice(1).some(t => FIGURE.test(t)) && x.c.slice(1).filter(t => t && t !== MARK.same).filter(t => FIGURE.test(t) && !/^(?:19|20)\d\d$/.test(t)).length >= Math.max(1, x.c.slice(1).filter(t => t && t !== MARK.same).length / 2)); const names = !!out[0].c.every(Boolean) && !out[0].c.some(t => /\d{2}/.test(t)); if (lines) h = h === 0 ? 0 : names ? 1 : 0; else if (h < 0) h = Math.max(top, 1); else if (h > 4) h = names ? 1 : 0;
   const flat = c => c.map((t, i) => { let k = i; while (c[k] === MARK.same) k--; return c[k]; }), heads = out.slice(0, h), body = out.slice(h), res = [];
   // a head of several lines is one head: what stands over a column, from the top down
   if (heads.length) { const L = heads.map(x => flat(x.c)); res.push({ head: true, c: cols.map((_, i) => L.map(c => c[i]).filter((t, k, a) => t && t !== a[k - 1]).join(' ')) }); }
   for (const x of body) { const p = res.at(-1), empty = !x.c[0] && x.c.some(Boolean); // a cell that goes on in the next line, closer to it than one row is to another
-    if (empty && p && !p.head && x.r.y - p.end < x.r.h * .35 && !x.c.some(t => FIGURE.test(t)) && x.c.every((t, i) => !t || t !== MARK.same && p.c[i] && p.c[i] !== MARK.same)) { x.c.forEach((t, i) => { if (t) p.c[i] += ' ' + t; }); p.end = x.r.end; continue; } res.push({ c: x.c, end: x.r.end }); }
+    if (empty && p && !p.head && x.r.y - p.end < x.r.h * .35 && !x.c.some(t => FIGURE.test(t)) && x.c.every((t, i) => !t || t !== MARK.same && p.c[i] && p.c[i] !== MARK.same)) { x.c.forEach((t, i) => { if (t) p.c[i] = glue(p.c[i], t); }); p.end = x.r.end; continue; } res.push({ c: x.c, end: x.r.end }); }
   // a second line of a head, over some of the columns only
   while (res.length > 3 && res[0].head && !res[1].c[0] && res[1].c.every(t => !t || t !== MARK.same && !/\d/.test(t) && t.split(' ').length < 3)) { res[1].c.forEach((t, i) => { if (t) res[0].c[i] += ' ' + t; }); res.splice(1, 1); }
   // sentences cut up line by line are no rows. then the plain text, cell after cell, is the better reading
@@ -101,6 +106,32 @@ function tablesOf(page) {
       const over = rows[rows.indexOf(L[from]) - 1], q = over?.P[0]; if (over?.P.length === 1 && !/\d|[.:;,]$/.test(q.text) && L[from].y - over.end < over.h * .8 && q.x > t.cols[0].right && over_(t.cols, t.at)(q).length > 1) { t.rows = [over, ...t.rows]; t.top++; } const built = build(t); if (built) out.push({ ...t, built }); return; } } };
   rows.forEach((r, i) => { const p = rows[i - 1]; if (run.length && r.y - p.end > Math.max(r.h, p.h) * 1.9) end(); if (r.P.length > 1) { run.push(r); single = 0; } else if (run.length) { if (++single > 2) end(); else run.push(r); } }); end(); return out;
 }
+const CAPTION = /^(?:table|tab|tabulka|tabelle|tableau|tabla|tabela|tabel|exhibit)\.?\s+\S{0,4}\d/i;
+// a table whose cells are paragraphs. its lines do not stand at one height, but each cell comes as a block of its own, and the blocks of a row
+// lie beside each other. it needs a head of short names, a cell for nearly every place, and cells that do have several lines or a caption
+function wrapped(page, taken) {
+  const M = new Map(); for (const l of page.lines) { if (l.right <= l.x) continue; const b = M.get(l.block); if (b) b.L.push(l); else M.set(l.block, { L: [l] }); } const all = [...M.values()].filter(b => !b.L.some(l => l.edge || l.turned || taken.has(l))), bands = [], out = [];
+  for (const b of all) { b.x = Math.min(...b.L.map(l => l.x)); b.right = Math.max(...b.L.map(l => l.right)); b.h = median(b.L.map(l => l.h)); b.y = Math.min(...b.L.map(l => l.y)); b.end = Math.max(...b.L.map(l => l.y + l.h)); b.text = b.L.map(textOf).reduce(glue, ''); }
+  for (const b of all.sort((a, z) => a.y - z.y)) { const p = bands.at(-1), top = b.y + b.h * .15, low = b.end - b.h * .15; if (p && top < p.low) { p.B.push(b); p.low = Math.max(p.low, low); } else bands.push({ B: [b], top, low }); }
+  // a short name set in the middle of its two rows lies beside neither of them
+  for (let i = bands.length - 2; i > 0; i--) { const [up, own, down] = bands.slice(i - 1, i + 2), b = own.B[0]; if (own.B.length === 1 && up.B.length > 1 && down.B.length > 1 && [...up.B, ...down.B].every(x => x.x > b.right) && down.top - up.low < b.h * 4) { up.B.unshift(b); down.B.unshift(b); bands.splice(i, 1); } }
+  let run = []; const end = i => { const R = run; run = []; for (let from = 0; from + 1 < R.length; from++) { const at = bands.indexOf(R[from]), over = bands[at - 1], under = bands[i], told = [over, under].some(x => x?.B.length === 1 && CAPTION.test(x.B[0].text)), t = blocked(R.slice(from), told); if (t) { out.push(t); return; } } };
+  bands.forEach((b, i) => { const p = run.at(-1); if (p && (b.B.length < 2 || b.top - p.low > b.B[0].h * 3)) end(i); if (b.B.length > 1) run.push(b); }); end(bands.length); return out;
+}
+function blocked(bands, told) {
+  const cols = []; for (const b of bands.flatMap(x => x.B).sort((a, z) => a.x - z.x)) { const c = cols.at(-1); if (c && b.x < c.right + 4) c.right = Math.max(c.right, b.right); else cols.push({ x: b.x, right: b.right }); } const n = cols.length; if (n < (told ? 2 : 3) || n > 12) return null; const colOf = b => cols.findIndex(c => b.x >= c.x - .1 && b.right <= c.right + .1), rows = [];
+  for (const { B } of bands) { const by = cols.map((_, i) => B.filter(b => colOf(b) === i)), most = Math.max(...by.map(L => L.length)), many = by.filter(L => L.length === most).length;
+    // one cell of two paragraphs beside cells that go along both of them is one row. a name beside two rows of the others belongs to both
+    if (most === 1 || many === 1 && by.filter(L => L.length === 1).length >= n - 1) { rows.push(by.map(L => L)); continue; } if (many < n / 2 || by.some(L => L.length > 1 && L.length < most)) return null;
+    const lead = by.filter(L => L.length === most), spans = Array.from({ length: most }, (_, k) => [Math.min(...lead.map(L => L[k].y)), Math.max(...lead.map(L => L[k].end))]); if (spans.some((s, k) => k && s[0] < spans[k - 1][1] - 3)) return null;
+    for (let k = 0; k < most; k++) rows.push(by.map(L => L.length === most ? [L[k]] : L.filter(b => { const lap = s => Math.min(b.end, s[1]) - Math.max(b.y, s[0]), own = spans.map(lap), best = Math.max(...own); return own[k] === best || own[k] > (b.end - b.y) * .2; }))); }
+  if (rows.length < 3) return null; const [head, ...body] = rows, cells = body.flatMap(r => r), full = cells.filter(c => c.length), name = c => c.length === 1 && c[0].L.length < 4 && c[0].text.length < 60 && /\p{L}/u.test(c[0].text) && !/[.;,]$/.test(c[0].text);
+  if (head.filter(c => c.length).length < Math.max(2, n - 1) || head.slice(1).some(c => !name(c)) || head[0].length && !name(head[0])) return null; if (full.length < cells.length * .75 || median(full.map(c => c.reduce((m, b) => m + b.text.length, 0))) > 320) return null;
+  if (!told && full.filter(c => c.some(b => b.L.length > 1)).length < full.length * .3) return null; if (new Set(full.map(c => c.map(b => b.text).join(' '))).size < full.length * .3) return null;
+  // in each column the cells begin, end or are centred on one line
+  if (cols.some((_, i) => { const L = body.flatMap(r => r[i]); return L.length > 2 && Math.max(lined(L.map(b => b.x), 3), lined(L.map(b => b.right), 3), lined(L.map(b => (b.x + b.right) / 2), 4)) < .6; })) return null;
+  const say = r => r.map(c => c.map(b => b.text).reduce(glue, '')); return { lines: [...new Set(rows.flat(2))].flatMap(b => b.L), built: [{ head: true, c: say(head) }, ...body.map(r => ({ c: say(r) }))] };
+}
 // what comes back at the same place on page after page: the title of the work, a date, the number of the page
 function repeated(pages) {
   if (pages.length < 3) return; const seen = new Map(); pages.forEach((p, n) => { for (const l of p.lines) { const y = l.y / p.high; if (y > .11 && y < .89 && l.right - l.x > l.h * 1.5 || y > .11 && y < .89 && l.x > p.wide * .08 && l.right < p.wide * .92) continue; const t = textOf(l), key = `${Math.round(y * 60)}|${t.replace(/\d+|\b[ivxl]+\b/g, '#')}`; if (t.length > 160) continue; let x = seen.get(key); if (!x) seen.set(key, x = { on: new Set(), L: [] }); x.on.add(n); x.L.push(l); } });
@@ -108,11 +139,11 @@ function repeated(pages) {
 }
 // the whole text again, with marks where the place says more than the words do. nothing at all where the two readings do not agree
 export function sheets(tsv) {
-  const pages = wordsOf(tsv); if (!pages.length) return null; repeated(pages);
+  const pages = wordsOf(tsv); if (!pages.length) return null; repeated(pages); mend = mender(() => pages.flatMap(p => p.lines.map(textOf)).join('\n'));
   const sizes = new Map(); for (const p of pages) for (const l of p.lines) if (!l.edge) { const h = Math.round(l.h * 2) / 2; sizes.set(h, (sizes.get(h) || 0) + l.words.length); } const usual = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] || 0, large = l => !l.edge && !l.turned && l.h >= usual * 1.12, all = pages.reduce((n, p) => n + p.lines.length, 0), big = pages.reduce((n, p) => n + p.lines.filter(large).length, 0);
   // the sizes that headings come in, those that hardly differ taken as one
   const ranks = []; for (const h of [...new Set(pages.flatMap(p => p.lines.filter(large).map(l => l.h)))].sort((a, b) => b - a)) if (!ranks.length || h < ranks.at(-1) * .93) ranks.push(h); const rank = h => Math.min(4, 1 + Math.max(0, ranks.findLastIndex(r => h <= r * 1.001)));
-  let tables = 0; const out = pages.map(p => { const T = tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
+  let tables = 0; const out = pages.map(p => { const T = tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
     for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); tables++; L.push(t.built.map(r => (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `)).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
       const how = large(l) && big < all * .3 ? 'title' : l.turned || l.h < usual * .94 ? 'plain' : ''; if (part && l.block === block && how === part.how) { part.L.push(l); continue; } close(); block = l.block; part = { how, L: [l], h: l.h }; } close();
     // a table of contents is made of headings that head nothing there
