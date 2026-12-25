@@ -1,0 +1,52 @@
+// what a page says in units and stock phrases, what is in a dish, and what changed between two versions
+import { test, expect } from 'bun:test';
+import { fromHtml } from '../src/page.js';
+import { answer } from '../src/reply.js';
+const ask = (title, body, q) => { const d = fromHtml(`<title>${title}</title><main><h1>${title}</h1>${body}</main>`, { url: 'https://example.org/' }); d.blocks.forEach((b, i) => b.id = i); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 1000; return answer(d, q); };
+const p = (...t) => t.map(x => `<p>${x}</p>`).join(''), ul = (...t) => `<ul>${t.map(x => `<li>${x}</li>`).join('')}</ul>`, dl = o => `<dl>${Object.entries(o).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const says = (r, exit, ...t) => { expect([r.exit, r.text]).toEqual([exit, r.text]); for (const x of t) x[0] === '!' ? expect(r.text).not.toContain(x.slice(1)) : expect(r.text).toContain(x); };
+
+test('a property is known by its unit, whatever the page calls it', () => {
+  const fan = dl({ 'Air flow': '410 m³/h', 'Acoustic output': '31 dB(A)', 'Rated input': '38 W', Finish: 'white' }) + p('It stands on three feet and folds flat for the winter.');
+  says(ask('Zephyr fan', fan, 'How loud is it?'), 0, '31 dB(A)', '!38 W'); says(ask('Zephyr fan', fan, 'What is the noise level of the Zephyr?'), 0, '31 dB(A)'); says(ask('Zephyr fan', fan, 'What is the power consumption?'), 0, '38 W', '!31 dB');
+  says(ask('Zephyr fan', fan, 'Which is the quietest?'), 3, '31 dB(A)', 'compared');
+  // nothing there is as good as nothing
+  expect(ask('Zephyr fan', fan, 'What is the battery life?').exit).toBe(1); says(ask('Mill fan', p('It draws 40 W.', 'It has three speeds.'), 'How noisy is it?'), 1, '!40 W');
+});
+test('litres a day are no tank, and a mark at a figure is followed', () => {
+  says(ask('Damp box', ul('Takes 9 litres a day', 'Water container: 1.8 l', '19 dB at night†') + p('† With the lid shut. 35 dB with it open.'), 'What is the tank size?'), 0, '1.8 l', '!9 litres');
+  says(ask('Damp box', ul('Takes 9 litres a day', 'Water container: 1.8 l', '19 dB at night†') + p('† With the lid shut. 35 dB with it open.'), 'Compare noise and tank size'), 0, '19 dB', '35 dB', '1.8 l');
+  expect(ask('Damp box', ul('Takes 9 litres a day', 'Two wheels'), 'What is the tank size?').exit).not.toBe(0);
+});
+test('whether there is any left is said in its own words', () => {
+  const show = p('Doors open at 18:30.', 'Stalls tickets are £20. The gallery is fully booked. Standing places go on sale at the door.', 'Dogs are welcome in the foyer.');
+  says(ask('Winter play', show, 'Can I still get gallery tickets?'), 0, 'fully booked'); says(ask('Winter play', show, 'Are there any gallery seats left?'), 0, 'fully booked');
+  // the gallery is not the stalls
+  expect(ask('Winter play', show, 'Can I still book the terrace?').exit).toBe(1);
+  says(ask('Oak stool', p('€89') + p('Out of stock. Back in March.') + p('Made in Ghent from one plank.'), 'Is it in stock?'), 0, 'Out of stock');
+});
+test('a kind of food is found by what belongs to it', () => {
+  const loaf = `<h2>Ingredients</h2>${ul('300 g spelt flour', '60 g walnuts', '200 ml oat milk', '1 tsp salt')}<h2>Method</h2>${p('Mix, wait and bake for 40 minutes.')}`;
+  says(ask('Walnut-free? No: Seed loaf', loaf, 'Does it contain nuts?'), 0, 'walnuts', '!oat milk'); says(ask('Seed loaf', loaf, 'Is it gluten-free?'), 3, 'spelt flour');
+  // oat milk is no milk
+  expect(ask('Seed loaf', loaf, 'Does it contain dairy?').exit).toBe(1); expect(ask('Seed loaf', loaf, 'Does it contain eggs?').exit).toBe(1);
+  // and a page that lists no ingredients is not searched for them
+  expect(ask('Almond Street', p('Take tram 4 to Almond Street.', 'The gate is on the left.'), 'Does it contain nuts?').exit).toBe(1);
+});
+const log = `<h2>5.2.0 (2027-03-01)</h2>${ul('Exports run in the background.', 'The old key file is no longer read.')}<h2>5.1.0 (2027-01-10)</h2>${ul('New dark theme.')}<h2>5.0.0 (2026-10-02)</h2>${ul('Breaking: ids are strings.', 'Search is faster.')}<h2>4.9.0 (2026-06-20)</h2>${ul('Removed the ftp upload.')}`;
+test('what lies between two versions is told version by version', () => {
+  says(ask('Changes in Tern', log, 'What breaks when I go from 4.9 to 5.2?'), 0, 'ids are strings', 'no longer read', '!ftp upload', '!dark theme', '3 more changes'); says(ask('Changes in Tern', log, 'What changed since 5.0?'), 0, 'dark theme', 'background', '!ids are strings');
+  says(ask('Changes in Tern', log, 'Did search change between 4.9 and 5.2?'), 0, 'Search is faster', '!dark theme');
+  // a version that is not on the list, at either end
+  says(ask('Changes in Tern', log, 'breaking changes from 4.9 to 6.0'), 3, 'ids are strings', '6.0 is not on the list'); says(ask('Changes in Tern', log, 'What breaks when upgrading from 2.0 to 5.2?'), 3, 'ftp upload', 'goes back to 4.9.0 only');
+  says(ask('Changes in Tern', log, 'What is new in 5.1?'), 0, 'dark theme', '!background');
+});
+test('hours and years are no versions', () => { expect(ask('Changes in Tern', log + p('The office is open from 9 to 17.'), 'What changed in the office hours from 9 to 17?').text).not.toContain('ids are strings'); });
+test('a price typed in two words is asked for like one in a sentence', () => {
+  const pool = `<h2>Lockers</h2>${p('A locker is free up to two hours. After that it costs €3 a day.')}<h2>Towels</h2>${p('A towel costs €4.')}<h2>Older news</h2>${p('In 2023 the locker price was €2.')}`;
+  says(ask('City pool', pool, 'locker price'), 0, '€3 a day'); says(ask('City pool', pool, 'cost of a towel'), 0, '€4', '!€3 a day'); expect(ask('City pool', pool, 'sauna price').exit).toBe(1);
+});
+test('how a question is put is not looked for on the page', () => {
+  const inn = `<h2>Dogs</h2>${p('Dogs are not allowed in the breakfast room. They may sleep in the hut.')}<h2>Bikes</h2>${p('There is a shed for 12 bicycles.')}`;
+  says(ask('Lake inn', inn, 'Can my dog come into the breakfast room?'), 0, 'not allowed'); expect(ask('Lake inn', inn, 'Can my horse come into the breakfast room?').exit).not.toBe(0);
+});

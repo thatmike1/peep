@@ -9,14 +9,15 @@ import { wants, whole, parts as partsOf, menu } from './overview.js';
 import { arrange, pictures, dataBlocks, stated } from './layers.js';
 import { sentences, together, closed, rivals, KINDS } from './lex.js';
 import { narrows } from './concepts.js';
-import { ordered } from './order.js';
+import { between, ordered } from './order.js';
 import { inCase, besides, onDay, onDate, sinceVersion, forFree } from './cases.js';
 import { offered, priceless, PRICE } from './offers.js';
 import { elsewhere, strangers } from './namesake.js';
-import { clauses, traits, usage, ideas, code, suits, leadsOn, linkTo } from './facets.js';
+import { clauses, traits, usage, spelled, ideas, code, suits, leadsOn, linkTo } from './facets.js';
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
+import { eaten, measured, stillThere } from './measures.js';
 import { whys } from './why.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
@@ -170,7 +171,7 @@ function made(ix, text, r) {
 }
 // where the page answers by its form: the line of a scale that the asker's own figure falls on, or the prices of all it sells side by side
 const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|tarifs?|precios)(?: (?:and|&) \p{L}+)?\W*$/iu;
-function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
+function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = between(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || !known && (measured(ix, text) || stillThere(ix, text) || eaten(ix, text)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
 // lines around a passage, inside its section, for the one who asked to read on
 function widen(B, g) { let left = 3400; for (const r of g.used.slice(0, 3)) { let a = r.i, z = r.i; for (let go = true; go && left > 0;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].kind !== 'h' && B[j].under === B[r.i].under && together(B[j], B[r.i]) && B[j].text.length < left) { left -= B[j].text.length; g.lines.set(j, line(B[j])); if (j > z) z = j; else a = j; go = true; } } } }
 // an answer in so many characters and no more: whole lines, the statement first, then what belongs to it. what had to go is said
@@ -235,7 +236,7 @@ function reply(doc, question, o = {}, heard = null) {
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
   let first = null; const several = apart(doc, question, () => first ||= (heard || (x => careful(doc, question, x)))({})); if (several) return told(compose(doc, question, { ...o, cut: several.map(c => c.what ? c : { ...c, second: opinionOf(checked(doc, [c.text], x => careful(doc, c.text, x))({}), 0, 1) }) }));
   if (texts.length > 1 && formed(doc, question)?.plans) return told(compose(doc, question, { ...o, cut: [{ text: question }] }));
-  const { max, ...rest } = o, ask = checked(doc, texts, heard || (x => careful(doc, question, x))), slow = ask(rest), said = () => max ? ask(o) : slow, deep = slow.exit === 0 && !slow.units.some(u => u.passages.some(p => p.lines.some(l => l.role === 'answer' && l.id !== undefined))); 
+  const { max, ...rest } = o, ask = checked(doc, texts, heard || (x => careful(doc, question, x))), slow = ask(rest), said = () => max ? ask(o) : slow, deep = slow.exit === 0 && !slow.units.some(u => u.passages.some(p => p.lines.some(l => l.role === 'answer' && l.id !== undefined)));
   const set = texts.some(t => formed(doc, t, slow.exit === 0));
   // "low tide" beside "high tide": what is said of the other one leaves an answer that has its own
   if (!set && slow.exit === 0 && texts.length === 1) { const heard1 = opinionOf(slow, 0, 1), p = trusted(doc, texts[0], heard1, true); if (p) { const shown = [...p.g.lines.keys()], out = strangers(p.g.ix, texts[0], shown), more = besides(p.g.ix, texts[0], shown); if (out.length || more.length || lift(p)) return told(compose(doc, question, { ...o, cut: [{ text: texts[0], second: heard1, without: out, and: more }] })); } }
@@ -249,7 +250,7 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
   const parts = (cut || split(question).map(text => ({ text }))).map((c, k, L) => { const { text } = c; if (c.what) return aspect(doc, c); const second = c.second || slow && opinionOf(slow, k, L.length); if (cut) { const p = formed(doc, text, second?.[0] === 0) || trusted(doc, text, second, c.without || c.and); if (p) { for (const j of c.without || []) p.g.lines.delete(j); for (const j of c.and || []) p.g.lines.set(j, line(p.g.ix.B[j])); p.g.used = p.g.used.filter(r => p.g.lines.has(r.i)); return { ...p, label: c.label }; } } const what = wants(text, doc), row = inOrder(doc, text); if (row?.g) return row; const form = formed(doc, text, second?.[0] === 0); if (form) return form; if (what && what !== 'name') return tour(doc, text, what); const g = find(doc, text, { second, ...(more ? { sizes: MORE } : BROAD.test(text) ? { sizes: SIZES.slice(1) } : {}) }); if (what && g.p < SURE) { const t = tour(doc, text, what); if (t.state === 'full') { for (const r of g.used.slice(0, 1)) if (!t.g.lines.has(r.i)) { t.g.used.push(r); for (const [i, l] of r.lines) if (!t.g.lines.has(i)) t.g.lines.set(i, l); } return t; } } return { text, label: c.label, g: pinned(g, second) || g, second, open: row?.open }; }), limit = all || max ? Infinity : more ? 14000 : cap || 3400; let used = 0;
   // two questions in one: what the second one is about was often named in the first
   if (parts.length > 1 && !cut) for (const p of parts.slice(1)) { if (p.state) continue; const whole = find(doc, `${parts[0].text} ${p.text}`, {}); if (whole.p > p.g.p) { p.g = whole; } }
-  for (const p of parts) { if (!p.state) { Object.assign(p, weigh(doc, p.g, p.text, p.second)); if (p.state === 'full' && !p.g.pinned && !BROAD.test(p.text)) neighbours(p.g); if (p.state === 'full' && !p.g.pinned) for (const j of besides(p.g.ix, p.text, [...p.g.lines.keys()])) p.g.lines.set(j, line(p.g.ix.B[j])); if (p.state === 'full') speakers(p.g, p.text); if (p.second?.[0] === 3 && p.state === 'partial') { // what only its own lines lacked is not said of the lines of the search
+  for (const p of parts) { if (!p.state) { Object.assign(p, weigh(doc, p.g, p.text, p.second)); if (p.state === 'none' && p.second?.[0] === 0) { const f = formed(doc, p.text, false); if (f && f.state !== 'none') { Object.assign(p, f); continue; } } if (p.state === 'full' && !p.g.pinned && !BROAD.test(p.text)) neighbours(p.g); if (p.state === 'full' && !p.g.pinned) for (const j of besides(p.g.ix, p.text, [...p.g.lines.keys()])) p.g.lines.set(j, line(p.g.ix.B[j])); if (p.state === 'full') speakers(p.g, p.text); if (p.second?.[0] === 3 && p.state === 'partial') { // what only its own lines lacked is not said of the lines of the search
     const text = [...p.g.lines].filter(([j]) => p.g.ix.B[j].kind !== 'h').map(([, t]) => t).join('\n'), fine = !lacks(p.text, text, [...p.g.lines.keys()].some(j => p.g.ix.B[j].by)); p.doubts = [...new Set([...p.doubts, ...p.second[3]])].filter(w => !fine || !LACKING.test(w) || WHERE.test(p.text)); if (!p.doubts.length) p.doubts = ['it is close to the question and may not settle it']; } } if (p.open && !p.g.pinned && p.state !== 'none') { p.state = 'partial'; p.doubts = [...p.doubts, `the page lists several, and which one is meant was not settled${p.open.length ? `: none is said to be “${p.open.join(' ')}”` : ''}`]; p.g.same = false; p.g.f = { ...p.g.f, oldSame: 0 }; } if (more && p.state !== 'none') widen(p.g.ix.B, p.g); }
   if (max) fit(parts, max);
   // one long list or one endless sentence is cut like the rest
@@ -274,7 +275,7 @@ export function answer(doc, question, o) {
 }
 function settled(doc, question, { scope, lost, ...o } = {}) {
   // the careful reader puts what the page says of itself in one line at its top. here that is done before any line is counted by its place
-  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true }); question = usage(question) || asWritten(doc, question);
+  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true }); question = usage(question) || spelled(question) || question; question = asWritten(doc, question);
   if (!scope) doc = own(doc, question);
   if (lost) return unsure(reply(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
   if (!scope) return reply(doc, question, o);

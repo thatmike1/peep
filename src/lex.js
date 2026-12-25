@@ -49,6 +49,7 @@ license licence licensed
 student students education educational university
 discount reduction off sale
 refund reimburse reimbursement money-back
+invest investor invested investment funding funded backer venture
 cancel cancellation terminate
 buy purchase order
 ship shipping delivery deliver postage arrive
