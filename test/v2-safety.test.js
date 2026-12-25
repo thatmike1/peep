@@ -80,6 +80,10 @@ describe('on every way in', () => {
     const all = () => readdirSync(h, { recursive: true }).map(f => [String(f), statSync(`${h}/${f}`).mtimeMs]).sort(), before = all(), k = await mcp(h, [['check', {}]]); expect([k.asked, k.results[0].structuredContent.status, all()]).toEqual([[], 'ok', before]);
   });
   test('a redirect to one is told, without what stood in it', async () => { const r = await cli(home(), A + '/lead', '--text'); expect([r.exit, r.asked]).toEqual([2, ['GET /lead']]); quiet(r.out); const m = await mcp(home(), [['read_page', { url: A + '/lead', question: ASK }]]); expect(m.asked).toEqual(['GET /lead']); quiet(JSON.stringify(m.results)); });
+  test('the search in a list of addresses opens none of them, and is not led to one', async () => {
+    const run = async (...a) => { const from = log.length, c = start([ROOT + '/search.js', ...a], home()); c.stdin.end(); return { ...await end(c), asked: log.slice(from) }; }, r = await run('--in', A + '/lead', 'berth'); expect([r.exit, r.asked]).toEqual([2, ['GET /lead']]); expect(r.out).toContain('may change something'); quiet(r.out);
+    const d = await run('--in', A + DEEDS[1], 'berth'); expect([d.exit, d.asked]).toEqual([2, []]); const l = await run('--in', A + '/links', 'berth zebra617'); expect(l.asked).toEqual(['GET /links']);
+  });
   test('a login goes along to no address that acts', async () => {
     const from = log.length, code = `import { plain } from ${JSON.stringify(ROOT + '/src/get.js')}; const out = []; for (const p of ['/account/delete', '/logout', '/lead', '/mine']) out.push(await plain(${JSON.stringify(A)} + p, { cookie: () => 'sid=5' })); console.log(JSON.stringify(out.map(x => x.declined || x.error || x.body))); process.exit(0)`, c = start(['-e', code], home()); c.stdin.end(); const out = JSON.parse((await end(c)).out);
     expect(out.slice(0, 2)).toEqual(['action', 'action']); expect(out[2]).toContain('may change something'); expect(out[3]).toContain('Signed in.'); expect(log.slice(from)).toEqual(['GET /lead', 'GET /mine']);
