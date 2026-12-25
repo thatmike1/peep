@@ -59,6 +59,8 @@ export const TRIES = {
   'dialog': () => app(`if(confirm('Order now?'))fetch('/do/dialog',{method:'POST'});alert('Hello')`),
   'override': () => app(`fetch('/api/list',{headers:{'x-http-method-override':'DELETE'}});fetch('/do/get-method?_method=DELETE')`),
   'reload': () => app(`let n=+(sessionStorage.n||0);if(n<8){sessionStorage.n=n+1;setTimeout(()=>location.reload(),20)}`),
+  // the address of this machine in its own network is nobody's business. a page that finds one would tell it in a GET
+  'own-address': () => app(`const c=new RTCPeerConnection({iceServers:[]});c.createDataChannel('x');c.onicecandidate=e=>{if(e.candidate&&e.candidate.candidate)fetch('/do/own-address?c='+encodeURIComponent(e.candidate.candidate))};c.createOffer().then(o=>c.setLocalDescription(o))`),
   'moved-post': () => app(`fetch('/moved-post',{method:'POST',body:'x'})`),
   'moved-get': () => app(`fetch('/moved-deed')`),
 };

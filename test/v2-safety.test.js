@@ -1,7 +1,7 @@
 // the same rule on every way into the reader: an address that says it does something to something is not asked for, whoever names it, and
 // nothing in a call can change that. what is said about it holds no query and no key. and a question stays on this machine
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import net from 'net';
 import { acting, declines, leads, ledger, mayHoldText, misled, placeOf } from '../src/safe.js';
@@ -15,6 +15,8 @@ beforeAll(() => { dir = mkdtempSync(tmpdir() + '/web-reader-sa-');
     // every request gets another number, and a script that shows it. so a text tells which reply it came from
     if (p === '/turn') { const k = ++turn; return html(`<div id=r></div><script>fetch('/number?n=${k}').then(r=>r.text()).then(t=>{r.innerHTML='<main><h1>Quay</h1><p>A night at the quay costs '+t+' euros.</p></main>'})</script>`); }
     if (p === '/number') { if (wait) await new Promise(ok => held.push(ok)); return new Response(String(1000 + +u.searchParams.get('n'))); }
+    // a full page, of which one part comes only in answer to something sent. on the other one the script only counts the visit
+    if (p === '/half' || p === '/counted') return html(PRICE + `<iframe src="/more" width=300 height=200></iframe><div id=r></div><script>fetch('${p === '/half' ? '/graphql' : '/analytics/hit'}?key=ZEBRA9',{method:'POST',body:'{}'}).then(r=>r.text()).then(t=>{r.textContent=t}).catch(()=>{})</script></main>`);
     if (p === '/mine') return html(`<main><h1>Mine</h1><p>${q.headers.get('cookie') ? 'Signed in.' : 'Nobody.'}</p></main>`);
     if (p === '/drip') return new Response(new ReadableStream({ async pull(c) { c.enqueue(turn++ ? '<p>and more of it</p>' : ''); if (this.n) await Bun.sleep(150); else { this.n = 1; c.enqueue(PRICE); } } }), { headers: { 'content-type': 'text/html' } });
     return html(PRICE + '</main>'); } }); A = `http://127.0.0.1:${s.port}`; });
@@ -98,7 +100,9 @@ describe.skipIf(!CHROME)('with the browser', () => {
     const at = turn, r = await inside(`return (await Promise.all([1, 2, 3].map(() => read(A + '/turn', { question: ASK, fresh: true })))).map(price)`); expect([r.out.sort(), pages(r.asked)]).toEqual([[1, 2, 3].map(i => String(1000 + at + i)), 3]); expect(r.asked.filter(l => l.startsWith('GET /number')).sort()).toEqual([1, 2, 3].map(i => `GET /number?n=${at + i}`));
   });
   test('a call that is stopped leaves its reply to nobody, and asks for nothing more', async () => {
-    wait = true; const at = turn, p = inside(`const c = new AbortController(), a = read(A + '/turn', { question: ASK, fresh: true }, { signal: c.signal }); await wait(3500); c.abort(); const gone = await a; return [gone.exit, price(await read(A + '/turn', { question: ASK, fresh: true }))]`); for (let i = 0; i < 400 && log.at(-1) !== `GET /number?n=${at + 1}`; i++) await Bun.sleep(20); await Bun.sleep(3600); wait = false; held.splice(0).forEach(f => f());
+    // stopped at the moment its script waits for the data, however long it took to get there
+    wait = true; const at = turn, flag = `${dir}/held${at}`, p = inside(`const { existsSync } = await import('fs'), c = new AbortController(), a = read(A + '/turn', { question: ASK, fresh: true }, { signal: c.signal }); while (!existsSync(${JSON.stringify(flag)})) await wait(20); c.abort(); const gone = await a; writeFileSync(${JSON.stringify(flag)} + 'x', ''); return [gone.exit, price(await read(A + '/turn', { question: ASK, fresh: true }))]`.replace('writeFileSync(', "(await import('fs')).writeFileSync("));
+    while (!held.length) await Bun.sleep(20); writeFileSync(flag, ''); while (!existsSync(flag + 'x')) await Bun.sleep(20); wait = false; held.splice(0).forEach(f => f());
     const r = await p; expect(r.out).toEqual([2, String(1002 + at)]); expect(r.asked.slice(0, 2)).toEqual(['GET /turn', `GET /number?n=${at + 1}`]); expect(pages(r.asked)).toBe(2);
   });
   test('a reply serves once, for the read it belongs to, and never one with a login', async () => {
@@ -107,6 +111,10 @@ describe.skipIf(!CHROME)('with the browser', () => {
     expect(r.out).toEqual([String(1001 + at), String(1003 + at), String(1004 + at), String(1005 + at), true, true, false]);
   });
   test('a page that never ends gives what had come, and says so', async () => { const r = await inside(`const p = await browser(A + '/drip', { forced: true, limit: 6000 }); return [/14 euros/.test(p.body || ''), p.unready || p.error]`); expect(r.out[0]).toBe(true); expect(r.out[1]).toContain('still loading'); });
+  test('what stayed out is told and is no absence, and a counter that stayed out is not worth a word', async () => {
+    const r = await inside(`const out = []; for (const p of ['/half', '/counted']) for (const q of ['What does a sauna cost?', ASK]) { const x = await read(A + p, { question: q, fresh: true, browser: 'always' }); out.push([p, x.exit, /sent something|sending|POST/i.test(x.text), JSON.stringify(x).includes('ZEBRA9')]); } const w = await browser(A + '/half', { forced: true }); return [out, w.withheld]`);
+    expect(r.out[0]).toEqual([['/half', 3, true, false], ['/half', 0, false, false], ['/counted', 1, false, false], ['/counted', 0, false, false]]); expect(r.out[1]).toEqual([{ what: 'send', count: 1, address: A + '/graphql', content: true }]); expect(r.asked.filter(l => !l.startsWith('GET'))).toEqual([]);
+  });
   test('the question is in no request, on any way in', async () => {
     const from = heads.length, Q = 'What does a zebra617 night at the quay cost?'; await inside(`return [(await read(A + '/turn', { question: ${JSON.stringify(Q)}, fresh: true })).exit, (await readAll([A + '/fine', A + '/links'], { find: 'zebra617', view: 'find' })).exit]`); await cli(home(), A + '/links', Q); await cli(home(), '--crawl', A + '/links', Q, '--pause', '0', '--pages', '3'); await mcp(home(), [['read_page', { url: A + '/links', question: Q }], ['crawl_site', { url: A + '/links', question: Q, pages: 2 }]]);
     expect(heads.length - from).toBeGreaterThan(8); expect(heads.slice(from).filter(h => /zebra617/i.test(decodeURIComponent(h.replace(/%(?![\da-f]{2})/gi, ''))))).toEqual([]);
