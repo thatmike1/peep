@@ -48,27 +48,31 @@ function passagesFrom(blocks) {
 // puts one finished read into the project. returns what is to be said of it, and never fails the read
 async function remember(name, space, r, res) {
   const s = res.data?.source, not = (why, more = {}) => ({ project: name, kept: false, why, ...more }); if (res.exit === 64) return null; const how = wayOf(r);
+  // somebody may take the project away at any moment of this, and then that is the reason and not what it broke
+  const removed = () => { if (sameProject(name, space)) return null; discard(space); return not('the project was removed meanwhile'); };
   try {
     if (res.exit === 2) { const url = s?.requested || (() => { try { return addressOf(r.url).url; } catch { return ''; } })(); if (!url || r.cache === 'only' || res.data.stopped || /the call was stopped/.test(res.data.error || '')) return not('nothing was read');
       const last = using(name, { write: true }, h => { const p = failed(h, { requested: url, how, at: Date.now(), why: res.data.error || 'could not be read' }); return p && pageState(h, p); }); const v = last && (last.whole || last.newest); return not('nothing was read', v ? { last_read: new Date(v.last).toISOString() } : {}); }
     if (res.data.earlier) return not('it was read in an earlier call'); if (s?.api) return not("it came from the site's own data and not from the page"); if (!s?.copy) return not(s?.not_kept || 'no copy of it is kept');
     const why = guarded(s.requested) || guarded(s.final); if (why) { dropCopies(space, [s.requested, s.final]); return not(why); } const at = Date.parse(s.fetched);
-    const gone = 'the project was removed meanwhile'; if (spaceOf(name) !== space) { discard(space); return not(gone); }
+    const before = removed(); if (before) return before;
     let got = using(name, { write: true }, h => seen(h, { requested: s.requested, how, at, copy: s.copy }));
     if (!got) {
       const page = saved(s.requested, { space, is: c => copyOf(s.requested, c) === s.copy }); if (page?.nostore) { dropCopies(space, [s.requested, s.final]); return not('the site asks that nobody stores this page'); }
-      const again = { url: s.requested, cache: 'only', space, ...same(r) }, view = await plainRead({ ...again, view: 'text' }, { all: true }), v = view.data; if (!v.blocks?.length || !v.source?.copy) return not('its text could not be read a second time');
+      const again = { url: s.requested, cache: 'only', space, ...same(r) }, view = await plainRead({ ...again, view: 'text' }, { all: true }), v = view.data; if (!v.blocks?.length || !v.source?.copy) return removed() || not('its text could not be read a second time');
       // the copy lies where every read of the project finds it. one that ended a moment later has put its own there, and keeps that itself
       if (v.source.copy !== s.copy) return not('another read of this page ended at the same moment, and that one is kept');
       const P = passagesFrom(v.blocks); if (!P.length) return not('it has no text'); if (P.reduce((n, p) => n + p.text.length, 0) > BOUNDS.text) return not(`its text is over ${BOUNDS.text / 1e6} million characters`);
       const L = (await plainRead({ ...again, view: 'links', limit: 1e9 }, { all: true })).data.links || [], links = L.filter(l => /^(?:page|other_site)$/.test(l.kind)).map(l => ({ k: l.block ? +l.block.split(':')[1] : null, label: l.label || '', url: l.address }));
-      got = using(name, { write: true }, h => h.one(`SELECT v FROM meta WHERE k = 'space'`).v === space ? keep(h, { requested: s.requested, final: v.source.final, how, at: Date.parse(v.source.fetched), whole: view.exit === 0, why: view.exit ? (v.notes || []).join('; ') || 'a part of the page is missing' : '', title: v.source.title || '', type: v.source.type, via: v.source.via, http: v.source.http, language: v.source.language || null, copy: s.copy, passages: P, links }) : null); if (!got) { discard(space); return not(gone); }
+      got = using(name, { write: true }, h => h.one(`SELECT v FROM meta WHERE k = 'space'`).v === space ? keep(h, { requested: s.requested, final: v.source.final, how, at: Date.parse(v.source.fetched), whole: view.exit === 0, why: view.exit ? (v.notes || []).join('; ') || 'a part of the page is missing' : '', title: v.source.title || '', type: v.source.type, via: v.source.via, http: v.source.http, language: v.source.language || null, copy: s.copy, passages: P, links }) : null); if (!got) return removed();
       dropCopies(space, got.dropped); sweep(space);
     }
     const { version: ver, is } = got, cites = {}; for (const id of linesOf(res.data)) { const k = got.at.indexOf(+id.split(':')[1]); if (k >= 0) cites[id] = `${ver.ref}:${k}`; }
     return { project: name, kept: true, page: is === 'page' ? 'new' : is === 'same' ? 'unchanged' : ver.minor ? 'only counters or the order changed' : 'changed', version: ver.n, ref: ver.ref, whole: !!ver.whole, ...(ver.why ? { why_not_whole: ver.why } : {}), same_since: new Date(ver.first).toISOString(), ...(Object.keys(cites).length ? { cite: cites } : {}) };
-  } catch (e) { return not(e instanceof Trouble ? e.message : `it could not be written (${String(e?.code || e?.name || 'unknown').slice(0, 40)})`); }
+  } catch (e) { return removed() || not(e instanceof Trouble ? e.message : `it could not be written (${String(e?.code || e?.name || 'unknown').slice(0, 40)})`); }
 }
+// is it still the project it was when the read began? one that cannot be opened has not been taken away
+const sameProject = (name, space) => { try { return spaceOf(name) === space; } catch { return true; } };
 // a place for copies whose project is gone holds what nobody can see or remove by name
 const discard = space => rmSync(`${HOME}/spaces/${space}`, { recursive: true, force: true });
 const linesOf = d => [...new Set((d.parts || []).flatMap(p => p.passages || []).flatMap(p => { const L = (p.lines || []).filter(l => l.id && /:\d+$/.test(l.id)), own = L.filter(l => l.role === 'answer'); return (own.length ? own : L).map(l => l.id); }))].slice(0, 12);
@@ -83,13 +87,16 @@ const bare = ({ project, private: _, ...r }) => r;
 const settle = r => { if (secluded() && r.private === undefined && r.project === undefined) return { ...r, private: true }; return r; };
 const named = (priv, why) => usage(priv.plainNames ? why.replace(/--([a-z]+)/g, '$1') : why);
 
-export async function read(request, priv = {}) {
+export async function read(request, priv = {}, again = false) {
   let r = settle(request); const no = clash(r, priv); if (no) return named(priv, no); if (r.private) { if (priv.file || priv.cookie) return plainRead(bare(r), priv); const { fresh, ...own } = bare(r), out = await plainRead({ ...own, cache: 'no' }, priv); return { ...out, data: out.data.error ? { ...out.data, error: quietly(out.data.error) } : out.data, text: quietly(out.text) }; }
   if (!r.project) return plainRead('project' in r || 'private' in r ? bare(r) : r, priv);
   const name = r.project; r = bare(r); if (r.view === 'changes') { const { view, url, cache, fresh, ...rest } = r; return changes(url, { ...rest, project: name, ...(cache === 'only' ? { offline: true } : {}) }, priv); }
   // a history that cannot be opened is no reason not to read. it is read as if in private, and that nothing was kept is said
   let space; try { space = spaceOf(name, true); } catch (e) { if (!(e instanceof Trouble)) throw e; const res = await plainRead({ ...r, cache: r.cache || 'no' }, priv); return res.exit === 64 ? res : stamped(res, { project: name, kept: false, why: e.message }); }
-  const had = r.cache === 'only' || r.follow || r.section || r.from ? null : holding(name, space, r), res = await plainRead({ ...r, space }, { ...priv, ...(had ? { kept: had } : {}) }); return rename(stamped(res, await remember(name, space, r, res)), space, name);
+  const had = r.cache === 'only' || r.follow || r.section || r.from ? null : holding(name, space, r), res = await plainRead({ ...r, space }, { ...priv, ...(had ? { kept: had } : {}) });
+  // the project was taken away, and the place for its copies with it, while the page was being written there. that is no fault of the page
+  if (!again && res.exit === 2 && /^the reader itself failed/.test(res.data.error || '') && !sameProject(name, space)) return read(request, priv, true);
+  return rename(stamped(res, await remember(name, space, r, res)), space, name);
 }
 export async function readAll(urls, request, priv = {}) {
   const r = settle(request), no = clash(r, { ...priv, file: priv.files }); if (no) return named(priv, no); if (r.private) return priv.files ? plainAll(urls, bare(r), priv) : plainAll(urls, { ...bare(r), cache: 'no' }, priv); if (!r.project) return plainAll(urls, 'project' in r || 'private' in r ? bare(r) : r, priv);
