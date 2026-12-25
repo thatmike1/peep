@@ -37,6 +37,7 @@ const AMOUNT = '(?:price|cost|fee|fare|charge)s?', VERB = /(?<!\p{L})(?:what|whi
 export function spelled(q) {
   // "it stops at night. why, and how do I fix it": the why is about the trouble, and not about fixing it
   const why = q.replace(/(?<=[.!;,:–-]\s*)why(?=\s*(?:,\s*)?and\s+(?:how|what)\s+(?:do|can|could|should|to|would)(?!\p{L}))/iu, m => m[0] === 'W' ? 'Why does it happen' : 'why does it happen').replace(/(?<=\p{L}{2,}\s+\S+.*[.!]\s+)why\s*[?!.]*$/iu, 'Why does it happen?'); if (why !== q) return why;
+  const much = /^\W*(?:and |so )?how much (?=(?:for|per)(?!\p{L}))/iu.exec(q); if (much) return `How much does it cost ${q.slice(much[0].length)}`;
   const s = q.trim().replace(/[?.!\s]+$/, ''); if (/[,;:]/.test(s) || s.split(/\s+/).length > 6 || VERB.test(s)) return ''; const m = new RegExp(`^(?:the )?(\\S.*?) ${AMOUNT}$`, 'iu').exec(s), of = !m && new RegExp(`^(?:the )?${AMOUNT} (?:of|for) (\\S.*)$`, 'iu').exec(s);
   if (!m && !of) return ''; const word = /(?:fare|fee|charge)s?/iu.exec(m ? s.slice(m[1].length) : s)?.[0]; return word ? m ? `What is the ${m[1]} ${word}?` : `What is the ${word} for ${of[1]}?` : `How much does ${(m || of)[1]} cost?`;
 }

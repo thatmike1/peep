@@ -65,3 +65,14 @@ test('why it happens is asked about the trouble, and so is how to fix it', () =>
 test('since which version, without the word for being there', () => {
   const api = `<h2>resize(w, h)</h2>${p('Changes the size of the window.', 'New in version 2.4.')}<h2>close()</h2>${p('Closes the window.')}`; says(ask('Window API', api, 'Since which version is resize available?'), 0, 'version 2.4'); expect(ask('Window API', api, 'Since which version is close available?').exit).not.toBe(0);
 });
+test('a span of time or an age beside the word is not what was asked', () => {
+  const tern = `<h2>Tern 9</h2>${p('Tern 9 supports any number of readers and one writer.', 'A write waits for 20 seconds at most.')}<h2>Tern 8</h2>${p('Tern 8 is supported until 1 May 2029.')}`;
+  expect(ask('Tern', tern, 'How long is Tern 9 supported?').exit).not.toBe(0); says(ask('Tern', tern, 'How long is Tern 8 supported?'), 0, '1 May 2029');
+  // an age there, and no price
+  expect(ask('Reading club', p('The first group is for children between five and seven years.', 'The second group is for children from 8 to 12 years.', 'We meet in the red room.'), 'How much for a 7 year old?').exit).not.toBe(0);
+  says(ask('Reading club', p('Children from 5 to 7 years pay €3.', 'Children from 8 to 12 years pay €5.', 'We meet in the red room.'), 'How much for a 7 year old?'), 0, '€3', '!€5');
+});
+test('that something can be had somewhere is no stock', () => {
+  expect(ask('Lumen', p('The source code is publicly available on our own server.', 'Paid help costs €90 an hour.', 'Lumen draws maps.'), 'Is it in stock?').exit).not.toBe(0);
+  expect(ask('Two guides', p('Version 2.0 builds on version 1.0 and adds nine rules.', 'It is used all over the world.', 'Read it before you begin.'), 'What changed between 1.0 and 2.0?').exit).not.toBe(1);
+});

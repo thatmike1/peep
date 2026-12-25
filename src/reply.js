@@ -279,11 +279,14 @@ function followed(doc, r, question, { max } = {}) {
   const end = /\n\[[^\n]*\]$/.exec(r.text)?.[0] || '', note = [...shown].some(i => B[i].text.trimEnd().endsWith(end.trim())) ? '' : end, head = r.text.slice(0, r.text.length - note.length); return { ...r, text: head + text + (!left ? note : note ? note.replace(/\]$/, `; ${left}]`) : `\n[note: ${left}]`),
     units: r.units.map((u, k) => k || !more.length ? u : { ...u, passages: [...u.passages, ...more.map(i => ({ at: i, id: B[i].id, place: B[i].path, lines: [{ block: i, id: B[i].id, from: 'text', role: 'qualified', text: B[i].text, cut: false }] }))] }) };
 }
+const LASTS = /(?<!\p{L})how long\b.*(?<!\p{L})(?:supported|maintained|updated|patched)(?!\p{L})/iu, KEEPS = /(?<!\p{L})(?:support\p{L}*|maint\p{L}*|updat\p{L}*|fix(?:es|ed)?|patch\p{L}*|end[- ]of[- ]life|eol|retire\p{L}*|discontinu\p{L}*|lts)(?!\p{L})/iu, YEAR = /(?<!\d)(?:19|20)\d\d(?!\d)/;
 // what a sure answer still has to have, whichever reader gave it
 function owing(doc, question, r) {
   const at = new Map(doc.blocks.map((b, i) => [b.id, i])), shown = r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => at.get(l.id)).filter(i => i !== undefined); if (!shown.length) return ''; const v = fromTo(question), ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]());
   // from one version to another, with no list to read it off: a part that is about just that step may answer it, any other line may not
   if (v && !between(ix, question)) { const both = t => v.every(x => new RegExp(`(?<![\\d.])${x.replace(/\./g, '\\.')}(?!\\d)`).test(t)); if (!both(doc.title || '') && !shown.some(i => both(doc.blocks[i].path.join('\n')) || doc.blocks[i].kind === 'h' && both(doc.blocks[i].text))) return `the page has no list of what came between ${v[0]} and ${v[1]}`; }
+  // "how long is it supported" wants the end of that, and not some other span of time beside the word
+  if (LASTS.test(question) && !shown.some(i => doc.blocks[i].kind !== 'h' && (doc.blocks[i].cells || doc.blocks[i].kind === 'dd' ? [`${doc.blocks[i].label || ''} ${doc.blocks[i].text}`] : sentences(doc.blocks[i].text)).some(s => (/(?<![\d.,])(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|eighteen)(?:[ -]more|[ -]full)?[ -](?:day|week|month|quarter|year)s?(?!\p{L})/iu.test(s) || YEAR.test(s) || /(?<!\p{L})(?:forever|indefinite\p{L}*|lifetime|always)(?!\p{L})/iu.test(s)) && (KEEPS.test([s, ...doc.blocks[i].path.slice(-1)].join('\n')) || /(?<!\p{L})(?:until|ends?)(?!\p{L})/iu.test(s) && YEAR.test(s))))) return 'no line there says until when';
   return r.units.length === 1 && ix.B.length === doc.blocks.length ? notOf(ix, question, shown) : '';
 }
 export function answer(doc, question, o) {
