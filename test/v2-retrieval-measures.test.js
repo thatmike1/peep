@@ -95,3 +95,11 @@ test('a page that tells of no changes is not told as news, and an age is no figu
   says(ask('The bicycle shed', shed, 'What is new?'), 3, 'no list of what is new'); expect(ask('The bicycle shed', shed, 'I am 15, can I use it?').exit).not.toBe(0);
   says(ask('Ferret 2.1 release notes', p('Ferret 2.1 digs faster.', 'It no longer needs a lamp.'), 'What is new?'), 0, 'digs faster');
 });
+test('a pasted message that the page only names is no answer, one that it explains is', () => {
+  const kiln = p('Our kiln stops at 600 degrees and the panel shows F-31 probe lost. The door is shut and the fuse is fine.') + '<h2>2 replies</h2>' + p('Tighten the plug behind the panel. Mine was loose.', 'Same here, no idea.');
+  says(ask('Kiln stops at night', kiln, 'F-31 probe lost'), 3, 'probe lost', 'neither a cause nor a way out'); says(ask('Kiln stops at night', kiln, 'What does F-31 mean?'), 3, 'what it means is not said');
+  const list = '<h2>F-31 probe lost</h2>' + p('The plug behind the panel is loose.') + '<h2>F-32 door open</h2>' + p('Shut the door.'), rows = '<table><tr><th>Message</th><th>Meaning</th></tr><tr><td>F-31 probe lost</td><td>The plug behind the panel is loose</td></tr><tr><td>F-32 door open</td><td>Shut the door</td></tr></table>';
+  for (const b of [list, rows]) says(ask('Messages', b, 'F-31 probe lost'), 0, 'plug behind the panel is loose'); says(ask('Upload help', p('The message "upload failed: quota exceeded" means that your space is full. Delete files or buy more.', 'Pictures are kept for a year.'), 'upload failed: quota exceeded'), 0, 'space is full');
+  // words that are no message, and a code that is no error
+  says(ask('Pier club', p('The pier is closed on Mondays in winter.'), 'closed on Mondays in winter'), 0, 'Mondays'); says(ask('Plug types', p('The C-13 is a plug for computers.', 'We sell C-13 cables in three lengths.'), 'What is C-13?'), 0, 'plug for computers');
+});
