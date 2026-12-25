@@ -15,6 +15,8 @@ export function maybeDocument(type, address, { ocr = false } = {}) {
 const isPdf = b => { const at = Buffer.from(b.buffer, b.byteOffset, Math.min(1024, b.byteLength)).indexOf('%PDF-'); return at === 0 || at > 0 && !b.subarray(0, at).some(c => c > 32 && c < 127); };
 const OLD = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
+// raised whenever a document gives more text than it did, or other text. a copy read the old way is then not taken for the text of today
+export const READING = 2;
 // null: these bytes are no document. { error, passing? }: they are one, and this is why it cannot be read. passing says that the trouble is
 // here and not in the file. otherwise what the reader needs to go on: { type, body } and, where there is something to say, unread (parts of it
 // that hold something and are not read), pictures (how many nobody described), scans and bare (pages without text), told and broken

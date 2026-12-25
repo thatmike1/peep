@@ -2,7 +2,7 @@
 // a refusal is final: nothing in this file asks again in another way. and nothing leaves the page's own site: a redirect or
 // a script that points elsewhere is reported, not followed, so no other site learns which page is being read. an address that says that it
 // does something is not asked for either, and there is no option that changes that (safe.js). the visit itself is in browser.js
-import { documentOf, maybeDocument } from './documents.js';
+import { documentOf, maybeDocument, READING } from './documents.js';
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, statSync, rmSync, readdirSync, utimesSync } from 'fs';
 import { HOME } from './words.js';
 import { gate } from './gate.js';
@@ -99,35 +99,52 @@ export async function plain(url, o = {}) {
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
   const mine = once(url, o); if (o.cookie) return mine; const told = mine.catch(() => null); going.set(k, told); try { return await mine; } finally { if (going.get(k) === told) going.delete(k); }
 }
+// a copy that is asked about again. what tells the site which version is meant goes back only to the address it came from, with a request that
+// is the same in all else: another language, or words read off the pictures, is another text. a login, a walk and a page that says it is never
+// the same twice leave no such mark. it is kept in the copy and never printed
+const variantOf = (headers, ocr) => Bun.hash(JSON.stringify([headers, !!ocr, READING])).toString(36), TAG = /^(?:W\/)?"[\x21\x23-\x7e]{1,200}"$/, DAY = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT$/;
+const guarded = h => h.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(h.get('x-amzn-waf-action') || '');
+// "last modified" in the second it was sent may be modified once more in the same second
+function markOf(h, variant) { const etag = h.get('etag') || '', modified = h.get('last-modified') || '', sent = Date.parse(h.get('date') || ''); if (/\*/.test(h.get('vary') || '')) return {}; const o = { ...(TAG.test(etag) ? { etag } : {}), ...(DAY.test(modified) && !(sent - Date.parse(modified) < 1000) ? { modified } : {}) }; return Object.keys(o).length ? { ...o, variant } : {}; }
+const asksOf = (kept, at, variant) => kept?.via === 'request' && kept.status === 200 && kept.body && !kept.refused && !kept.unrendered && kept.variant === variant && bare(kept.url || '') === bare(at) ? { ...(TAG.test(kept.etag || '') ? { 'if-none-match': kept.etag } : {}), ...(DAY.test(kept.modified || '') ? { 'if-modified-since': kept.modified } : {}) } : {};
+// "not modified" may name the version it speaks of. a server that packs its pages adds the way of packing to the name
+const core = tag => tag.replace(/^W\//, '').replace(/^"|"$/g, '').replace(/[-;:]+(?:gzip|br|zstd|deflate|df)$/i, ''), speaksOf = (kept, h) => { const tag = h.get('etag'), day = h.get('last-modified'); return tag && kept.etag ? core(tag) === core(kept.etag) : !(day && kept.modified && day !== kept.modified); };
 // ocr: words may be read off pages and pictures. that takes its time, and where the caller set none it gets three minutes of its own
-async function once(url, { limit: given, resolve, cookie, lang, step, signal, ocr = false } = {}) {
+// kept: a copy of this page from an earlier read. where the site says that it still holds, it comes back as it was, with the time of that
+// (confirmed). the history of a page hands one in, and nothing else does
+async function once(url, { limit: given, resolve, cookie, lang, step, signal, kept, ocr = false } = {}) {
   // passing: the trouble is here or on the way, and the site has refused nothing
-  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(given ?? 10e3), halt = step?.signal || signal, till = halt ? AbortSignal.any([late, halt]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG };
+  const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(given ?? 10e3), halt = step?.signal || signal, till = halt ? AbortSignal.any([late, halt]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG }, variant = variantOf(headers, ocr);
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
-  const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }), hops = []; let r, at = url, spot = '';
+  const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }), hops = []; let r, at = url, spot = '', anew = false;
   try {
     for (let hop = 0; ; hop++) {
       // an address that is only led to is looked up before it is asked. a login may open what asked for one, and nothing else
       const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(`sends the reader on to ${placeOf(at)}, which ${no.refused} in the last 15 minutes, and that is not asked again`, no.status), held: at };
       const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${placeOf(at)}, which the login file does not cover`, r?.status || 0);
-      r = await fetch(at, { headers: own ? { ...headers, cookie: own } : headers, signal: till, redirect: 'manual', proxy: g.address });
+      const asks = cookie || step || anew ? {} : asksOf(kept, at, variant);
+      r = await fetch(at, { headers: own ? { ...headers, cookie: own } : { ...headers, ...asks }, signal: till, redirect: 'manual', proxy: g.address });
       if (g.trouble) return fail(g.trouble);
+      if (r.status === 304) { r.body?.cancel().catch(() => {}); if (guarded(r.headers)) return { status: 304, type: 'html', body: '', via: 'request', url: at, wall: true }; if (!Object.keys(asks).length) return fail('sends “not modified” in place of the page', 304, true);
+        if (speaksOf(kept, r.headers)) { const { at: _, saved: _1, barred: _2, since: _3, place: _4, ...same } = kept; return { ...same, url: at, ...(spot ? { place: spot } : {}), confirmed: Date.now() }; }
+        // it speaks of a version that is not here. as the standard has it, the page is asked for once more, without the question
+        anew = true; hop--; continue; }
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
       r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
       const next = new URL(to, at); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
       if (!within(at, next)) return fail(away(next, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(next), r.status);
       hops.push({ url: at, status: r.status, headers: headsOf(r), body: Buffer.alloc(0) }); at = next.href; if (place) spot = place;
     }
-    const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), kind = maybeDocument(type, at, { ocr }) || maybeDocument(type, url, { ocr }), most = step?.most || (kind === 'pdf' ? MOST.pdf : MOST.page);
+    const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = guarded(r.headers), mark = r.status === 200 && !wall && !cookie && !step ? markOf(r.headers, variant) : {}, kind = maybeDocument(type, at, { ocr }) || maybeDocument(type, url, { ocr }), most = step?.most || (kind === 'pdf' ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with
     if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at, ...(wall ? { wall } : {}), ...(again ? { again } : {}) }; }
     if (!kind && type && !/html|xml|text|json|subrip/.test(type)) { r.body?.cancel().catch(() => {}); return fail(/^\s*image\/(?:png|jpe?g)\b/i.test(type) ? `is a picture (${type.split(';')[0].trim()}). --ocr reads the words in it, on this machine` : `is not a readable page (${type.split(';')[0]})`, r.status); }
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
     // a file that is no page. what it is shows in its bytes, whatever its type says, and a broken converter is not an empty document
     const work = ocr && given === undefined ? AbortSignal.any([AbortSignal.timeout(180e3), ...(halt ? [halt] : [])]) : till, doc = await documentOf(b, { signal: work, most: MOST.page, ocr }); if (halt?.aborted) return fail('was stopped', 0, true);
-    if (doc) return doc.error ? fail(doc.error, r.status, doc.passing) : { status: r.status, ...doc, via: 'request', url: at }; if (kind) return fail('is not the document its type says', r.status, kind === 'pdf');
-    const html = /html|xml/.test(type), page = { status: r.status, type: html ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}), ...(again ? { again } : {}) };
+    if (doc) return doc.error ? fail(doc.error, r.status, doc.passing) : { status: r.status, ...doc, via: 'request', url: at, ...(doc.unread || doc.scans || doc.told ? {} : mark) }; if (kind) return fail('is not the document its type says', r.status, kind === 'pdf');
+    const html = /html|xml/.test(type), page = { status: r.status, type: html ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}), ...(again ? { again } : {}), ...mark };
     return html && !cookie && !step ? remember(page, { asked: bare(url), lang: lang || '', hops: [...hops, { url: at, status: r.status, headers: headsOf(r), body: Buffer.from(b.buffer, b.byteOffset, b.byteLength) }] }) : page;
   } catch (e) { return fail(halt?.aborted ? 'was stopped' : g.trouble || (till.aborted || e.name === 'TimeoutError' ? 'timed out' : String(e.code || e.message)), r?.status || 0, true); } finally { if (step) step.bytes = g.spent; g.close(); }
 }
