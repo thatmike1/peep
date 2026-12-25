@@ -60,6 +60,8 @@ const BARE = new RegExp(`(?<!\\p{L})(?:${MONEY}|costs?|stojí)(?!\\p{L})[^.;\\d]
 // "prices are in crowns" speaks of every price, "boat prices are in crowns" of some. it does so in a section on terms and the like. one
 // under the name of a thing may mean that thing alone
 const PLAIN = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené)\\s+)*(?:(?:${MONEY})|figures?|amounts?|ceny)(?:\\s+(?:here|below|above|listed|shown|quoted|and (?:${MONEY})))*\\s*(?:are|is|in|shown|given|quoted|jsou|v|:)(?!\\p{L})`, 'iu'), GENERAL = /(?<!\p{L})(?:terms?|conditions?|notes?|general|payments?|pay(?:ing)?|prices?|pricing|rates?|fees?|costs?|charges?|tariffs?|info(?:rmation)?|bookings?|book|good to know|before you|about|overview|intro(?:duction)?|polic(?:y|ies)|rules|details|currency|remarks?|legend|key|how to|podmínky|platb\p{L}*|ceny|ceník|informace|poznámk\p{L}*)(?!\p{L})/iu;
+// "prices exclude VAT", "all prices are per user": beside figures that name their own currency it still says what they are the price of
+const COUNTED = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené|alle|tous|toutes|todos|les|die|los)\\s+)*(?:(?:${MONEY})|ceny|preise|prix|tarifs|precios)(?!\\p{L})(?=.*(?<!\\p{L})(?:vat|gst|dph|mwst|ust|tva|iva|(?:sales )?tax(?:es)?|per\\s+(?!cent)\\p{L}+|billed|net|gross|pro\\s+\\p{L}+|par\\s+\\p{L}+|za\\s+\\p{L}+)(?!\\p{L}))`, 'iu');
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
@@ -83,6 +85,7 @@ export function belongings(B, i) {
       // unless it says "all prices", and its section has no figures of its own that it could mean. two that differ settle nothing
       if (![...found.values()].includes('unit')) { const L = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => EVERY.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))), said = new Set(L.map(j => (B[j].text.match(new RegExp(IN.source, 'gu')) || []).join(' ').toLowerCase())); if (said.size === 1) add(L[0], 'unit');
         if (!said.size) { const P = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => PLAIN.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))); if (P.length === 1) add(P[0], GENERAL.test(B[B[P[0]].under]?.text || '') || B[P[0]].under < 0 ? 'unit' : 'perhaps'); } } } }
+  else if (!b.head && AMOUNT.test(b.text)) { const top = B[a - 1]?.kind === 'caption' ? a - 2 : a - 1; for (const j of [top, z + 1]) if (same(j) && plain(B[j]) && !B[j].table && B[j].text.length < 300 && !AMOUNT.test(B[j].text) && sentences(B[j].text).some(s => COUNTED.test(s))) add(j, 'unit'); }
   // before it: "the following claim is false."
   const p = B[a - 1]; if (same(a - 1) && plain(p) && (/:\W*$/.test(p.text) || (AHEAD.test(p.text) && DENIES.test(p.text)))) { const s = sentences(p.text).at(-1); if (/:\W*$/.test(p.text) || AHEAD.test(s)) add(a - 1, DENIES.test(s) ? 'denied' : 'announced'); }
   // a statement that leans on the one before it is not read without it

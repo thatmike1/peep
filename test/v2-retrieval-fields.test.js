@@ -51,3 +51,10 @@ test('a day is no answer to where, not even as the second half of a question', (
   expect(answer(d, 'When was it published?').text).toContain('June 2022');
   const e = page('Fair', '<p>The fair is held on 5 May 2026 at the old mill.</p>'); expect(answer(e, 'Where is the fair held?').exit).toBe(0);
 });
+// a price is not whole without what it is counted per, or what is still to be added
+test('a line that says what all prices beside it include, or are counted per, comes with each of them', () => {
+  const T = '<table><tr><th>Plan</th><th>Price</th></tr><tr><td>Solo</td><td>€4 a month</td></tr><tr><td>Team</td><td>€19 a month</td></tr></table>', q = 'How much is the Team plan?';
+  for (const [before, after, line] of [['All prices are in euros and exclude VAT.', '', 'exclude VAT'], ['', 'Prices exclude VAT.', 'exclude VAT'], ['Prices are per user.', '', 'per user'], ['Alle Preise verstehen sich ohne MwSt.', '', 'MwSt']]) { const r = answer(page('Tern', h('Pricing') + (before && p(before)) + T + (after && p(after))), q); expect([r.exit, r.text.includes('€19'), r.text.includes(line)], r.text).toEqual([0, true, true]); }
+  // what is said of something else, or says nothing about the price, stays away
+  for (const other of [h('Hardware') + p('Hardware prices exclude VAT.'), p('Every plan includes support.')]) expect(answer(page('Tern', h('Pricing') + T + other), q).text).not.toMatch(/VAT|support/);
+});

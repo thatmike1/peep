@@ -22,7 +22,7 @@ const LOOSE = new Set(wordsOf('a an the of and in for is it do does about exactl
 // 'whole' for the page itself, 'parts' for what is on it, 'map' for where it leads. a question that names the subject of the page asks for the
 // whole as well: "what is sqlite" on the page of sqlite
 export function wants(q, doc) {
-  const s = q.trim().replace(/[?？.!\s]+$/u, '').replace(/\s+/g, ' ').replace(/^(?:hey|hi|please|so|ok(?:ay)?),? /i, ''); if (MAP.some(r => r.test(s))) return 'map'; if (PARTS.some(r => r.test(s))) return 'parts'; 
+  const s = q.trim().replace(/[?？.!\s]+$/u, '').replace(/\s+/g, ' ').replace(/^(?:hey|hi|please|so|ok(?:ay)?),? /i, ''); if (MAP.some(r => r.test(s))) return 'map'; if (PARTS.some(r => r.test(s))) return 'parts';
   // a word before "app" or "company" is the name of the page or nothing much. "what does the premium app offer" asks for one of its parts
   const called = new Set(wordsOf(`${doc.title || ''} ${doc.blocks.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || ''} whole entire main full actual linked above same new`)); for (const r of WHOLE) { const m = r.exec(s); if (m && (!m.groups?.extra || THINGS.test(m.groups.extra) || wordsOf(m.groups.extra).every(w => called.has(w) || LOOSE.has(w)))) return 'whole'; }
   // "what is the storage limit" wants a figure, also on a page of that name
