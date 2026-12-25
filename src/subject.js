@@ -4,6 +4,7 @@
 // thing or of question is known here
 import { wordsOf, termsOf, degree } from './seek.js';
 import { stem } from './lex.js';
+import { line } from './view.js';
 
 const PLAIN = new Set('a an the of to in on at by for from with and or not no is are how what when where which who why your our my its this that all more other new'.split(' ').map(stem));
 // asked for the others, or for one out of all of them: then nothing on the page is somebody else's
@@ -48,6 +49,7 @@ function tiles(ix, doc) {
   const { groups, page } = things(ix, doc), { B } = ix; if (!page || page.at < 0) return null; const G = groups.filter(g => g.kind === 'tile' && g.items.every(y => y.name !== page.name && B[y.at].up !== page.at && B[y.at].up > page.at)); if (!G.length) return null;
   const own = new Set(G.flatMap(g => g.items.flatMap(y => [...y.own]))), first = Math.min(...own), before = B.filter((b, i) => i > page.at && i < first && shown(b) && !b.edge && b.kind !== 'h').length, after = B.filter((b, i) => i > Math.max(...own) && shown(b) && !b.edge && b.kind !== 'h').length; return before < 2 || after > before ? null : { page, G, own };
 }
+export const around = (ix, doc) => tiles(ix, doc)?.own;
 // is a tile named: by most of its name, or by the word it is about. "the drill light" on the page of a drill is a light of that drill, though
 // a work light stands among the tiles
 function called(y, T, q, page) { const N = hits(y, T); if (!N.size) return N; if (N.size / y.words.length >= .5 && !y.words.some(w => ID.test(w) && !N.has(w))) return N; const h = headOf(y.name), t = T.find(t => (t.forms.get(h) || 0) >= .75), top = T.find(t => (t.forms.get(headOf(page.name)) || 0) >= .75); return !N.has(h) || t && top && new RegExp(`(?<!\\p{L})${top.word}(?:['’]s)?\\s+${t.word}(?!\\p{L})`, 'iu').test(q) ? new Set() : N; }
@@ -56,6 +58,8 @@ export function aside(ix, doc, q) {
   const named = G.some(g => g.items.some(y => { const N = called(y, T, q, page); return N.size && (!within(N, M) || N.size > M.size || N.size === M.size && y.words.every(w => N.has(w))); })); return !named && (M.size && (M.size / page.words.length >= .5 || M.has(headOf(page.name))) && !page.words.some(w => ID.test(w) && !M.has(w) && T.some(t => ID.test(t.word) && t.word.length === w.length)) || THESE.test(q)) ? own : null;
 }
 // lines that all stand in tiles nobody asked for: whose they are
+// the tiles nobody asked for, where some of the lines stand in them and some do not
+export function strays(ix, doc, q, L) { if (OPEN.test(q) || ELSE.test(q)) return null; const s = tiles(ix, doc); if (!s || !L.some(i => s.own.has(i)) || L.every(i => s.own.has(i))) return null; const T = termsOf(ix, q); return s.G.some(g => g.items.some(y => called(y, T, q, s.page).size)) ? null : s.own; }
 export function tileOf(ix, doc, q, L) {
   if (OPEN.test(q) || ELSE.test(q) || !L.length) return ''; const s = tiles(ix, doc); if (!s || !L.every(i => s.own.has(i))) return ''; const T = termsOf(ix, q), Y = s.G.flatMap(g => g.items).filter(y => L.some(i => y.own.has(i))); return Y.some(y => called(y, T, q, s.page).size) ? '' : Y[0].name;
 }
@@ -71,7 +75,9 @@ export function subject(ix, doc, q) {
   // parts of a page are things of one sort where their names are built alike or where they tell the same of themselves. "Paying" beside three
   // courses is no fourth course, and what it says holds for all of them
   const alike = (x, y) => WHEN.test(x.name.trim()) === WHEN.test(y.name.trim()) && (isCall(x.name) && isCall(y.name) || x.words.some(w => y.words.includes(w)) || [...(x.shapes ||= shapes(B, x.own))].some(k => (y.shapes ||= shapes(B, y.own)).has(k)));
-  const beside = (X, M, items, part) => { for (const y of items) { if (y === X || part && !alike(X, y)) continue; const N = hits(y, T); if (N.size < M.size && within(N, M)) for (const i of y.own) if (i !== X.at && !(X.own !== page?.own && X.own.has(i)) && !foreign.has(i)) foreign.set(i, { y, X, M, N }); } };
+  // "Vesta 9" is not the Vesta 9 Mini. and where both are asked about, neither is beside the point
+  const twice = (X, y) => { const W = X.words, L = wordsOf(q); for (let i = 0; i + W.length <= L.length; i++) if (W.every((w, k) => L[i + k] === w)) { const rest = new Set([...L.slice(0, i), ...L.slice(i + W.length)]); return y.words.every(w => rest.has(w)); } return false; }, longer = (X, M, y, N) => N.size === M.size && M.size === X.words.length && y.words.length > X.words.length;
+  const beside = (X, M, items, part) => { for (const y of items) { if (y === X || part && !alike(X, y)) continue; const N = hits(y, T); if ((N.size < M.size || longer(X, M, y, N)) && within(N, M) && !twice(X, y)) for (const i of y.own) if (i !== X.at && !(X.own !== page?.own && X.own.has(i)) && !foreign.has(i)) foreign.set(i, { y, X, M, N }); } };
   const home = (w, it) => { let a = 0, z = 0; for (const n of ix.posts.get(w) || []) { const i = ix.S[n].i; if (B[i].edge || B[i].kind === 'h' && B[i].level === 1) continue; if (it.own.has(i)) a++; else z++; } return a >= z && a > 0; };
   for (const g of groups) {
     const L = g.items.map(it => ({ it, M: hits(it, T) })).filter(x => x.M.size).sort((a, b) => b.M.size - a.M.size || b.M.size / b.it.words.length - a.M.size / a.it.words.length); if (!L.length) continue; const { it, M } = L[0], ids = it.words.filter(w => ID.test(w));
@@ -91,4 +97,9 @@ export function subject(ix, doc, q) {
   const said = (i, X, M, N) => { const rare = [...M].filter(w => !N.has(w)); if (!rare.length) return false; const bag = new Set(wordsOf([B[i].text, B[i].label || ''].join('\n'))), top = rare.sort((a, b) => (ix.posts.get(a)?.length || 0) - (ix.posts.get(b)?.length || 0))[0], t = T.filter(t => rare.some(w => (t.forms.get(w) || 0) >= .75)), n = rare.filter(w => bag.has(w) || t.some(x => (x.forms.get(w) || 0) >= .75 && degree(x, y => bag.has(y)) >= .75)); return n.includes(top) && n.length >= rare.length / 2; };
   for (const [i, f] of [...foreign]) if (said(i, f.X, f.M, f.N) || picks.some(p => p.kind !== 'page' && p.it !== f.X && p.it.own.has(i) && p.it.own.size < f.y.own.size)) foreign.delete(i);
   return { picks, foreign, T };
+}
+// a row that is named in full, in a table with a column the question names too, is no "not found", though its cells hold bare figures
+export function crossing(ix, q, doc) {
+  const s = subject(ix, doc, q), { B } = ix, row = s?.picks.find(p => p.kind === 'row' && p.M.size === p.it.words.length), i = row?.it.at, h = row && ix.table.get(B[i].table); if (h === undefined) return null; const head = new Set(wordsOf(B[h].text));
+  return s.T.some(t => !t.kind && ![...row.M].some(w => (t.forms.get(w) || 0) >= .75) && degree(t, w => head.has(w)) >= .75) ? { at: [i], lines: new Map([[h, line(B[h])], [i, line(B[i])]]), sure: false, doubt: `the row of “${row.it.name}” does not say in words what its figures are` } : null;
 }

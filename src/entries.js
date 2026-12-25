@@ -3,7 +3,7 @@
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
-import { casesOf, holds, spansIn } from './cases.js';
+import { casesOf, daysIn, holds, spansIn } from './cases.js';
 
 const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const bare = t => t.trim().replace(/^[`"“'‘]+|[`"”'’:,;.?!]+$/gu, '').replace(/\(.*$/s, '').toLowerCase();
@@ -52,6 +52,21 @@ export function fuller(ix, q, given, skip = new Set()) {
   // a title does not name the subject of a sentence: "in July the cafe closes at 15:00" is no line about the library the page is of
   const title = new Set([ix.title, B.find(b => b.kind === 'h' && b.level === 1)?.text]), over = i => [...B[i].path.filter(h => !title.has(h)), B[i].label || ''].join('\n'), here = given.map(i => met(B[i].text, over(i))).reduce((a, x) => x.part > a.part ? x : a, { part: 0, own: 0, lost: [] }), all = met(given.map(i => B[i].text).join('\n'), given.map(over).join('\n')); if (!all.lost.length) return null;
   let best = null; for (const s of S) { const b = B[s.i]; if (!shown(b) || b.kind === 'h' || b.kind === 'pre' || s.nav || s.ref || b.by || given.includes(s.i) || skip.has(s.i)) continue; const m = met(s.text, over(s.i)); if (m.part >= .98 && m.own >= Math.max(2, here.own) && (!best || m.own > best.own)) best = { i: s.i, own: m.own, lost: all.lost }; } return best;
+}
+// a word of the question that the shown lines do not have, and that the page has in one or two places only: those places. "who paid for the
+// study" is shown "paid for by the health fund" beside the line about the study
+// a word that only says what sort of thing is asked for leads to that of anything: "a tent costs 9 euros" is no help with a canoe
+const ASKING = /^(?:costs?|prices?|fees?|charges?|pay|much|many|long|often|times?|hours?|dates?|days?|open\p{L}*|clos\p{L}*|years?|old|cena|ceny|stojí|preis\p{L}*|kostet|kosten|prix|coûte\p{L}*|precio|cuesta\p{L}*)$/iu;
+export function lacking(ix, q, missing, given, skip = new Set()) {
+  const { B, S } = ix, gone = new Set(missing.map(w => w.toLowerCase())), kind = kindOf(q), T = termsOf(ix, q).filter(t => gone.has(t.word.toLowerCase()) && t.n && !t.kind && !(kind && namesKind(kind, t.key)) && !ASKING.test(t.word) && t.word.length > 3 && !/^\d/.test(t.word)).sort((a, b) => b.idf - a.idf), has = new Set(given);
+  for (const t of T) { const at = new Map(); for (const s of S) { const b = B[s.i]; if (!shown(b) || b.by || s.nav || s.ref || b.head || skip.has(s.i)) continue; const bag = new Set(wordsOf(s.text)); if (degree(t, w => bag.has(w)) >= .9 && !at.has(s.i)) at.set(s.i, b.text.length > 420 ? `… ${s.text} …` : line(b)); }
+    const L = [...at].filter(([i]) => !has.has(i)); if (!L.length || at.size > 2 || L.some(([, x]) => x.length > 460)) continue; const H = L.filter(([i]) => B[i].kind === 'h'), P = L.filter(([i]) => B[i].kind !== 'h'); if (H.length && !P.length) { const own = under(B, H[0][0], 500); if (own.cut || own.at.length < 2 || own.at.some(i => has.has(i))) continue; return { word: t.word, at: own.at.slice(1), lines: all(B, own.at) }; } return { word: t.word, at: P.map(([i]) => i), lines: new Map(P) }; } return null;
+}
+// asked about a day that the hours of the page do not name, "monday" where it says "wednesday to saturday": the hours are the answer to that
+const DAYWORDS = /(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|pondělí|úterý|střed[aeuy]|čtvrt\p{L}{1,2}|pát\p{L}{1,2}|sobot\p{L}|neděl\p{L}|(?:mon|diens|donners|frei|sams|sonn)tags?|mittwochs?|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|miércoles|jueves|viernes|sábados?|domingos?)(?!\p{L})/giu, OPENS = /(?<!\p{L})(?:open\p{L}*|clos(?:e|es|ed|ing)|shut|hours|there|otev[řr]\p{L}*|zav[řr]\p{L}*|geöffnet|geschlossen|offen|zu|auf|ouvert\p{L}*|fermé\p{L}*|abiert[oa]s?|cerrad[oa]s?|abre\p{L}*)(?!\p{L})/iu;
+export function dayOff(ix, q) {
+  const D = q.match(DAYWORDS); if (D?.length !== 1 || !OPENS.test(q)) return null; const want = daysIn(D[0]); if (!want) return null; const { B } = ix, L = B.map((b, i) => i).filter(i => { const b = B[i], d = shown(b) && b.kind !== 'h' && !b.by && b.text.length < 300 && /\d/.test(b.text) && daysIn(b.text); return d && d.size > 1 && ![...want].some(x => d.has(x)); });
+  if (!L.length || L.length > 3 || new Set(L.map(i => B[i].up)).size > 1) return null; return { at: L, lines: all(B, L), sure: false, doubt: `${D[0]} is not among the days it names` };
 }
 // asked for one of them, and the line tells of all: "removes every item" does not say how to remove a single one
 const ONLY = /(?<!\p{L})(?:only|just)\s+(?:one|a single|1|part|some)(?!\p{L})|(?<!\p{L})(?:a single|one single|individual|jen(?:om)? jed\p{L}+|pouze jed\p{L}+|nur ein\p{L}*|un seul|una sola?)(?!\p{L})/iu, EVERY = /(?<!\p{L})(?:every|all|whole|entire|everything|vš\p{L}+|každ\p{L}+|cel[ýáéou]\p{L}*|alle[sn]?|jede[rsn]?|ganze?[rsn]?|tou[ts]\p{L}*|todo[s]?)(?!\p{L})/iu, SINGLE = /(?<!\p{L})(?:one|single|only|each|individual|a given|jed\p{L}+|ein\p{L}*|une?|uno?|una)(?!\p{L})/iu;

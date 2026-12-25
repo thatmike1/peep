@@ -69,7 +69,7 @@ export function termsOf(ix, q) {
   // "any more" asks whether it is still so, and is no amount
   q = q.replace(/(?<!\p{L})(?:any ?more|no longer|at all|as well|right now|in total|per se)(?!\p{L})/giu, ' ');
   // "how much salt goes in", "brauche ich einen Termin": these words ask, and no page repeats them
-  q = q.replace(/(?<!\p{L})(?:goes? in(?:to)?(?: (?:it|them|this))?(?=\W*$)|brauch(?:e|en|t)(?= (?:ich|man|wir|du|sie|ihr|es)(?!\p{L}))|potřebuj(?:i|u|eš|e|eme|ete|í|ou)|je potřeba|avez-vous besoin|(?:ai|a-t-on|faut)-(?:je|il)|necesito|hace falta)(?!\p{L})/giu, ' ').replace(/(?<!\p{L})(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)(vormittag|nachmittag|mittag|abend|morgen)(s|e)?(?!\p{L})/giu, '$1 $2');
+  q = q.replace(/(?<!\p{L})(?:goes? in(?:to)?(?: (?:it|them|this))?(?=\W*$)|brauch(?:e|en|t)(?= (?:ich|man|wir|du|sie|ihr|es)(?!\p{L}))|potřebuj(?:i|u|eš|e|eme|ete|í|ou)|je potřeba|avez-vous besoin|(?:ai|a-t-on|faut)-(?:je|il)|necesito|hace falta|(?<=(?:^|[^\p{L}])wie )(?:hoch|teuer|groß|viel|lang[e]?)(?= (?:ist|sind|war|wird)(?!\p{L})))(?!\p{L})/giu, ' ').replace(/(?<!\p{L})(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)(vormittag|nachmittag|mittag|abend|morgen)(s|e)?(?!\p{L})/giu, '$1 $2');
   // a short form the page does not use is read as what it stands for
   q = q.replace(/(?<![\p{L}\p{N}])(?:v(?:er)?\.? ?(\d+(?:\.\d+)*)|q([1-4]))(?![\p{L}\p{N}])/giu, (all, v, k) => count(ix, all.toLowerCase()) ? all : v ? `version ${v}` : `quarter ${k}`);
   q = q.replace(/(?<!\p{L})(first|1st|second|2nd|third|3rd|fourth|4th) quarter(?!\p{L})/giu, (_, w) => `quarter ${{ f: 1, 1: 1, s: 2, 2: 2, t: 3, 3: 3, 4: 4 }[/^fo/i.test(w) ? 4 : w[0].toLowerCase()]}`);

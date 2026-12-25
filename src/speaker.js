@@ -1,7 +1,7 @@
 // who said what, and what became of it. in a discussion the line with a name and a date is furniture: it says who speaks and nothing of what
 // was said. asked for somebody's words, those words are the answer, all of them on the matter and the latest among them. asked whether a
 // piece of advice helped, the answer is with the one who had the trouble
-import { termsOf, degree, wordsOf } from './seek.js';
+import { termsOf, degree, wordsOf, gives, kindOf, namesKind } from './seek.js';
 import { authorsIn } from './thread.js';
 import { line } from './view.js';
 
@@ -31,11 +31,12 @@ const line_ = (B, L) => new Map(L.map(i => [i, line(B[i])]));
 const LIMIT = 2600;
 export function saidBy(ix, q) {
   const { B } = ix; if (/^\W*(?:when|at what time|how (?:many|often|long)|where|who|kdy|kolik|kde|kdo|wann|wer|wo|quand|qui|cuándo|quién)(?!\p{L})/iu.test(q)) return null; let named = authorsIn(B, q), rest = q; const asker = ASKER.test(q) || OP.test(q);
-  if (!named.length && asker) { const a = opener(B); if (a) named = [a]; rest = rest.replace(ASKER, ' ').replace(OP, ' '); } if (named.length !== 1) return null; const who = named[0]; for (const part of [who, ...(who.match(/[\p{L}\p{N}]+/gu) || [])]) rest = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${esc(part)}(?:['’]s)?(?![\\p{L}\\p{N}_])`, 'giu'), ' ');
+  if (!named.length && asker) { const a = opener(B); if (a) named = [a]; rest = rest.replace(ASKER, ' ').replace(OP, ' '); } if (named.length !== 1) return null; const who = named[0]; // "what does this company offer" is no question about somebody called Company
+  if (!asker && /^\p{Lu}\p{Ll}+$/u.test(who) && !new RegExp(`(?<![\\p{L}\\p{N}_])${esc(who)}(?![\\p{L}\\p{N}_])`, 'u').test(q) && (new RegExp(`(?<!\\p{L})(?:this|the|that|a|an|your|our|their|my|der|die|das|le|la|el|un|une|ta|ten|to)\\s+${esc(who)}(?![\\p{L}\\p{N}_])`, 'iu').test(q) || new Set(B.map(b => b.by?.author).filter(Boolean)).size < 2)) return null; for (const part of [who, ...(who.match(/[\p{L}\p{N}]+/gu) || [])]) rest = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${esc(part)}(?:['’]s)?(?![\\p{L}\\p{N}_])`, 'giu'), ' ');
   if (!w(SPEECH).test(rest) && !w(DEEDS).test(rest)) return null; const posts = postsOf(B), mine = posts.filter(p => p.who === who); if (!mine.length) return null;
   // what it is to be about: the words that are left, without those that the whole discussion is about
-  const topic = termsOf(ix, rest.replace(w(SPEECH, 'giu'), ' ').replace(w(DEEDS, 'giu'), ' ').replace(w(LOOSE, 'giu'), ' ')).filter(t => t.word.length > 2 || /\d/.test(t.word)), own = topic.filter(t => ![...t.forms].some(([x, f]) => f >= .75 && ix.title.has(x))), has = (p, t) => { const bag = new Set(wordsOf(p.text + (p.on || ''))); return degree(t, x => bag.has(x)) >= .7; };
-  // what they quote says what they answer, and is not among their words
+  const topic = termsOf(ix, rest.replace(w(SPEECH, 'giu'), ' ').replace(w(DEEDS, 'giu'), ' ').replace(w(LOOSE, 'giu'), ' ')).filter(t => t.word.length > 2 || /\d/.test(t.word)), own = topic.filter(t => ![...t.forms].some(([x, f]) => f >= .75 && ix.title.has(x))), kind = kindOf(q), has = (p, t) => { if (kind && namesKind(kind, t.key) && gives(kind, p.text)) return true; const bag = new Set(wordsOf(p.text + (p.on || ''))); return degree(t, x => bag.has(x)) >= .7; };
+  // what they quote says what they answer, and is not among their words. "220 °C" is about the temperature, though it does not say so
   const on = own.length ? mine.filter(p => own.some(t => has(p, t))) : mine, found = own.filter(t => on.some(p => has(p, t))), none = own.length > 0 && !on.length;
   // a later word of the same person may take the earlier one back, so whatever came after is shown with it
   let take = none ? mine : mine.filter(p => on.includes(p) || p.n > on[0].n), left = 0; const size = p => p.text.length; while (take.length > 1 && take.reduce((n, p) => n + size(p), 0) > LIMIT) { const k = take.findIndex(p => !on.includes(p) && p !== take.at(-1)); take.splice(k < 0 ? 0 : k, 1); left++; }
