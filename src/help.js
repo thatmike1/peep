@@ -16,6 +16,7 @@ Ask in the page's language, of one address or several. --more prints more,
   --stop    close the headless browser      15 minutes). More: --help request
   --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
   --changes  since last time (--help cache)  --map, --crawl a site (--help site)
+  --project NAME  keep it here, then recall, cite, changes (--help history)
 
 Exit 0  words and kind of answer fit: still read the lines. Or a whole view
      3  part of it, or only close: the last line says what is missing
@@ -36,7 +37,8 @@ export const TOPICS = {
   parts      what is left out, hidden or cut off
   formats    feeds, captions, office files, EPUB, PDF, --ocr
   request    browser, waits, languages, time limits, refusals
-  cache      copies, --fresh, --space, --changes
+  cache      copies, --fresh, --space, --changes, --private
+  history    --project, and recall, cite, changes, history, forget
   site       go through one site: --map, --crawl
   save       --out, screenshots, PDF         login    a page behind your login
   search     find addresses: another command, never used by this one
@@ -159,8 +161,10 @@ nowhere. Pictures are read by their description only.
 Sheets (xlsx, xlsm, ods): each a section, rows as a table, cells as shown, with
 saved results and not formulas. 200,000 cells at most.
 Slides (pptx, pptm, odp): in order, the speaker's notes under "Notes".
-PDF: text by page. --ocr reads pages that are only a picture, and png or jpeg
-files, with tesseract if it is installed. It guesses, so check what it gives.
+PDF: text by page, and tables as rows where the columns are clear. A loose one
+can still come out as plain lines. --ocr reads pages that are only a picture,
+and png or jpeg files, with tesseract if it is installed. It guesses, so check
+what it gives.
 
 What is there and not read is named. Not read at all: doc, xls, ppt, RTF, files
 with a password, ASS, PostScript, MHTML. Other XML is printed raw. No macro is
@@ -387,6 +391,10 @@ of this command line without the dashes, but not --cache, --space or --file, and
 return the printed text with the data of --json. A page that cannot be read
 comes back with isError. feed is auto, a number or a title.
 
+Started with --project NAME it keeps what it reads in that project, and has the
+tools recall, cite, changes and history too (--help history). With --private it
+keeps no copy of any page.
+
 crawl_site reads one site page by page, up to 50, or lists it with map. It keeps
 nothing: there is no id and no way to go on. --help site has its rules.
 
@@ -407,6 +415,8 @@ Addresses on this machine and its network are refused unless you start it with
   await readAll([page1, page2], { find: 'opening hours' });
   await read(page, { question: 'What does it cost?', lang: 'cs', timeout: 10 });
   for await (const p of stream([page1, page2], 'What does it cost?')) use(p);
+  await read(page, { question: 'What does it cost?', project: 'camping' });
+    then recall, cite, changes, history, forget: --help history and api.js
   await crawl(site, { question: 'What does it cost?', pages: 10 },
     { signal, onPage: p => save(p) });      map(site) only lists it
 
@@ -461,6 +471,7 @@ it says for how long. Saved copies can still be read. --debug tells each step.`,
   --fresh             ask again and replace the copy
   --cache no          read no copy and keep none. There are no ids then
   --cache only        read a copy of any age, and fetch nothing
+  --private           no copy, and no project. WEB_READER_PRIVATE=1: every read
   --space NAME        a place of its own for copies and what was learned about
                       hosts. Its ids work with the same --space only
   read --clear [ADDRESS] [--space NAME]
@@ -478,6 +489,28 @@ wait or browser option made the copy, as long as that copy is there.
 Copies are readable by you alone. A refusal is kept once for all places, without
 the address in it, and --clear leaves it: it stands for 15 minutes.
 A page read with --login is never kept.`,
+  history: `What a project has read, kept on this machine. Only --project NAME keeps it.
+
+  peep ADDRESS "question" --project NAME     reads, and keeps the page's words
+  peep recall "words" --project NAME         finds them again. Asks no site
+  peep cite ID --project NAME                one passage, word for word, with
+                                             source, time, version. --more
+  peep changes ADDRESS --project NAME        asks the site now, and shows what
+                                             is new. --offline asks nobody
+  peep history [ADDRESS] --project NAME      pages, versions, links. --projects
+  peep forget ADDRESS --project NAME         removes a page. --all: the project
+
+WEB_READER_PROJECT=NAME stands for --project in a whole session, and --private
+leaves one read out. Projects never see each other. All take --json. --limit N:
+more passages or characters. --since DAY, or a version number, for changes.
+
+seen, exit 0      the last whole read had it, not long ago
+STALE, exit 3     old, or a later try failed. GONE: a later read lacks it
+INCOMPLETE        it was only ever read on a part of the page
+
+Not kept: --login, --file, addresses with a key or a private link, pages that
+ask not to be stored. 20 versions a page, 2000 pages, 180 days unread.
+Until peep is installed: bun read.js in its place.`,
   site: `One site, page after page. In code: crawl, map. For MCP: crawl_site.
 
   read --map ADDRESS                  its addresses: links and sitemaps
@@ -525,6 +558,8 @@ meant to be there. None go with --login, and pictures not with --file.`,
 
   WEB_READER_HOME          where saved pages are kept (~/.cache/web-reader)
   WEB_READER_CHROME        the browser for pages that are built by a script
+  WEB_READER_PROJECT       keep every read in this project (--help history)
+  WEB_READER_PRIVATE=1     keep no copy of any page, and use no project
   WEB_READER_NO_MODEL=1    do without the word table
   WEB_READER_MODEL         path of the word table
 

@@ -1,0 +1,130 @@
+// what a project already holds, looked up and never fetched. nothing that is imported here can open a connection, so recall, cite, history and
+// a comparison of kept versions work without a network. every quote says when its page was last seen with it and whether that still counts:
+// what is old, gone from its page, or was read on half a page is never given out as what the page says now
+import { using, projects, pageOf, pageState, passagesOf, shaped, standing, sumOfPassage, ledTo, versionsOf, waysOf, NAME, Trouble } from './store.js';
+import { figures, meaning, nearest } from './meaning.js';
+import { clean } from '../view.js';
+import { pageAt } from '../site.js';
+import { stem } from '../lex.js';
+
+export const day = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC', iso = t => t ? new Date(t).toISOString() : null;
+const ago = ms => { const s = Math.max(0, ms) / 1000; return s < 90 ? 'a moment' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' days'; };
+const flat = s => clean(String(s ?? '')).replace(/\s+/g, ' ').trim(), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// page text stands behind a stroke of its own, so no page can write a line that looks like one of the reader's
+const quote = s => clean(s).split('\n').map(l => '> ' + l).join('\n');
+export const say = (status, exit, data, text) => ({ status, exit, data: { format: 'web-reader/1', status, exit, ...data }, text: text.trimEnd() });
+export const usage = why => say('usage', 64, { error: why }, why);
+const none = (project, why, more = {}) => say('not_found', 1, { project, offline: true, ...more, error: why }, 'NOT FOUND: ' + why);
+const guarded = (project, work) => { if (typeof project !== 'string' || !NAME.test(project)) return usage(project ? 'a project has a short name of letters, digits, - and _' : 'which project? Name it with project, on the command line --project NAME or WEB_READER_PROJECT'); try { return work() ?? none(project, `there is no project ${project} yet. The first page that is read with it makes it`); } catch (e) { if (!(e instanceof Trouble)) throw e; return say('no_history', 2, { project, offline: true, error: e.message }, 'NO HISTORY: ' + e.message); } };
+const LIMIT = { matches: 5, most: 50, text: 600 };
+
+// ---- one passage with all that is known of it
+const addressOf = (page, p) => page.url.replace(/#.*$/, '') === page.url && p.extra.anchor ? page.url + '#' + encodeURI(p.extra.anchor) : page.url;
+function evidence(h, page, p, now, state = pageState(h, page, now)) {
+  const s = standing(h, page, p.id, now, state), why = [];
+  if (s.is === 'gone') why.push(`the whole read of ${day(state.whole.last)} no longer has it`); if (s.is === 'unsure') why.push(`it was only ever read on a part of the page${state.newest.why ? ` (${flat(state.newest.why)})` : ''}`);
+  if (state.failed) why.push(`the last try, ${day(state.failed)}, failed: ${flat(state.trouble)}`); if (s.missing) why.push(`a later read, ${day(state.broken.last)}, did not get the whole page and does not have it`);
+  if (s.stale && !why.length) why.push('the site was not asked since');
+  return { state: s.is === 'unsure' ? 'incomplete' : s.is, stale: s.stale || s.is === 'unsure', first_seen: iso(s.first), last_seen: iso(s.last), last_asked: iso(Math.max(page.tried, page.failed || 0)), why, last: s.last };
+}
+const bearing = ({ last, ...rest }) => rest, mark = (e, now) => `${e.state === 'gone' ? 'GONE' : e.state === 'incomplete' ? 'INCOMPLETE' : e.stale ? 'STALE' : 'seen'}: ${e.state === 'seen' && !e.stale ? `on the page ${ago(now - e.last)} ago, ${day(e.last)}` : `last seen ${ago(now - e.last)} ago, ${day(e.last)}. ${e.why.map((w, i) => i ? w : w[0].toUpperCase() + w.slice(1)).join('; ')}`}`;
+const facts = (page, p) => ({ url: addressOf(page, p), title: page.title, path: p.path, kind: p.kind, ...(p.head ? { columns: p.head } : {}), ...(p.extra.comment ? { written_by: p.extra.comment } : {}), ...(p.extra.page ? { page: p.extra.page } : {}) });
+const place = (page, p) => `${flat(addressOf(page, p))} | ${[page.title, ...p.path.filter((x, i) => i || x !== page.title)].map(flat).filter(Boolean).join(' > ')}${p.extra.page ? `, page ${p.extra.page}` : ''}`;
+const beside = p => [p.head ? `columns: ${flat(p.head)}` : '', p.extra.comment ? `written by ${flat(p.extra.comment.author) || 'somebody the page does not name'}${p.extra.comment.date ? `, ${flat(p.extra.comment.date)}` : ''}` : ''].filter(Boolean);
+
+// ---- recall: the words, wherever they stand in what was read
+const SMALL = new Set('a an and are as at be been but by can could did do does for from had has have how i if in is it its many me much my no not of on or our should so than that the their them then there these they this to was we were what when where which who whom whose why will with would you your jak jaký jaká jaké kolik který která které kde kdy kdo proč co se si na do od za ve ze pro při je jsou byl byla bylo být má mít nebo ale že'.split(' '));
+const fts = w => { const s = stem(w); return s.length > 2 && w.toLowerCase().startsWith(s) ? `"${s}"*` : `"${w}"`; };
+export function recall(words, { project, limit = LIMIT.matches, now = Date.now() } = {}) {
+  if (typeof words !== 'string' || !/[\p{L}\p{N}]/u.test(words)) return usage('recall needs the words to look for'); if (words.length > 1000) return usage('recall takes up to 1000 characters');
+  if (!/^\d+$/.test(String(limit)) || +limit < 1 || +limit > LIMIT.most) return usage(`the limit of recall is a number of passages, 1 to ${LIMIT.most}`); limit = +limit;
+  return guarded(project, () => using(project, {}, h => {
+    const tokens = s => s.normalize('NFC').match(/[\p{L}\p{N}]+/gu) || [], exact = [...words.matchAll(/["“”]([^"“”]+)["“”]/g)].map(m => tokens(m[1])).filter(t => t.length), all = [...new Set(tokens(words.replace(/["“”][^"“”]+["“”]/g, ' ')))], key = all.filter(w => !SMALL.has(w.toLowerCase())), W = key.length || exact.length ? key : all;
+    const terms = [...exact.map(t => ({ said: t.join(' '), q: `"${t.join(' ')}"` })), ...W.map(w => ({ said: w, q: fts(w) }))], ask = q => h.all(`SELECT p.*, bm25(words, 10, 4, 3, 2) AS score FROM words JOIN passage p ON p.id = words.rowid WHERE words MATCH ? ORDER BY score LIMIT 300`, q).map(shaped);
+    let found = ask(terms.map(t => t.q).join(' AND ')), part = false; if (!found.length && terms.length > 1 && !exact.length) { found = ask(terms.map(t => t.q).join(' OR ')); part = found.length > 0; }
+    if (!found.length) return none(project, `project ${project} holds no passage with ${terms.length > 1 ? 'these words' : `“${flat(terms[0].said)}”`}. It only holds what was read into it`, { query: words, matches: [] });
+    // which words a half match lacks, for each of them
+    const has = part ? terms.map(t => new Set(h.all('SELECT rowid FROM words WHERE words MATCH ?', t.q).map(x => x.rowid))) : null, lacks = p => part ? terms.filter((_, i) => !has[i].has(p.id)).map(t => t.said) : [];
+    const P = new Map(), pageOf_ = id => { if (!P.has(id)) { const page = h.one('SELECT * FROM page WHERE id = ?', id); P.set(id, { page, state: pageState(h, page, now) }); } return P.get(id); }, RANK = { seen: 0, incomplete: 1, gone: 2 };
+    const hits = found.map(p => { const { page, state } = pageOf_(p.page), e = evidence(h, page, p, now, state); return { p, page, state, e, lacks: lacks(p), order: [lacks(p).length, RANK[e.state], p.score * (p.kind === 'heading' ? .4 : 1)] }; }).sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
+    // the same words on many pages, a footer for example, are one line
+    const by = new Map(), rows = []; for (const x of hits) { const k = x.p.text.replace(/\s+/g, ' '); const was = by.get(k); if (was && was.e.state === x.e.state) { if (was.page.id !== x.page.id) was.also.add(x.page.url); continue; } x.also = new Set(); if (!was) by.set(k, x); rows.push(x); }
+    const shown = rows.slice(0, limit), refOf = x => { const s = h.one('SELECT v.ref, v.n, s.k FROM stands s JOIN version v ON v.id = s.version WHERE s.passage = ? ORDER BY v.last DESC, s.k LIMIT 1', x.p.id); return { ref: `${s.ref}:${s.k}`, n: s.n }; };
+    const matches = shown.map(x => { const { ref, n } = refOf(x), long = x.p.text.length > LIMIT.text; return { ref, text: long ? around(x.p.text, terms) : x.p.text, ...(long ? { cut: true } : {}), ...facts(x.page, x.p), version: n, versions: x.page.count, ...(x.lacks.length ? { lacks: x.lacks } : {}), ...(x.also.size ? { also_on: [...x.also].slice(0, 5) } : {}), evidence: bearing(x.e), e: x.e, x }; });
+    const stale = matches.filter(m => m.evidence.stale).length, sure = !stale && !part, more = rows.length - shown.length;
+    const text = [`${many(matches.length, 'passage')}${more ? ` of ${hits.length === 300 ? 'over ' : ''}${rows.length}` : ''} kept in project ${project}. Nothing was fetched.`, ...matches.map(m => [quote(m.text), ...beside(m.x.p), place(m.x.page, m.x.p), `[${mark(m.e, now)}. cite ${m.ref}]`, ...(m.lacks ? [`[without the word${m.lacks.length > 1 ? 's' : ''} ${m.lacks.map(flat).join(', ')}]`] : []), ...(m.also_on ? [`[the same on ${m.x.also.size} more kept page${m.x.also.size > 1 ? 's' : ''}]`] : [])].join('\n'))].join('\n\n');
+    const last = [part ? 'no passage has all of the words' : '', stale ? `check before use, ${stale === matches.length ? stale > 1 ? 'all of these are' : 'this is' : `${stale} of these ${stale > 1 ? 'are' : 'is'}`} old, gone from the page or not confirmed. changes ADDRESS asks the site` : ''].filter(Boolean);
+    return say(sure ? 'ok' : 'uncertain', sure ? 0 : 3, { project, offline: true, query: words, matches: matches.map(({ e, x, ...m }) => m), stale, more }, text + (last.length ? `\n\n[UNCERTAIN: ${last.join('; ')}]` : ''));
+  }));
+}
+// a long passage around the first of the words
+function around(text, terms) { const low = text.toLowerCase(), at = Math.max(0, Math.min(...terms.map(t => low.indexOf(stem(t.said.split(' ')[0]).toLowerCase())).map(i => i < 0 ? Infinity : i))), from = at === Infinity || at < 200 ? 0 : text.lastIndexOf(' ', at - 150) + 1; let to = Math.min(text.length, from + LIMIT.text); if (to < text.length) to = Math.max(text.lastIndexOf(' ', to), from + 1); return (from ? '… ' : '') + text.slice(from, to) + (to < text.length ? ' …' : ''); }
+
+// ---- cite: one passage, word for word, by its reference
+const REF = /^([a-z\d]{10}):(\d{1,6})$/, COPY = /^([a-z\d]{1,6}):(\d{1,6})$/;
+export function cite(id, { project, more = false, now = Date.now() } = {}) {
+  const ref = REF.exec(String(id ?? '').trim()), copy = ref ? null : COPY.exec(String(id ?? '').trim()); if (!ref && !copy) return usage('cite needs a reference like h7k2mq9x4t:17, as recall and a read with a project print them');
+  return guarded(project, () => using(project, {}, h => {
+    let version = null, k = -1;
+    if (ref) { version = h.one('SELECT * FROM version WHERE ref = ?', ref[1]); k = +ref[2]; if (!version) { const gone = h.one('SELECT at FROM gone WHERE ref = ?', ref[1]); return none(project, gone ? `the version ${ref[1]} was in project ${project} and was dropped on ${day(gone.at)}, because a project keeps only so much. Nothing of its text is left` : `project ${project} has no ${ref[0]}. A reference belongs to the project it was made in, and goes with the page when that is forgotten`, { ref: ref[0], ...(gone ? { dropped: iso(gone.at) } : {}) }); } }
+    else { const C = h.all('SELECT * FROM copy WHERE copy = ?', copy[1]); if (C.length !== 1) return none(project, C.length ? `${copy[0]} stands for more than one page. Use a reference of ten letters, as recall prints them` : `project ${project} knows no copy ${copy[1]}`); version = h.one('SELECT * FROM version WHERE id = ?', C[0].version); k = JSON.parse(C[0].at).indexOf(+copy[2]); if (k < 0) return none(project, `${copy[0]} is not in the main part of the page, and only that is kept`); }
+    const all = passagesOf(h, version.id), p = all[k], page = h.one('SELECT * FROM page WHERE id = ?', version.page); if (!p) return none(project, `there is no ${version.ref}:${k}: that version ends at ${version.ref}:${all.length - 1}`);
+    if (sumOfPassage(p) !== p.sum) throw new Trouble(`the passage ${version.ref}:${k} is not what was written down, so the history of project ${project} is damaged`);
+    const state = pageState(h, page, now), e = evidence(h, page, p, now, state), next = e.state === 'gone' ? nearest(p, passagesOf(h, state.whole.id)) : null, instead = next ? { ref: `${state.whole.ref}:${next.k}`, text: next.text } : null, sure = !e.stale;
+    const near = more ? all.filter(x => String(x.path) === String(p.path) || x.kind === 'heading' && x.text === p.path.at(-1)) : [], from = near.findIndex(x => x.k === k), context = near.slice(Math.max(0, from - 6), from + 7).map(x => ({ ref: `${version.ref}:${x.k}`, kind: x.kind, text: x.text })), read = `read ${day(version.first)}${version.last - version.first > 60e3 ? ` and the same on ${day(version.last)}` : ''}`;
+    const data = { project, offline: true, ref: `${version.ref}:${k}`, quote: p.text, ...facts(page, p), title: version.title, version: { n: version.n, of: page.count, ref: version.ref, read: iso(version.first), same_until: iso(version.last), whole: !!version.whole, ...(version.why ? { why: version.why } : {}) }, type: version.type, evidence: bearing(e), ...(instead ? { now_there: instead } : {}), ...(more ? { context } : {}) };
+    const text = [more && context.length > 1 ? context.map(x => quote(x.text)).join('\n>\n') + `\n\nthe passage itself:\n${quote(p.text)}` : quote(p.text), '', ...beside(p), place({ ...page, title: version.title }, p), `${read}, version ${version.n} of ${page.count}, project ${project}, ${version.ref}:${k}`, `[${mark(e, now)}]`, ...(instead ? [`[the nearest to it there now, cite ${instead.ref}]\n${quote(instead.text)}`] : []), '[from this machine, nothing was fetched]'].join('\n');
+    return say(sure ? 'ok' : 'uncertain', sure ? 0 : 3, data, text);
+  }));
+}
+
+// ---- history: the pages of a project, or the versions of one page and what it is linked with
+const stateWord = s => s.failed ? 'the last try failed' : s.broken ? 'the last read was not whole' : !s.whole ? 'never read whole' : s.old ? 'stale' : 'fresh';
+const versionRow = v => ({ n: v.n, ref: v.ref, first_seen: iso(v.first), last_seen: iso(v.last), whole: !!v.whole, ...(v.why ? { why: v.why } : {}), ...(v.minor ? { minor: true } : {}) });
+export function history(url, { project, now = Date.now(), limit = 50 } = {}) {
+  return guarded(project, () => using(project, {}, h => {
+    if (url === undefined || url === null || url === '') {
+      const L = h.all('SELECT * FROM page ORDER BY used DESC, id DESC'), n = h.one('SELECT count(*) n FROM passage').n, rows = L.slice(0, limit).map(p => ({ p, s: pageState(h, p, now) })); if (!L.length) return none(project, `project ${project} holds no page`);
+      return say('ok', 0, { project, offline: true, pages: rows.map(({ p, s }) => ({ url: p.url, title: p.title, ...(p.how ? { read_with: p.how } : {}), versions: s.versions.length, last_seen: iso((s.whole || s.newest).last), state: stateWord(s), stale: s.old || !!s.failed || !!s.broken || !s.whole })), more: L.length - rows.length, passages: n }, `project ${project}: ${many(L.length, 'page')}, ${many(n, 'passage')}. Nothing was fetched.\n\n` + rows.map(({ p, s }) => `${flat(p.url)}${p.how ? ` (${flat(p.how)})` : ''} | ${flat(p.title)}\n  ${many(s.versions.length, 'version')}, last whole read ${s.whole ? day(s.whole.last) : 'never'}, ${stateWord(s)}`).join('\n') + (L.length > rows.length ? `\n[${L.length - rows.length} more]` : ''));
+    }
+    const W = waysOf(h, String(url)), all = W.map(how => pageOf(h, String(url), how)); if (!all.length) return none(project, `project ${project} does not hold that address`, { url: String(url) });
+    const parts = all.map(page => { const s = pageState(h, page, now), to = h.all('SELECT DISTINCT p.url, p.title FROM link l JOIN door d ON d.url = l.url JOIN page p ON p.id = d.page WHERE l.page = ? AND p.id != ? LIMIT 50', page.id, page.id), from = h.all('SELECT DISTINCT p.url, p.title FROM door d JOIN link l ON l.url = d.url JOIN page p ON p.id = l.page WHERE d.page = ? AND p.id != ? LIMIT 50', page.id, page.id), out = h.one('SELECT count(DISTINCT url) n FROM link WHERE page = ?', page.id).n, doors = h.all('SELECT url FROM door WHERE page = ? AND url != ?', page.id, page.url).map(x => x.url);
+      return { page, s, to, from, out, doors }; });
+    const text = parts.map(({ page, s, to, from, out, doors }) => [`${flat(page.url)}${page.how ? ` (${flat(page.how)})` : ''} | ${flat(page.title)}`, ...(doors.length ? [`also reached from ${doors.map(flat).join(', ')}`] : []), ...s.versions.map(v => `version ${v.n}  ${v.ref}  ${day(v.first)}${v.last - v.first > 60e3 ? ` to ${day(v.last)}` : ''}${v.whole ? '' : `, only a part: ${flat(v.why)}`}${v.minor ? ', only counters or the order changed' : ''}`), s.failed ? `[the last try, ${day(s.failed)}, failed: ${flat(s.trouble)}]` : `[${stateWord(s)}]`, `links to ${many(out, 'address').replace('addresss', 'addresses')}, ${to.length} of them kept${to.length ? ': ' + to.map(l => flat(l.url)).join(', ') : ''}`, `linked from ${many(from.length, 'kept page')}${from.length ? ': ' + from.map(l => flat(l.url)).join(', ') : ''}`].join('\n')).join('\n\n');
+    return say('ok', 0, { project, offline: true, pages: parts.map(({ page, s, to, from, out, doors }) => ({ url: page.url, title: page.title, ...(page.how ? { read_with: page.how } : {}), reached_from: doors, state: stateWord(s), stale: s.old || !!s.failed || !!s.broken || !s.whole, ...(s.failed ? { failed: { at: iso(s.failed), why: s.trouble } } : {}), versions: s.versions.map(versionRow), links: { all: out, kept: to }, linked_from: from })) }, text + '\n\nNothing was fetched.');
+  }));
+}
+export const names = () => { const L = projects(); return say('ok', 0, { offline: true, projects: L }, L.length ? L.join('\n') : 'there is no project on this machine'); };
+
+// ---- two kept versions against each other
+// since: a day, a time, or the number of a version. left out, it is the newest one that says something else
+const when = s => { const t = String(s).trim(); if (/^\d{1,6}$/.test(t)) return { n: +t }; const m = /^(\d{4}-\d\d-\d\d)(?:[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?(?:Z| ?UTC)?)?$/.exec(t), at = m ? Date.parse(`${m[1]}T${m[2] || '23:59'}:00Z`) : NaN; return Number.isNaN(at) ? null : { at }; };
+export function sinceOf(s) { return s === undefined ? {} : when(s); }
+export function difference(h, page, { since = {}, now = Date.now(), limit = 12000, head = '', asked = false, before = 0 } = {}) {
+  const s = pageState(h, page, now), cur = s.whole || s.newest, V = s.versions.filter(v => v.id !== cur.id && v.last <= cur.last && (v.whole || !s.whole)), P = passagesOf(h, cur.id), ref = (v, p) => `${v.ref}:${p.k}`, top = `${flat(cur.title).replace(/^(?=\[)/, '\\')}\n${flat(page.url)}`.trim(), old = !asked && (s.old || s.failed || s.broken), about = { project: h.name, offline: !asked, url: page.url, title: cur.title, ...(page.how ? { read_with: page.how } : {}) };
+  const tail = [s.failed && !asked ? `the last try, ${day(s.failed)}, failed: ${flat(s.trouble)}` : '', s.broken && !asked ? `a later read, ${day(s.broken.last)}, did not get the whole page and is not compared` : '', old && !s.failed && !s.broken ? `the last read was ${ago(now - cur.last)} ago, and the page may have changed since` : '', s.whole ? '' : 'no read of this page was whole, so what is gone here may only be missing'].filter(Boolean), done = (bad, more, text) => { const exit = bad || tail.length ? 3 : 0; return say(exit ? bad === 'first' ? 'partial' : 'uncertain' : 'ok', exit, { ...about, view: 'changes', to: versionRow(cur), ...more, notes: [...(more.notes || []), ...tail] }, `${top}\n${head}${text}${tail.map(t => `\n[UNCERTAIN: ${t}]`).join('')}`); };
+  const empty = { changed: [], added: [], removed: [] }, calm = asked && before && cur.first <= before; if (asked) about.changed_since_last_read = before ? !calm : null;
+  if (!V.length && cur.last > cur.first) return done('', { from: null, ...empty, no_change_since: iso(cur.first) }, `[no change: the last whole read, ${day(cur.last)}, found the same words as the first, ${day(cur.first)}. One version is kept]`);
+  if (!V.length) return done('first', { from: null, ...empty }, `[PARTIAL: one version of this page is kept, read ${day(cur.first)}. There is nothing older to compare it with]`);
+  // two ways of reading a page, with its script and without, differ by themselves. the same way comes first
+  const same = V.filter(v => v.via === cur.via), pool = same.length ? same : V; let base = null, m = null, over = '';
+  if (since.n !== undefined) { base = V.find(v => v.n === since.n); if (!base) return usage(cur.n === since.n ? `version ${since.n} is the newest whole one` : `there is no version ${since.n} of this page to compare with. It has ${V.map(v => v.n).sort((a, b) => a - b).join(', ')}`); }
+  else if (since.at !== undefined) { const stood = pool.filter(v => v.first <= since.at); base = stood[0] || pool.at(-1); if (cur.first <= since.at) return done('', { from: null, ...empty, no_change_since: iso(since.at) }, `[no change since ${day(since.at)}: version ${cur.n} was read ${day(cur.first)} and is the newest]`); if (!stood.length) over = `nothing older than ${day(base.first)} is kept`; }
+  if (base) m = meaning(passagesOf(h, base.id), P); else { for (const v of pool) { base = v; m = meaning(passagesOf(h, v.id), P); if (!m.nothing) break; } }
+  const span = `from version ${base.n}, read ${day(base.last)}, to version ${cur.n}, read ${day(cur.first)}`, small = [m.ticked.length ? `${m.ticked.length} counter${m.ticked.length > 1 ? 's or clocks' : ' or clock'} went on (${m.ticked.slice(0, 3).map(t => `“${flat(t.to.text).slice(0, 60)}”`).join(', ')})` : '', m.moved ? `${many(m.moved, 'line')} only moved` : ''].filter(Boolean).join('; '), rough = m.rough ? 'a long stretch of the two is too different to be lined up, so lines may stand here as gone and as new' : '', other = base.via !== cur.via ? 'the two were read in different ways, one with the script of the page and one without, and may differ by that alone' : '';
+  if (calm) head += `[no change since the last read, ${day(before)}. The last change before that:]\n`;
+  const item = (v, p) => ({ ref: ref(v, p), path: p.path, text: p.text }), list = { changed: m.changed.map(c => ({ path: c.to.path, from: item(base, c.from), to: item(cur, c.to), ...(f => f.length ? { numbers: f } : {})(figures(c.from.text, c.to.text)) })), added: m.added.map(p => item(cur, p)), removed: m.removed.map(p => item(base, p)) };
+  const more = { from: versionRow(base), ...list, small: { counters: m.ticked.map(t => ({ from: t.from.text, to: t.to.text })), moved: m.moved } }, notes = [rough, other, over].filter(Boolean);
+  if (m.nothing) return done(notes.length, { ...more, notes }, `[nothing of meaning changed ${span}${small ? `; ${small}` : ''}]${notes.map(n => `\n[PARTIAL: ${n}]`).join('')}`);
+  // in the order of the page as it is now, what is gone after it
+  const lines = [...m.changed.map(c => ({ k: c.to.k, path: c.to.path, text: `- ${body(c.from.text)}  (${ref(base, c.from)})\n+ ${body(c.to.text)}  (${ref(cur, c.to)})${(f => f.length ? `\n  numbers: ${f.map(([a, b]) => `${a} → ${b}`).join(', ')}` : '')(figures(c.from.text, c.to.text))}` })), ...m.added.map(p => ({ k: p.k, path: p.path, text: `+ ${body(p.text)}  (${ref(cur, p)})` }))].sort((a, b) => a.k - b.k).concat(m.removed.map(p => ({ path: p.path, text: `- ${body(p.text)}  (${ref(base, p)})` })));
+  let text = '', last = null, shown = 0; for (const l of lines) { const w = flat(l.path.join(' > ')), add = (w !== last ? `\n# ${w || flat(cur.title)}\n` : '') + l.text + '\n'; if (shown && text.length + add.length > limit) break; text += add; last = w; shown++; } const left = lines.length - shown; if (left) notes.push(`${left} more, --limit ${limit * 4} shows more characters`);
+  return done(notes.length, { ...more, notes }, `[${m.changed.length} changed, ${m.added.length} new, ${m.removed.length} gone ${span}]\n${text}${small ? `\n[not listed: ${small}]` : ''}${notes.map(n => `\n[PARTIAL: ${n}]`).join('')}`);
+}
+// an address that led somewhere else before is not the same page with other words
+export function moved(h, url, how, page, r) { const was = ledTo(h, url, how, page.id); return was ? { ...r, data: { ...r.data, led_before: { url: was.url, until: iso(was.last) } }, text: `${r.text}\n[this address led to ${was.url} until ${day(was.last)}, and to ${page.url} after that. Each is kept under its own address]` } : r; }
+const body = s => clean(s).replace(/\n/g, '\n  ');
+export function kept(url, { project, since, limit, how = '', now = Date.now() } = {}) {
+  const at = sinceOf(since); if (!at) return usage('since takes a day like 2026-12-24, a time like 2026-12-24T10:00, or the number of a version'); if (limit !== undefined && (!/^\d+$/.test(String(limit)) || +limit < 200)) return usage('the limit of changes is a number of characters, 200 or more');
+  return guarded(project, () => using(project, {}, h => { const page = pageOf(h, String(url), how); if (!page) { const W = waysOf(h, String(url)); return none(project, W.length ? `project ${project} holds that address only as read with ${W.map(w => w || 'no such option').join(', or with ')}` : `project ${project} does not hold that address`, { url: String(url) }); } return moved(h, String(url), how, page, difference(h, page, { since: at, now, ...(limit ? { limit: +limit } : {}), head: '[compared as kept, the site was not asked]\n' })); }));
+}

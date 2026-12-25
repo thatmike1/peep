@@ -1,0 +1,23 @@
+// what the tests of the history share: a small site whose pages can change, the real command with a home of its own, a clock that can be
+// set back, and a watch that stops everything that could reach a network
+import { Database } from 'bun:sqlite';
+import { afterAll } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+
+export const ROOT = import.meta.dir + '/..', page = (title, body) => `<!doctype html><title>${title}</title>${body}`;
+export function kit() {
+  const dir = mkdtempSync(tmpdir() + '/peep-history-'), log = [], paths = {}; let n = 0;
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(q) { const u = new URL(q.url), p = paths[u.pathname + u.search] ?? paths[u.pathname], got = { path: u.pathname + u.search, method: q.method, tag: q.headers.get('if-none-match'), day: q.headers.get('if-modified-since'), cookie: q.headers.get('cookie') }; log.push(got); if (p === undefined) return new Response('<title>No</title>', { status: 404, headers: { 'content-type': 'text/html' } }); return typeof p === 'function' ? p(got) : new Response(p, { headers: { 'content-type': 'text/html; charset=utf-8' } }); } }), base = `http://127.0.0.1:${server.port}`;
+  // anything that could open a connection writes its name down and fails
+  const watch = `${dir}/watch.js`; writeFileSync(watch, `import { appendFileSync } from 'fs'; import net from 'net'; import dns from 'dns'; import http from 'http'; import https from 'https'; import dgram from 'dgram'; import child from 'child_process'; const F = process.env.PEEP_WATCH, no = name => (...a) => { appendFileSync(F, name + '\\n'); throw new Error('no network here: ' + name); }; globalThis.fetch = no('fetch'); globalThis.WebSocket = class { constructor() { no('WebSocket')(); } }; for (const k of ['connect', 'listen', 'serve', 'udpSocket', 'spawn', 'spawnSync']) Bun[k] = no('Bun.' + k); for (const [m, name, L] of [[net, 'net', ['connect', 'createConnection', 'createServer']], [dns, 'dns', ['lookup', 'resolve']], [dns.promises, 'dns.promises', ['lookup', 'resolve']], [http, 'http', ['request', 'get', 'createServer']], [https, 'https', ['request', 'get']], [dgram, 'dgram', ['createSocket']], [child, 'child', ['spawn', 'exec', 'execFile', 'spawnSync', 'execSync']]]) for (const k of L) try { m[k] = no(name + '.' + k); } catch {} appendFileSync(F, 'on\\n');`);
+  const home = () => { const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); return h; }, clean = () => { const e = { ...process.env, WEB_READER_CHROME: '/nowhere', WEB_READER_NO_MODEL: '1' }; for (const k of ['WEB_READER_PROJECT', 'WEB_READER_PRIVATE', 'XDG_DATA_HOME']) delete e[k]; return e; };
+  const run = async (file, args, at, { env = {}, stdin, offline } = {}) => { const seen = `${dir}/seen${n++}`; writeFileSync(seen, ''); const c = Bun.spawn([process.execPath, ...(offline ? ['--preload', watch] : []), `${ROOT}/${file}`, ...args], { env: { ...clean(), WEB_READER_HOME: at, ...(offline ? { PEEP_WATCH: seen } : {}), ...env }, stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin), stdout: 'pipe', stderr: 'pipe' }), [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); const got = { out, err, exit: await c.exited, tried: readFileSync(seen, 'utf8').split('\n').filter(Boolean) }; return Object.defineProperty(got, 'json', { get() { try { return JSON.parse(out); } catch { throw Error(`no JSON: ${out}\n${err}`); } } }); };
+  const peep = (args, at, more) => run('read.js', args, at, more), db = (at, project) => `${at}/projects/${project}/history.db`;
+  // as if everything in a project had happened so many days earlier
+  const back = (at, project, days) => { const d = new Database(db(at, project)), t = Math.round(days * 864e5); for (const [table, C] of [['page', ['made', 'used', 'tried', 'failed']], ['version', ['first', 'last']], ['door', ['first', 'last']], ['copy', ['seen']]]) d.run(`UPDATE ${table} SET ${C.map(c => `${c} = ${c} - ${t}`).join(', ')}`); d.close(); };
+  // every file under a folder, with what is in it
+  const files = d => existsSync(d) ? readdirSync(d, { recursive: true }).map(f => `${d}/${f}`).filter(f => statSync(f).isFile()) : [], holding = (d, word) => files(d).filter(f => readFileSync(f).includes(word));
+  afterAll(() => { server.stop(true); rmSync(dir, { recursive: true, force: true }); });
+  return { dir, base, paths, log, server, home, run, peep, back, db, files, holding, asked: p => log.filter(l => l.path === p).length };
+}

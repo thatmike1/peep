@@ -20,11 +20,22 @@
 // crawl(address, question or options) walks one site as --crawl does, map(address, options) lists its addresses: one origin, robots.txt first,
 // one request at a time, and an end at the first refusal. options: pages, depth, include, exclude, timeout, megabytes, pause, and for crawl
 // question, view, find, max, limit, first, for map urls. nothing of it is kept, so it cannot be gone on with later as --resume does.
+// a project keeps what was read, on this machine, and only when the call names it. what it holds is found without asking anybody:
+//
+//   await read('https://example.com/fees', { question: 'What does a tent cost?', project: 'camping' });
+//   const { matches } = await recall('tent price', { project: 'camping' });      // the words, wherever they stand in what was read
+//   const quote = await cite(matches[0].ref, { project: 'camping' });            // one passage, with its source, its time and whether it still holds
+//   await changes('https://example.com/fees', { project: 'camping' });           // asks the site now. { offline: true } does not
+//   await history({ project: 'camping' });   await forget('https://example.com/fees', { project: 'camping' });   await forget({ project: 'camping', all: true });
+//
+// { private: true } reads without any copy, and WEB_READER_PRIVATE=1 makes that so for every call.
 // nothing here throws for a page that cannot be read: status says no_page, and usage for a call that makes no sense. an onPage that throws does.
-import { read as one, readAll as several, usage } from './src/reader.js';
+import { usage } from './src/reader.js';
+import { read as one, readAll as several, changes as compared, secluded } from './src/history/reads.js';
+import { recall as found, cite as quoted, history as held } from './src/history/look.js';
 import { listener, ending, flow } from './src/flow.js';
 
-const what = given => typeof given === 'string' ? { question: given } : given && typeof given === 'object' && !Array.isArray(given) ? given : null, give = r => ({ ...r.data, text: r.text }), ODD = 'the second argument is a question or an object with options', HOW = { all: true, plainNames: true };
+const what = given => typeof given === 'string' ? { question: given } : given && typeof given === 'object' && !Array.isArray(given) ? given : null, give = r => ({ ...r.data, text: r.text }), ODD = 'the second argument is a question or an object with options', HOW = { all: true, plainNames: true }, HIDDEN = 'this is a private session (WEB_READER_PRIVATE)';
 export async function read(url, given, { signal } = {}) { const o = what(given); return give(o ? await one({ ...o, url }, { ...HOW, ...(signal ? { signal } : {}) }) : usage(ODD)); }
 async function list(urls, given, { signal, onPage } = {}, loose = false) {
   const o = what(given); if (!o) return give(usage(ODD)); if (!onPage) return give(await several(urls, o, { ...HOW, ...(signal ? { signal } : {}) }));
@@ -32,8 +43,15 @@ async function list(urls, given, { signal, onPage } = {}, loose = false) {
 }
 export const readAll = (urls, given, how) => list(urls, given, how);
 export const stream = (urls, given, { signal } = {}) => flow(how => list(urls, given, how, true), signal);
-const site = async (mode, url, given, { signal, onPage } = {}) => { const o = given === undefined ? {} : mode === 'map' && typeof given === 'string' ? null : what(given); return give(o ? await (await import('./src/walks.js')).walkSite(mode, url, o, { signal, onPage }) : usage(ODD)); };
+const site = async (mode, url, given, { signal, onPage } = {}) => { if (secluded()) return give(usage(HIDDEN + ', and a crawl keeps copies of its pages')); const o = given === undefined ? {} : mode === 'map' && typeof given === 'string' ? null : what(given); return give(o ? await (await import('./src/walks.js')).walkSite(mode, url, o, { signal, onPage }) : usage(ODD)); };
 export const crawl = (url, given, how) => site('crawl', url, given, how);
 export const map = (url, given, how) => site('map', url, given, how);
 export const crawlPages = (url, given, { signal } = {}) => flow(how => site('crawl', url, given, how), signal);
 export async function check() { return (await import('./src/check.js')).check().data; }
+const own = (o, work) => give(secluded() ? usage(HIDDEN + ', and it sees no project') : !o || typeof o !== 'object' ? usage('the last argument is an object that names the project') : work(o));
+export const recall = async (words, o) => own(o, o => found(words, { project: o.project, ...(o.limit !== undefined ? { limit: o.limit } : {}) }));
+export const cite = async (id, o) => own(o, o => quoted(id, { project: o.project, more: o.more === true }));
+export const history = async (url, o) => own(typeof url === 'object' && url ? url : o, o => held(typeof url === 'string' ? url : undefined, { project: o.project }));
+export const changes = async (url, o, { signal } = {}) => secluded() || !o || typeof o !== 'object' ? own(o, () => null) : give(await compared(url, o, { ...HOW, ...(signal ? { signal } : {}) }));
+// one address, or { project, all: true } for everything a project holds
+export async function forget(url, o) { const all = typeof url === 'object' && url, given = all || o; if (secluded() || !given || typeof given !== 'object') return own(given, () => null); if (all ? all.all !== true : typeof url !== 'string' || !url.trim()) return give(usage('forget takes an address, or { project, all: true }')); const { forget: gone } = await import('./src/history/cli.js'); return give(await gone(all ? undefined : url, { project: given.project })); }

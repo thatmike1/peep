@@ -1,7 +1,7 @@
 // the reader for code that runs in Node 18 or newer. Bun has to be installed too: each call starts it once, on this machine, with this
 // folder's reader, and hands over the call as JSON. no shell, no port, nothing is installed
 //
-//   import { read, readAll, stream, crawl, map, crawlPages, check, ReaderError } from '/path/to/web-reader/node.mjs';
+//   import { read, readAll, stream, crawl, map, crawlPages, check, recall, cite, changes, history, forget, ReaderError } from '/path/to/web-reader/node.mjs';
 //   const r = await read('https://example.com', 'What is this domain for?');
 //   for await (const page of stream([one, two], 'What does it cost?')) console.log(page.n, page.status);
 //
@@ -43,3 +43,6 @@ export const crawlPages = (page, given, how) => call({ what: 'crawlPages', page:
 // pages as each is ready, with n, of and input. leaving the loop stops the rest. what next() gives when it is done has the counts
 export const stream = (pages, given, how) => call({ what: 'stream', pages, given }, how);
 export const check = how => last(call({ what: 'check' }, how));
+// what a project holds (api.js). only changes asks a site, and not with { offline: true }
+const kept = what => (first, given, how) => { const all = first && typeof first === 'object' && !(first instanceof URL); return last(call({ what, ...(all || first === undefined ? {} : { page: first instanceof URL ? first.href : first }), given: all ? first : given }, all ? given : how)); };
+export const recall = kept('recall'), cite = kept('cite'), changes = kept('changes'), history = kept('history'), forget = kept('forget');
