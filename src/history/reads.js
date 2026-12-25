@@ -53,19 +53,24 @@ async function remember(name, space, r, res) {
       const last = using(name, { write: true }, h => { const p = failed(h, { requested: url, how, at: Date.now(), why: res.data.error || 'could not be read' }); return p && pageState(h, p); }); const v = last && (last.whole || last.newest); return not('nothing was read', v ? { last_read: new Date(v.last).toISOString() } : {}); }
     if (res.data.earlier) return not('it was read in an earlier call'); if (s?.api) return not("it came from the site's own data and not from the page"); if (!s?.copy) return not(s?.not_kept || 'no copy of it is kept');
     const why = guarded(s.requested) || guarded(s.final); if (why) { dropCopies(space, [s.requested, s.final]); return not(why); } const at = Date.parse(s.fetched);
-    let got = using(name, { create: true }, h => seen(h, { requested: s.requested, how, at, copy: s.copy })), copy = s.copy;
+    const gone = 'the project was removed meanwhile'; if (spaceOf(name) !== space) { discard(space); return not(gone); }
+    let got = using(name, { write: true }, h => seen(h, { requested: s.requested, how, at, copy: s.copy }));
     if (!got) {
       const page = saved(s.requested, { space, is: c => copyOf(s.requested, c) === s.copy }); if (page?.nostore) { dropCopies(space, [s.requested, s.final]); return not('the site asks that nobody stores this page'); }
-      const again = { url: s.requested, cache: 'only', space, ...same(r) }, view = await plainRead({ ...again, view: 'text' }, { all: true }), v = view.data; if (!v.blocks?.length || !v.source?.copy) return not('its text could not be read a second time'); copy = v.source.copy;
+      const again = { url: s.requested, cache: 'only', space, ...same(r) }, view = await plainRead({ ...again, view: 'text' }, { all: true }), v = view.data; if (!v.blocks?.length || !v.source?.copy) return not('its text could not be read a second time');
+      // the copy lies where every read of the project finds it. one that ended a moment later has put its own there, and keeps that itself
+      if (v.source.copy !== s.copy) return not('another read of this page ended at the same moment, and that one is kept');
       const P = passagesFrom(v.blocks); if (!P.length) return not('it has no text'); if (P.reduce((n, p) => n + p.text.length, 0) > BOUNDS.text) return not(`its text is over ${BOUNDS.text / 1e6} million characters`);
       const L = (await plainRead({ ...again, view: 'links', limit: 1e9 }, { all: true })).data.links || [], links = L.filter(l => /^(?:page|other_site)$/.test(l.kind)).map(l => ({ k: l.block ? +l.block.split(':')[1] : null, label: l.label || '', url: l.address }));
-      got = using(name, { create: true }, h => keep(h, { requested: s.requested, final: v.source.final, how, at: Date.parse(v.source.fetched), whole: view.exit === 0, why: view.exit ? (v.notes || []).join('; ') || 'a part of the page is missing' : '', title: v.source.title || '', type: v.source.type, via: v.source.via, http: v.source.http, language: v.source.language || null, copy, passages: P, links }));
+      got = using(name, { write: true }, h => h.one(`SELECT v FROM meta WHERE k = 'space'`).v === space ? keep(h, { requested: s.requested, final: v.source.final, how, at: Date.parse(v.source.fetched), whole: view.exit === 0, why: view.exit ? (v.notes || []).join('; ') || 'a part of the page is missing' : '', title: v.source.title || '', type: v.source.type, via: v.source.via, http: v.source.http, language: v.source.language || null, copy: s.copy, passages: P, links }) : null); if (!got) { discard(space); return not(gone); }
       dropCopies(space, got.dropped); sweep(space);
     }
-    const { version: ver, is } = got, cites = {}; if (copy === s.copy) for (const id of linesOf(res.data)) { const k = got.at.indexOf(+id.split(':')[1]); if (k >= 0) cites[id] = `${ver.ref}:${k}`; }
+    const { version: ver, is } = got, cites = {}; for (const id of linesOf(res.data)) { const k = got.at.indexOf(+id.split(':')[1]); if (k >= 0) cites[id] = `${ver.ref}:${k}`; }
     return { project: name, kept: true, page: is === 'page' ? 'new' : is === 'same' ? 'unchanged' : ver.minor ? 'only counters or the order changed' : 'changed', version: ver.n, ref: ver.ref, whole: !!ver.whole, ...(ver.why ? { why_not_whole: ver.why } : {}), same_since: new Date(ver.first).toISOString(), ...(Object.keys(cites).length ? { cite: cites } : {}) };
   } catch (e) { return not(e instanceof Trouble ? e.message : `it could not be written (${String(e?.code || e?.name || 'unknown').slice(0, 40)})`); }
 }
+// a place for copies whose project is gone holds what nobody can see or remove by name
+const discard = space => rmSync(`${HOME}/spaces/${space}`, { recursive: true, force: true });
 const linesOf = d => [...new Set((d.parts || []).flatMap(p => p.passages || []).flatMap(p => { const L = (p.lines || []).filter(l => l.id && /:\d+$/.test(l.id)), own = L.filter(l => l.role === 'answer'); return (own.length ? own : L).map(l => l.id); }))].slice(0, 12);
 // the markup itself is kept only as long as an id of it may still be used. the words are in the history
 function sweep(space) { const d = `${HOME}/spaces/${space}/pages`; if (!existsSync(d)) return; const old = Date.now() - 30 * DAY; for (const f of readdirSync(d)) try { if (statSync(`${d}/${f}`).mtimeMs < old) rmSync(`${d}/${f}`, { force: true }); } catch {} }

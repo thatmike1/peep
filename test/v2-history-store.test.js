@@ -31,3 +31,11 @@ test('what is news and what is none', async () => { const { meaning, figures } =
   // a line of nothing but digits must not take for ever
   const t = performance.now(); meaning([p('1 2 3 '.repeat(20000))], [p('1 2 4 '.repeat(20000))]); expect(performance.now() - t).toBeLessThan(3000);
 });
+test('words that stand side by side come before the same words far apart, and a phrase in quotes is only itself', async () => { const r = await inside(`keep(T, ['The late guest pays a fee when the office is closed.', 'A fee is due from guests who are late to leave.', 'The late fee is 5 euros.', 'Fee: none.']); const f = q => L.recall(q, { project, now: T + H }).data?.matches?.map(m => m.text) || []; return [f('late fee'), f('"late fee"'), f('"fee late"')];`); expect(r[0][0]).toBe('The late fee is 5 euros.'); expect(r[0].length).toBeGreaterThan(1); expect(r[1]).toEqual(['The late fee is 5 euros.']); expect(r[2]).toEqual([]); });
+test('a project is removed and written by many at once, and each of them is told the truth', async () => {
+  const at = mkdtempSync(tmpdir() + '/peep-race-'); try {
+    const code = i => `import * as S from ${JSON.stringify(ROOT + '/src/history/store.js')}; const u = k => 'https://a.example/' + ${i} + '/' + k; for (let k = 0; k < 12; k++) try { if (${i} % 3 === 2) { S.forgetProject('p'); await Bun.sleep(3); } else S.using('p', { create: true }, h => S.keep(h, { requested: u(k), final: u(k), how: '', at: Date.now(), whole: true, why: '', title: 'x', type: 'html', via: 'request', http: 200, language: null, copy: null, links: [], passages: [{ at: 0, kind: 'paragraph', path: [], text: 'words ' + k, extra: {} }] })); } catch (e) { console.log(e.message); }`;
+    const run = c => new Response(Bun.spawn([process.execPath, '-e', c], { env: { ...process.env, WEB_READER_HOME: at, WEB_READER_NO_MODEL: '1' }, stdout: 'pipe', stderr: 'inherit' }).stdout).text(), all = await Promise.all(Array.from({ length: 6 }, (_, i) => run(code(i)))); expect(all.join('')).toBe('');
+    expect(await run(`import * as S from ${JSON.stringify(ROOT + '/src/history/store.js')}; S.using('p', { create: true }, h => 0); console.log(S.using('p', {}, h => h.one('PRAGMA integrity_check').integrity_check))`)).toBe('ok\n');
+  } finally { rmSync(at, { recursive: true, force: true }); }
+}, 40e3);

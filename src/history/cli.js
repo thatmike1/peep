@@ -24,10 +24,10 @@ export async function run(args, { project: standing, secluded } = {}) {
 }
 // gone for good, from the history and from the project's place for copies. nothing is asked of anybody
 export async function forget(url, { project } = {}) {
-  const { NAME, SPACE, Trouble, dropCopies, forgetPage, forgetProject, spaceOf } = await import('./store.js'); if (typeof project !== 'string' || !NAME.test(project)) return usage('which project? Name it with project, on the command line --project NAME');
-  const { existsSync, rmSync } = await import('fs'), { HOME } = await import('../words.js'), away = space => { if (space?.startsWith(SPACE) && existsSync(`${HOME}/spaces/${space}`)) rmSync(`${HOME}/spaces/${space}`, { recursive: true, force: true }); }, nothing = why => say('not_found', 1, { project, removed: 0, error: why }, 'NOT FOUND: ' + why);
+  const { NAME, Trouble, dropCopies, forgetPage, forgetProject, spaceOf } = await import('./store.js'); if (typeof project !== 'string' || !NAME.test(project)) return usage('which project? Name it with project, on the command line --project NAME');
+  const nothing = why => say('not_found', 1, { project, removed: 0, error: why }, 'NOT FOUND: ' + why);
   try {
-    if (url === undefined) { const had = forgetProject(project); if (!had) return nothing(`there is no project ${project}`); away(had.space); return say('ok', 0, { project, removed: had.pages, project_removed: true }, `project ${project} is removed, with ${had.pages} page${had.pages === 1 ? '' : 's'} and the copies of them`); }
+    if (url === undefined) { const had = forgetProject(project); if (!had) return nothing(`there is no project ${project}`); return say('ok', 0, { project, removed: had.pages, project_removed: true }, `project ${project} is removed, with ${had.pages} page${had.pages === 1 ? '' : 's'} and the copies of them`); }
     const space = spaceOf(project), had = space && forgetPage(project, url); if (!had) return nothing(`there is no project ${project}`); dropCopies(space, had.urls);
     return had.pages ? say('ok', 0, { project, removed: had.pages, versions: had.versions, addresses: had.urls }, `removed from project ${project}: ${had.urls.join(', ')} with ${had.versions} version${had.versions === 1 ? '' : 's'} and the copies of it`) : nothing(`project ${project} does not hold that address`);
   } catch (e) { if (!(e instanceof Trouble)) throw e; return say('no_history', 2, { project, error: e.message }, 'NO HISTORY: ' + e.message); }

@@ -28,10 +28,10 @@ export const folderOf = name => join(ROOT, name.toLowerCase());
 // the folder and the file are the person's own and nobody else's. a link, or something of another user, is not taken up
 function own(name, create) {
   const dir = folderOf(name), file = join(dir, 'history.db'), mine = typeof process.getuid === 'function' ? process.getuid() : null;
-  if (create) { mkdirSync(ROOT, { recursive: true, mode: 0o700 }); try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
+  if (create) { try { mkdirSync(dir, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
   let d; try { d = lstatSync(dir); } catch { return null; } if (!d.isDirectory() || mine !== null && d.uid !== mine) wrong(`the folder of project ${name} is not a folder of this user, and is left alone`); if (mine !== null && d.mode & 0o077) chmodSync(dir, 0o700);
   let fd; try { fd = openSync(file, C.O_RDWR | (C.O_NOFOLLOW || 0) | (create ? C.O_CREAT : 0), 0o600); } catch (e) { if (e.code === 'ENOENT') return null; wrong(`the history of project ${name} cannot be opened (${e.code})`); }
-  try { const s = fstatSync(fd); if (!s.isFile() || s.nlink > 1 || mine !== null && s.uid !== mine) wrong(`the history of project ${name} is not a file of this user, and is left alone`); if (mine !== null && s.mode & 0o077) chmodSync(file, 0o600); return { dir, file, ino: s.ino }; } finally { closeSync(fd); }
+  try { const s = fstatSync(fd); if (!s.isFile() || s.nlink > 1 || mine !== null && s.uid !== mine) wrong(`the history of project ${name} is not a file of this user, and is left alone`); if (mine !== null && s.mode & 0o077) chmodSync(file, 0o600); return { dir, file }; } finally { closeSync(fd); }
 }
 
 const TABLES = `
@@ -53,21 +53,26 @@ CREATE TRIGGER passage_in AFTER INSERT ON passage BEGIN INSERT INTO words(rowid,
 CREATE TRIGGER passage_out AFTER DELETE ON passage BEGIN INSERT INTO words(words, rowid, text, head, path, title) VALUES ('delete', old.id, old.text, old.head, old.path, old.title); END;`;
 
 const told = (name, e) => e instanceof Trouble ? e : new Trouble(/SQLITE_(?:BUSY|LOCKED)/.test(e?.code || '') ? `another call is writing to project ${name}, and it did not get done in ${WAIT / 1000} s` : /SQLITE_(?:NOTADB|CORRUPT)/.test(e?.code || '') ? `the history of project ${name} is damaged and cannot be read` : /SQLITE_FULL|ENOSPC/.test(e?.code || '') ? 'there is no room left on this machine' : `the history of project ${name} cannot be used (${String(e?.code || e?.name || 'unknown').slice(0, 40)})`);
-// work(db) with the file of a project open. without create a project that is not there is null. every write is one transaction, and whoever
+// a file of a database must not be taken away while somebody has it open: the next one of that name could get a page of the old. so whoever uses
+// a project holds this lock together with others, and whoever removes one holds it alone. it is an empty file, and the lock ends with its process
+function held(alone, work) {
+  if (!existsSync(ROOT)) return work(); const f = join(ROOT, '.lock'); closeSync(openSync(f, C.O_RDWR | C.O_CREAT | (C.O_NOFOLLOW || 0), 0o600)); const lock = new Database(f, { readwrite: true, create: false });
+  try { lock.exec(`PRAGMA busy_timeout = ${WAIT}`); lock.exec(alone ? 'BEGIN EXCLUSIVE' : 'BEGIN'); if (!alone) lock.query('SELECT count(*) FROM sqlite_master').get(); return work(); } finally { lock.close(); }
+}
+// work(h) with the file of a project open. without create a project that is not there is null. every write is one transaction, and whoever
 // writes second waits for the first
 export function using(name, { create = false, write = create } = {}, work) {
-  if (!NAME.test(name)) wrong('a project has a short name of letters, digits, - and _'); let db;
+  if (!NAME.test(name)) wrong('a project has a short name of letters, digits, - and _'); try { if (create) mkdirSync(ROOT, { recursive: true, mode: 0o700 }); return held(false, () => opened(name, create, write, work)); } catch (e) { throw told(name, e); }
+}
+function opened(name, create, write, work) {
+  const at = own(name, create); if (!at) return null; const db = new Database(at.file, { readwrite: true, create: false });
   try {
-    const at = own(name, create); if (!at) return null; db = new Database(at.file, { readwrite: true, create: false });
     db.exec(`PRAGMA busy_timeout = ${WAIT}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY; PRAGMA trusted_schema = OFF`);
     const age = () => db.query('PRAGMA user_version').get().user_version; if (!age()) { if (!create) return null; if (!statSync(at.file).size) db.exec('PRAGMA auto_vacuum = INCREMENTAL');
       db.transaction(() => { if (age()) return; db.exec(TABLES); try { db.exec(`INSERT INTO words(words, rank) VALUES ('secure-delete', 1)`); } catch {} db.query('INSERT INTO meta VALUES (?, ?), (?, ?), (?, ?)').run('name', name, 'space', SPACE + letters(16), 'made', String(Date.now())); db.exec(`PRAGMA user_version = ${SCHEMA}`); }).immediate(); }
     if (age() !== SCHEMA) wrong(`the history of project ${name} was written by another version of peep, and is left as it is`);
-    const h = { db, name, one: (q, ...a) => db.query(q).get(...a), all: (q, ...a) => db.query(q).all(...a), run: (q, ...a) => db.query(q).run(...a) };
-    const out = write ? db.transaction(() => work(h)).immediate() : db.transaction(() => work(h)).deferred();
-    // somebody removed the project meanwhile: what was written went with it, and must not be told as kept
-    if (write) { let now = null; try { now = statSync(at.file).ino; } catch {} if (now !== at.ino) wrong(`project ${name} was removed meanwhile`); } return out;
-  } catch (e) { throw told(name, e); } finally { try { db?.close(); } catch {} }
+    const h = { db, name, one: (q, ...a) => db.query(q).get(...a), all: (q, ...a) => db.query(q).all(...a), run: (q, ...a) => db.query(q).run(...a) }; return write ? db.transaction(() => work(h)).immediate() : db.transaction(() => work(h)).deferred();
+  } finally { db.close(); }
 }
 export const spaceOf = (name, create = false) => using(name, { create }, h => h.one(`SELECT v FROM meta WHERE k = 'space'`).v);
 export const projects = () => { let L = []; try { L = readdirSync(ROOT).filter(n => NAME.test(n) && existsSync(join(ROOT, n, 'history.db'))); } catch {} return L.sort(); };
@@ -134,13 +139,18 @@ export function forgetPage(name, url) {
   const out = using(name, { write: true }, h => { const L = h.all('SELECT DISTINCT page FROM door WHERE url = ?', plain(url)).map(x => x.page), urls = [], refs = L.flatMap(p => versionsOf(h, p)); for (const p of L) { urls.push(...doorsOf(h, p)); dropPage(h, p); } return { pages: L.length, versions: refs.length, urls: [...new Set(urls)] }; });
   if (out?.pages) scrub(name); return out;
 }
-function scrub(name) { const at = own(name, false); if (!at) return; const db = new Database(at.file, { readwrite: true, create: false }); try { db.exec(`PRAGMA busy_timeout = ${WAIT}; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY`); db.exec(`INSERT INTO words(words) VALUES ('rebuild')`); db.exec('VACUUM'); } catch (e) { throw told(name, e); } finally { db.close(); } }
+function scrub(name) { try { held(false, () => { const at = own(name, false); if (!at) return; const db = new Database(at.file, { readwrite: true, create: false }); try { db.exec(`PRAGMA busy_timeout = ${WAIT}; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY`); db.exec(`INSERT INTO words(words) VALUES ('rebuild')`); db.exec('VACUUM'); } finally { db.close(); } }); } catch (e) { throw told(name, e); } }
 // the copies of these addresses in the project's place, whatever they were asked for with. each copy begins with the address it came from
 export function dropCopies(space, urls) {
   const d = `${HOME}/spaces/${space}/pages`, gone = new Set(urls.map(plain)); if (!space?.startsWith(SPACE) || !gone.size || !existsSync(d)) return;
   for (const f of readdirSync(d)) try { let head = {}, fd = openSync(`${d}/${f}`, 'r'); try { const b = Buffer.alloc(65536), n = readSync(fd, b), t = b.toString('utf8', 0, n), i = t.indexOf('\n'); head = JSON.parse(i < 0 ? readFileSync(`${d}/${f}`, 'utf8').split('\n', 1)[0] : t.slice(0, i)); } finally { closeSync(fd); } if (gone.has(plain(head.url || '')) || [...gone].some(u => f.split('-')[0] === Bun.hash(u).toString(36))) rmSync(`${d}/${f}`, { force: true }); } catch {}
 }
-export function forgetProject(name) { const had = using(name, { write: true }, h => { const n = h.one('SELECT count(*) n FROM page').n; for (const p of h.all('SELECT id FROM page')) dropPage(h, p.id); return { pages: n, space: h.one(`SELECT v FROM meta WHERE k = 'space'`).v }; }); if (had) rmSync(folderOf(name), { recursive: true, force: true }); return had; }
+// everything of a project, also when its file is damaged, and every place for copies that belongs to no project any more
+export function forgetProject(name) {
+  const dir = folderOf(name); let d = null; try { d = lstatSync(dir); } catch {} if (!d) return null; if (!d.isDirectory()) wrong(`the folder of project ${name} is not a folder of this user, and is left alone`);
+  try { return held(true, () => { let pages = null; try { pages = opened(name, false, false, h => h.one('SELECT count(*) n FROM page').n); } catch {} rmSync(dir, { recursive: true, force: true });
+    let sure = true; const mine = new Set(projects().map(n => { try { return opened(n, false, false, h => h.one(`SELECT v FROM meta WHERE k = 'space'`).v); } catch { sure = false; } })), all = `${HOME}/spaces`; if (sure && existsSync(all)) for (const s of readdirSync(all)) if (s.startsWith(SPACE) && !mine.has(s)) rmSync(`${all}/${s}`, { recursive: true, force: true }); return { pages: pages || 0 }; }); } catch (e) { throw told(name, e); }
+}
 
 // ---- how far it can be trusted
 // a page that has stood unchanged for long is asked about less often than one that changed a moment ago: a tenth of the time it was seen the

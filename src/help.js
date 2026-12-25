@@ -12,17 +12,16 @@ Ask in the page's language, of one address or several. --more prints more,
   --fields, --field PATH  json: all its fields, or one, like plans[].price
   --keep, --remove CSS    only these elements, or all but these (--help select)
   --meta, --records, --cards, --form, --thread, --source    (--help cards)
-  --json    any of the above as data        --fresh  fetch again (copies last
-  --stop    close the headless browser      15 minutes). More: --help request
+  --json    any of the above as data   --fresh  no copy, which lasts 15 minutes
+  --project NAME  keep what is read (--help history)  --stop  close the browser
   --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
   --changes  since last time (--help cache)  --map, --crawl a site (--help site)
-  --project NAME  keep it here, then recall, cite, changes (--help history)
 
 Exit 0  words and kind of answer fit: still read the lines. Or a whole view
      3  part of it, or only close: the last line says what is missing
      1  NOT FOUND. The page may still say it in other words
      2  NO PAGE: refused, login, bot check, other site or not reachable
-     64 wrong usage. --help several|file|json|data|search, or topics for all`;
+     64 wrong usage. --help request|several|file|json|data|search, or topics`;
 export const TOPICS = {
   topics: `read --help TOPIC. None is needed for an address and a question.
 
