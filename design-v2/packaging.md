@@ -193,6 +193,8 @@ bun pack.js --to /tmp/peep-check --test
 bun test test/v2-packaging.test.js
 ```
 
+The tests give the program new homes and an invented site on this machine. For what is looked up in a project, the kernel ends the program as soon as it asks for an internet socket. `recall`, `cite`, `history`, `changes --offline` and `forget` came through, and an ordinary read was ended.
+
 The second needs no built program. The browser part needs Chrome, and the bare root needs `bwrap`. What is missing is skipped, and the last lines of the test count it.
 
 ## Before it is given to the public
