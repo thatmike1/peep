@@ -50,3 +50,18 @@ test('how a question is put is not looked for on the page', () => {
   const inn = `<h2>Dogs</h2>${p('Dogs are not allowed in the breakfast room. They may sleep in the hut.')}<h2>Bikes</h2>${p('There is a shed for 12 bicycles.')}`;
   says(ask('Lake inn', inn, 'Can my dog come into the breakfast room?'), 0, 'not allowed'); expect(ask('Lake inn', inn, 'Can my horse come into the breakfast room?').exit).not.toBe(0);
 });
+test('whether a field has to be there is said of that field', () => {
+  const form = `<h2>host</h2>${p('Where the relay is found.', 'Optional. Without it the relay on this machine is used.')}<h2>token</h2>${p('The token signs every call. It has 40 letters.')}<h2>name</h2>${p('A name is required.')}`;
+  says(ask('Relay settings', form, 'Is the name optional?'), 0, 'A name is required', '!relay on this machine'); says(ask('Relay settings', form, 'Is the host required?'), 0, 'Optional.', '!name is required');
+  // the page tells what the token does and not whether one can do without
+  says(ask('Relay settings', form, 'Is the token required?'), 3, '40 letters', '!name is required'); expect(ask('Relay settings', form, 'Is the color required?').exit).not.toBe(0);
+  const rows = '<table><tr><th>Field</th><th>Type</th><th>Required</th></tr><tr><td>host</td><td>text</td><td>no</td></tr><tr><td>name</td><td>text</td><td>yes</td></tr></table>'; says(ask('Relay settings', rows, 'Is host optional?'), 0, 'host | text | no', '!name | text'); says(ask('Relay settings', rows, 'Is the name required?'), 0, 'name | text | yes', '!host | text');
+});
+test('why it happens is asked about the trouble, and so is how to fix it', () => {
+  const help = `<h2>ERR_TILT: the arm stopped</h2>${p('The floor under the machine moved, so the arm locked itself.', 'Fix: level the feet and press Reset twice.')}<h2>ERR_COLD: slow start</h2>${p('Below 5 °C the oil is thick.', 'Fix: wait ten minutes.')}`;
+  says(ask('Arm trouble', help, 'The screen shows ERR_TILT. Why and how do I fix it?'), 0, 'so the arm locked itself', 'level the feet', '!wait ten minutes', '!does not say'); says(ask('Arm trouble', help, 'The screen shows ERR_TILT. Why?'), 0, 'so the arm locked itself', '!oil');
+  says(ask('Arm trouble', help, 'The screen shows ERR_MELT. Why and how do I fix it?'), 1, '!level the feet');
+});
+test('since which version, without the word for being there', () => {
+  const api = `<h2>resize(w, h)</h2>${p('Changes the size of the window.', 'New in version 2.4.')}<h2>close()</h2>${p('Closes the window.')}`; says(ask('Window API', api, 'Since which version is resize available?'), 0, 'version 2.4'); expect(ask('Window API', api, 'Since which version is close available?').exit).not.toBe(0);
+});
