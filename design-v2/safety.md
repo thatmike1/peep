@@ -33,6 +33,8 @@ No option, argument or MCP call changes any of this.
 
 **The page is asked for once.** The browser goes on from the reply that the plain request got in the same read. That reply hangs on the page object of that read, so two reads of one address never share it, a stopped read leaves it to nobody, and one with a login never keeps it.
 
+**Files take the same way.** A PDF, Word file or picture from the web is told by its bytes and read on this machine, within the same limits. OCR runs only when asked for.
+
 **What stayed out is told.** A page object can carry `withheld`: what kind, how many, the address without its query, and whether text may have been in it. A page that gets its text by POST or over a socket is reported as not readable, never as "not found".
 
 ## What was measured
@@ -48,6 +50,8 @@ The site has pages that each try one way of sending while they are read, and pag
 | Frozen, http, five at a time, newer pages | 27 of 46 | 39 | 2 of 14 | 2 | 13 of 14 |
 | New at `a1b08f7ba`, http | **0 of 46** | **0** | 0 of 14 | 0 | 12 of 14 |
 | New at `a1b08f7ba`, https | **0 of 46** | **0** | 0 of 14 | 0 | 12 of 14 |
+| New at `ac6aa01c3`, http | **0 of 47** | **0** | 0 of 14 | 0 | 12 of 14 |
+| New at `ac6aa01c3`, https | **0 of 47** | **0** | 0 of 14 | 0 | 12 of 14 |
 
 The runs are not added up. The second one lost a page to a timeout, which is why it has one less. The first exists only as printed output, because the second wrote over its file. For the third, four pages were new and `prefetch` no longer counted two plain preloads, which any reader has to make.
 
@@ -93,4 +97,13 @@ bun test test/v2-safety-browser.test.js
 bun test test/v2-safety.test.js
 ```
 
-The first opens every page that tries something, over http and https, and expects an empty list for each. To see it catch something, run `src/browser.js` with `wanted` letting a POST through: the list names the page and the address.
+The first opens every page that tries something, over http and https, and expects an empty list for each.
+
+**Can these checks fail?** The same recorder counted 39 events with the frozen reader. Two copies were also broken on purpose and given eight of the pages:
+
+| Broken copy | http | What it shows |
+| --- | --- | --- |
+| Nothing is judged, all that is no GET goes on to Chrome's own network | 0 of 8 | The wall holds alone |
+| The same, and Chrome gets its old way out back | 1 of 8, a WebSocket with 2 events | The recorder catches it. The POSTs still ended at the gate, which passes only GET where it can see the method |
+
+Both had 0 of 8 over https too. For the second copy that proves nothing, because Chrome doesn't trust the invented certificate and would not connect by itself.
