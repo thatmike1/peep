@@ -1,0 +1,41 @@
+// what another line of the page takes back, narrows or changes: a way in that is gone, a right that only some have, another hour in one month,
+// a rule for what was bought before a day, and figures, units and ages that are written in another way. each has pages on which the plain
+// answer, or the plain miss, has to stay
+import { expect, test } from 'bun:test';
+import { fromHtml } from '../src/page.js';
+import { answer } from '../src/answer.js';
+import { evidence } from '../src/view.js';
+const p = (...a) => a.map(x => `<p>${x}</p>`).join(''), h = t => `<h2>${t}</h2>`;
+const ask = (t, b, q) => { const d = fromHtml(`<!doctype html><title>${t}</title><main><h1>${t}</h1>${b}</main>`); d.blocks.forEach((x, i) => { x.id = i; }); d.page = [...d.blocks]; d.data = []; d.size = 9e3; d.media ||= []; const r = answer(d, q), L = evidence(r.units, d.page, i => i, 'file:///x').flatMap(u => u.passages).flatMap(x => x.lines); return { exit: r.exit, text: r.text, of: (...R) => L.filter(l => R.includes(l.role)).map(l => l.text).join('\n'), all: L.map(l => l.text).join('\n') }; };
+
+test('a way in that the page says is gone is not the answer, and what is used instead is', () => { const q = 'Where should I leave parcels?', on = l => ask('Harbour office', p('Leave parcels at the north hatch.') + h('Building works') + p(l), q);
+  const r = on('The north hatch has been sealed. Parcels are now taken at the reception desk.'); expect([r.exit, r.of('before'), r.of('answer').includes('reception desk')]).toEqual([3, 'Leave parcels at the north hatch.', true]);
+  const none = on('The north hatch has been demolished.'); expect([none.exit, none.of('answer'), none.all.includes('demolished')]).toEqual([3, '', true]);
+  for (const l of ['The south hatch has been sealed.', 'The north hatch has been repainted.', 'The road by the north hatch has been closed off.', 'The north hatch lamp has been removed.', 'If the north hatch is blocked, ring the bell.']) { const s = on(l); expect([l, s.exit, s.of('answer')]).toEqual([l, 0, 'Leave parcels at the north hatch.']); } });
+
+test('a right that only some have is told with who they are', () => { const on = (a, l, q) => ask('Lake rules', p(a) + h('Rules') + p(l), q);
+  for (const [a, l, q] of [['Members can use the kiln.', 'Only people who have done the induction may fire the kiln.', 'Can members use the kiln?'], ['Visitors can light fires at the hut.', 'Fires are allowed only with a warden present.', 'Can visitors light fires at the hut?'], ['Guests may fish from the jetty.', 'Only holders of a fishing licence may take trout.', 'Can guests fish from the jetty?']]) { const r = on(a, l, q); expect([q, r.exit, r.of('answer'), r.of('qualified')]).toEqual([q, 3, a, l]); }
+  for (const l of ['Only licence holders may drive the motor boat.', 'Only staff may enter the kitchen.', 'Only guests may fish from the jetty.']) { const r = on('Guests may fish from the jetty.', l, 'Can guests fish from the jetty?'); expect([l, r.exit]).toEqual([l, 0]); } });
+
+test('another hour in the month that was asked about is the one that is told', () => { const usual = 'On Fridays the library closes at 19:00.', on = (l, q) => ask('Town library', p(usual) + h('Summer') + p(l), q), q = 'What time does the library close on Fridays in July?';
+  const r = on('In July we bring Friday closing forward to 15:00.', q); expect([r.exit, r.of('answer')]).toEqual([0, 'In July we bring Friday closing forward to 15:00.']);
+  const es = ask('Biblioteca', p('Los viernes la biblioteca cierra a las 19:00.') + h('Verano') + p('En julio adelantamos el cierre de los viernes a las 15:00.'), '¿A qué hora cierra la biblioteca los viernes de julio?'); expect([es.exit === 0 || es.exit === 3, es.of('answer').includes('15:00'), es.of('answer').includes('19:00')]).toEqual([true, true, false]);
+  const cafe = on('In July the cafe closes at 15:00 on Fridays.', q); expect(cafe.of('answer')).not.toContain('15:00'); expect(on('In July we bring Friday closing forward to 15:00.', 'What time does the library close on Fridays in March?').of('answer')).not.toContain('15:00'); });
+test('a month that moves the opening of one day is found by another verb as well', () => { const r = ask('Swimming hall', p('On Tuesdays the hall opens at 8:00.') + h('Changes') + p('In November we push Tuesday opening back to 10:30.'), 'What time does the hall open on Tuesdays in November?'); expect([r.exit, r.of('answer'), r.of('before')]).toEqual([3, 'In November we push Tuesday opening back to 10:30.', 'On Tuesdays the hall opens at 8:00.']); });
+
+test('what was issued before a day is under the rule for it, and what was not is not', () => { const all = 'Season cards run for twelve months.', old = 'Cards issued before 1 June 2024 run for eight weeks.', on = (q, l = old) => ask('Season cards', p(all, l), q), q = m => `How long does a season card issued in ${m} run?`;
+  for (const m of ['April 2024', 'May 2023']) { const r = on(q(m)); expect([m, r.exit, r.of('answer')]).toEqual([m, 0, old]); } const late = on(q('August 2024')); expect([late.exit, late.of('answer'), late.all.includes(old)]).toEqual([0, all, true]);
+  const part = on(q('2024')); expect([part.exit, part.all.includes(old), part.all.includes(all)]).toEqual([3, true, true]); expect(ask('Season cards', p(all), 'How much is a season card issued in April 2024?').exit).toBe(1);
+  const heat = ask('Boiler help', p('The warranty lasts five years.', 'Radiators sold before 1 October 2023 have a warranty of two years.'), 'How long is the warranty for a boiler bought in June 2023?'); expect([heat.exit === 0, heat.of('answer').includes('two years')]).toEqual([false, false]); });
+
+test('a zone that is told by its town goes with the time', () => { const on = l => ask('Grant scheme', p('Entries close at 12:30 on 9 May.') + h('About these pages') + p(l), 'When do entries close?'); for (const l of ['Times shown are local to Halifax, Canada.', 'All times given are Lisbon local time.', 'All hours on this site are for Reykjavik, Iceland.']) { const r = on(l); expect([l, r.exit, r.of('answer'), r.all.includes(l)]).toEqual([l, 0, 'Entries close at 12:30 on 9 May.', true]); }
+  for (const l of ['The cafe buys from farms local to Halifax.', 'All times on this page are in English.']) expect([l, on(l).all.includes(l)]).toEqual([l, false]); });
+
+test('a figure and a unit in words are the ones in digits, and another unit is not', () => { const on = (b, q) => ask('Rope shop', p(...b), q);
+  for (const [b, q, line] of [[['The 8m rope costs £12.', 'The 8ft rope costs £5.'], 'How much is the eight foot rope?', 'The 8ft rope costs £5.'], [['The 10kg sack costs £9.', 'The 10lb sack costs £6.'], 'How much is the ten pound sack?', 'The 10lb sack costs £6.']]) { const r = on(b, q); expect([q, r.exit, r.of('answer')]).toEqual([q, 0, line]); }
+  expect(on(['The 3m rope weighs 400g.'], 'How much does the three foot rope weigh?').exit).not.toBe(0); expect(on(['The 8m rope costs £12.'], 'How much is the eight foot rope?').exit).not.toBe(0); });
+
+test('an age in one word finds its bracket, and one that is outside of it does not', () => { const on = q => ask('Plavecký stadion', p('Děti do deseti let mají vstup zdarma.', 'Dospělí platí 120 Kč.'), q); const r = on('Kolik stojí vstupné pro osmileté dítě?'); expect([r.exit === 0 || r.exit === 3, r.of('answer')]).toEqual([true, 'Děti do deseti let mají vstup zdarma.']); expect(on('Kolik stojí vstupné pro dvanáctileté dítě?').exit).not.toBe(0);
+  const zoo = q => ask('Zoo', p('Děti do šesti let mají vstup zdarma.', 'Děti od šesti do patnácti let platí 90 Kč.'), q); for (const [q, l] of [['Kolik platí sedmileté dítě?', '90 Kč'], ['Kolik platí tříleté dítě?', 'zdarma']]) { const x = zoo(q); expect([q, x.exit === 0 || x.exit === 3, x.all.includes(l), x.of('answer').includes(l === 'zdarma' ? '90 Kč' : 'zdarma')]).toEqual([q, true, true, false]); }
+  const free = 'Pro děti do šesti let je vstup zdarma.', pool = x => ask('Návštěvní řád', p(free, 'Dospělí platí 140 Kč.'), x), hit = pool('Kolik stojí vstupenka pro čtyřleté dítě?'); expect([hit.exit, hit.of('answer')]).toEqual([0, free]);
+  for (const x of ['Kolik stojí sauna pro čtyřleté dítě?', 'Kolik stojí vstupenka pro devítileté dítě?', 'Kolik stojí parkování pro čtyřleté dítě?']) expect([x, pool(x).exit === 0]).toEqual([x, false]); });

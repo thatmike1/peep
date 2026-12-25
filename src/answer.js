@@ -22,6 +22,7 @@ import { elsewhereAsked, nextDoor, owed, carried, underEach, thenAlso } from './
 import { TONGUES, unread } from './tongues.js';
 import { ease, bearing, lastIn, shutsAt, current, compulsory, borrowedLine, sift, sleeps, pricesOther, whoSaid } from './holds.js';
 import { besides, respelled } from './beside.js';
+import { byDate, forAge } from './undone.js';
 import { surcharge, pointed, excepted, allSteps, akin, apart, verbElsewhere } from './near.js';
 import { authorIn, handIn } from './thread.js';
 import { position, bounds } from './nth.js';
@@ -122,7 +123,7 @@ function tryAll(ix, part, room) {
   // "not found" may be the name of a thing, and then nothing is denied
   if (part.neg) for (const x of part.rows.values()) if (x.is === 'named' && NEG.test(x.name) && !NEG.test(part.text.toLowerCase().replace(x.name.toLowerCase(), ' '))) part.neg = false;
   // a child of 12 is one of those "under 16"
-  const age = ageIn(part.text), size = age === null ? sizeAsked(part.text) : null, group = age !== null ? byAge(ix.B, age) : size ? byBand(ix.B, size) : null; if (group?.size) { for (const [i, how] of group) part.rows.set(i, { is: how === 'in' ? 'named' : 'other', name: ix.B[i].cells?.find(Boolean) || ix.B[i].text }); for (const t of part.terms) if (age !== null && /^(?:child|kid|boy|girl|son|daught|person|somebody|someon|teenag|adult|toddl|ag|old|year|věk|dítě|syn|dcer|let|rok|\d+)/.test(t.key) || +t.word === age || size && (size.words.includes(t.key) || size.words.includes(t.word.toLowerCase()) || size.words.includes(t.word.toLowerCase().replace(/\s+/g, '')) || /^(?:rid|weigh|visit|guest|passeng)/.test(t.key) || /^(?:child|kid|boy|girl|person|somebody|someon|adult|dítě|člověk|osob)/.test(t.key) && !new RegExp(`(?<!\\p{L})(?:per|each|every|an?|na)\\s+${t.word}\\W*(?:$|for|in|at)`, 'iu').test(part.text))) { t.light = true; t.num = t.strict = t.qty = t.name = false; t.weight = Math.min(t.weight, .1); } part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || 1; part.gone = part.gone.filter(t => !t.light); }
+  const age = ageIn(part.text), size = age === null ? sizeAsked(part.text) : null, group = age !== null ? byAge(ix.B, age) : size ? byBand(ix.B, size) : null; if (group?.size) { for (const [i, how] of group) part.rows.set(i, { is: how === 'in' ? 'named' : 'other', name: ix.B[i].cells?.find(Boolean) || ix.B[i].text }); for (const t of part.terms) if (age !== null && /^(?:child|kid|boy|girl|son|daught|person|somebody|someon|teenag|adult|toddl|ag|old|year|věk|dítě|syn|dcer|let|rok|\d+)/.test(t.key) || +t.word === age || age !== null && ageIn(t.word) === age || size && (size.words.includes(t.key) || size.words.includes(t.word.toLowerCase()) || size.words.includes(t.word.toLowerCase().replace(/\s+/g, '')) || /^(?:rid|weigh|visit|guest|passeng)/.test(t.key) || /^(?:child|kid|boy|girl|person|somebody|someon|adult|dítě|člověk|osob)/.test(t.key) && !new RegExp(`(?<!\\p{L})(?:per|each|every|an?|na)\\s+${t.word}\\W*(?:$|for|in|at)`, 'iu').test(part.text))) { t.light = true; t.num = t.strict = t.qty = t.name = false; t.weight = Math.min(t.weight, .1); } part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || 1; part.gone = part.gone.filter(t => !t.light); }
   if (part.gone.length) part.gone = part.gone.filter(t => !ix.B.some(b => !b.hidden && dayTold(t.word, b.text)));
   // a page does not say "url" where it has one. the link itself has to stand in the passage then
   part.link = false; if (ix.links?.size) for (const t of part.terms.filter(t => !t.said && !t.df && /^(?:urls?|links?|hrefs?|hyperlinks?|downloads?|odkaz\p{L}*|stáhn\p{L}*)$/iu.test(t.word))) { t.light = true; t.soft = true; t.strict = t.name = t.id = false; t.weight = Math.min(t.weight, .1); part.link = true; } if (part.link) { part.total = part.terms.reduce((a, t) => a + (t.soft ? 0 : t.weight), 0) || 1; part.gone = part.gone.filter(t => !t.soft); }
@@ -453,6 +454,7 @@ function once(doc, question, { more, all, cap, max, asked } = {}) {
   for (const f of found) if (f.ev && f.state !== 'none' && !f.part.side && f.part.match) { const no = strange(ix, f.part); if (!no) continue; f.other = true; if (f.state === 'full' || !(f.gaps || []).length) { f.state = 'partial'; f.gaps = []; f.doubts = [`the page has others of that kind, and says nothing of “${no}”`]; f.ev = { ...f.ev, state: 'partial', gaps: [], doubts: f.doubts }; } }
   for (const f of found) last(ix, f, line, found, asked);
   for (const f of found) besides(ix, f, line);
+  for (const f of found) { const m = f.part.match || (f.part.terms ? matcher(ix, f.part) : null); byDate(ix, f, line, m); forAge(ix, f, line, m); }
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
   return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
 }
