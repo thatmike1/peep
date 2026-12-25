@@ -449,7 +449,7 @@ export function fromPlain(text, pdf, marked) {
   if (marked && /^(?:#{1,6} |[-*] |\d+\. |```|> |\|)/m.test(text) || /^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
   // a form feed ends a page
-  const paged = text.includes('\f'), sized = pdf && (text.match(/\x01\d/g) || []).length, ranks = pdf ? [...new Set([...text.matchAll(/\x01(\d)/g)].map(m => +m[1]))].sort() : [], holds = (h, num) => !pdf || !num || !h.num || num[1].startsWith(h.num + '.'); foremost = sized ? Math.min(...[...text.split('\f')[0].matchAll(/\x01(\d)/g)].map(m => +m[1])) : 0, seats = new Map(); let table = 0, over = false; let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
+  const paged = text.includes('\f'), sized = pdf && (text.match(/\x01\d/g) || []).length, ranks = pdf ? [...new Set([...text.matchAll(/\x01(\d)/g)].map(m => +m[1]))].sort() : [], holds = (h, num) => !pdf || !num || !h.num || num[1].startsWith(h.num + '.'), foremost = sized ? Math.min(...[...text.split('\f')[0].matchAll(/\x01(\d)/g)].map(m => +m[1])) : 0, seats = new Map(); let table = 0, over = false; let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
   for (const chunk of text.split(/\n\s*\n|(?=\f)/)) {
     if (chunk[0] === '\f') { count(); sheet++; }
     // what the place of the words on a printed page told: a table, a line that comes back on every page, a heading by its size
