@@ -39,6 +39,7 @@ export function kindOf(q) { const t = tongueOf(q), low = q.toLowerCase(); if (TO
 // the word that names the kind of thing itself: "the date of the second draft" is answered by a day, and need not say date
 const NAMES = Object.fromEntries(Object.entries({ date: 'date day month year', money: 'price cost fee charge amount fare', duration: 'length duration time period', percent: 'percentage percent share proportion', temperature: 'temperature', country: 'country nation', colour: 'colour color', license: 'license licence', version: 'version', email: 'email address', phone: 'phone telephone number', number: 'number amount count', bytes: 'size', weight: 'weight', length: 'height length width depth', age: 'age', time: 'time hour' }).map(([k, v]) => [k, new Set(v.split(' ').map(stem))]));
 
+export const namesKind = (kind, key) => !!NAMES[kind]?.has(key);
 const memo = new WeakMap();
 export function indexOf(doc) {
   if (memo.has(doc)) return memo.get(doc);
@@ -52,7 +53,8 @@ export function indexOf(doc) {
     const list = b.cells || b.kind === 'h' || b.kind === 'pre' || b.text.length < 140 ? [b.text] : sentences(b.text), mine = byBlock[i] = [];
     list.forEach((text, k) => { const w = wordsOf(text); if (!w.length) return; const n = S.length, at = new Map(); w.forEach((x, j) => { if (!at.has(x)) { at.set(x, j); let p = posts.get(x); if (!p) posts.set(x, p = []); p.push(n); } }); mine.push(n); S.push({ n, i, k, of: list.length, text, size: w.length, at, ref: refs.has(i) || /^\s*[\^↑]/.test(b.text), nav: !!b.edge && !b.aside || b.link > .9 && b.text.length < 120 }); });
   });
-  const ix = { doc, B, S, posts, N: S.length || 1, bag, table, byBlock, title: new Set(wordsOf(doc.title || '')), tongue: '' };
+  // a page that is read without some of its lines is no smaller page for that
+  const ix = { doc, B, S, posts, N: Math.max(S.length, doc.full || 0) || 1, bag, table, byBlock, title: new Set(wordsOf(doc.title || '')), tongue: '' };
   memo.set(doc, ix); return ix;
 }
 const count = (ix, x) => ix.posts.get(x)?.length || 0;

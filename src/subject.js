@@ -1,0 +1,75 @@
+// what a line is about. a page tells of several things side by side: rows with a name in front, parts with a heading, tiles that lead to other
+// pages, and the one thing the page itself is about. where a question names one of them, a line that stands with another one is about that
+// other one, however well its words fit. this is settled from the build of the page alone, before anything is ranked: no kind of page, of
+// thing or of question is known here
+import { wordsOf, termsOf, degree } from './seek.js';
+import { stem } from './lex.js';
+
+const PLAIN = new Set('a an the of to in on at by for from with and or not no is are how what when where which who why your our my its this that all more other new'.split(' ').map(stem));
+// asked for the others, or for one out of all of them: then nothing on the page is somebody else's
+const OPEN = /(?<!\p{L})(?:which|whichever|compar\p{L}*|alternatives?|others?|another|else|instead|similar|related|differ\p{L}*|versus|vs|than|cheap\p{L}*|best|(?:most|least) \p{L}+|every|each|all|any of|list|který|která|které|kteří|jin[éáýí]\p{L}*|ostatní|podobn\p{L}*|srovn\p{L}*|porovn\p{L}*|nejlevněj\p{L}*|nejlepší\p{L}*|welche[rsnm]?|ander\p{L}*|vergleich\p{L}*|günstig\p{L}*|quel(?:le)?s?|autres?|compar\p{L}*|cuál(?:es)?|otr[oa]s?)(?!\p{L})/iu;
+const ID = /\d/;
+const nameWords = t => [...new Set(wordsOf(t))].filter(w => !PLAIN.has(w));
+// a call by its own name, "push(item)" is push
+const plain = t => { const m = /^\s*`?([\p{L}_$][\p{L}\p{N}_$.:-]*)\s*[(<]/u.exec(t); return m ? m[1] : t; }, isCall = t => /^\s*`?[\p{L}_$][\p{L}\p{N}_$.:-]*\s*(?:<[^>]*>)?\(/u.test(t);
+// the forms of the short things said in a part, with every figure left open: "£#", "from # years", "dries in # hours"
+const shapes = (B, own) => { const out = new Set(); for (const i of own) { const b = B[i]; if (b.kind === 'h' || !shown(b)) continue; const t = b.text.toLowerCase().replace(/\d+(?:[.,:]\d+)*/g, '#'); if (!t.includes('#')) continue; if (t.length < 26) out.add(t.replace(/\s+/g, ' ').trim()); const W = t.match(/#|\p{L}+/gu) || []; W.forEach((w, k) => { if (w !== '#') return; if (k > 1) out.add(W.slice(k - 2, k + 1).join(' ')); else if (W[k - 1]) out.add(W.slice(0, k + 1).join(' ')); if (W[k + 1] && W[k + 2]) out.add(W.slice(k, k + 3).join(' ')); }); } return out; };
+const shown = b => b.text && !b.hidden && !b.data && b.stated === undefined && b.kind !== 'button' && b.kind !== 'option';
+// a part named for an occasion, a surcharge or a discount tells what changes for the others and is none of them: "Holidays" is no rival of "Studio hire"
+const WHEN = /^(?:(?:on|in|for|during|at|o|v|ve|na|an|am|im|zu|en|le|les|los|las|el|la) )?(?:the )?(?:(?:public|bank|school|national|group|student|senior|early|late|státní|školní|skupinov\p{L}*|studentsk\p{L}*|jours|días) )?(?:holidays?|vacations?|weekends?|weekdays?|week days|summer|winter|spring|autumn|fall|christmas|easter|high season|low season|off[- ]season|season|january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|groups?|discounts?|surcharges?|extras?|extra (?:costs?|charges?|fees?)|supplements?|exceptions?|svátk\p{L}*|prázdnin\p{L}*|víkend\p{L}*|lét\p{L}|zim\p{L}|sezón\p{L}*|slev\p{L}*|příplatk\p{L}*|výjimk\p{L}*|feiertage?n?|wochenenden?|sommer|winter|ferien|rabatte?|zuschläge?|ausnahmen?|fériés|vacances|réductions?|suppléments?|festivos|descuentos?|suplementos?)(?: \d{4})?$/iu;
+const memo = new WeakMap();
+// the things of a page: groups of siblings, each with its name and the blocks that are its own
+export function things(ix, doc) {
+  if (memo.has(ix)) return memo.get(ix); const { B } = ix, groups = new Map(), put = (key, kind, it) => { let g = groups.get(key); if (!g) groups.set(key, g = { kind, items: [] }); const had = g.items.find(x => x.name === it.name); if (had) for (const i of it.own) had.own.add(i); else g.items.push({ ...it, own: new Set(it.own), words: nameWords(plain(it.name)) }); };
+  const kids = new Map(); B.forEach((b, i) => { const u = b.up ?? -1; if (u >= 0) { const L = kids.get(u); if (L) L.push(i); else kids.set(u, [i]); } }); const below = h => { const out = [h], go = u => { for (const j of kids.get(u) || []) { out.push(j); if (B[j].kind === 'h') go(j); } }; go(h); return out; };
+  const at = new Map(B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), leads = new Map(); for (const l of doc.links || []) { const i = at.get(doc.page?.[l.at]?.id ?? l.at), t = (l.label || '').replace(/\s+/g, ' ').trim(); if (i === undefined || !t || t.length > 70 || !l.href || /^(?:#|javascript:|mailto:|tel:)/i.test(l.href) || leads.has(i)) continue; if (B[i].text.replace(/\s+/g, ' ').startsWith(t)) leads.set(i, t); }
+  B.forEach((b, i) => {
+    if (!shown(b) || b.edge) return;
+    if (b.kind === 'h') { if (b.level > 1 || B.filter(x => x.kind === 'h' && x.level === 1 && !x.edge).length > 1) put(`h${b.up}/${b.level}`, 'part', { name: b.text, at: i, own: below(i) }); return; }
+    if (b.table !== undefined && b.cells?.length > 1 && !b.head && !b.group && ix.table.has(b.table)) { const name = b.cells.find(c => c) || ''; if (name.length < 80) put('t' + b.table, 'row', { name, at: i, own: [i] }); return; }
+    if (b.kind === 'dt' && b.dl !== undefined) { const own = [i]; for (let j = i + 1; B[j]?.dl === b.dl && B[j].kind !== 'dt'; j++) own.push(j); put('d' + b.dl, 'term', { name: b.text, at: i, own }); return; }
+    // a tile: it opens with a link to another page and goes on to tell something of what is there
+    if ((b.kind === 'li' || b.kind === 'p' || b.kind === 'dd') && !b.by && b.text.length < 400 && leads.has(i) && b.link < .85 && /\p{Lu}|\d/u.test(leads.get(i)) && leads.get(i).split(' ').length < 9) put('l' + b.up, 'tile', { name: leads.get(i), at: i, own: [i] });
+  });
+  // tiles whose name is a heading of their own
+  const out = [...groups.values()].filter(g => g.kind === 'tile' || g.items.length > 1), h1 = B.filter(b => b.kind === 'h' && b.level === 1 && shown(b) && !b.edge); let page = null;
+  if (h1.length === 1 || !h1.length && doc.title) { const own = new Set(B.keys()), name = h1[0]?.text || doc.title.split(/\s+[|–—-]\s+/)[0]; page = { name, at: h1.length ? B.indexOf(h1[0]) : -1, own, words: nameWords(name) }; } memo.set(ix, { groups: out, page }); return memo.get(ix);
+}
+// how much of a name the question says, and in which words
+function hits(it, T) { const M = new Set(); for (const w of it.words) if (T.some(t => (t.forms.get(w) || 0) >= .75 && !(ID.test(w) && t.forms.get(w) < 1))) M.add(w); return M; }
+const within = (a, b) => [...a].every(x => b.has(x));
+// a page about one thing often ends in tiles that lead to others of its kind. asked about this one, "this lamp", "which of these pages' lamps",
+// they are not read at all. asked for others, or for one of them by name, they are
+const ELSE = /(?<!\p{L})(?:alternatives?|others?|another|else|instead|similar|related|than|also|jin[éáýí]\p{L}*|ostatní|podobn\p{L}*|ander\p{L}*|ähnlich\p{L}*|autres?|similaires?|otr[oa]s?)(?!\p{L})/iu, THESE = /(?<!\p{L})(?:this|these|those|its?|compar\p{L}*|t(?:ento|ato|oto|yto|ěchto)|srovn\p{L}*|porovn\p{L}*|diese[rsmn]?|vergleich\p{L}*|ce(?:tte|t|s)?|est[eao]s?)(?!\p{L})/iu;
+export function aside(ix, doc, q) {
+  const { groups, page } = things(ix, doc), { B } = ix; if (!page || page.at < 0 || ELSE.test(q)) return null; const G = groups.filter(g => g.kind === 'tile' && g.items.every(y => y.name !== page.name && B[y.at].up !== page.at && B[y.at].up > page.at)); if (!G.length) return null;
+  const own = new Set(G.flatMap(g => g.items.flatMap(y => [...y.own]))), first = Math.min(...own), before = B.filter((b, i) => i > page.at && i < first && shown(b) && !b.edge && b.kind !== 'h').length, after = B.filter((b, i) => i > Math.max(...own) && shown(b) && !b.edge && b.kind !== 'h').length; if (before < 2 || after > before) return null;
+  const T = termsOf(ix, q), M = hits(page, T), named = G.some(g => g.items.some(y => { const N = hits(y, T); return N.size && (!within(N, M) || N.size > M.size || N.size === M.size && y.words.every(w => N.has(w))); })); return !named && (M.size && M.size / page.words.length >= .5 && !page.words.some(w => ID.test(w) && !M.has(w)) || THESE.test(q)) ? own : null;
+}
+// { name, own, rest, foreign, of } : the thing a question names, the blocks that are its own, and those that belong to something else beside it
+export function subject(ix, doc, q) {
+  if (OPEN.test(q)) return null; const { groups, page } = things(ix, doc), { B } = ix, T = termsOf(ix, q); if (!T.length) return null; const picks = [], foreign = new Map();
+  // parts of a page are things of one sort where their names are built alike or where they tell the same of themselves. "Paying" beside three
+  // courses is no fourth course, and what it says holds for all of them
+  const alike = (x, y) => WHEN.test(x.name.trim()) === WHEN.test(y.name.trim()) && (isCall(x.name) && isCall(y.name) || x.words.some(w => y.words.includes(w)) || [...(x.shapes ||= shapes(B, x.own))].some(k => (y.shapes ||= shapes(B, y.own)).has(k)));
+  const beside = (X, M, items, part) => { for (const y of items) { if (y === X || part && !alike(X, y)) continue; const N = hits(y, T); if (N.size < M.size && within(N, M)) for (const i of y.own) if (i !== X.at && !(X.own !== page?.own && X.own.has(i)) && !foreign.has(i)) foreign.set(i, { y, X, M, N }); } };
+  const home = (w, it) => { let a = 0, z = 0; for (const n of ix.posts.get(w) || []) { const i = ix.S[n].i; if (B[i].edge || B[i].kind === 'h' && B[i].level === 1) continue; if (it.own.has(i)) a++; else z++; } return a >= z && a > 0; };
+  for (const g of groups) {
+    const L = g.items.map(it => ({ it, M: hits(it, T) })).filter(x => x.M.size).sort((a, b) => b.M.size - a.M.size || b.M.size / b.it.words.length - a.M.size / a.it.words.length); if (!L.length) continue; const { it, M } = L[0], ids = it.words.filter(w => ID.test(w));
+    // a name counts as said when most of it is, and every figure in it. two that are named equally well leave it open
+    if (M.size / it.words.length < .5 || ids.some(w => !M.has(w)) || L[1] && L[1].M.size === M.size && L[1].M.size / L[1].it.words.length === M.size / it.words.length) continue;
+    // of half a name that word has to be at home there: "train" on the pages of a railway does not mean the night train
+    if (M.size < it.words.length && ![...M].some(w => ID.test(w) || home(w, it))) continue;
+    picks.push({ it, M, kind: g.kind, g }); beside(it, M, g.items, g.kind === 'part');
+  }
+  // the page's own subject against the tiles on it, which are other pages' subjects
+  if (page) { const M = hits(page, T), ids = page.words.filter(w => ID.test(w)), tile = picks.find(p => p.kind === 'tile' && p.M.size > M.size && within(M, p.M)), all = groups.filter(g => g.kind === 'tile').flatMap(g => [...g.items].flatMap(y => [...y.own]));
+    // asked about one of the others: what the page says outside the tiles, it says of its own subject
+    if (tile && M.size && !within(new Set(page.words), M)) { const N = M; for (const i of B.keys()) if (!all.includes(i) && B[i].kind !== 'h' && !B[i].edge && !foreign.has(i)) foreign.set(i, { y: page, X: tile.it, M: tile.M, N }); }
+    if (M.size && M.size / page.words.length >= .5 && !ids.some(w => !M.has(w))) { const tiles = groups.filter(g => g.kind === 'tile').flatMap(g => g.items).filter(y => y.name !== page.name); if (tiles.length && !tiles.some(y => { const N = hits(y, T); return N.size && (!within(N, M) || N.size >= M.size); })) { for (let k = picks.length - 1; k >= 0; k--) if (picks[k].kind === 'tile') picks.splice(k, 1); picks.push({ it: page, M, kind: 'page' }); beside(page, M, tiles); } } }
+  if (!picks.length) return null;
+  // a line that says itself that it is about the thing is about it, wherever it stands. so is one inside a smaller thing that was named
+  const said = (i, X, M, N) => { const rare = [...M].filter(w => !N.has(w)); if (!rare.length) return false; const bag = new Set(wordsOf([B[i].text, B[i].label || ''].join('\n'))), top = rare.sort((a, b) => (ix.posts.get(a)?.length || 0) - (ix.posts.get(b)?.length || 0))[0], t = T.filter(t => rare.some(w => (t.forms.get(w) || 0) >= .75)), n = rare.filter(w => bag.has(w) || t.some(x => (x.forms.get(w) || 0) >= .75 && degree(x, y => bag.has(y)) >= .75)); return n.includes(top) && n.length >= rare.length / 2; };
+  for (const [i, f] of [...foreign]) if (said(i, f.X, f.M, f.N) || picks.some(p => p.kind !== 'page' && p.it !== f.X && p.it.own.has(i) && p.it.own.size < f.y.own.size)) foreign.delete(i);
+  return { picks, foreign, T };
+}

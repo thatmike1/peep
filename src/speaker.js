@@ -1,0 +1,52 @@
+// who said what, and what became of it. in a discussion the line with a name and a date is furniture: it says who speaks and nothing of what
+// was said. asked for somebody's words, those words are the answer, all of them on the matter and the latest among them. asked whether a
+// piece of advice helped, the answer is with the one who had the trouble
+import { termsOf, degree, wordsOf } from './seek.js';
+import { authorsIn } from './thread.js';
+import { line } from './view.js';
+
+const w = (s, f = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, f), esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SPEECH = 'say|says|said|saying|think|thinks|thought|suggest\\p{L}*|recommend\\p{L}*|advis\\p{L}*|advice|propos\\p{L}*|argu(?:e|es|ed|ment|ments)|claim(?:s|ed)?|believ\\p{L}*|mention\\p{L}*|write|writes|wrote|repl(?:y|ies|ied)|respon[ds]\\p{L}*|answer(?:s|ed)?|opinions?|views?|take|position|stance|feel|feels|prefer\\p{L}*|like|likes|want|wants|warn\\p{L}*|explain\\p{L}*|report(?:s|ed)?|describ\\p{L}*|complain\\p{L}*|agree\\p{L}*|disagree\\p{L}*|reasons?|říká|řekl\\p{L}*|myslí|doporuč\\p{L}*|radí|navrh\\p{L}*|píše|napsal\\p{L}*|názor\\p{L}*|sagt\\p{L}*|meint\\p{L}*|empfiehlt|schlägt|denkt|schreibt|schrieb|meinung|dit|pense|recommande|suggère|conseille|écrit|avis|dice|piensa|recomienda|sugiere|opina';
+const DEEDS = 'do|does|did|done|doing|end(?:ed)? up|use|used|using|try|tried|choos\\p{L}*|chose|chosen|decid\\p{L}*|go|went|with|settle\\p{L}*|find|found|make|made|udělal\\p{L}*|použil\\p{L}*|nakonec|rozhodl\\p{L}*|gemacht|benutzt|fait|utilisé|hizo|usó';
+const LOOSE = 'now|today|currently|finally|eventually|lately|in the end|at last|after all|end|really|actually|exactly|about|on|regarding|thread|threads|discussion|posts?|comments?|topic|question|person|people|user|member|one|someone|somebody|problem|issue|matter|it|this|that|them|he|she|they|best|good|teď|nyní|vláknu|věci|jetzt|maintenant|ahora';
+const ASKER = w('(?:person|one|user|member|guy|man|woman|author|somebody|someone|whoever|people) who (?:asked|posted|started|opened|raised|had) (?:it|this|the (?:question|thread|topic|discussion|issue|problem)|first)?|(?:person|one|user|member|guy|man|woman|author|whoever) who (?:asked|posted|started)|original (?:poster|author|asker)|thread (?:starter|author)|(?:the )?asker|questioner|tazatel\\p{L}*|autor(?:ka)? (?:dotazu|vlákna)|fragesteller\\p{L}*|auteur de la question|quien preguntó'), OP = /(?<!\p{L})(?:the )?OP(?:['’]s)?(?!\p{L})/u;
+const WORDS = b => b.by?.author && b.text && !b.hidden && b.kind !== 'h' && b.kind !== 'button' && b.kind !== 'option' && b.aside !== 'quote';
+const memo = new WeakMap();
+// the lines of a post that only say who wrote it and when, or offer to answer: a name with a few words behind it, a bare date, and what stands
+// in the same words under every post
+export function furniture(B) {
+  if (memo.has(B)) return memo.get(B); const out = new Set(), who = new Set(B.map(b => b.by?.author).filter(Boolean)); if (who.size > 1) {
+    const posts = new Map(); B.forEach(b => { if (WORDS(b) && b.text.length < 40) { const k = b.text.trim().toLowerCase(); if (!posts.has(k)) posts.set(k, new Set()); posts.get(k).add(b.by); } }); const all = new Set(B.filter(b => b.by?.author).map(b => b.by)).size;
+    B.forEach((b, i) => { if (!WORDS(b)) return; const t = b.text.trim(), a = b.by.author, rest = t.startsWith(a) ? t.slice(a.length) : null;
+      if (b.byline || rest !== null && t.length < a.length + 60 && !/[.!?…]\s*$|[,:]\s*\p{Ll}.*\s.*\s/u.test(rest.trim()) && !/\p{L}{2,}(?:\s+\p{L}{2,}){4,}/u.test(rest) || b.by.date && t === b.by.date.trim() || (posts.get(t.toLowerCase())?.size || 0) >= Math.max(3, all * .5) && t.split(/\s+/).length < 4) out.add(i); }); }
+  memo.set(B, out); return out;
+}
+const postsOf = B => { const F = furniture(B), P = new Map(); B.forEach((b, i) => { if (!WORDS(b) || b.edge || F.has(i)) return; let p = P.get(b.by); if (!p) P.set(b.by, p = { by: b.by, who: b.by.author, at: [], n: P.size }); p.at.push(i); }); for (const p of P.values()) p.text = p.at.map(i => B[i].text).join('\n'); for (const b of B) if (b.aside === 'quote' && P.has(b.by)) P.get(b.by).on = `${P.get(b.by).on || ''}\n${b.text}`; return [...P.values()]; };
+// who opened it: named so above the first text, or the first to speak
+export function opener(B) {
+  const who = [...new Set(B.map(b => b.by?.author).filter(Boolean))]; if (who.length < 2) return ''; const first = B.findIndex(b => b.by?.author);
+  for (let i = 0; i < Math.max(first, 0) + 4 && i < B.length; i++) for (const a of who) if (B[i].aside !== 'quote' && (!B[i].by?.author || B[i].by.author === a) && new RegExp(`(?:asked|posted|opened|started|submitted|written|von|vložil\\p{L}*|založil\\p{L}*) (?:by )?${esc(a)}(?![\\p{L}\\p{N}_])|^${esc(a)} (?:asked|opened|started)`, 'iu').test(B[i].text)) return a; return B[first].by.author;
+}
+const line_ = (B, L) => new Map(L.map(i => [i, line(B[i])]));
+const LIMIT = 2600;
+export function saidBy(ix, q) {
+  const { B } = ix; if (/^\W*(?:when|at what time|how (?:many|often|long)|where|who|kdy|kolik|kde|kdo|wann|wer|wo|quand|qui|cuándo|quién)(?!\p{L})/iu.test(q)) return null; let named = authorsIn(B, q), rest = q; const asker = ASKER.test(q) || OP.test(q);
+  if (!named.length && asker) { const a = opener(B); if (a) named = [a]; rest = rest.replace(ASKER, ' ').replace(OP, ' '); } if (named.length !== 1) return null; const who = named[0]; for (const part of [who, ...(who.match(/[\p{L}\p{N}]+/gu) || [])]) rest = rest.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${esc(part)}(?:['’]s)?(?![\\p{L}\\p{N}_])`, 'giu'), ' ');
+  if (!w(SPEECH).test(rest) && !w(DEEDS).test(rest)) return null; const posts = postsOf(B), mine = posts.filter(p => p.who === who); if (!mine.length) return null;
+  // what it is to be about: the words that are left, without those that the whole discussion is about
+  const topic = termsOf(ix, rest.replace(w(SPEECH, 'giu'), ' ').replace(w(DEEDS, 'giu'), ' ').replace(w(LOOSE, 'giu'), ' ')).filter(t => t.word.length > 2 || /\d/.test(t.word)), own = topic.filter(t => ![...t.forms].some(([x, f]) => f >= .75 && ix.title.has(x))), has = (p, t) => { const bag = new Set(wordsOf(p.text + (p.on || ''))); return degree(t, x => bag.has(x)) >= .7; };
+  // what they quote says what they answer, and is not among their words
+  const on = own.length ? mine.filter(p => own.some(t => has(p, t))) : mine, found = own.filter(t => on.some(p => has(p, t))), none = own.length > 0 && !on.length;
+  // a later word of the same person may take the earlier one back, so whatever came after is shown with it
+  let take = none ? mine : mine.filter(p => on.includes(p) || p.n > on[0].n), left = 0; const size = p => p.text.length; while (take.length > 1 && take.reduce((n, p) => n + size(p), 0) > LIMIT) { const k = take.findIndex(p => !on.includes(p) && p !== take.at(-1)); take.splice(k < 0 ? 0 : k, 1); left++; }
+  const at = take.flatMap(p => p.at), open = own.filter(t => !found.includes(t)).map(t => t.word), sure = !none && !left && found.length >= own.length / 2; return { at, lines: line_(B, at), sure, doubt: none ? `${who} writes nothing of “${open.join(' ')}” here, these are all of their words` : left ? `${left} more by ${who}, --thread prints all` : open.length ? `it does not mention ${open.join(' or ')}` : '', note: sure && take.length > 1 ? `${take.length} posts by ${who}, the newest ${newest(take) ? 'last' : 'may stand first'}` : '' };
+}
+const newest = L => { const T = L.map(p => Date.parse(p.by.at || p.by.date || '')); return T.some(Number.isNaN) || T[0] <= T.at(-1); };
+// "did cleaning the filter help": the advice says nothing of that. the one who asked tells how it went, or somebody who tried it
+const HELPED = w('(?:solve|fix|help|work|cure|resolve|do the trick|make (?:a|any) difference|change anything|pomohl\\p{L}*|vyřešil\\p{L}*|fungoval\\p{L}*|geholfen|gelöst|aidé|résolu|funcionó|ayudó)(?: (?:it|this|that|the (?:problem|issue|trouble)|to|(?:v|s) tím))?|turn(?:ed)? out(?: to be)?(?: the)?(?: (?:real|actual))?(?: (?:problem|cause|reason|culprit|issue))?|(?:the )?(?:real |actual )?(?:cause|culprit|problem|reason)'), RAN = w('was|were|did|tried|swapped|replaced|changed|cleaned|checked|now|since|after|still|no longer|better|worse|gone|stopped|fixed|solved|works?|worked|helped|nothing|byl[aoiy]?|zkusil\\p{L}*|pořád|už|pomohl\\p{L}*');
+export function outcome(ix, q) {
+  if (!/^\W*(?:did|has|have|was|were|pomohl\p{L}*|vyřešil\p{L}*|hat|war|est-ce que|a-t-)(?!\p{L})/iu.test(q) || !HELPED.test(q)) return null; const { B } = ix, posts = postsOf(B); if (new Set(posts.map(p => p.who)).size < 2) return null; const op = opener(B);
+  const T = termsOf(ix, q.replace(new RegExp(HELPED.source, 'giu'), ' ').replace(w(LOOSE, 'giu'), ' ').replace(w('did|has|have|was|were|using|doing|less|more', 'giu'), ' ')).filter(t => t.n && !t.kind), has = p => { const bag = new Set(wordsOf(p.text)); return T.some(t => degree(t, x => bag.has(x)) >= .7); }; if (!T.length) return null; const on = posts.filter(has); if (!on.length) return null;
+  const first = on[0].n, told = posts.filter(p => p.who === op && p.n > first && RAN.test(p.text) && (on.includes(p) || p.by.reply_to && on.some(o => o.who === p.by.reply_to && o.n < p.n))), tried = told.length ? told : on.filter(p => p.n > first && RAN.test(p.text)); if (!tried.length) return null;
+  const advice = on.filter(p => p.who !== op && p.n < tried[0].n).slice(0, 2), L = [...new Set([...advice, ...tried])].sort((a, b) => a.n - b.n); let n = 0; const at = L.filter(p => (n += p.text.length) < LIMIT).flatMap(p => p.at), sure = told.some(p => on.includes(p)); return { at, lines: line_(B, at), sure, doubt: 'whether it did is not said in so many words' };
+}
