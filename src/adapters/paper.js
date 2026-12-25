@@ -19,4 +19,10 @@ const plos = { name: 'plos', might: h => h.includes('xmlns:plos=') || /<meta nam
   return { gaps: drawn.length ? [`${drawn.join(', ')} ${drawn.length > 1 ? 'are pictures' : 'is a picture'} on this page, so what stands in ${drawn.length > 1 ? 'them' : 'it'} is not in the text`] : [], skip: p.pick('ol.references .order').map(e => ({ at: e.at, end: e.end })),
     zones: [...zones(p.pick('.figure-inline-download, .reflinks, .float-title, #floatTitleTop, .article-aside, #nav-article, .nav-article, .sidebar, .title-block .signposts, #almSignposts, .close-floater, .figshare_widget, .article-tab-panel, #nav-toc, .nav-page'), { edge: true }), ...zones(p.pick('.figcaption'), { as: 'caption' })] }; } };
 
-export const papers = [latexml, arxiv, plos];
+// who wrote it, when and where it came out: what a journal tells the indexes in its head, under the names it uses there. the authors on the
+// page itself often stand there with no word that calls them authors
+const cited = { name: 'citation', might: h => /<meta\b[^>]*\bname=["']?citation_(?:title|author)/i.test(h.slice(0, 200000)), read(p) {
+  const r = {}; for (const e of p.pick('meta[name^="citation_"]')) { const k = e.a.name.toLowerCase(), v = p.plain(e.a.content || ''); if (!v || v.length > 300 || /_(?:abstract|reference|references|keywords|pdf_url|html_url|fulltext\w*|abstract_html_url|author_email|author_orcid|author_institution)$/.test(k)) continue; if (r[k]?.includes(v)) continue; if (r[k] && !/author|editor|issn|isbn/.test(k)) continue; r[k] = [...(r[k] || []), v]; if (r[k].length > 200) break; }
+  return Object.keys(r).length > 1 ? { rows: [{ name: 'citation', rows: [Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.join('; ')]))] }] } : null; } };
+
+export const papers = [latexml, arxiv, plos, cited];

@@ -1,0 +1,51 @@
+// what the place of the words on a printed page tells: columns of figures, heads over them, what comes back on every page, headings by
+// their size. the pages here are made up, word by word, in the form pdftotext gives them
+import { test, expect, describe } from 'bun:test';
+import { sheets, MARK } from '../src/sheet.js';
+import { fromPlain } from '../src/page.js';
+import { pdfText } from '../src/pdf.js';
+import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+// [x, y, "words", size]: each entry is a line of its own, as it is where a column stands apart
+const page = (L, n = 1, high = 800) => [[1, n, 0, 0, 0, 0, 0, 0, 600, high, -1, '###PAGE###'].join('\t'), ...L.flatMap(([x, y, text, h = 10], b) => { let at = x; return text.split(' ').map((w, k) => { const wide = w.length * h * .5, row = [5, n, 0, b, 0, k, at, y, wide, h, 100, w].join('\t'); at += wide + h * .25; return row; }); })].join('\n');
+const tsv = (...pages) => 'level\tpage_num\tpar_num\tblock_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n' + pages.map((p, i) => page(p, i + 1)).join('\n'), read = (...pages) => fromPlain(sheets(tsv(...pages)).body, true), rows = d => d.blocks.filter(b => b.cells).map(b => b.cells);
+const PROSE = [[50, 300, 'The ferry leaves the old pier every morning and comes back in the evening'], [50, 312, 'unless the wind is too strong for it and the captain decides to stay ashore']];
+
+describe('tables', () => {
+  const T = [[50, 100, 'Boat'], [200, 100, 'Seats'], [300, 100, 'Price'], [50, 115, 'Ferry'], [200, 115, '120'], [300, 115, '4.50'], [50, 130, 'Water taxi'], [200, 130, '8'], [300, 130, '19.00'], [50, 145, 'Night boat'], [200, 145, '60'], [300, 145, '12.00']];
+  test('columns become cells, with their head, and the text around them stays', () => { const d = read([...T, ...PROSE]); expect(rows(d)).toEqual([['Boat', 'Seats', 'Price'], ['Ferry', '120', '4.50'], ['Water taxi', '8', '19.00'], ['Night boat', '60', '12.00']]); expect(d.blocks[0].head).toBe(true); expect(d.blocks[1].head).toBe(false); expect(d.blocks.at(-2).text).toContain('every morning'); });
+  test('a head over two columns is said of both, and one cell over two stands once in the line', () => {
+    const d = read([[200, 88, 'Fare per trip'], [50, 100, 'Boat'], [180, 100, 'Child'], [260, 100, 'Adult'], [50, 115, 'Ferry'], [180, 115, '2.00'], [260, 115, '4.50'], [50, 130, 'Taxi'], [180, 130, '9.00'], [260, 130, '19.00'], [50, 145, 'Night boat'], [180, 145, '6.00'], [260, 145, '12.00'], [50, 160, 'Raft'], [180, 160, '1.00'], [260, 160, '1.50'], [50, 175, 'Canoe'], [195, 175, '3.00 for every hour']]);
+    expect(rows(d)[0]).toEqual(['Boat', 'Fare per trip Child', 'Fare per trip Adult']); expect(rows(d).at(-1)).toEqual(['Canoe', '3.00 for every hour', '3.00 for every hour']); expect(d.blocks.filter(b => b.cells).at(-1).text).toBe('Canoe | 3.00 for every hour');
+  });
+  test('figures set close to each other are still two', () => { const d = read(Array.from({ length: 5 }, (_, i) => [50, 100 + i * 14, `Row${i} 1,${i}00 2,${i}00`])); expect(d.blocks.some(b => b.cells)).toBe(false); const e = read(Array.from({ length: 5 }, (_, i) => [[50, 100 + i * 14, `Row${i}`], [120, 100 + i * 14, `1,${i}00`], [151, 100 + i * 14, `2,${i}00`]]).flat()); expect(rows(e)[2]).toEqual(['Row2', '1,200', '2,200']); });
+  test('a cell of several lines is one cell', () => {
+    const d = read([[50, 100, 'Rule'], [180, 100, 'Small boats'], [380, 100, 'Large boats'], [50, 125, 'Life vests'], [180, 120, 'One for each'], [180, 131, 'person'], [380, 120, 'One for each'], [380, 131, 'seat'], [50, 155, 'Lights'], [180, 155, 'Not required'], [380, 155, 'Required'], [50, 180, 'Radio'], [180, 180, 'Not required'], [380, 180, 'Required'], [50, 205, 'Anchor'], [180, 205, 'Required'], [380, 205, 'Required']]);
+    expect(rows(d)).toContainEqual(['Life vests', 'One for each person', 'One for each seat']); expect(rows(d)[0]).toEqual(['Rule', 'Small boats', 'Large boats']);
+  });
+  test('two columns of text, a list and the boxes of a drawing are no tables', () => {
+    const left = 'the harbour was built by people', two = Array.from({ length: 12 }, (_, i) => [[50, 100 + i * 12, `${left} ${i % 2 ? 'who came' : 'from the'}`], [320, 100 + i * 12, `on the other side ${i % 2 ? 'of the bay' : 'they fished'} all year`]]).flat(); expect(rows(read(two))).toEqual([]);
+    expect(rows(read(Array.from({ length: 6 }, (_, i) => [[50, 100 + i * 14, `${i + 1}.`], [80, 100 + i * 14, 'Tie the rope to the pier']]).flat()))).toEqual([]);
+    expect(rows(read([0, 1, 2, 3].flatMap(i => [[50, 100 + i * 20, 'Hash'], [200, 100 + i * 20, 'Hash'], [350, 100 + i * 20, 'Hash']])))).toEqual([]);
+  });
+  test('sentences that would be cut line by line stay whole text', () => { const d = read(Array.from({ length: 5 }, (_, r) => [[50, 100 + r * 45, `Threat${r}`], ...[0, 1, 2].map(k => [160, 100 + r * 45 + k * 15, ['the attacker makes a', 'false statement about', 'who has signed it']][k] ? [160, 100 + r * 45 + k * 15, ['the attacker makes a', 'false statement about', 'who has signed it'][k]] : null), ...[0, 1, 2].map(k => [330, 100 + r * 45 + k * 15, ['a letter that was', 'never sent by the', 'person it names'][k]])].filter(Boolean)).flat()); for (const c of rows(d).flat()) expect(c).not.toMatch(/^false statement|^never sent/); });
+});
+
+describe('words', () => {
+  test('a power is no larger number', () => { const L = 'level\n' + [[1, 1, 0, 0, 0, 0, 0, 0, 600, 800, -1, '#'], [5, 1, 0, 0, 0, 0, 50, 100, 10, 10, 100, '10'], [5, 1, 0, 0, 0, 1, 60, 98, 7, 6, 100, '20'], [5, 1, 0, 0, 0, 2, 72, 100, 20, 10, 100, 'tons'], [5, 1, 0, 1, 0, 0, 50, 130, 25, 10, 100, 'boats'], [5, 1, 0, 1, 0, 1, 75, 128, 3, 6, 100, '1']].map(r => r.join('\t')).join('\n'); expect(sheets(L).body.trim()).toBe('10^20 tons\n\nboats1'); });
+  test('what stands at the head of every page is no part of the text', () => { const d = read(...[1, 2, 3, 4].map(n => [[50, 20, 'Harbour rules 2026'], [280, 780, `Page ${n}`], ...PROSE.map(([x, y, t]) => [x, y, `${t} ${n}`])])); expect(d.blocks.filter(b => b.edge).length).toBe(8); expect(d.blocks.filter(b => !b.edge).every(b => /ferry|captain/.test(b.text))).toBe(true); });
+  test('headings are told by their size, and nest by their number', () => { const body = Array.from({ length: 12 }, (_, i) => [50, 200 + i * 12, 'people came to the harbour and waited there for the boat to come']), d = read([[50, 60, 'Harbour Handbook', 20], [50, 100, '1', 13], [70, 100, 'Mooring', 13], [50, 130, 'Bo Larsen'], ...body, [50, 400, '1.1 Ropes', 13], [50, 420, 'Use two of them at least in winter and when it storms']]); expect(d.title).toBe('Harbour Handbook'); expect(d.blocks.filter(b => b.kind === 'h').map(b => [b.text, b.path])).toEqual([['Harbour Handbook', []], ['1 Mooring', ['Harbour Handbook']], ['1.1 Ropes', ['Harbour Handbook', '1 Mooring']]]); });
+  test('a table of contents heads nothing', () => { const d = read(Array.from({ length: 10 }, (_, i) => [50, 60 + i * 20, `${i + 1}. Part about ropes`, 13]), [[50, 60, '1. Part about ropes', 13], ...Array.from({ length: 12 }, (_, i) => [50, 100 + i * 12, 'people came to the harbour and waited there for the boat to come'])]); expect(d.blocks.filter(b => b.kind === 'h').map(b => [b.page, b.text])).toEqual([[2, '1. Part about ropes']]); });
+  test('no mark reaches the text of a block', () => { const d = read([...PROSE, [50, 60, 'Title of it', 20], [50, 100, 'A'], [150, 100, 'B1'], [50, 115, 'C'], [150, 115, '2'], [50, 130, 'D'], [150, 130, '3'], [50, 145, 'E'], [150, 145, '4']]); for (const b of d.blocks) expect(b.text + (b.cells || []).join('')).not.toMatch(/[\x00-\x08\x0b-\x1f]/); expect(Object.values(MARK).length).toBe(7); });
+  test('a page without a word keeps its number', () => { const d = read(PROSE, [], PROSE); expect(d.blocks.map(b => b.page)).toEqual([1, 1, 3, 3]); });
+});
+
+describe('a real file', () => {
+  const has = !!Bun.which('pdftotext'), pdf = L => { const s = L.map(([x, y, t, h = 10]) => `BT /F1 ${h} Tf ${x} ${800 - y} Td (${t}) Tj ET`).join('\n'), objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${s.length} >>\nstream\n${s}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']; let out = '%PDF-1.4\n'; const at = objs.map((o, i) => { const n = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return n; }), x = out.length; return new TextEncoder().encode(out + `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer << /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`); };
+  const file = pdf([[50, 60, 'Fares', 22], [50, 100, 'Boat'], [200, 100, 'Seats'], [300, 100, 'Price'], [50, 115, 'Ferry'], [200, 115, '120'], [300, 115, '4.50'], [50, 130, 'Taxi'], [200, 130, '8'], [300, 130, '19.00'], [50, 145, 'Raft'], [200, 145, '4'], [300, 145, '1.00']]);
+  test.skipIf(!has)('its table is read as one', async () => { const r = await pdfText(file), d = fromPlain(r.body, true); expect(d.title).toBe('Fares'); expect(rows(d)).toEqual([['Boat', 'Seats', 'Price'], ['Ferry', '120', '4.50'], ['Taxi', '8', '19.00'], ['Raft', '4', '1.00']]); });
+  test.skipIf(!has)('where the tool does not give places, the plain text stands', async () => { const dir = mkdtempSync(join(tmpdir(), 'pdf-')); try { writeFileSync(join(dir, 'pdftotext'), `#!/bin/sh\ncase "$*" in *-tsv*) exit 99;; esac\nexec ${Bun.which('pdftotext')} "$@"\n`); chmodSync(join(dir, 'pdftotext'), 0o755); writeFileSync(join(dir, 'a.pdf'), file);
+    const p = Bun.spawnSync([process.execPath, '-e', `const { pdfText } = await import(${JSON.stringify(import.meta.dir + '/../src/pdf.js')}); console.log(JSON.stringify(await pdfText(new Uint8Array(await Bun.file(${JSON.stringify(join(dir, 'a.pdf'))}).arrayBuffer()))));`], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } }), r = JSON.parse(p.stdout.toString()); expect(r.body).toContain('Ferry'); expect(r.body).not.toMatch(/[\x01\x1d\x1e]/); } finally { rmSync(dir, { recursive: true, force: true }); } });
+});

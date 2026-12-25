@@ -3,6 +3,7 @@ import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
 import { otherwise } from './formats.js';
 import { adapt } from './adapters/index.js';
+import { MARK as SIGN } from './sheet.js';
 // turns html, embedded data or pdf text into a flat list of blocks, each knowing its section.
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', bdquo: '„', middot: '·', bull: '•', copy: '©', reg: '®', trade: '™', times: '×', para: '¶', larr: '←', rarr: '→', laquo: '«', raquo: '»', euro: '€', pound: '£', deg: '°', shy: '', zwnj: '', le: '≤', ge: '≥', ne: '≠', minus: '−', sbquo: '‚', lsaquo: '‹', rsaquo: '›', prime: '′', Prime: '″', dagger: '†', Dagger: '‡', permil: '‰', harr: '↔', uarr: '↑', darr: '↓', rArr: '⇒', infin: '∞', asymp: '≈', approx: '≈', equiv: '≡', radic: '√', sum: '∑', prod: '∏', part: '∂', int: '∫', isin: '∈', cap: '∩', cup: '∪', and: '∧', or: '∨', forall: '∀', exist: '∃', empty: '∅', check: '✓', cross: '✗', star: '☆', starf: '★', hearts: '♥', loz: '◊', ensp: ' ', emsp: ' ', thinsp: ' ', numsp: ' ', zwj: '', lrm: '', rlm: '', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', eth: 'ð', ETH: 'Ð', thorn: 'þ', THORN: 'Þ', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', imath: 'ı', inodot: 'ı', fnof: 'ƒ', num: '#', dollar: '$', percnt: '%', lpar: '(', rpar: ')', lsqb: '[', rsqb: ']', lbrack: '[', rbrack: ']', lcub: '{', rcub: '}', lbrace: '{', rbrace: '}', ast: '*', plus: '+', comma: ',', period: '.', colon: ':', semi: ';', equals: '=', quest: '?', excl: '!', commat: '@', sol: '/', bsol: '\\', lowbar: '_', vert: '|', verbar: '|', grave: '`', Tab: ' ', NewLine: ' ', hyphen: '‐', dash: '‐', horbar: '―' };
 ['iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest', 161, 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho - Sigma Tau Upsilon Phi Chi Psi Omega', 913, 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega', 945].forEach((names, i, all) => { if (typeof names === 'string') names.split(' ').forEach((n, k) => { NAMED[n] ??= String.fromCharCode(all[i + 1] + k); }); });
@@ -176,7 +177,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   function unveil() { while (inside.length && inside.at(-1).veil === veil) { const x = inside.pop(); if (x.one) solid--; } path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
   // a part whose shape is known opens and closes. what a menu holds, its headings too, names nothing that comes after it
   const live = () => { const t = tables.at(-1); return t && !t.loose && (t.cell || t.row.length) ? t : null; };
-  const enter = x => { if (live() || hidden || inTitle || pre) return; const was = kind; flush(); inside.push({ ...x, kind: was, was: x.edge || x.wall ? x.apart ? path.splice(0) : [...path] : null, ...(x.wall ? { lists: lists.splice(0), terms: terms.splice(0) } : {}), boxes: boxes.length, edge0: edge, veil, no: x.aside ? ++ids : 0 }); if (x.edge) edge++; if (x.edge || x.wall) boxes.push({ tag: '#zone', depth: path.length }); if (x.open) edge = 0; if (x.main) main++; if (x.one) solid++; kind = x.as || (x.edge ? 'p' : was); };
+  const enter = x => { if (live() || hidden || inTitle || pre) return; const was = kind; flush(); inside.push({ ...x, kind: was, was: x.edge || x.wall ? x.apart ? path.splice(0) : [...path] : null, ...(x.wall || x.edge && !x.role ? { lists: lists.splice(0), terms: terms.splice(0) } : {}), boxes: boxes.length, edge0: edge, veil, no: x.aside ? ++ids : 0 }); if (x.edge) edge++; if (x.edge || x.wall) boxes.push({ tag: '#zone', depth: path.length }); if (x.open) edge = 0; if (x.main) main++; if (x.one) solid++; kind = x.as || (x.edge ? 'p' : was); };
   const leave = () => { const t = live(), x = inside.at(-1); if (t) endRow(t); else flush(); inside.pop(); if (x.one) solid--; if (x.main) main--; if (x.open) edge = x.edge0; if (x.was) { path.splice(0, path.length, ...x.was); boxes.length = Math.min(boxes.length, x.boxes); edge = x.edge0; } if (x.lists) { lists.splice(0, lists.length, ...x.lists); terms.splice(0, terms.length, ...x.terms); } if (x.edge || x.as) kind = 'p'; };
   scan: while (i < n) {
     for (; nextZone < zones.length && zones[nextZone].from <= i; nextZone++) if (zones[nextZone].to > i) enter(zones[nextZone]);
@@ -283,7 +284,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (!close) { const apart = tag === 'template' || tag === 'dialog' || tag === 'section' && /\sdata-chapter(?=[\s=>])/i.test(html.slice(lt, e)); boxes.push({ tag, depth: apart ? 0 : path.length, outer: apart ? path.splice(0) : null, ...(apart && /\sdata-page="\d+"/.test(html.slice(lt, e)) ? { page: +/\sdata-page="(\d+)"/.exec(html.slice(lt, e))[1] } : {}), shut: tag === 'details' && !('open' in attrs(html.slice(lt, e))) }); if (EDGE.has(tag)) edge++; }
       else if (boxes.some(b => b.tag === tag)) for (let b; (b = boxes.pop());) { if (b.outer) path.splice(0, path.length, ...b.outer); else if (!(/^(?:section|article)$/.test(b.tag) && path.length && said === headed)) path.length = Math.min(path.length, b.depth); if (EDGE.has(b.tag)) edge--; if (b.tag === tag) break; }
     }
-    if (!close && !main && !EDGE.has(tag) && !VOID.has(tag) && ROLE.test(html.slice(lt, e))) { kind = 'p'; enter({ to: endOf(html, own, i, false)[0], edge: true }); }
+    if (!close && !main && !EDGE.has(tag) && !VOID.has(tag) && ROLE.test(html.slice(lt, e))) { kind = 'p'; enter({ to: endOf(html, own, i, false)[0], edge: true, role: true }); }
     kind = close || VOID.has(tag) ? (!close && VOID.has(tag) ? 'p' : tag !== 'li' && lists.length && !close ? 'li' : 'p') : tag;
     if (kind === 'div' || kind === 'section') kind = 'p';
   }
@@ -448,23 +449,31 @@ export function fromPlain(text, pdf, marked) {
   if (marked && /^(?:#{1,6} |[-*] |\d+\. |```|> |\|)/m.test(text) || /^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
   // a form feed ends a page
-  const paged = text.includes('\f'); let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
+  const paged = text.includes('\f'), sized = pdf && (text.match(/\x01\d/g) || []).length, ranks = pdf ? [...new Set([...text.matchAll(/\x01(\d)/g)].map(m => +m[1]))].sort() : [], holds = (h, num) => !pdf || !num || !h.num || num[1].startsWith(h.num + '.'); foremost = sized ? Math.min(...[...text.split('\f')[0].matchAll(/\x01(\d)/g)].map(m => +m[1])) : 0, seats = new Map(); let table = 0, over = false; let sheet = 1; const count = () => { for (const b of blocks) if (paged && !b.page) b.page = sheet; };
   for (const chunk of text.split(/\n\s*\n|(?=\f)/)) {
     if (chunk[0] === '\f') { count(); sheet++; }
+    // what the place of the words on a printed page told: a table, a line that comes back on every page, a heading by its size
+    const sign = pdf ? chunk.replace(/^\s+/, '')[0] : ''; if (sign === SIGN.row || sign === SIGN.head) { table++; for (const line of chunk.trim().split('\n')) { const raw = line.slice(1).split(SIGN.cell).map(c => c.trim()), cells = []; for (const c of raw) cells.push(c === SIGN.same ? cells.at(-1) || '' : c); const isHead = line[0] === SIGN.head, once = raw.map(c => c === SIGN.same ? isHead ? '' : null : c); blocks.push({ kind: 'tr', cells, starts: cells.map((_, i) => i), table, head: isHead, text: once.filter(c => c !== null).join(' | '), path: head.map(h => h.text), main: true }); } colon = ''; continue; }
+    if (sign === SIGN.edge) { blocks.push({ kind: 'p', text: chunk.trim().slice(1).replace(/\s+/g, ' ').trim(), path: [], edge: true, main: false }); continue; }
+    if (sign === SIGN.title) { const t = chunk.trim().slice(2).replace(/\s+/g, ' ').trim(), rank = ranks.indexOf(+chunk.trim()[1]) + 1, num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t); if (!t) continue; // the largest line of the first page is the title over all of it. a heading without a number ranks like one with a number of the same size
+      const first = !num && !over && sheet === 1 && +chunk.trim()[1] === foremost; if (first) over = true; const level = first ? 1 : num ? num[1].split('.').length + (over ? 1 : 0) : seats.get(rank) ?? Math.max(over ? 2 : 1, rank); if (num) seats.set(rank, Math.min(level, seats.get(rank) ?? 9)); head = head.filter(h => h.level < level && holds(h, num)); blocks.push({ kind: 'h', level: Math.min(6, level + 1), text: t, path: head.map(h => h.text), main: true }); head = [...head, { level, text: t, num: num?.[1] }]; colon = ''; continue; }
+    if (sign === SIGN.plain) { blocks.push({ kind: 'p', text: chunk.trim().slice(1).replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim(), path: head.map(h => h.text), main: true }); colon = ''; continue; }
     const t = chunk.replace(/(\p{L})-\n\s*(\p{Ll})/gu, '$1$2').replace(/\s+/g, ' ').trim(), own = chunk.replace(/^(?:[ \t\f]*\n)+|\s+$/g, ''), lay = !pdf && /\n|^\s|\S {2,}/.test(own) ? { lay: own } : {};
     if (!t) continue;
     if (colon && t.length < 160 && !/:$/.test(t)) { blocks.push({ kind: 'p', text: t, label: colon, path: head.map(h => h.text), main: true, ...lay }); colon = ''; continue; }
     colon = t.length < 60 && /\p{L}:$/u.test(t) ? t : ''; if (colon) { blocks.push({ kind: 'dt', text: t, path: head.map(h => h.text), main: true }); continue; }
     if (t.length < 80 && /^(\d+(\.\d+)*\.?\s+)?(\d{3}\s+)?\p{Lu}/u.test(t) && !/[.,;:]$|@|:/.test(t) && !/\s\d+$/.test(t) && t.split(' ').length < 9) {
       // numbered headings nest: 10.4.5 sits under 10.4
-      const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t), level = num ? num[1].split('.').length : 1; if (!num) head = [];
-      head = head.filter(h => h.level < level); const up = head.map(h => h.text); head = [...head, { level, text: t }];
+      // where headings are told by their size, a short line of the usual size is none unless it has a number
+      const num = /^(\d+(?:\.\d+)*)\.?\s/.exec(t); if (!num && sized > 2) { blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay }); continue; } const level = num ? num[1].split('.').length + (over ? 1 : 0) : 1; if (!num) head = [];
+      head = head.filter(h => h.level < level && holds(h, num)); const up = head.map(h => h.text); head = [...head, { level, text: t, num: num?.[1] }];
       blocks.push({ kind: 'h', level: level + 1, text: t, path: up, main: true }); continue;
     }
     blocks.push({ kind: 'p', text: t, path: head.map(h => h.text), main: true, ...lay });
   }
   count(); homes(blocks);
   // the first line is a title when it stands over something. a text of one line has none
+  if (sized) { const T = blocks.filter(b => b.kind === 'h' && (b.page || 1) === 1), top = Math.min(...T.map(b => b.level)), own = T.find(b => b.level === top); if (own) return { title: own.text.slice(0, 120), desc: '', blocks, scripts: [], ...written(blocks) }; }
   const first = blocks[0], titled = first && (first.kind === 'h' || blocks.length > 1 && first.text.length < 90 && !/[.!?…:;,]$/.test(first.text));
   return { title: titled ? first.text.slice(0, 120) : '', desc: '', blocks, scripts: [], ...written(blocks) };
 }
