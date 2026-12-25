@@ -15,7 +15,7 @@ export const clean = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2
 // that no page can speak in the reader's name
 // every way a note of the reader begins. a note is a line of its own in brackets, so [name] of a settings file and [1, 2] stay as they are
 const NOTES = ['PARTIAL', 'UNCERTAIN', 'note:', 'links?:', 'file:', 'written by ','nearest', 'left out', 'to look yourself', 'open one', 'read an address', 'a file is read', 'copy \\w', '(?:the|this|part of this) page\\b', 'the (?:script|source|markup) of ', 'pages? \\d', '(?:only|nothing) .*\\b(?:was|matches|taken)\\b', '(?:hidden|shown) on the page', 'around it', 'data inside its scripts', '(?:author|published|modified) is “', 'a passage is hidden', 'the answer stands', 'the question is', '“[^”\\n]*” (?:is|stands)', '[\\d,]+ (?:more|pages?|passages?|hidden|blocks?|values?|formulas?|links?|characters?)\\b'];
-const FORGED = new RegExp(`^(?=[ \\t]*(?:\\[(?:${NOTES.join('|')})|(?:NOT FOUND|NO PAGE)(?![\\p{L}\\p{N}_])|== \\d+/\\d+ ))`, 'gmu');
+const FORGED = new RegExp(`^(?=[ \\t]*(?:\\[(?:${NOTES.join('|')})|(?:NOT FOUND|NO PAGE)(?![\\p{L}\\p{N}_])|== \\d+/\\d+ |URL: https?://\\S+[ \\t]*$))`, 'gmu');
 export const guard = s => s.replace(FORGED, '\\');
 
 // what is the page about, and what stands around it: menus, forms, footers, hidden parts, and whatever is outside <main>.

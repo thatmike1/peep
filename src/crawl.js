@@ -4,7 +4,7 @@
 // its state stands in a private file on this machine. what was not read is counted by reason, and then nothing is said to be absent
 import { lstatSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
-import { plain, saved, resting, rests } from './get.js';
+import { plain, saved, resting, rests, until } from './get.js';
 import { clash } from './agree.js';
 import { read, addressOf, usage, noFile, FORMAT } from './reader.js';
 import { rulesOf, allowed, fits, sitemapOf, pathOf } from './robots.js';
@@ -94,7 +94,7 @@ export async function walk(r, { tell = () => {}, signal, alone, pace } = {}) {
 async function go(S, cap, { tell, signal, again, alone, pace }) {
   const began = Date.now(), end = began + cap.timeout * 1000, run = { asked: 0, bytes: 0, requests: 0 }, words = wordsIn(S.question || S.find || ''), bytes = cap.megabytes * 1e6, keep = () => { if (!alone) write(fileOf(S.id), S); }, room = S.space ? [{ space: S.space }] : [];
   let stop = null, bad = 0; const halt = (why, say, more) => { stop ||= { why, say: shown(say), ...more }; };
-  const refuse = (url, why, status) => { S.refused = { at: Date.now(), url, why }; if (status) rests(S.origin, why, status, 'crawl'); halt('refused', `the site said no at ${url}: ${why}. Nothing more was asked`); };
+  const refuse = (url, why, status, again) => { S.refused = { at: Date.now(), url, why }; if (status) rests(S.origin, why, status, 'crawl', again); halt('refused', `the site said no at ${url}: ${why}. Nothing more was asked`); };
   S.spent.runs++;
 
   // one request, after its pause. null: the walk is over, and this address was not asked or its answer was lost
@@ -114,7 +114,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     const newer = rulesKept()[S.origin]; if (S.robots && newer && newer.at > S.robots.at) { S.robots = newer.unknown ? null : newer; if (S.robots) for (const m of S.robots.sitemaps || []) list(m, 0); }
     if (S.robots && Date.now() - S.robots.at < 3600e3) return; const lost = say => { S.robots = null; keepRules(S.origin, { unknown: true }); halt('robots', say); }; let url = S.origin + '/robots.txt', p;
     for (let hop = 0; ; hop++) { p = await ask(url); if (!p) return; if (p.to === undefined) break; let to; try { to = new URL(p.to); } catch {} if (!to || to.origin !== S.origin || hop >= HOPS || acts(to.href)) return lost(`robots.txt ${to && to.origin !== S.origin ? `is sent on to another origin, ${to.origin}` : to && acts(to.href) ? 'is sent on to an address that may change something' : 'keeps redirecting'}, so the rules of this site are not known and nothing else was asked`); url = to.href; }
-    if (denies(p)) return S.robots = null, keepRules(S.origin, { unknown: true }), refuse(url, `robots.txt answered ${p.status}, so its rules are not known`, p.status || 403); if (p.status >= 500 || p.error || !p.status) return lost(`robots.txt could not be read (${p.error || p.status}), so the rules of this site are not known and nothing else was asked`);
+    if (denies(p)) return S.robots = null, keepRules(S.origin, { unknown: true }), refuse(url, `robots.txt answered ${p.status}, so its rules are not known`, p.status || 403, p.again); if (p.status >= 500 || p.error || !p.status) return lost(`robots.txt could not be read (${p.error || p.status}), so the rules of this site are not known and nothing else was asked`);
     const got = p.status >= 400 ? null : rulesOf(p.body); S.robots = { at: Date.now(), status: p.status, state: got ? 'read' : p.status >= 400 ? 'none' : 'no robots file came at its address', rules: got?.rules || [], delay: got?.delay || 0, named: !!got?.named, sitemaps: got?.sitemaps || [] }; keepRules(S.origin, S.robots);
     for (const m of got?.sitemaps || []) list(m, 0);
   }
@@ -144,7 +144,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
   if (again) for (const d of S.done) if (d.text && S.question && d.status !== 'uncertain' && !far(d)) tell(lineOf(S, d, ', read in an earlier run'), { type: 'page', earlier: true, ...bare(d) });
   // a site that said no a few minutes ago is not asked again by anything here
   const held = resting(S.origin), start = saved(S.url, ...room);
-  if (held) halt('refused', `the site said no ${Math.max(1, Math.round((Date.now() - held.at) / 60e3))} min ago (${held.why}), and that holds for 15 minutes. Nothing was asked`); else if (!S.count && (start?.refused || start?.barred) && denies({ status: start.barred?.status || start.status }, start.refused || start.barred.why)) refuse(S.url, `${start.refused || start.barred.why}, a few minutes ago`, start.barred?.status || start.status);
+  if (held) halt('refused', `the site said no ${Math.max(1, Math.round((Date.now() - held.at) / 60e3))} min ago (${held.why})${held.until > held.at + 9e5 ? ' ' + until(held) : ', and that holds for 15 minutes'}. Nothing was asked`); else if (!S.count && (start?.refused || start?.barred) && denies({ status: start.barred?.status || start.status }, start.refused || start.barred.why)) refuse(S.url, `${start.refused || start.barred.why}, a few minutes ago`, start.barred?.status || start.status);
   if (!stop) { keep(); await robots(); }
   if (!stop && !S.count) { if (!allowed(S.robots, S.url)) halt('robots', `robots.txt asks programs to leave ${pathOf(S.url)} alone, so it was not read`); else admit(S.url, { depth: 0, from: '', label: '', first: true }); }
   // what a lost connection kept back is asked once more when a walk goes on. an answer never is
@@ -154,7 +154,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     if (signal?.aborted) { halt('interrupted', 'it was interrupted'); break; }
     // the lists of the site come right after its first page
     const l = S.done.length ? S.lists.find(l => l.state === 'waits') : null;
-    if (l) { if (!allowed(S.robots, l.url)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: 'robots.txt asks to leave it' }); continue; } const p = await ask(l.url); if (!p) break; if (p.to !== undefined) { l.state = 'moved'; if (p.to) list(p.to, l.deep + 1); else S.unlisted.push({ url: l.url, why: 'is sent on to nowhere' }); keep(); continue; } if (denies(p)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: `answered ${p.status}` }); refuse(l.url, `answered ${p.status}`, p.status || 403); break; } listed(l, p); keep(); continue; }
+    if (l) { if (!allowed(S.robots, l.url)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: 'robots.txt asks to leave it' }); continue; } const p = await ask(l.url); if (!p) break; if (p.to !== undefined) { l.state = 'moved'; if (p.to) list(p.to, l.deep + 1); else S.unlisted.push({ url: l.url, why: 'is sent on to nowhere' }); keep(); continue; } if (denies(p)) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: `answered ${p.status}` }); refuse(l.url, `answered ${p.status}`, p.status || 403, p.again); break; } listed(l, p); keep(); continue; }
     const q = next(); if (!q) break; if (S.mode === 'map' && q.depth >= S.depth && !q.first) break;
     const more = await one(q); await pace?.(); if (!more) break;
   }
@@ -171,14 +171,14 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     const copy = !!page; if (!page) { page = await ask(q.url); if (!page) return false; } run.asked++;
     if (page.to !== undefined) { const why = page.to ? admit(page.to, { depth: q.depth, from: q.url, label: q.label, hops: (q.hops || 0) + 1, ...(q.first && new URL(page.to).origin === S.origin && allowed(S.robots, page.to) ? { first: true } : {}) }) : 'nowhere', off = why === 'other_site', deed = why === 'action', loop = (q.hops || 0) >= HOPS || page.to === q.url; if (loop) S.queue = S.queue.filter(x => x.url !== page.to);
       finish(q, 'moved', loop || deed || off && q.first ? 2 : 0, { http: page.status, to: page.to, note: loop ? 'keeps redirecting' : why && why !== 'known' ? why === 'nowhere' ? 'leads nowhere' : `not asked: ${off ? 'another origin' : deed ? 'it leads to an address that may change something or ask for a login' : WHY[why][0]}` : '' }); if (off && q.first) halt('moved', `it leads to another origin. To read that one, give its address: ${page.to}`); return true; }
-    if (denies(page)) { const why = page.wall ? 'shows a bot check' : `answered ${page.status}`; await read({ url: q.url, view: 'outline', ...(S.space ? { space: S.space } : {}) }, { page }); finish(q, 'refused', 2, { http: page.status, note: why }); refuse(q.url, why, page.status || 403); return false; }
+    if (denies(page)) { const why = page.wall ? 'shows a bot check' : `answered ${page.status}`; await read({ url: q.url, view: 'outline', ...(S.space ? { space: S.space } : {}) }, { page }); finish(q, 'refused', 2, { http: page.status, note: why }); refuse(q.url, why, page.status || 403, page.again); return false; }
     if (page.error) { finish(q, 'failed', 2, { http: page.status || null, note: page.error, trouble: true, ...(page.passing || page.status >= 500 ? { lost: true } : {}), ...(q.retried ? { retried: true } : {}) }); return true; }
     if (page.status === 404 || page.status === 410) { finish(q, 'gone', 1, { http: page.status }); return true; } if (page.status >= 400) { finish(q, 'failed', 2, { http: page.status, note: `answered ${page.status}`, trouble: page.status >= 500, ...(page.status >= 500 ? { lost: true } : {}), ...(q.retried ? { retried: true } : {}) }); return true; }
     // the address that was given may be a sitemap itself
     if (q.first) { const m = sitemapOf(page.body || ''); if (m && page.type !== 'pdf' && /^\s*</.test(page.body)) { let l = S.lists.find(l => l.url === q.url); if (!l) S.lists.push(l = { url: q.url, deep: 0, state: 'waits' }); listed(l, page); finish(q, 'sitemap', 0, { http: page.status, bytes: page.body.length, note: `${many(m.list.length, 'address')}` }); return true; } }
     const sum = Bun.hash(page.body || '').toString(36), twin = S.sums[sum], mine = !S.include.length || S.include.some(p => fits(p, pathOf(q.url))), links = S.mode === 'map' || q.first && (!mine || S.exclude.some(p => fits(p, pathOf(q.url)))), priv = { page, all: true, cap: 2400 }, base = { url: q.url, ...(S.space ? { space: S.space } : {}) };
     const res = await read(!links && S.question ? { ...base, question: S.question, ...(S.max ? { max: S.max } : {}) } : !links && S.view ? { ...base, view: S.view, ...(S.find ? { find: S.find } : {}), limit: S.limit || 2000 } : { ...base, view: 'outline' }, priv), seen = priv.seen || { doc: null, no: res.data.error || 'could not be read', empty: 0 }, no = seen.no;
-    if (denies(page, no || '')) { finish(q, 'refused', 2, { http: page.status, note: no }); refuse(q.url, no, page.status || 403); return false; }
+    if (denies(page, no || '')) { finish(q, 'refused', 2, { http: page.status, note: no }); refuse(q.url, no, page.status || 403, page.again); return false; }
     if (no) { finish(q, /login/.test(no) ? 'login' : 'failed', 2, { http: page.status, note: no, bytes: (page.body || '').length }); return true; }
     const quiet = [...(page.body || '').slice(0, 2e5).matchAll(/<meta\b[^>]*>/gi)].some(m => /\bname\s*=\s*["']?(?:robots|web-reader)["'\s>]/i.test(m[0]) && /\bcontent\s*=\s*["'][^"']*\b(?:nofollow|none)\b/i.test(m[0]));
     if (seen.doc) for (const l of linksOf(seen.doc, page.url || q.url)) if (l.kind === 'page' || l.kind === 'other_site') admit(l.address, { depth: q.depth + 1, from: q.url, label: l.label || '', beside: besides(seen.doc.page, l.at), shy: l.shy || quiet, hidden: l.hidden, secret: l.secret });

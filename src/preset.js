@@ -12,6 +12,8 @@ export function lay(name, r) {
     return out.length ? { text: out.join('\n\n') + (warn ? '\n\n' + warn : ''), warn: '' } : null; }
   const rows = d.records || []; if (!rows.length) return null; const names = []; for (const r of rows) for (const f of r.fields) for (const n of [f.name || '', ...(f.url ? [`${f.name || ''} url`] : [])]) if (!names.includes(n)) names.push(n);
   const of = (r, n) => { const f = r.fields.filter(f => (f.name || '') === n); if (f.length) return f.flatMap(f => [f.value, ...(f.more || [])]).join('\n'); const u = r.fields.find(f => f.url && `${f.name || ''} url` === n); return u ? [u.url, ...(u.more_urls || [])].join('\n') : ''; };
+  // the values stay as the page has them. a spreadsheet would take some of them for a formula, and that is told beside them
+  const odd = rows.flatMap(r => names.map(n => String(of(r, n)))).concat(names).filter(x => /^\s*[=+\-@]/.test(x) && !/^\s*[+-]?[\s\p{Sc}]*\d[\d\s.,:%\/\p{Sc}–-]*$/u.test(x) && !/^\s*[-+]+\s*$/.test(x)).length, formula = odd ? `[note: ${odd} value${odd > 1 ? 's begin' : ' begins'} like a formula of a spreadsheet (= + - @) and ${odd > 1 ? 'are' : 'is'} printed as the page has ${odd > 1 ? 'them' : 'it'}. Import the columns as text]` : '';
   // one empty cell alone on its line would read as no line at all
-  return { text: [names, ...rows.map(r => names.map(n => of(r, n)))].map(L => L.length === 1 && String(L[0]) === '' ? '""' : L.map(x => cell(String(x))).join(',')).join('\n'), warn };
+  return { text: [names, ...rows.map(r => names.map(n => of(r, n)))].map(L => L.length === 1 && String(L[0]) === '' ? '""' : L.map(x => cell(String(x))).join(',')).join('\n'), warn: [warn, formula].filter(Boolean).join('\n') };
 }

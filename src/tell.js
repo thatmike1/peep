@@ -2,11 +2,13 @@
 // wrong place, so it is named by where it stood and why it was turned down, and never by what it said
 
 // somebody's signed-in session, written into the address
-const KEY = '(?:(?:j|php|asp(?:\\.net)?_?)?sess(?:ion)?(?:[_-]?(?:id|key|token))?|sid|cookies?|(?:access|auth|id|refresh|bearer|session)[_-]?token|jwt|cftoken|cfid)';
-export const SESSION = new RegExp(`[;?&#]${KEY}=.`, 'i');
+const KEY = '(?:(?:j|php|asp(?:\\.net)?_?)?sess(?:ion)?(?:[_-]?(?:id|key|token))?|sid|cookies?|(?:access|auth|id|refresh|bearer|session)[_-]?token|jwt|cftoken|cfid|(?!(?:next|prev|previous|page|continuation|cursor|sync|start|resume)[\\w.-]*=)(?:[\\w.-]*[_.-])?(?:token|api[_-]?key|secret|password|passwd|pwd|authorization|credentials?|(?:access|private|secret|client)[_-]?key|signature|hmac)|key)';
+// a server reads k%65y as key, so a name is looked at as the server will read it
+const PAIRS = /([;?&#])([^=&;#\s]*%[\da-f]{2}[^=&;#\s]*)=/gi, read_ = n => { try { return decodeURIComponent(n); } catch { return n; } }, HELD = new RegExp(`[;?&#]${KEY}=.`, 'i');
+export const SESSION = { test: s => HELD.test(s) || HELD.test(String(s).replace(PAIRS, (_, a, n) => `${a}${read_(n)}=`)) };
 const VALUE = new RegExp(`([;?&#]${KEY}=)[^&#;\\s]+`, 'gi'), LOGIN = /([a-z][a-z\d+.-]*:\/{2,3})[^\s/?#]*@/gi;
 // an address to print: everything but a login or a session in it
-export const shown = address => typeof address === 'string' ? address.replace(LOGIN, '$1').replace(VALUE, '$1[left out]') : address;
+export const shown = address => typeof address === 'string' ? address.replace(LOGIN, '$1').replace(VALUE, '$1[left out]').replace(/([;?&#])([^=&;#\s]*%[\da-f]{2}[^=&;#\s]*)=([^&#;\s]+)/gi, (all, a, n) => HELD.test(`${a}${read_(n)}=x`) ? `${a}${n}=[left out]` : all) : address;
 // an address that is only led to and carries what may be somebody's key: it is not opened by itself, and not printed whole. a country or a
 // product may have a short code, so that word counts only when what follows is long enough to be one
 const KEYED = /^(?:.*[_.-])?(?:token|key|api_?key|auth|authorization|secret|password|passwd|pwd|pass|session|sess|sid|jwt|ticket|otp|credential|credentials|user_?key|access_?key)$/i;

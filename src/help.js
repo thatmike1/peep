@@ -1,5 +1,5 @@
 // what --help prints. the first screen has to do for a reader who sees nothing else, so it fits 80 by 24
-export const HELP = `read <address> "<question>"   prints the text on that page that answers it
+export const HELP = `bun read.js <address> "<question>"   prints the text there that answers it
 
   bun read.js https://sqlite.org/limits.html "How many tables can one join use?"
 
@@ -17,7 +17,7 @@ Ask in the page's language, of one address or several. --more prints more,
   --out, --screenshot, --full-page, --pdf FILE    make a new file (--help save)
   --changes  since last time (--help cache)  --map, --crawl a site (--help site)
 
-Exit 0  the printed text answers all of it, or the view is complete
+Exit 0  words and kind of answer fit: still read the lines. Or a whole view
      3  part of it, or only close: the last line says what is missing
      1  NOT FOUND. The page may still say it in other words
      2  NO PAGE: refused, login, bot check, other site or not reachable
@@ -454,9 +454,10 @@ is exit 3 too: it may be the old text. Pictures, films, fonts, downloads and
 forms are never loaded or sent, and nothing off the page's site is asked.
 
 A page got one way never answers for another way. A refusal holds for every way,
-for 15 minutes, and no option asks again. After "slow down", "not now" or a bot
-check, lists and crawls leave the whole site alone as long. What came before a
-refusal can still be read. --debug tells each step. Copies: --help cache.`,
+for 15 minutes, and no option asks again. After "slow down" or a bot check the
+whole site is left alone as long, or for as long as its Retry-After says, a day
+at most. After "not now" (503) lists and crawls stop, and single pages too when
+it says for how long. Saved copies can still be read. --debug tells each step.`,
   cache: `Copies of pages, kept on this machine for 15 minutes of use.
 
   --fresh             ask again and replace the copy

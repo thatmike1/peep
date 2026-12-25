@@ -29,6 +29,7 @@ import { amounts } from './amounts.js';
 import { versions } from './entry.js';
 import { applies, strange, elseOf, relates, stranger, elsewhere, bareName, extra } from './applies.js';
 import { totals, ways } from './total.js';
+import { last, span } from './last.js';
 import { rests } from './rests.js';
 import { sizeAsked, byBand, deed, sizeIn, dayTold, turned, doer, ageIn, byAge, onceSaid, figures, figureAt } from './frame.js';
 
@@ -338,9 +339,23 @@ function theOtherWay(B, question) {
     const at = new Set(); B.forEach((b, i) => { const last = [...b.path, ...(b.kind === 'h' ? [b.text] : [])].map(way).filter(Boolean).at(-1); if (last && last.back !== a.back) at.add(i); }); if (at.size && at.size < B.length) return { at, asked: a.said.toLowerCase(), told: other.said.toLowerCase() }; }
   return null;
 }
+// nothing for that very day or month: what the page gives in general, with what it adds for that time. and the same thing by its other name
+const NAMES_OF = [['UK', 'United Kingdom'], ['US', 'United States'], ['USA', 'United States'], ['EU', 'European Union'], ['Christmas Day', '25 December'], ['Christmas Eve', '24 December'], ['Boxing Day', '26 December'], ['New Year’s Day', '1 January'], ['New Year’s Eve', '31 December']];
+function again(doc, question, o) {
+  const r = once(doc, question, o); if (r.exit !== 1 || o.asked) return r; const text = doc.blocks.map(b => b.text).join('\n');
+  for (const p of NAMES_OF) for (const [a, b] of [p, [...p].reverse()]) { const re = s => new RegExp(`(?<![\\p{L}\\d])${s.replace(/’/g, '[’\']')}(?![\\p{L}\\d])`, 'u'); if (!re(a).test(question) || re(a).test(text) || !re(b).test(text)) continue; const n = once(doc, question.replace(re(a), b), o); if (n.exit !== 1) return n; }
+  // "the refund policy" is what the page says of refunds, and seldom under that word
+  const rule = /^\W*what(?:['’]s| is| are)\s+(?:the|your|their)\s+(\p{L}{4,})\s+(?:policy|policies|rules?)\W*$/iu.exec(question)?.[1]; if (rule) { const n = once(doc, `Is a ${rule} possible?`, { ...o, asked: question }); return n.exit === 1 ? r : unsure({ ...n, units: n.units.map((u, i) => r.units[i] && n.units.length === r.units.length ? { ...u, part: r.units[i].part } : u) }, `it is what the page says of “${rule}”, and it may say more`); }
+  const W = [...question.matchAll(/\p{L}+/gu)].filter(m => days(m[0]).size === 1 || months(m[0]).size === 1); if (W.length !== 1 || /\d{1,2}(?:st|nd|rd|th|\.)?\s*(?:of\s+)?$|^$/.test(question.slice(0, W[0].index)) || /^\s*\d/.test(question.slice(W[0].index + W[0][0].length))) return r;
+  const w = W[0][0], bare = question.replace(new RegExp(`\\s(?:(?:on|in|at|during|am|im|en|v|ve|o)\\s+)?(?:(?:an?|the|every)\\s+)?${w}(?!\\p{L})`, 'u'), ''); if (bare === question) return r; const n = once(doc, bare, { ...o, asked: question }), L = n.units.flatMap(u => u.passages).flatMap(p => p.lines).filter(l => l.role === 'answer');
+  // a list by days or months that leaves this one out has said nothing of it
+  const of = days(w).size ? days : months; if (doc.blocks.filter(b => b.kind !== 'h' && !b.hidden && b.text.length < 200 && /\d/.test(b.text) && (d => d && d < 7)(of(b.cells ? b.cells[0] || '' : b.label || b.text.split(/[:\d]/)[0]).size)).length > 1) return r;
+  // what is told of another day or month stands beside it, and never alone
+  const tied = l => { const d = days(l.text).size; return d && d < 7 || months(l.text).size > 0; }; if (n.exit === 1 || L.every(tied)) return r; for (const l of L) if (tied(l)) l.role = 'qualified'; const adds = n.units.flatMap(u => u.passages).flatMap(p => p.lines).some(l => l.role === 'qualified' && [...(days(w).size ? days(w) : months(w))].some(x => (days(w).size ? days : span)(l.text).has(x))); return unsure(n, adds ? `it is what the page gives in general, with a line that changes it for ${w}` : `it is what the page gives in general, and it says nothing of its own for ${w}`);
+}
 // a timetable does not say which of its times is the first. that is no reason to say that it has none
 function ranked(doc, question, o) {
-  const r = once(doc, question, o), m = r.exit === 1 && /^\W*(?:when|what time|at what time|kdy|v kolik)(?!\p{L})/iu.test(question) && RANKED.exec(question); if (!m) return r;
+  const r = again(doc, question, o), m = r.exit === 1 && /^\W*(?:when|what time|at what time|kdy|v kolik)(?!\p{L})/iu.test(question) && RANKED.exec(question); if (!m) return r;
   const all = once(doc, question.replace(RANKED, ' ').replace(/\s+/g, ' '), o); return all.exit !== 0 || (all.text.match(/(?<![\d:.])\d{1,2}[:.]\d\d(?![\d:.])/g) || []).length < 2 ? r : unsure({ ...all, units: all.units.map((u, i) => all.units.length === r.units.length ? { ...u, part: r.units[i].part } : u) }, `the page does not say which is the “${m[0].trim()}”. look at all the times, there may be more of them around it`);
 }
 const unsure = (r, why) => r.exit === 1 ? r : { ...r, exit: 3, status: r.exit === 3 ? r.status : 'uncertain', text: r.text + `\n[UNCERTAIN: ${why}]`, units: r.units.map(u => u.state === 'none' ? u : { ...u, state: 'partial', why: [...u.why, why] }) };
@@ -373,7 +388,7 @@ function outOfSight(ix, f) {
   for (const j of L.slice(0, 2)) { f.ev.lines.set(j, f.ev.lines.get(j) || line(B[j])); f.ev.answers?.delete(j); (f.ev.bound ||= new Map()).set(j, 'context'); } const aria = L.some(j => NOTES[B[j].unseen]); f.ev.also = (f.ev.also || []).filter(e => !L.includes(e.at));
   if (aria && part.kind && f.state === 'full') { f.state = 'partial'; f.gaps = []; f.doubts = ['another line says something else. that one is ' + NOTES[B[L.find(j => NOTES[B[j].unseen])].unseen]]; f.ev = { ...f.ev, state: 'partial', doubts: f.doubts }; } else f.remark = `“${B[L[0]].text.slice(0, 60)}” is ${saidOf(B[L[0]].unseen)}`;
 }
-function once(doc, question, { more, all, cap, max } = {}) {
+function once(doc, question, { more, all, cap, max, asked } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
   let ix, found, gross = 0;
@@ -434,6 +449,7 @@ function once(doc, question, { more, all, cap, max } = {}) {
   for (const f of found) { if ((f.doubts || []).some(d => /^it gives a .+, not how many$/.test(d))) f.other = true; const who = stranger(ix, f); if (who) { f.other = true; f.doubts = [...(f.doubts || []), who]; if (f.state === 'full') { f.state = 'partial'; f.gaps = []; f.ev = { ...f.ev, state: 'partial', gaps: [], doubts: f.doubts }; } } }
   // the last word on whose lines these are: a name that only looks like one on the page has no answer here, whichever step brought the line
   for (const f of found) if (f.ev && f.state !== 'none' && !f.part.side && f.part.match) { const no = strange(ix, f.part); if (!no) continue; f.other = true; if (f.state === 'full' || !(f.gaps || []).length) { f.state = 'partial'; f.gaps = []; f.doubts = [`the page has others of that kind, and says nothing of “${no}”`]; f.ev = { ...f.ev, state: 'partial', gaps: [], doubts: f.doubts }; } }
+  for (const f of found) last(ix, f, line, found, asked);
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
   return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
 }
@@ -471,7 +487,7 @@ function write(doc, ix, found, more, all, room, max) {
   if (!hits.length) {
     const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
-    return { found: false, why, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on "${title}".${gone.length && !found.some(f => f.says) ? ' No mention of: ' + gone.join(', ') + '.' : found.some(f => f.says) ? '' : ' No passage matches the question.'}${found.some(f => f.says) ? ' ' + found.filter(f => f.says).map(f => f.says).join('; ') + '.' : ''}${found.some(f => f.part.foreign) ? '\n[the page is in ' + ({ cs: 'Czech', en: 'English' }[ix.lang] || TONGUES[ix.lang]?.name || 'another language') + ', the question is not: ask in the page\'s language to be sure]' : unread(found.map(f => f.part.text).join(' ')) ? '\n[the question is in a language that this reader does not know. it only looked for the words themselves]' : ''}${heads ? '\nSections: ' + heads : ''}` };
+    return { found: false, why, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on ${title ? `"${title}"` : 'a page without a title'}.${gone.length && !found.some(f => f.says) ? ' No mention of: ' + gone.join(', ') + '.' : found.some(f => f.says) ? '' : ' No passage matches the question.'}${found.some(f => f.says) ? ' ' + found.filter(f => f.says).map(f => f.says).join('; ') + '.' : ''}${found.some(f => f.part.foreign) ? '\n[the page is in ' + ({ cs: 'Czech', en: 'English' }[ix.lang] || TONGUES[ix.lang]?.name || 'another language') + ', the question is not: ask in the page\'s language to be sure]' : unread(found.map(f => f.part.text).join(' ')) ? '\n[the question is in a language that this reader does not know. it only looked for the words themselves]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }
   // the passages are completed before anything is printed or handed out, so text and data hold the same lines
   const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };

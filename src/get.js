@@ -37,13 +37,24 @@ export function saved(url, { any, space, how, is, only } = {}) {
 }
 // a site that said "slow down", "not now" or "are you a robot" said it to every call that would go on by itself, not about one page.
 // a walk that met any refusal rests as well. both stand here for 15 minutes, by origin
-const RESTS = HOME + '/walks/refused.json', every = () => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(RESTS, 'utf8'))).filter(([, v]) => Date.now() - v.at < KEEP)); } catch { return {}; } };
+const RESTS = HOME + '/walks/refused.json', every = () => { try { return Object.fromEntries(Object.entries(JSON.parse(readFileSync(RESTS, 'utf8'))).filter(([, v]) => Date.now() - v.at < KEEP || v.until > Date.now())); } catch { return {}; } };
 export const wide = (status, why = '') => status === 429 || status === 503 || /bot check/.test(why);
+// "Retry-After": seconds, or a date. what is no such thing, is past or is nothing says nothing. nobody is made to wait for longer than a day
+const LONGEST = 86400e3;
+export function askedToWait(value, now = Date.now()) {
+  const v = String(value ?? '').trim(), n = /^\d{1,12}$/.test(v) ? +v * 1000 : /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s.*\d{2}:\d{2}:\d{2}(?:\s+GMT|\s+\d{4})$/i.test(v) ? Date.parse(/GMT$/i.test(v) ? v : v + ' GMT') - now : 0;
+  return n > 0 ? now + Math.min(n, LONGEST) : 0;
+}
+// how long it holds, in the words of a message
+export const when = t => `${new Date(Math.ceil(t / 60e3) * 60e3).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+// a longer wait than a day was cut to one, and that is said: the site may have asked for more
+export const cutToDay = (t, from) => t - from > LONGEST - 60e3;
+export const until = h => h.until > h.at + KEEP && (h.day || cutToDay(h.until, h.at)) ? `and asked for a wait of a day or longer. This reader waits one day at most, until ${when(h.until)}` : h.until > h.at + KEEP || h.status === 503 && h.until > Date.now() ? `and asked for nothing more before ${when(h.until)}` : 'in the last 15 minutes';
 // what holds for one single new call as well: "slow down" and "are you a robot". a server that is down for a moment stops only the calls that
-// go on by themselves
-export const paused = url => { const h = every()[new URL(url).origin]; return h?.wide && (h.status === 429 || /bot check/.test(h.why)) ? h : null; };
+// go on by themselves, and every call where it said for how long
+export const paused = url => { const h = every()[new URL(url).origin]; return h?.wide && (h.status === 429 || /bot check/.test(h.why) || h.until > Date.now()) ? h : null; };
 export const resting = url => every()[new URL(url).origin] || null;
-export function rests(url, why, status, by = 'read') { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); const t = `${RESTS}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify({ ...all, [o]: { at: Date.now(), why, status, by, wide: w } }), { mode: 0o600 }); renameSync(t, RESTS); }
+export function rests(url, why, status, by = 'read', again = 0) { const o = new URL(url).origin, all = every(), was = all[o], w = wide(status, why); if (was && was.wide && !w) return; const till = Math.max(w ? again || 0 : 0, was?.until > Date.now() ? was.until : 0), hard = was?.wide && was.status !== 503 && status === 503 && Date.now() - was.at < KEEP; mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); const t = `${RESTS}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify({ ...all, [o]: { at: Date.now(), why: hard ? was.why : why, status: hard ? was.status : status, by, wide: w, ...(till ? { until: till, ...(cutToDay(till, Date.now()) || was?.day && till === was.until ? { day: true } : {}) } : {}) } }), { mode: 0o600 }); renameSync(t, RESTS); }
 // what this very address said no to a few minutes ago holds for whoever is led there as well: by a redirect, a page or a picture
 export const barred = u => { let c; try { c = saved(bare(u), { only: true }); } catch {} return c?.refused && c.status >= 400 ? c : null; };
 const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, body: '', saved: true });
@@ -51,7 +62,7 @@ const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text
 // it is kept under the plain address as well, where every space and every way of asking looks first
 export function save(url, p, o = {}) {
   const aside = o.space || o.how, here = mine(url), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
-  { const no = p.refused || p.barred?.why, status = p.refused ? p.status : p.barred?.status; if (no && wide(status, no) && /^https?:/.test(url)) rests(url, no, status); }
+  { const no = p.refused || p.barred?.why, status = p.refused ? p.status : p.barred?.status; if (no && wide(status, no) && /^https?:/.test(url)) rests(url, no, status, 'read', p.again); }
   if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
   if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
 }
@@ -107,14 +118,14 @@ async function once(url, { limit = 10e3, resolve, cookie, lang, step, signal } =
       if (!within(at, next)) return fail(away(next, at), r.status); if (mutates(next.href) && !mutates(url)) return fail(deed(next), r.status);
       at = next.href; if (place) spot = place;
     }
-    const type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
+    const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = r.headers.get('cf-mitigated') === 'challenge' || /challenge|captcha/.test(r.headers.get('x-amzn-waf-action') || ''), pdf = /pdf/.test(type) || (/\.pdf($|\?)/.test(url) && /octet/.test(type)), most = step?.most || (pdf ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with
-    if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at, ...(wall ? { wall } : {}) }; }
+    if (r.status >= 400 && !/html|xml|text|json/.test(type)) { r.body?.cancel().catch(() => {}); return { status: r.status, type: 'text', body: '', via: 'request', url: at, ...(wall ? { wall } : {}), ...(again ? { again } : {}) }; }
     const zipped = !pdf && (/officedocument|ms-word\.document|epub/i.test(type) || /octet|zip/.test(type) && /\.(?:docx|docm|epub)(?:$|\?)/i.test(at)); if (!pdf && !zipped && type && !/html|xml|text|json|subrip/.test(type)) return fail('is not a readable page (' + type.split(';')[0] + ')', r.status);
     if (pdf && !Bun.which('pdftotext')) return fail('is a PDF and pdftotext is not installed (package poppler or poppler-utils)', r.status, true);
     const b = +r.headers.get('content-length') > most ? null : await capped(r.body, most); if (!b || g.full) return { ...fail('', r.status), ...big(most) };
     if (!pdf && isZip(b)) { const o = officeText(b); return o.error ? fail(o.error, r.status) : { status: r.status, ...o, via: 'request', url: at }; } if (zipped) return fail('is not the document its type says', r.status);
-    if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}) };
+    if (!pdf) return { status: r.status, type: /html|xml/.test(type) ? 'html' : 'text', body: textOf(b, type), via: 'request', url: at, ...(spot ? { place: spot } : {}), ...(wall ? { wall } : {}), ...(again ? { again } : {}) };
     const p = Bun.spawn(['pdftotext', '-enc', 'UTF-8', '-', '-'], { stdin: b, stdout: 'pipe', stderr: 'ignore', signal: till, killSignal: 'SIGKILL' }), text = await capped(p.stdout, MOST.page);
     if (!text) { p.kill('SIGKILL'); return { ...fail('', r.status), ...big(MOST.page) }; } if (till.aborted) return fail('timed out', r.status, true);
     // a broken converter is not an empty document
@@ -170,14 +181,14 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
   writeFileSync(BEAT, '');
-  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, stay = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(), live = new Map(), given = new Set(); let hush = 0; const asked = new Set(), art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0, refused: 0 }; let off = !!signal?.aborted;
+  const g = await gate(url, { resolve }), blocked = new Set(), ws = new WebSocket(ep), pending = new Map(), said = new Map(); let id = 0, session, target, status = 200, open = 0, wall = false, gone = null, stay = null, bytes = 0, held = false, pictures = 0, fonts = 0, deeds = 0; const no = new Map(), back = new Map(), live = new Map(), given = new Set(); let hush = 0; const asked = new Set(), art = { seen: new Set(), loaded: 0, bytes: 0, outside: 0, deeds: 0, over: 0, broken: 0, refused: 0 }; let off = !!signal?.aborted;
   const calm = art && show ? resting(url) : null;
   // a no holds from the moment it comes in, for the rest of this very visit: the page's script that asks for the same address again, in
   // whatever way, gets the same number and the site is not asked. after "slow down", "not now" or a bot check that goes for the whole site.
   // what was on its way before the no came is no second try
   // the data and the scripts of the page's own site that did not come. a picture, a font, a beacon or what another site gives says nothing about its text
   const missed = new Map(), sent = new Map(), lacked = (type, q, status) => { if (/^(?:XHR|Fetch|Script)$/.test(type) && (q.method || 'GET') === 'GET' && /^https?:/.test(q.url) && within(url, new URL(q.url))) missed.set(bare(q.url), status); };
-  const refusedBy = (u, status, H = {}) => { if (!DENIED.has(+status) || !/^https?:/.test(u)) return; const wall = Object.entries(H).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge' || /^x-amzn-waf-action$/i.test(k) && /challenge|captcha/.test(v)); live.set(bare(u), +status); if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
+  const refusedBy = (u, status, H = {}) => { if (!DENIED.has(+status) || !/^https?:/.test(u)) return; const wall = Object.entries(H).some(([k, v]) => /^cf-mitigated$/i.test(k) && v === 'challenge' || /^x-amzn-waf-action$/i.test(k) && /challenge|captcha/.test(v)); live.set(bare(u), +status); if (+status === 429 || +status === 503) { const t = askedToWait(Object.entries(H).find(([k]) => /^retry-after$/i.test(k))?.[1]); if (t) back.set(bare(u), t); } if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
   const nay = u => { const s = live.get(bare(u)) || hush; return s ? { status: s, refused: NAY(s) } : barred(u); };
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
   const quits = () => { off = true; end = Math.min(end, Date.now() + 700); if (session) say('Page.stopLoading'); if (target) say('Target.closeTarget', { targetId: target }, null, 1500); }; signal?.addEventListener('abort', quits, { once: true });
@@ -237,7 +248,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   if (browserContextId) await say('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId }, null);
   target = (await say('Target.createTarget', { url: 'about:blank', browserContextId })).targetId;
   session = (await say('Target.attachToTarget', { targetId: target, flatten: true })).sessionId;
-  const done = async page => { signal?.removeEventListener('abort', quits); for (const [u, s] of no) if (within(url, u)) save(bare(u), { status: s, type: 'text', via: 'browser', refused: NAY(s), body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
+  const done = async page => { signal?.removeEventListener('abort', quits); for (const [u, s] of no) if (within(url, u)) save(bare(u), { status: s, type: 'text', via: 'browser', refused: NAY(s), ...(back.has(bare(u)) ? { again: back.get(bare(u)) } : {}), body: '' }); await say('Target.closeTarget', { targetId: target }, null, 1500); await say('Target.disposeBrowserContext', { browserContextId }, null, 1500); ws.close(); g.close(); writeFileSync(BEAT, ''); return page; };
   if (!browserContextId || !session) return done(none('Chrome did not answer'));
   await Promise.all([say('Page.enable'), say('DOM.enable'), say('Network.enable'), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') })] : []), say('Network.setBypassServiceWorker', { bypass: true }), say('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }, { urlPattern: '*', requestStage: 'Response' }] }), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }), ...(shot ? [say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })] : [])]);
   const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => done({ status: off ? 0 : stay?.status || 0, error, body: '', via: 'browser', ...(off ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }), led = () => stay ? shown(`sends the reader on to ${gone.origin}${gone.pathname}, which ${stay.refused} in the last 15 minutes, and that is not asked again`) : within(url, gone) ? deed(gone) : away(gone, url);
@@ -276,7 +287,7 @@ return say('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.res
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit('timed out'); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
-  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts, ...(show ? { art: { ...art, seen: art.seen.size } } : {}) } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(missed.size ? { missed: [...missed].slice(0, 4).map(([u, status]) => ({ address: shown(u), status })) } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
+  return done({ status, type: 'html', body: got.html, via: 'browser', url: got.at, bytes, ...(back.has(bare(got.at)) && status >= 400 ? { again: back.get(bare(got.at)) } : {}), ...(held ? { held: true } : {}), ...(deeds ? { deeds } : {}), ...(later > 0 ? { later: Math.ceil(later / 100) / 10 } : {}), ...(still_.busy ? { busy: true } : {}), ...(waiting ? { waiting } : {}), ...(rows.lists?.length ? { rows_kept: rows.lists.reduce((a, l) => a + l.rows.length, 0) } : {}), ...(rows.part?.length || rows.over ? { sparse: rows.part?.[0] || {} } : {}), ...(taken ? { shot: taken, pictures, fonts, ...(show ? { art: { ...art, seen: art.seen.size } } : {}) } : {}), ...(wall ? { wall } : {}), ...(blocked.size ? { blocked: [...blocked].slice(0, 8) } : {}), ...(unready ? { unready } : {}), ...(missed.size ? { missed: [...missed].slice(0, 4).map(([u, status]) => ({ address: shown(u), status })) } : {}), ...(scroll ? { scrolled, ...(bottom ? {} : { beyond: true }) } : {}), ...(got.frames ? { frames: got.frames } : {}), ...(got.unread.length ? { unread_frames: got.unread.slice(0, 6) } : {}), ...(got.closed ? { closed: got.closed } : {}) });
   // a picture of what the window shows, of the page from top to bottom as far as one picture goes, or a print of it. pictures and films
   // of the page itself are not loaded, so their places are empty
   async function picture(kind) {

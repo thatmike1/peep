@@ -79,7 +79,7 @@ describe('refusals', () => {
 describe('command line', () => {
   test('usage errors are 64, help fits a screen', async () => {
     for (const a of [[], [base], ['ftp://a.b', 'what is it'], [base, 'what is it', '--jsn']]) expect((await read(a)).exit).toBe(64);
-    const h = await read(['--help']); expect(h.exit).toBe(0); const rows = h.out.trimEnd().split('\n').reduce((a, l) => a + Math.max(1, Math.ceil([...l].length / 80)), 0); expect(rows, 'rows on an 80 by 24 terminal').toBeLessThan(24); for (const w of ['read <address>', 'NOT FOUND', 'NO PAGE', '64', '--more', '--fresh', '--stop']) expect(h.out).toContain(w);
+    const h = await read(['--help']); expect(h.exit).toBe(0); const rows = h.out.trimEnd().split('\n').reduce((a, l) => a + Math.max(1, Math.ceil([...l].length / 80)), 0); expect(rows, 'rows on an 80 by 24 terminal').toBeLessThan(24); for (const w of ['bun read.js <address>', 'NOT FOUND', 'NO PAGE', '64', '--more', '--fresh', '--stop']) expect(h.out).toContain(w);
   });
   test('a question may name a flag, quoted or not', async () => { const r = await read([`${base}/p/terms`, 'What does the --teleport flag do?']); expect(r.exit, r.out).toBe(1); });
   test('--more prints more and keeps the answer', async () => { const a = await read([`${base}/p/licence`, 'Which Python version does quickhttp need?']), b = await read([`${base}/p/licence`, 'Which Python version does quickhttp need?', '--more']); expect(a.out).toContain('Python 3.11'); expect(b.out).toContain('Python 3.11'); expect(b.out.length).toBeGreaterThanOrEqual(a.out.length); });

@@ -7,6 +7,7 @@ import { answer } from './answer.js';
 import { siteOf, within, local, pageAt, bare } from './site.js';
 import { SESSION, shown as printable, named, optionIn, secretIn, plainError } from './tell.js';
 import { stem } from './lex.js';
+import { acts } from './acts.js';
 import { jsonOf, pageOf, pathOf, pick, fields, step, compact, plainOf, exact, isPlain } from './json.js';
 import { select, selector } from './select.js';
 import { formOf, isXml } from './formats.js';
@@ -46,7 +47,7 @@ export function addressOf(given) {
   if (/^\s*(?:https?:(?!\/\/)|[a-z][a-z\d+.-]*:\/(?!\/))/i.test(given)) wrong('not a web address: it needs two slashes after its https:');
   let u; try { u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(given) ? given : 'https://' + given); if (!/^https?:$/.test(u.protocol)) throw 0; } catch { wrong('not a web address'); }
   if (u.username || u.password) wrong('the address carries a user name or password, and this reader sends none');
-  if (SESSION.test(u.pathname + u.search + u.hash)) wrong('the address carries a session or access token, and this reader sends none'); const inner = secretIn(u.pathname + u.search + u.hash); if (inner) wrong(`the address holds another one with ${inner} in it, and this reader sends none`);
+  if (SESSION.test(u.pathname + u.search + u.hash)) wrong('the address carries a session or access token, or a key, and this reader sends none'); const inner = secretIn(u.pathname + u.search + u.hash); if (inner) wrong(`the address holds another one with ${inner} in it, and this reader sends none`);
   return { url: /^https?:\/\//i.test(given) ? given : 'https://' + given, host: u.host };
 }
 // the place an address names after its #. an app's own route, or words to highlight, are no place on the page
@@ -113,7 +114,7 @@ function manner(r, file) {
 }
 // how a copy is found and kept. the plain case names nothing, and the calls stay the bare ones
 const where = r => r.space || r.how ? [{ ...(r.space ? { space: r.space } : {}), ...(r.how ? { how: r.how } : {}) }] : [], place = r => r.space ? [{ space: r.space }] : [];
-const PASSING = new Set([0, 404, 410, 500, 502, 504]), refused = r => ({ status: r.page.status, type: 'text', via: r.page.via, refused: r.no, ...(r.page.blocked ? { blocked: r.page.blocked } : {}), body: '' });
+const PASSING = new Set([0, 404, 410, 500, 502, 504]), refused = r => ({ status: r.page.status, type: 'text', via: r.page.via, refused: r.no, ...(r.page.again ? { again: r.page.again } : {}), ...(r.page.blocked ? { blocked: r.page.blocked } : {}), body: '' });
 const RANK = { 0: 3, 3: 2, 1: 1 }, rank = r => r.no ? 0 : RANK[r.ans.exit];
 // what was chosen of a page is a copy of its own, so no id of the one leads into the other
 export const copyOf = (url, p, r) => Bun.hash((/^file:/.test(url) ? 'file' : p.via === 'browser' ? url : pageAt(url)) + '\n' + (p.body || '') + (r?.chosen ? '\n' + JSON.stringify(r.chosen) : '')).toString(36).slice(0, 5);
@@ -155,7 +156,7 @@ async function visit(r, priv) {
   // the feed that was asked for by its own address is here already
   if (r.got) return { ...attempt(r.got.page), asked: r.got.asked, trail: r.got.trail || trail, at: r.got.at };
   // the site told an earlier call to slow down, or asked whether a person was there: that holds for one more call too, however it is made
-  const quiet = priv.file || priv.page || r.named || r.cache === 'only' ? null : store.paused?.(url), calm = () => { step('the site is left alone'); return { ...attempt({ status: 0, error: `was not asked: the site ${past(quiet.why)} in the last 15 minutes`, body: '', via: 'none', passing: true }), asked: true, trail, at: quiet.at }; };
+  const quiet = priv.file || priv.page || r.named || r.cache === 'only' ? null : store.paused?.(url), calm = () => { step('the site is left alone'); return { ...attempt({ status: 0, error: `was not asked: the site ${past(quiet.why)} ${store.until(quiet)}`, body: '', via: 'none', passing: true }), asked: true, trail, at: quiet.at }; };
   if (secret && quiet) return calm();
   if (secret) { const c = saved(url); if (c?.refused && !/login/.test(c.refused)) return { ...attempt(c), asked: false, at: c.at }; const got = await plain(url, { cookie: secret, ...terms()[0] }), res = attempt(got); if (!res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0)) res.no = 'is empty until its script runs, and a page read with a login is not opened in the browser'; return { ...res, asked: true, trail, at: Date.now() }; }
   // a file is read as it is. a page that would need its script stays as empty as it came
@@ -206,9 +207,15 @@ async function visit(r, priv) {
 }
 
 // a link of a saved copy: where it leads, and whether the reader may go there on the strength of that link alone
+// both in one script written into the page: it waits for scrolling, and it puts elements in. a script that loads pictures or moves a menu does not
+function growing(html) {
+  return [...html.matchAll(/<script\b([^>]*)>([^]*?)<\/script>/gi)].some(([, a, s]) => !/\bsrc\s*=|json/i.test(a) && s.length < 2e5 && /(?:addEventListener\s*\(\s*['"`]scroll['"`]|\bonscroll\s*=|new\s+IntersectionObserver\b)/.test(s) && /\.(?:insertAdjacentHTML|insertAdjacentElement|appendChild|append|insertRow)\s*\(|\.innerHTML\s*\+=/.test(s));
+}
 function follow(r) {
   const page = copyNamed(r.url, r.at.follow, { space: r.space }), doc = parse(page, r.url), L = linksOf(doc, page.url || r.url), l = L[r.at.follow.at]; if (!l) wrong(`there is no such link: this copy has ${L.length ? 'links up to ' + r.at.follow.copy + ':L' + (L.length - 1) : 'no links'}`);
   if (l.secret) wrong(`link ${r.follow} carries a login or a session, and this reader sends none`); if (l.kind === 'none') wrong(`link ${r.follow} leads to ${l.address.slice(0, 200) || 'nothing'}, which is not a page`);
+  // what a walk leaves alone is not opened from an id either. whoever means it gives the address
+  if (l.kind !== 'here' && acts(l.address, l.label)) wrong(`link ${r.follow} may change something or ends a session, by what it or its address says (${printable(l.address).slice(0, 200)}), and was not opened`);
   if (l.kind === 'other_site') wrong(`link ${r.follow} leads to ${siteOf(l.address) === siteOf(page.url || r.url) ? 'an unencrypted address or another port' : 'another site'}: ${l.address}. The reader goes there only when you give it that address yourself`);
   return { ...l, doc, from: r.follow };
 }
@@ -233,13 +240,13 @@ export async function read(request, priv = {}) {
       if (priv.cookie) wrong('--api opens another address, and a login is sent to one only'); const { api, ...bare_ } = r, got = await visit({ ...bare_, question: '', view: 'text', browser: 'never' }, priv), last = printable(finalOf(got.page, r.url)), from = { requested: r.url, final: last, title: got.no ? '' : got.doc.title || '', via: got.page.via || '', http: got.page.status || null }, stop = (why, more = {}) => result('no_page', { ...from, ...more }, { error: why }, `NO PAGE: ${why}`);
       if (got.no) return stop(`${r.host} ${got.no}. Its data was not asked for`); if (got.gate) return stop(`${r.host} asks for a login on that page. Its data was not asked for`); if (got.page.type !== 'html' || got.page.status !== 200 || got.page.barred) return stop(`${r.host} did not send an ordinary page. Its data was not asked for`); if (got.page.via === 'browser') return stop('the copy of that page was made by the browser, and only what the server sent names its data. --fresh reads it again');
       const p = postLink(got.page.body || '', finalOf(got.page, r.url)); if (p.error) return stop(`--api=wordpress: ${p.error}. The page itself reads without --api`); const held = saved(p.url, { only: true }), quiet = store.resting?.(p.url), of = { api: { kind: 'wordpress', page: last, post: p.url, id: p.id } };
-      if (held?.refused) return stop(`${r.host} ${held.refused}, asked for the data of this post in the last 15 minutes. It is not asked again`, of); if (quiet?.wide) return stop(`the data of this post was not asked for: ${r.host} ${past(quiet.why)} in the last 15 minutes`, of);
+      if (held?.refused) return stop(`${r.host} ${held.refused}, asked for the data of this post in the last 15 minutes. It is not asked again`, of); if (quiet?.wide) return stop(`the data of this post was not asked for: ${r.host} ${past(quiet.why)} ${store.until(quiet)}`, of);
       const how = [{ ...(r.space ? { space: r.space } : {}), how: [r.how, 'api=wordpress'].filter(Boolean).join('\n') }], old = r.fresh || r.cache === 'no' ? null : saved(p.url, ...how), copy = old && !old.refused && !old.barred ? old : null; if (priv.signal?.aborted) return stop('was not read, the call was stopped', of);
       const d = copy || await plain(p.url, { step: { most: POST_MOST, ...(priv.signal ? { signal: priv.signal } : {}) }, ...(r.lang ? { lang: r.lang } : {}), ...(r.timeout ? { limit: r.timeout * 1000 } : {}) }), denied = why => { save(p.url, { status: d.status, type: 'text', via: 'request', refused: why, body: '' }); return stop(`${r.host} ${why}, asked for the data of this post. Nothing else was tried`, of); };
       if (priv.signal?.aborted) return stop('was not read, the call was stopped', of); if (d.to !== undefined) return stop('the data of this post is sent on to another address, and that is not followed', of); if (d.error) return stop(`the data of this post could not be read (${d.error})`, of); if (d.status !== 200) { const why = refusal(d, { size: 0, blocks: [] }) || `answered ${d.status}`; return PASSING.has(d.status) ? stop(`${r.host} ${why}, asked for the data of this post`, of) : denied(why); } if (d.wall) return denied('shows a bot check'); if (d.type !== 'text') return stop('what came for the data of this post is a page and no data', of);
       const post = postOf(d.body || '', { id: p.id, final: finalOf(got.page, r.url) }); if (post.error) return stop(`--api=wordpress: ${post.error}. The page itself reads without --api`, of); if (!copy && r.cache !== 'no') save(p.url, d, ...how);
       const at = copy?.at || Date.now(), tale = { ...of.api, fields: post.fields, ...post.dates, page_from_copy: !got.asked, from_copy: !!copy, fetched: new Date(at).toISOString() }, out = await run({ ...bare_, got: { page: { status: 200, type: 'html', via: 'request', url: finalOf(got.page, r.url), body: post.html }, asked: !copy, at } }), head = `[from the site's own data, not from the page as shown: post ${p.id}, ${p.url}${post.dates.published_gmt ? `; published ${post.dates.published_gmt}` : ''}${post.dates.modified_gmt ? `; changed ${post.dates.modified_gmt}` : ''}]`;
-      return { ...out, data: { ...out.data, source: { ...out.data.source, copy: null, api: tale } }, text: clean(`${head}\n${out.text}`) };
+      return { ...out, data: { ...out.data, source: { ...out.data.source, copy: null, api: tale } }, text: clean(r.question ? beneath(out.text, head) : `${head}\n${out.text}`) };
     }
     // the feed a page offers is read in its place, and only when the page leaves no doubt which one that is
     if (r.feed) {
@@ -250,10 +257,10 @@ export async function read(request, priv = {}) {
       const p = meantFeed(all, r.feed); if (p.none) return bare({ status: 'not_found', text: `NOT FOUND: ${p.none}. The page offers\n${all.map(line).join('\n')}` });
       if (!p.feed) return bare(p.open.length ? { status: 'partial', text: `${(r.feed === true ? all : p.open).map(line).join('\n')}\n[PARTIAL: ${p.open.length} feeds fit, and none was opened. Say which:${show}${p.open[0].n}]` } : { status: 'partial', text: `${all.map(line).join('\n')}\n[PARTIAL: none of them is opened from here. Give the address yourself]` });
       if (p.feed.why) return bare({ status: 'partial', text: `${line(p.feed)}\n[PARTIAL: it was not opened. Give the address yourself]` });
-      const quiet = r.cache === 'only' ? null : store.resting?.(p.feed.url); if (quiet?.wide) return bare({ status: 'partial', text: `${line(p.feed)}\n[PARTIAL: it was not opened, the site ${past(quiet.why)} in the last 15 minutes]` });
+      const quiet = r.cache === 'only' ? null : store.resting?.(p.feed.url); if (quiet?.wide) return bare({ status: 'partial', text: `${line(p.feed)}\n[PARTIAL: it was not opened, the site ${past(quiet.why)} ${store.until(quiet)}]` });
       const out = await run({ ...r, ...addressOf(p.feed.url), feed: undefined, hash: '', named: null, view: r.view || (r.question ? undefined : 'text') }, { feed: p.feed.n, of: all.length, label: p.feed.title, page: r.url });
-      const said = `the feed ${p.feed.title ? `“${p.feed.title}”` : p.feed.address} of ${last}`, is = /^(?:feed|json)$/.test(out.data?.source?.type || ''); if (!out.data?.source || out.exit === 2) return out; if (is) return { ...out, text: `[${said}]\n${out.text}` };
-      return { ...out, exit: 3, status: 'uncertain', data: { ...out.data, status: 'uncertain', exit: 3 }, text: `[${said}]\n${out.text}\n[UNCERTAIN: the page calls it a feed, and what came is ${out.data.source.type || 'something else'}]` };
+      const said = `the feed ${p.feed.title ? `“${p.feed.title}”` : p.feed.address} of ${last}`, is = /^(?:feed|json)$/.test(out.data?.source?.type || ''); if (!out.data?.source || out.exit === 2) return out; if (is) return { ...out, text: r.question ? beneath(out.text, `[${said}]`) : `[${said}]\n${out.text}` };
+      return { ...out, exit: 3, status: 'uncertain', data: { ...out.data, status: 'uncertain', exit: 3 }, text: (odd => r.question ? beneath(out.text, `${odd}\n[${said}]`) : `[${said}]\n${out.text}\n${odd}`)(`[UNCERTAIN: the page calls it a feed, and what came is ${out.data.source.type || 'something else'}]`) };
     }
     if (priv.cookie && /^(?:source|cleaned)$/.test(r.view)) wrong(`--${r.view} prints markup, and a page read with a login may hold keys in it. --text and a question read such a page`);
     const { url, host, question } = r, got = await visit(r, priv), of_ = got.no || got.page.unread_frames ? [] : framed(got.page, url), page = of_.length ? { ...got.page, unread_frames: of_.slice(0, 6), still_frames: true } : got.page, { doc, no: verdict, gate, asked, at, still, trail } = got; let { ans } = got;
@@ -268,7 +275,7 @@ export async function read(request, priv = {}) {
     const noPage = why => done('no_page', source, { error: why }, 'NO PAGE: ' + why);
     // the page came, and what was asked for is data that it does not hold
     if (/^fields?$/.test(r.view) && !doc.json && !verdict) wrong(`--${r.view} reads json, and this page is ${page.type}. --meta reads what html says about itself, its data blocks too`);
-    if (no) return noPage(`${host} ${priv.file ? no.replace(/^sent (?=an? )/, 'is ') : no}.${!asked && !/no such/.test(no) ? ' Not asked again, this is the reply from a few minutes ago.' : ''}${elsewhere}`);
+    if (no) return noPage(`${host} ${priv.file ? no.replace(/^sent (?=an? )/, 'is ') : no}.${!asked && !/no such/.test(no) ? ' Not asked again, this is the reply from a few minutes ago.' : ''}${page.again > Date.now() + (page.status === 429 ? 15 * 60e3 : 0) ? store.cutToDay(page.again, page.at || Date.now()) ? ` The site asked for a wait of a day or longer. This reader waits one day at most, until ${store.when(page.again)}.` : ` The site asked for nothing more before ${store.when(page.again)}.` : ''}${elsewhere}`);
     if (elsewhere && whole.size < 700 && !page.unread_frames) return noPage(`${host} came out nearly empty.${elsewhere}`);
     // a form beside public text: what it guards may hold the answer, so its absence here proves nothing
     if (question && gate === 'beside' && ans.exit === 1) return noPage(`${host} asks for a login. The part of the page that everybody sees does not answer this, ${say('--text')} shows it.`);
@@ -286,6 +293,9 @@ export async function read(request, priv = {}) {
     if (question) {
       // the answer may stand on a page that is only a picture
       if (scan && ans.exit === 1) ans = { ...ans, exit: 3, status: 'partial', text: `[PARTIAL: ${page.unread ? 'the text does not answer, and part of the file could not be read' : 'the pages with text do not answer, and not every page has text'}]\n` + ans.text };
+      // a script of the page itself that adds to it when it is scrolled, by its own words. nothing was scrolled, so what is not here may come then
+      const grows = ans.exit === 1 && page.type === 'html' && !page.scrolled && !priv.file && growing(page.body || '') ? 'a script of this page adds more to it when it is scrolled, and that was not done (--scroll 20 reads further)' : '';
+      if (grows && !unsure) ans = { ...ans, exit: 3, status: 'partial', text: `[PARTIAL: what was read does not answer, and ${grows}]\n` + ans.text };
       if (unsure && ans.exit === 1) ans = { ...ans, exit: 3, status: 'partial', text: `[PARTIAL: what was read does not answer, and not all of the page was: ${gap}]\n` + ans.text };
       // what the caller asked to wait for did not come. what stands there meanwhile may be the old state of it
       if (page.unready && ans.exit === 0) ans = { ...ans, exit: 3, status: 'uncertain', text: ans.text + `\n[UNCERTAIN: ${page.unready}, so this may not be what the page says in the end]`, units: ans.units.map(u => ({ ...u, state: u.state === 'none' ? 'none' : 'partial', why: [...(u.why || []), page.unready] })) };
@@ -293,15 +303,18 @@ export async function read(request, priv = {}) {
       // when it is not the whole answer, how to look at the page around it. a complete answer is left as the page has it
       // after a miss: where the page comes closest, one place of each section
       const near = !miss ? [] : [...new Map((ans.near || []).map(i => [B[i].home ?? -1, i])).values()].slice(0, 3).map(i => ({ id: id(i), path: placeOf(B, i, id, final).path, text: B[i].text.length > 200 ? B[i].text.slice(0, B[i].text.lastIndexOf(' ', 200)) + ' …' : B[i].text }));
-      const spot = !secret && ans.exit === 3 && [...ans.units].sort((a, b) => (a.state === 'full') - (b.state === 'full')).flatMap(u => u.passages).find(p => p.id !== undefined), aside = r.space ? say(' --space ') + r.space : '', look = spot ? say('; around it: --section ') + id(spot.id) + aside + ']' : miss && B.length ? `\n[${near.length && !secret ? `nearest, though none of it answers: ${near.map(n => `${say('--section')} ${n.id}${aside}${n.path.length ? ` (${n.path.at(-1).slice(0, 60)})` : ''}`).join(', ')}; or ` : 'to look yourself: '}${say('--outline, --find "words"')}]` : '', own = ans.exit === 3 ? ans.text.replace(/\n\[[^\n]*\]$/, say) : ans.text;
+      const spot = !secret && ans.exit === 3 && [...ans.units].sort((a, b) => (a.state === 'full') - (b.state === 'full')).flatMap(u => u.passages).find(p => p.id !== undefined), aside = r.space ? say(' --space ') + r.space : '', look = spot ? say('; around it: --section ') + id(spot.id) + aside + ']' : miss && B.length ? `\n[${near.length && !secret ? `nearest, for you to check, not taken as an answer: ${near.map(n => `${say('--section')} ${n.id}${aside}${n.path.length ? ` (${n.path.at(-1).slice(0, 60)})` : ''}`).join(', ')}; or ` : 'to look yourself: '}${say('--outline, --find "words"')}]` : '', own = ans.exit === 3 ? ans.text.replace(/\n\[[^\n]*\]$/, say) : ans.text;
       // a picture without a word about it, right beside what was printed: it may show what the text only points to
       const at_ = ans.exit ? [] : ans.units.flatMap(u => u.passages.flatMap(p => p.lines.map(l => l.id))), mute = at_.length && (doc.media || []).some(m => m.mute && !m.hidden && at_.some(i => Math.abs(m.at - i) < 2 && B[i]?.home === (B[m.at] || B[i])?.home)) ? 'a picture without a description stands beside this, and what it shows is not read' : '';
       const told = ans.text.startsWith('[PARTIAL: what was read'), notes = [told && !elsewhere && !still ? '' : elsewhere || still || missing ? page.unready && ans.text.includes('so this may not be what') ? '' : partly : ans.exit ? frames || later : '', ans.exit ? guarded : '', ans.exit ? torn : '', ans.exit ? drawn : '', ans.exit ? odd : '', ...(ans.exit ? scoped : idle ? [scoped[0]] : [])].filter(Boolean), beside = ans.exit ? [spoken_].filter(Boolean) : [partly, guarded, torn, odd, mute, spoken_].filter(n => n && !notes.includes(n));
       // "where can i download it" is answered by where the link leads. the words of the page alone would not tell
       const led = miss || !asksLink(question) ? [] : linksFor(L, ans.units, question).map(({ l, i }) => `${l.label} → ${l.address}${secret ? '' : ` (${id('L' + i)})`}`);
+      // a page without a title, or one that another address led to, says where this was read. it is the last line: the first one is a line of the
+      // page or says that there is none, and nobody has to look further to tell them apart
+      const level = u => u.replace(/#.*$/, '').replace(/\/$/, ''), whence = !priv.file && !doc.named && (!doc.title || level(final) !== level(printable(url))) ? `\nURL: ${clean(final.replace(/#.*$/, '')).replace(/\s+/g, ' ')}` : '';
       // the reasons, for the one who asks for them
       const reasons = r.why ? ans.why?.() || [] : null, sheets = r.why && page.type === 'html' ? outsideSheets(page.body || '') : 0, tidied = x => ({ ...(secret || x.id === undefined ? {} : { id: id(x.id) }), under: x.under, why: x.why });
-      return done(ans.status, source, { question, ...(reasons ? { why: { parts: reasons.map(w => ({ ...w, taken: w.taken.map(tidied), passed: w.passed.map(tidied) })), unread_sheets: sheets } } : {}), notes: [partly, guarded, torn, drawn, odd, mute, spoken_, ...scoped].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) }))), ...(heads ? { sections: heads, nearest: near } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : '') + (led.length ? `\n[link${led.length > 1 ? 's' : ''}: ${led.join('; ')}]` : '') + (beside.length ? `\n[note: ${beside.join('; ')}]` : '') + (reasons ? '\n' + (reasons.length ? toldWhy(reasons, i => secret || i === undefined ? '' : id(i), sheets) : '[why: the answer was read from the data of the page, not from its text]') : ''), ans.exit);
+      return done(ans.status, source, { question, ...(reasons ? { why: { parts: reasons.map(w => ({ ...w, taken: w.taken.map(tidied), passed: w.passed.map(tidied) })), unread_sheets: sheets } } : {}), notes: [partly, grows, guarded, torn, drawn, odd, mute, spoken_, ...scoped].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) }))), ...(heads ? { sections: heads, nearest: near } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : '') + (led.length ? `\n[link${led.length > 1 ? 's' : ''}: ${led.join('; ')}]` : '') + (beside.length ? `\n[note: ${beside.join('; ')}]` : '') + (reasons ? '\n' + (reasons.length ? toldWhy(reasons, i => secret || i === undefined ? '' : id(i), sheets) : '[why: the answer was read from the data of the page, not from its text]') : '') + whence, ans.exit);
     }
 
     // a picture or a print of the page, for the one who asked for it on the command line. it says nothing of any question
@@ -409,6 +422,8 @@ export async function read(request, priv = {}) {
 // with it. priv.each(result, place) hears of every one as soon as it is ready, priv.signal ends the call, and with priv.loose a wrong
 // address is told in its place while the others are read
 export const MOST = 10, LISTED = 50, AT_ONCE = 4, REST = 500;
+// what is said of where an answer comes from goes under it, and above the address that ends it
+const beneath = (text, said) => { const m = /\nURL: https?:\/\/[^\n]+$/.exec(text); return m ? `${text.slice(0, m.index)}\n${said}${m[0]}` : `${text}\n${said}`; };
 export const past = why => why.replace(/^asks/, 'asked').replace(/^shows/, 'showed').replace(/^is /, 'was ');
 export async function readAll(urls, request, priv = {}) {
   const { each: hear, signal, loose, files, most = MOST, pace, book, ...inner } = priv, inputs = files || urls, what = files ? 'files' : 'addresses';
@@ -431,7 +446,7 @@ export async function readAll(urls, request, priv = {}) {
     const had = book?.done(i); if (had) { await ready(i, { ...had, data: { ...had.data, earlier: true } }); continue; } if (book?.lost(i)) { const why = `${checked[i].host} was being asked when an earlier call ended. The site may have got that request, so it is not sent again from here. Read it in a call of its own`; await ready(i, result('no_page', { requested: url }, { error: why, unknown: true }, 'NO PAGE: ' + why)); continue; }
     if (files) { let page; try { page = await files.open(url); } catch (e) { await ready(i, noFile(e.message)); continue; } await ready(i, await read({ ...each }, { ...own, file: page })); continue; }
     // what asked every call to wait, this one a moment ago or another in the last 15 minutes, is not asked by a list of addresses
-    const held = !hush && request.cache !== 'only' && store.resting?.(url); if (held?.wide) hush = `the site ${past(held.why)} in the last 15 minutes`;
+    const held = !hush && request.cache !== 'only' && store.resting?.(url); if (held?.wide) hush = `the site ${past(held.why)} ${store.until(held)}`;
     if (hush) { const why = `${checked[i].host} was not asked: ${hush}`; await ready(i, result('no_page', { requested: url }, { error: why }, 'NO PAGE: ' + why)); continue; }
     if (tired) await nap(REST); if (signal?.aborted) return; book?.begin(i); const got = await read({ ...each, url }, own); if (book && !signal?.aborted) book.finish(i, got); tired = got.data.source?.from_copy === false && request.cache !== 'only' && !local(url); if (got.status === 'no_page' && /asks to slow down|shows a bot check/.test(got.text)) hush = `an earlier page of this site ${/slow down/.test(got.text) ? 'asked to slow down' : 'showed a bot check'}`; await ready(i, got); } } };
   const all = Promise.all(Array.from({ length: AT_ONCE }, work)); await (signal ? Promise.race([all, new Promise(done => signal.aborted ? done() : signal.addEventListener('abort', done, { once: true }))]) : all);
