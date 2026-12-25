@@ -145,33 +145,26 @@ What is hidden stays hidden. Headings above a chosen part do not come with it.
 Ids printed with a choice work only with the same --keep and --remove.`,
   formats: `What can be read besides html, text, markdown, JSON and PDF.
 
-RSS and Atom feeds: every entry is a section with its fields under the names the
-feed gives them (pubDate, author, link ...) and its text. --records has one
-record for each, with title, fields and text.
+RSS and Atom feeds: every entry is a section, its fields under the feed's own
+names (pubDate, author, link ...). --records has one record for each.
+Captions, WebVTT or SubRip: what is said, under its time. Cues of one sentence
+are joined, and a named speaker stands before it. Films are not opened.
+Discussions on an html page: a comment stands under its author and those it
+replies to, "# Comments > Ann > Bo", with [written by Bo, 2 May, in reply to
+Ann]. This goes by the markup. An unsigned one is given to nobody.
 
-Captions, WebVTT or SubRip: what is said, under the time it is said at. Cues
-that make one sentence are joined, from the start of the first to the end of the
-last. A speaker the file names stands before it. Films are not opened.
-
-Discussions on an html page: a comment, answer or post stands under its author
-and those it replies to, "# Comments > Ann > Bo", with a line [written by Bo, 2
-May, in reply to Ann]. This goes by the markup. A comment marked as one and not
-signed is given to nobody ("somebody the page does not name", in --json author
-null). One without markup is plain text.
-
-Word (docx, docm), OpenDocument (odt), EPUB: headings, text, lists, tables, notes.
-Headers, footers and margin comments are in --rest. Tracked deletions are left
-out. Pictures are read by their description only.
-Sheets (xlsx, xlsm, ods): each sheet as a section, its rows as a table, cells as
-they are shown, with saved results and not formulas. 200,000 cells at most.
-Slides (pptx, pptm, odp): in order, with the speaker's notes under "Notes".
+Word (docx, docm), OpenDocument (odt), EPUB: headings, text, lists, tables and
+notes. Headers, footers and margin comments are in --rest, tracked deletions
+nowhere. Pictures are read by their description only.
+Sheets (xlsx, xlsm, ods): each a section, rows as a table, cells as shown, with
+saved results and not formulas. 200,000 cells at most.
+Slides (pptx, pptm, odp): in order, the speaker's notes under "Notes".
 PDF: text by page. --ocr reads pages that are only a picture, and png or jpeg
 files, with tesseract if it is installed. It guesses, so check what it gives.
 
 What is there and not read is named. Not read at all: doc, xls, ppt, RTF, files
-with a password, ASS subtitles, PostScript, MHTML. Other XML is printed raw. No
-macro is run, and nothing inside is opened or fetched. --keep and --remove are
-for html.`,
+with a password, ASS, PostScript, MHTML. Other XML is printed raw. No macro is
+run, nothing inside is opened. --keep and --remove are for html.`,
   file: `A page on this machine: html, text, markdown, JSON, PDF and --help formats.
 
   read --file page.html "question"     read --file page.html --outline
