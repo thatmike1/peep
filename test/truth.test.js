@@ -55,10 +55,10 @@ describe('what follows from the page itself', () => {
   describe('"it" is the picture of the sentence before', () => {
     const page = T('<p>His best-known picture, Low Tide, hangs in Oslo. It was sold for 4,000 francs in 1903.</p><p>High Tide hangs in Paris.</p>');
     test('and has its price', () => holds(page, [['How much did Low Tide sell for?', 0, '4,000 francs']]));
-    // the page gives no price for the other one. each way of reading says so in its own way, and has to keep to it
-    test('the other picture has none', async () => { const r = await ask(page, 'How much did High Tide sell for?'), price = r.text.includes('4,000');
-      if (mode.table) expect([r.exit, r.status, price], r.text).toEqual([1, 'not_found', false]);
-      else { expect([r.exit, r.status, price], r.text).toEqual([3, 'uncertain', true]); expect(r.text).toContain('High Tide hangs in Paris.'); expect(r.text).toContain('it has a price, but not in the statement that would answer'); } });
+    // the page names the other one and gives no price for it, and the one it has belongs to this one. that holds however the page is read
+    test('the other picture has none', async () => { const r = await ask(page, 'How much did High Tide sell for?'), price = r.text.includes('4,000'); expect([r.exit, r.status, price], r.text).toEqual([1, 'not_found', false]); });
+    // and where it has one of its own, that one is given, and not the first
+    test('unless the page gives it one', async () => { const both = T('<p>His best-known picture, Low Tide, hangs in Oslo. It was sold for 4,000 francs in 1903.</p><p>High Tide hangs in Paris. It was sold for 6,500 francs in 1911.</p>'), r = await ask(both, 'How much did High Tide sell for?'); expect([r.exit, r.status, r.text.includes('6,500'), r.text.includes('4,000')], r.text).toEqual([0, 'answered', true, false]); await holds(both, [['How much did Low Tide sell for?', 0, '4,000 francs', '6,500']]); });
   });
 });
 

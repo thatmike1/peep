@@ -95,7 +95,9 @@ function kindOf(q) {
   const np = /\b(?:what|which|jak(?:ý|á|é|ou)\p{L}*|kter(?:ý|á|é|ou)\p{L}*)(?:'s)?\s+(?:(?:is|are|was|were|will|does|je|jsou|byla|byl)\s+)?(?:(?:the|a|an|its|their|your|my|be)\s+)*((?:[\p{L}\p{N}.+-]+(?:['’]s?)?\s*){1,5})/iu.exec(q);
   if (np) for (const w of np[1].match(WORD) || []) {
     if (/^(the|a|an|its|that|of|for|in|on|to|from|does|do|is|are|was|were|will|can|should|did|if|when|with|at|by|must)$/i.test(w)) break;
-    if (!attrKind(w)) continue;
+    if (!attrKind(w)) continue; const after = (np[1].split(w)[1] || '').match(WORD)?.[0] || '';
+    // "phone support", "email alerts": the word says by what way, and no number is asked for
+    if (/^(?:phone|telephone|email|e-mail)$/i.test(w) && after && !/^(?:numbers?|address(?:es)?|contacts?|for|of|is|are|do|does|can|should|to|in|on|at|and|or|i|you|we)$/i.test(after)) continue;
     // "storage limit" is a limit measured in storage, "maximum price" is still money; "discount" may be a figure or a word
     if (/^(?:discount|slev[aouy])s?$/i.test(w) && !/\b(?:code|coupon|period|card)\b/i.test(np[1])) return { kind: 'either', of: ['percent', 'money'], strict: false, attr: 'discount' };
     if (/\brate limit/i.test(np[1])) return { kind: 'number', strict: true, attr: 'limit' };
@@ -229,6 +231,8 @@ function part(q, inherited) {
   // verbs that only join a thing to its measure or its place: what a statement does with one it may do with another, "holds 40" or
   // "seats 40", "keeps them in" or "are written to". what an event does, builds or ends is not among them
   const joins = NEUTRAL[/^(?:where|kde)(?!\p{L})/iu.test(q.trim()) ? 'place' : k.kind]; if (joins) for (const t of terms) if ((t.verb || t.role === 'verb') && !t.want && !t.byKind && !t.id && !t.name && joins.test(t.key) && terms.some(x => x !== t && !x.soft && !x.light && !x.verb && x.role !== 'verb')) { t.light = true; t.w = Math.min(t.w, .3); }
+  // "does it run on Linux": a page that says "there is no Linux build" need not say run
+  if (/^\s*(?:do|does|did|will|can|could|is|are|funguje|běží|jede|läuft)(?!\p{L})/iu.test(q) && /(?<!\p{L})(?:run|work|function|operate|compatible|funguje|běží|jede|läuft)\s+(?:on|with|under|na|pod|s|auf|unter)(?!\p{L})/iu.test(q)) for (const t of terms) if (/^(?:run|work|function|operat|compat|compatibl|funguj\p{L}*|běž\p{L}*)$/u.test(t.key) && !t.name && !t.id && terms.some(x => x !== t && (x.name || x.id) && !x.soft)) { t.light = true; t.w = Math.min(t.w, .3); }
   // "wheelchair users", "card holders": the people are told by what they use
   for (const t of terms) if (/^(?:users?|holders?|owners?|people|persons?|visitors?|guests?|customers?)$/i.test(t.word) && !t.want && !/how many/i.test(q) && terms[terms.indexOf(t) - 1] && !terms[terms.indexOf(t) - 1].verb && new RegExp(terms[terms.indexOf(t) - 1].word.replace(/[^\p{L}\p{N}]/gu, '.') + '\\s+' + t.word, 'iu').test(q)) { t.light = true; t.w = Math.min(t.w, .3); }
   // "20 GB of storage" states the storage limit without the word limit

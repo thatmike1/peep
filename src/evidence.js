@@ -217,6 +217,9 @@ const EVENTS = ['found establish start incorporat creat launch open set', 'publi
 const otherEvent = (key, set) => { const mine = EVENTS.filter(g => g.has(key)); return mine.length > 0 && !mine.some(g => [...g].some(x => set.has(x))) && EVENTS.some(g => !mine.includes(g) && [...g].some(x => set.has(x))); };
 // "the default is null": says it in so many words
 const states = (part, text) => part.terms.some((t, k) => t.want && !t.soft && sentences(text).some(s => { const w = s.match(/[\p{L}\p{N}'’_-]+|[:=]/gu) || []; return w.some((x, i) => (/^(?:is|are|je|jsou)$/.test(x) || (i < 5 && /^[=:]$/.test(x))) && [1, 2].some(d => part.match(w[i - d] || '')[k] >= .7) && part.match(s).filter((h, j) => h >= .55 && !part.terms[j].soft).length >= part.terms.filter(t => !t.soft).length * .6); }));
+// a line under somebody's name, on a page where the headings beside it are names as well: "Idris Falk", and below it what he does
+const PERSON = /^(?:(?:Dr|Prof|Mgr|Ing|Mr|Mrs|Ms)\.?\s+)*\p{Lu}[\p{L}'’-]+(?:\s+(?:\p{Lu}[\p{L}'’.-]*|de|van|von|der|la|da|di|bin|al))*\s+\p{Lu}[\p{L}'’-]+(?:,?\s+(?:\p{Lu}{2,4}|PhD|Jr\.?))?$/u;
+export function personal(ix, b, part) { const h = ix.B[b.under]; if (!h || !PERSON.test(h.text) || part.terms.some(t => !t.soft && h.text.toLowerCase().includes(t.key))) return false; const L = ix.B.filter(x => x.kind === 'h' && x.level === h.level && !x.edge && (x.path || []).join('\n') === (h.path || []).join('\n')); return L.length > 1 && L.filter(x => PERSON.test(x.text)).length >= L.length * .7; }
 export function judge(ix, part, ev, { near, up, label, title }) {
   const { B } = ix, b = B[ev.at], { terms, total } = part, main = ev.lines.get(ev.at), rest = [...ev.side].map(j => ev.lines.get(j)).join('\n'), headed0 = (b.path.at(-1) || '').replace(/^\s*§?\s*\d+(?:\.\d+)*\.?\s+/, ''), over = b.kind !== 'h' && /\d/.test(headed0) && part.kind && part.kind !== 'number' && isKind(part, headed0) ? headed0 : '';
   const m = part.match(main), agent = part.who && AGENT.test(main) && sentences(main).some(s => { const g = AGENT.exec(s); return g && terms.some((t, k) => t.verb && !t.soft && part.match(g[1])[k] >= .7); });
@@ -345,7 +348,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   // a page with an entry for connect() says what it has to say about connect there
   const other = mine.some(under) ? [] : terms.filter(t => t.member && !t.soft && !under(t) && !new RegExp(`(?<![\\p{L}\\p{N}_])${t.member}(?![\\p{L}\\p{N}_])`, 'iu').test(main)); if (state === 'full' && other.length) state = 'partial', gaps.push(...other.map(t => t.word));
   // "who founded it" wants somebody
-  if (state === 'full' && part.who && !agent && !b.cells && !sentences(main).some(s => maker(part, s, true)) && !NAMED.test(main.replace(new RegExp(terms.filter(t => t.name || t.id).map(t => t.word.replace(/[^\p{L}\p{N}]/gu, '.')).join('|') || '$^', 'giu'), ' '))) state = 'partial', gaps.push('who');
+  if (state === 'full' && part.who && !agent && !b.cells && !personal(ix, b, part) && !sentences(main).some(s => maker(part, s, true)) && !NAMED.test(main.replace(new RegExp(terms.filter(t => t.name || t.id).map(t => t.word.replace(/[^\p{L}\p{N}]/gu, '.')).join('|') || '$^', 'giu'), ' '))) state = 'partial', gaps.push('who');
   // "who made it" wants the maker, in the sentence that speaks of the making
   if (state === 'full' && part.maker && !b.cells && !sentences(main).some(s => maker(part, s))) state = 'partial', gaps.push('who');
   // "which options does git stash list take" is not told by the entry on show

@@ -28,6 +28,11 @@ const APART = /^\W*(?:the )?(?:important |some |other |known )?(?:exceptions?|ex
 // "this permission does not apply during ...", a few lines further down
 const POINTS = /^\W*(?:this|these|those|such|the (?:above|same)|tat[oy]|tento|tyto|toto)\s+\p{L}{3,}/iu;
 const MARK = /(?:(?<=[\p{L}\p{N}).,%€$£”"’'])|^)(\*{1,4}|[†‡§¹²³⁴⁵⁶⁷⁸⁹]+)(?=$|[\s|.,;:)])/gu;
+// a digit or a letter set small behind a figure or a word: "€15 1", "Forever2", "£45 (a)". it is taken for a mark only where a line begins
+// with the same one. "3 m2" is a measure
+const LITTLE = /(?<=(?:\p{Sc}\s?\d[\d.,]*|\d\s?\p{Sc})) \^?(\d{1,2})(?=$|[\s|.,;:)])|(?<=\p{L}{2}|[%”")])\^?(\d{1,2})(?=$|[\s|.,;:)])|(?<=\S)\s?(\(\p{Ll}\)|\[(?:\d{1,2}|\p{Ll})\])(?=$|[\s|.,;:)])/gu, POWER = /(?<!\p{L})(?:mm|cm|dm|km|m|ft|in|yd|mi|μm|nm)$/iu;
+const littles = t => { const out = new Set(); for (const m of t.matchAll(LITTLE)) { const k = m[1] || m[2] || m[3]; if (m[2] && /^[23]$/.test(k) && POWER.test(t.slice(0, m.index))) continue; out.add(k); } return out; };
+const noted = (b, k) => b.kind !== 'h' && b.kind !== 'tr' && b.kind !== 'pre' && b.text.length < 700 && (/^\d/.test(k) ? new RegExp(`^(?:${k}[.)]?|\\[${k}\\]|\\(${k}\\))\\s+[\\p{Lu}“"(]`, 'u').test(b.text) : b.text.startsWith(k + ' '));
 const CITES = /^\W*↑|\b(?:doi|isbn|retrieved|archived from|et al|pp?\.\s?\d|vol\.|dostupné|cit\. \d)\b/i;
 
 const fragment = b => b.kind !== 'pre' && b.text.length < 90 && !/[.!?…:]["”’')\]]*$/.test(b.text);
@@ -61,7 +66,23 @@ const BARE = new RegExp(`(?<!\\p{L})(?:${MONEY}|costs?|stojí)(?!\\p{L})[^.;\\d]
 // under the name of a thing may mean that thing alone
 const PLAIN = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené)\\s+)*(?:(?:${MONEY})|figures?|amounts?|ceny)(?:\\s+(?:here|below|above|listed|shown|quoted|and (?:${MONEY})))*\\s*(?:are|is|in|shown|given|quoted|jsou|v|:)(?!\\p{L})`, 'iu'), GENERAL = /(?<!\p{L})(?:terms?|conditions?|notes?|general|payments?|pay(?:ing)?|prices?|pricing|rates?|fees?|costs?|charges?|tariffs?|info(?:rmation)?|bookings?|book|good to know|before you|about|overview|intro(?:duction)?|polic(?:y|ies)|rules|details|currency|remarks?|legend|key|how to|podmínky|platb\p{L}*|ceny|ceník|informace|poznámk\p{L}*)(?!\p{L})/iu;
 // "prices exclude VAT", "all prices are per user": beside figures that name their own currency it still says what they are the price of
-const COUNTED = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené|alle|tous|toutes|todos|les|die|los)\\s+)*(?:(?:${MONEY})|ceny|preise|prix|tarifs|precios)(?!\\p{L})(?=.*(?<!\\p{L})(?:vat|gst|dph|mwst|ust|tva|iva|(?:sales )?tax(?:es)?|per\\s+(?!cent)\\p{L}+|billed|net|gross|pro\\s+\\p{L}+|par\\s+\\p{L}+|za\\s+\\p{L}+)(?!\\p{L}))`, 'iu');
+const HOW = '(?:vat|gst|dph|mwst|ust|tva|iva|(?:sales )?tax(?:es)?|per\\s+(?!cent)\\p{L}+|billed|charged|paid (?:yearly|monthly|annually|upfront)|net|gross|renew\\p{L}*|deliver\\p{L}*|shipping|postage|service|installation|breakfast|first (?:year|month|term)|yearly|annual(?:ly)?|monthly|pro\\s+\\p{L}+|par\\s+\\p{L}+|za\\s+\\p{L}+)';
+const COUNTED = new RegExp(`^\\W*(?:(?:all|every|the|these|our|any|listed|shown|všechny|uvedené|alle|tous|toutes|todos|les|die|los)\\s+)*(?:(?:${MONEY})|plans?|subscriptions?|ceny|preise|prix|tarifs|precios)(?!\\p{L})(?=\\s+(?:\\p{L}+\\s+){0,2}(?:are|is|do|does|in|ex\\p{L}*|incl\\p{L}*|per|apply|renew\\p{L}*|shown|given|quoted|jsou|neobsahují|verstehen|sind|sont|hors|son|no)(?!\\p{L})|\\W)(?=.*(?<!\\p{L})${HOW}(?!\\p{L}))`, 'iu'), MANY_PRICES = /(?<!\p{L})(?:prices|costs|rates|fees|charges|fares|tariffs|premiums|salaries|plans|subscriptions|ceny|sazby|poplatky|preise|prix|tarifs|precios|all|every|any)(?!\p{L})/iu;
+// "then €22", "renews at €22 a year", "billed yearly": it stands in the same box as the price, on a line of its own, and changes it
+const LATER = /(?<!\p{L})(?:then|afterwards|thereafter|renews?|renewal|after (?:the )?(?:first|intro\p{L}*|trial|\d+)|from (?:the )?(?:second|year two)|first (?:year|month|term|\d+ months)|introductory|regular(?:ly)? price|billed|minimum (?:term|contract)|poté|následně|danach|ensuite|después)(?!\p{L})/iu, PRICE = /\p{Sc}\s?\d|\d\s?(?:\p{Sc}|Kč|USD|EUR|GBP|CHF)(?!\p{L})/u;
+// what the page says of all prices, wherever it reaches the one in block i: in its own section, in one around it, on the last line below a set
+// of boxes, or under a heading for terms. "boat prices" and what stands under the name of another thing are left to that
+export function conditions(B, i) {
+  const b = B[i], out = [], starts = (a, z) => a.length <= z.length && a.every((p, k) => p === z[k]);
+  for (let j = 0; j < B.length && out.length < 3; j++) {
+    const x = B[j]; if (j === i || !plain(x) || x.table || x.hidden || x.data || x.edge !== b.edge || x.by !== b.by || x.text.length > 400 || b.list !== undefined && x.list === b.list) continue; const S = sentences(x.text), near = x.under === b.under, box = near && b.under >= 0 && !b.cells && x.text.length < 160 && Math.abs(j - i) < 6 && j > i && LATER.test(x.text) && (PRICE.test(x.text) || !/[.!?]\s/.test(x.text));
+    const s = S.find(s => COUNTED.test(s)); if (!s) { if (box && !B.slice(Math.min(i, j) + 1, Math.max(i, j)).some(y => y.kind === 'h')) out.push(j); continue; }
+    if (near || starts(x.path || [], b.path || [])) { out.push(j); continue; } if (!MANY_PRICES.test(s)) continue;
+    // the last line of the last box of a row of boxes
+    const h = x.under, own = b.under; if (h > own && own >= 0 && B[h].level === B[own].level && (B[h].path || []).join('\n') === (B[own].path || []).join('\n')) { const priced = []; for (let k = own; k < B.length && !(B[k].kind === 'h' && B[k].level < B[own].level); k++) if (B[k].kind === 'h' && B[k].level === B[own].level) priced.push(k); if (priced.at(-1) === h && !(B[j + 1] && B[j + 1].under === h && PRICE.test(B[j + 1].text)) && B.slice(h + 1, j).some(y => y.kind !== 'h' && y.text)) out.push(j); continue; }
+    if (h >= 0 && GENERAL.test(B[h].text) || EVERY.test(s) && !B.some((y, k) => k !== j && y.under === h && y.kind !== 'h' && PRICE.test(y.text))) out.push(j);
+  } return out;
+}
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
   const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
@@ -85,7 +106,7 @@ export function belongings(B, i) {
       // unless it says "all prices", and its section has no figures of its own that it could mean. two that differ settle nothing
       if (![...found.values()].includes('unit')) { const L = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => EVERY.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))), said = new Set(L.map(j => (B[j].text.match(new RegExp(IN.source, 'gu')) || []).join(' ').toLowerCase())); if (said.size === 1) add(L[0], 'unit');
         if (!said.size) { const P = B.map((x, j) => j).filter(j => free(B[j]) && B[j].under !== b.under && sentences(B[j].text).some(s => PLAIN.test(s) && figuresIn(s, heads)) && !B.some((x, k) => k !== j && x.under === B[j].under && x.kind !== 'h' && /\d/.test(x.text))); if (P.length === 1) add(P[0], GENERAL.test(B[B[P[0]].under]?.text || '') || B[P[0]].under < 0 ? 'unit' : 'perhaps'); } } } }
-  else if (!b.head && AMOUNT.test(b.text)) { const top = B[a - 1]?.kind === 'caption' ? a - 2 : a - 1; for (const j of [top, z + 1]) if (same(j) && plain(B[j]) && !B[j].table && B[j].text.length < 300 && !AMOUNT.test(B[j].text) && sentences(B[j].text).some(s => COUNTED.test(s))) add(j, 'unit'); }
+  if (!b.head && AMOUNT.test(b.text)) for (const j of conditions(B, i)) add(j, 'unit');
   // before it: "the following claim is false."
   const p = B[a - 1]; if (same(a - 1) && plain(p) && (/:\W*$/.test(p.text) || (AHEAD.test(p.text) && DENIES.test(p.text)))) { const s = sentences(p.text).at(-1); if (/:\W*$/.test(p.text) || AHEAD.test(s)) add(a - 1, DENIES.test(s) ? 'denied' : 'announced'); }
   // a statement that leans on the one before it is not read without it
@@ -117,6 +138,7 @@ export function belongings(B, i) {
   // "free*": the note under the same mark, or the one the mark links to
   const own = [b.text, ...(b.table ? B.filter(x => x.table === b.table && x.head).map(x => x.text) : [])].join('\n');
   for (const m of own.matchAll(MARK)) { const mark = m[1]; for (let j = z + 1; j < B.length && j < z + 400; j++) if (B[j].kind !== 'h' && B[j].text.startsWith(mark) && !/^[*†‡§¹²³⁴-⁹]/u.test(B[j].text.slice(mark.length)) && B[j].text.length < 900) { add(j, 'footnote'); break; } }
+  for (const k of littles([own, b.label || ''].join('\n'))) for (let j = z + 1; j < B.length && j < z + 400; j++) if (!found.has(j) && noted(B[j], k)) { add(j, 'footnote'); break; }
   for (const id of b.notes || []) { const j = spotOf(B, id); if (j >= 0 && !CITES.test(B[j].text) && B[j].text.length < 900) add(j, 'footnote'); }
   // what belongs to it may itself be taken back
   for (const j of [...found.keys()]) if (found.get(j) === 'qualified' && same(j + 1) && plain(B[j + 1]) && TAKES_BACK.test(B[j + 1].text)) add(j + 1, 'corrected');

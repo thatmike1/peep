@@ -1,0 +1,57 @@
+// what things cost, where a page sells several side by side: boxes under headings, rows, columns or items with a price each. "what does it
+// cost" names none of them, so one alone is no answer to it, however well its words fit. all that the question fits equally are shown
+import { wordsOf, termsOf, degree, gives, kindOf } from './seek.js';
+import { line } from './view.js';
+
+export const PRICE = /\p{Sc}\s?\d|\d\s?(?:\p{Sc}|Kč|CZK|USD|EUR|GBP|CHF|zł)(?!\p{L})/u;
+// what stands where a price would
+const INSTEAD = /^\W*(?:free(?: forever)?|zdarma|kostenlos|gratuit|gratis|(?:talk|speak) to (?:us|sales)|contact (?:us|sales)|(?:let['’]s|let us) talk|get a quote|ask us|custom(?: pricing| price)?|(?:price )?on request|na vyžádání|na dotaz|auf anfrage|sur demande|individuell)\W*$/iu;
+const priced = b => b.text.length < 200 && (PRICE.test(b.text) || INSTEAD.test(b.text)), shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option' && b.kind !== 'caption';
+const HEAD = /(?<!\p{L})(?:prices?|pricing|costs?|fees?|rates?|fares?|tariffs?|charges?|cen[ay]|ceník|poplatek|preise?|kosten|prix|tarifs?|precios?|per (?:month|year|day|night|hour|person)|a (?:month|year|day|night))(?!\p{L})/iu;
+// what is held, owed or paid on top is no thing with a price beside the others, and "prices" is the name of none
+const ASIDE = /(?<!\p{L})(?:deposits?|fines?|penalt\p{L}*|late|damages?|cancell?\p{L}*|refunds?|insurance|extras?|taxe?s?|vat|kauce|pokut\p{L}*|kaution|caution)(?!\p{L})/iu, SAME = new RegExp(`^\\W*(?:our |the |all )?${HEAD.source}\\W*$`, 'iu');
+const kept = new WeakMap();
+// { kind, at: the place of the set, members: [{ name, lines, all }], heads }
+export function sets(ix) {
+  if (kept.has(ix)) return kept.get(ix); const { B } = ix, out = [], groups = new Map(), put = (k, i) => { const g = groups.get(k); if (g) g.push(i); else groups.set(k, [i]); };
+  B.forEach((b, i) => { if (!shown(b)) return; if (b.kind === 'h') put('h' + b.level + '\n' + b.path.join('\n'), i); else if (b.table !== undefined && b.cells && !b.head && !b.group) put('t' + b.table, i); else if (b.kind === 'dd' && b.dl !== undefined) put('d' + b.dl, i); else if (b.list !== undefined && b.text.length < 200) put('l' + b.list, i); });
+  for (const [key, all] of groups) {
+    const kind = key[0], b0 = B[all[0]]; if (kind === 't') {
+      const h = ix.table.get(b0.table), head = h !== undefined && h !== all[0] ? B[h].cells || [] : [], heads = h !== undefined && h !== all[0] ? [h] : [], wide = Math.max(...all.map(i => B[i].cells.length));
+      // one row of prices, a column for each thing
+      const row = all.find(i => (HEAD.test(B[i].cells[0] || '') || !B[i].cells[0]) && B[i].cells.slice(1).filter(c => PRICE.test(c) || INSTEAD.test(c)).length > 1 && B[i].cells.slice(1).some(c => PRICE.test(c))); if (row !== undefined && head.length > 2) { out.push({ kind: 'c', at: row, path: b0.path, heads, members: head.slice(1).map((name, k) => ({ name, i: row, lines: [row], all: all, text: `${name} ${B[row].cells[k + 1] || ''}` })).filter(m => m.name) }); continue; }
+      let col = -1; for (let c = 1; c < wide && col < 0; c++) { const n = all.filter(i => PRICE.test(B[i].cells[c] || '')).length; if (n > 1 && n >= all.length * .5 && (HEAD.test(head[c] || '') || n >= all.length * .8)) col = c; } if (col > 0) out.push({ kind: 'r', at: all[0], path: b0.path, heads, about: head.join(' '), members: all.map(i => ({ name: B[i].cells[0], i, lines: [i], all: [i], text: B[i].text })) }); continue;
+    }
+    if (all.length < 2) continue; const M = kind === 'h' ? all.map(i => { const inside = []; for (let j = i + 1; j < B.length && B[j].kind !== 'h' && !B[j].edge && inside.length < 40; j++) if (shown(B[j])) inside.push(j); const at = inside.filter(j => priced(B[j])); return { name: B[i].text, i, has: at.length, lines: [i, ...inside.filter((j, k) => at.includes(j) || B[j].kind === 'p' && B[j].text.length < 60 && k < 5)], all: [i, ...inside], text: B[i].text }; }) : all.map(i => ({ name: B[i].label || B[i].text.split(/[:–—|]|\s\p{Sc}?\d/u)[0], i, has: priced(B[i]) ? 1 : 0, lines: [i], all: [i], text: `${B[i].label || ''} ${B[i].text}` }));
+    const L = M.filter(m => m.has && !ASIDE.test(m.name) && !SAME.test(m.name)); if (L.length > 1 && L.length >= M.length * .5 && M.some(m => m.lines.some(j => PRICE.test(B[j].text)))) out.push({ kind, at: L[0].i, path: b0.path, heads: [], members: L });
+  }
+  kept.set(ix, out); return out;
+}
+// the price of the one thing a page is about: short, near its name, and with what stands beside it, "sold out" or "member price"
+function single(ix) {
+  const { B } = ix, h1 = B.findIndex(b => b.kind === 'h' && b.level === 1 && !b.edge), out = []; let far = 0; for (let j = Math.max(0, h1 + 1); j < B.length && far < 6; j++) { const b = B[j]; if (b.kind === 'h') break; if (!b.text || b.hidden || b.kind === 'option') continue; far++; const bare = b.text.replace(/\p{Sc}?\s?\d[\d.,\s]*\s?(?:\p{Sc}|Kč|USD|EUR|GBP)?/gu, ' ').match(/\p{L}{2,}/gu) || []; if (b.kind !== 'button' && b.cells === undefined && (PRICE.test(b.text) && b.text.length < 160 && (bare.length < 5 || /^\W*(?:\p{L}{0,2}\p{Sc}|price|now|from|od|ab)/iu.test(b.text)) || /(?<!\p{L})price (?:is )?(?:up)?on request(?!\p{L})/i.test(b.text))) { out.push(j); if (B[j + 1]?.kind === 'button' && /(?<!\p{L})(?:sold out|out of stock|unavailable|pre-?order|vyprodáno|ausverkauft|épuisé|agotado)(?!\p{L})/iu.test(B[j + 1].text)) out.push(j + 1); break; } } return out;
+}
+// asked what it costs on a page without any price, not even in other words
+export function priceless(ix, q) {
+  if (kindOf(q) !== 'money') return false; const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]); if (termsOf(ix, q).some(t => !t.kind && !WORDS.test(t.word) && !known.has(t.key))) return false;
+  return !B.some(b => b.text && !b.hidden && !b.edge && (PRICE.test(b.text) || INSTEAD.test(b.text) || gives('money', b.text) || /\d/.test(b.text) && wordsOf(b.text).some(w => known.has(w)) || /\d\s?(?:euros?|dollars?|pounds?|crowns?|korun\p{L}*|francs?|cents?|pence)(?!\p{L})|(?<!\p{L}|-)(?:free|costs?|priced?|charges?|fees?|paid|donat\p{L}*|zdarma|cen[ay]|kostenlos|gratuit|gratis)(?!\p{L}|-)/iu.test(b.text)));
+}
+const PLANS = /(?<!\p{L})(?:plans?|tiers?|packages?|subscriptions?|editions?|options?|tariffs?|tarif\p{L}*|balíč\p{L}*)(?!\p{L})/iu, WHOLE = /(?<!\p{L})(?:includ\p{L}*|contain\p{L}*|offer\p{L}*|differ\p{L}*|compar\p{L}*|get|features?|come with|obsahuj\p{L}*|liší|porovn\p{L}*)(?!\p{L})/iu;
+const WORDS = /^(?:cost\p{L}*|pric\p{L}*|pay\p{L}*|fees?|rates?|charg\p{L}*|fares?|money|much|expensive|start|entry|per|each|every|all|month|months|monthly|year|years|yearly|annual\p{L}*|plans?|tiers?|packages?|subscriptions?|editions?|options?|offers?|product|item|service|tool|app|company|have|there|different|list|show|give|me|you|they|available|current|include\p{L}*|contain\p{L}*|compare|difference\p{L}*|differ|features?|stoj\p{L}*|cen\p{L}*|platí\p{L}*|kosten|kostet|preis\p{L}*|coûte|prix|cuesta|precio\p{L}*)$/iu, ENDS = /(?<!\p{L})(?:cheapest|lowest|least expensive|most expensive|dearest|priciest|highest|best|nejlevnějš\p{L}*|nejdražš\p{L}*|günstigst\p{L}*|teuerst\p{L}*|moins cher|plus cher)(?!\p{L})/iu;
+// what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
+export function offered(ix, q) {
+  const s = q.trim().replace(/[?？.!\s]+$/u, ''), ends = ENDS.test(q), bare = /^(?:the )?(?:pricing|prices?|costs?|plans?(?: and pric\p{L}+)?|pric\p{L}+ (?:and )?plans?|price list|ceník|ceny|cena|preise?|kosten|tarifs?|prix|precios?)$/iu.test(s), kind = kindOf(q), about = PLANS.test(q) && (WHOLE.test(q) || /^\W*(?:what|which|list|show|jaké|welche|quels?|quelles?)(?:['’]s)?\s+(?:(?:are|is|me|the|your|their|all|different|available)\s+)*(?:\p{L}+\s+)?(?:plans?|tiers?|packages?|editions?|subscriptions?)(?:\s+(?:are|do|does|is|there|have|you|they|available|offered?).*)?$/iu.test(s));
+  if (!bare && !about && kind !== 'money' && !(ends && (PLANS.test(q) || HEAD.test(q))) || /(?<!\p{L})(?:free|refund\p{L}*|save|discount\p{L}*|why|difference in price|more than|less than|cheaper|when)(?!\p{L})/iu.test(q)) return null;
+  const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]), T = termsOf(ix, q.replace(ENDS, ' ')).filter(t => !t.kind && !WORDS.test(t.word)), hit = (t, text) => { const w = new Set(wordsOf(text)); return degree(t, x => w.has(x)) >= .7; };
+  const L = sets(ix), found = L.map(set => {
+    const names = T.filter(t => set.members.some(m => hit(t, m.name))), rest = T.filter(t => !names.includes(t)), over = [...(set.path || []), set.about || ''].join('\n'), lost = rest.filter(t => !known.has(t.key) && !hit(t, over)); if (lost.length) return null;
+    const M = names.length ? set.members.filter(m => names.every(t => hit(t, m.name))) : set.members; if (!M.length) return null; return { set, M, names, near: (HEAD.test(over) ? 2 : 0) + (rest.some(t => hit(t, over)) ? 1 : 0) + (names.length ? 2 : 0) + (set.kind === 'h' || set.kind === 'c' ? 1 : 0) };
+  }).filter(Boolean).sort((a, b) => b.near - a.near || a.set.at - b.set.at);
+  const lines = new Map(), put = i => { if (!lines.has(i)) lines.set(i, line(B[i])); }, best = found[0];
+  if (!best) { if (T.some(t => !known.has(t.key)) || about && !bare && kind !== 'money' || L.length > 1) return null; const at = single(ix); if (!at.length || L.length && Math.min(...L.map(x => x.at)) < at[0]) return null; at.forEach(put); return { at, lines, sure: !ends, doubt: '', weak: true }; }
+  const { set, M } = best; // one that is named is found by the search, and "studio" beside "studio pro" is a name of its own
+  if (M.length === 1 || M.length > 14 || best.names.length && M.some(m => new Set(wordsOf(m.name)).size === best.names.length)) return null;
+  const full = about && WHOLE.test(q), size = () => { let n = 0; for (const t of lines.values()) n += t.length; return n; }; set.heads.forEach(put); if (full && set.kind === 'c') M[0].all.forEach(put); else for (const m of M) for (const j of full ? m.all : m.lines) if (size() < (full ? 3200 : 1800)) put(j);
+  const others = found.slice(1).filter(f => !f.names.length && f.set.at !== set.at && f.near >= best.near).length, cut = full && M.some(m => m.all.some(j => !lines.has(j))); const at = [...new Set(M.map(m => m.lines.find(j => PRICE.test(B[j].text)) ?? m.lines[0]))];
+  return { at, lines, plans: about, sure: !ends && !cut && !others, doubt: ends ? 'the page does not say which one that is, all it lists are here' : others ? 'the page has other prices as well, --find “price” lists them' : cut ? 'not all of it fits, --more' : '' };
+}

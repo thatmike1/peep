@@ -30,7 +30,7 @@ export function dayIn(t) {
 }
 // the version a text names. "1.2 Installing" names a chapter: without a v, the word or a third number the caller has to know better
 const VERSION = /(?<![\p{L}\p{N}.])(?:(v|version |release |branch )\s?)?(\d{1,4}(?:\.\d+){0,3})(?![\p{L}\p{N}]|\.\d)(?=([-. ]?(?:alpha|beta|rc|dev|pre)\w*)?)/iu, sharp = (a, z) => { for (let i = 0; i < Math.max(a.length, z.length); i++) if ((a[i] || 0) !== (z[i] || 0)) return (a[i] || 0) - (z[i] || 0); return 0; };
-function versionIn(t) { const m = VERSION.exec(t); return m && (m[1] || m[2].includes('.')) ? { v: m[2].split('.').map(Number), word: !!m[1], sure: !!m[1] || m[2].split('.').length > 2, rest: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).toLowerCase().match(/\p{L}{2,}/gu)?.join(' ') || '' } : null; }
+function versionIn(t) { const m = VERSION.exec(t); return m && (m[1] || m[2].includes('.')) ? { v: m[2].split('.').map(Number), word: !!m[1], sure: !!m[1] || m[2].split('.').length > 2, rest: (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length)).toLowerCase().match(/\p{L}{2,}/gu)?.filter(w => !/^(?:alpha|beta|rc|lts|eol|dev|preview|stable|current|latest|unsupported|final|ga)$/.test(w)).join(' ') || '' } : null; }
 
 const most = (n, of) => of > 2 && n >= of * .7;
 // what the page lists: headings side by side, the rows of a table, the items of a list. each member has its day, its version or both
@@ -47,7 +47,7 @@ export function series(ix) {
     }
     const says = i => { const b = B[i]; if (kind === 'l') return b.text.slice(0, 80); return b.text; }, D = all.map(i => dayIn(says(i))), V = all.map((i, k) => versionIn(D[k].rest)); let at = D.map(d => d.at);
     // a list of posts: the day stands on a short line of its own below the title
-    if (kind === 'h' && at.every(x => x === null) && !most(V.filter(Boolean).length, all.length)) at = all.map((i, k) => { for (let j = i + 1; j < Math.min(i + 4, B.length) && B[j].kind !== 'h'; j++) if (B[j].text.length < 60) { const d = dayIn(B[j].text).at; if (d !== null) return d; } return null; });
+    if (kind === 'h' && at.every(x => x === null) && !most(V.filter(Boolean).length, all.length)) at = all.map((i, k) => { for (let j = i + 1; j < Math.min(i + 4, B.length) && B[j].kind !== 'h'; j++) if (B[j].text.length < 60 || /^\W*(?:released?|published|posted|updated|out since|vydáno|veröffentlicht)(?!\p{L})/iu.test(B[j].text)) { const d = dayIn(B[j].text.slice(0, 80)).at; if (d !== null) return d; } return null; });
     const same = new Map(); for (const v of V) if (v) same.set(v.rest, (same.get(v.rest) || 0) + 1); const known = V.filter(Boolean).length, plain = Math.max(0, ...same.values()) >= known * .6, versions = most(known, all.length) && (plain || V.filter(v => v?.word).length >= known * .7 || at.filter((x, k) => x !== null && V[k]).length >= known * .7), cols = [];
     if (most(at.filter(x => x !== null).length, all.length)) cols.push({ name: '', at }); if (versions) cols.push({ name: '', v: V.map(v => v?.v) }); if (cols.length) out.push({ kind, all, cols, about: B0.path.join('\n') });
   }
