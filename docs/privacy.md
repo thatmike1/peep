@@ -107,6 +107,7 @@ For one page without a project, `peep URL --changes` keeps two dated snapshots a
 
   Then the site isn't asked and the crawl's file stays. `--fresh` and `--clear URL` don't change such a crawl, so begin a new one with `--crawl` or `--map`. The first version can't go on with a crawl of this one.
 - **A page in Chrome that loaded its data from such an address** can't be told from a good one. Its old copy is used for 15 minutes, and with `--cache only` or an ID for as long as it is there. `--fresh`, or `fresh` in MCP, reads the page again. An old `--checkpoint` repeats the answer even after that, so name a new file.
+- **An old reply that names where a site led** may name it wrongly: the first version noted `https://example.com/en//x/` as `https://example.com/en/x`. A read, also with `--fresh`, and an old `--checkpoint` give the reply without that address, and the site isn't asked. To see the exact one, wait until the reply is 15 minutes old and read the page again, or name a new `--checkpoint` file after that. Don't rely on such an address where peep still shows it: in `search --in` and in a new crawl for those 15 minutes, and in an unfinished crawl, `recall` and `history` for as long as they keep the note.
 - **A project** keeps the old text as an earlier version, also after `--fresh`, and `recall` can find it. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
 - **The first `--changes`** may list lines of the wrong page as gone.
 
