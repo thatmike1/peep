@@ -8,7 +8,7 @@
 // (due), something is not in it (without), it is shut for a while (shut), it is told by the clock of one place (clock). whom it covers (`reach`): the same
 // thing, all of the page, every one of a sort that is named here or in the head of the table (here, kind), the very thing it is added to (added)
 import { sentences, stem, sameFamily, WORD, NEG } from './lex.js';
-import { kindOf, gives, termsOf, wordsOf, degree } from './seek.js';
+import { kindOf, gives, headsOf, termsOf, wordsOf, degree } from './seek.js';
 import { days, months } from './agree.js';
 import { subjectOf, isBound, isGeneral, strangers, VERB } from './holds.js';
 
@@ -100,7 +100,7 @@ const WITHIN = /(?<!\p{L})(only|just|solely|exclusively|pouze|jen|nur|seulement|
 const isThing = (ix, kind, h, j) => ix.B.some((x, k) => k !== j && x.text && x.kind !== 'h' && !x.edge && !x.hidden && (x.path || []).includes(h) && sentences(x.text).some(s => gives(kind, s) && !changes(kind, s))) || (H => ix.B.some((x, k) => k !== j && !x.edge && !x.hidden && (x.cells || x.kind === 'li' && /^[^.]{2,40}:\s/.test(x.text)) && stems(x.cells ? x.cells[0] || '' : x.text.split(':')[0]).some(w => H.includes(w))))(stems(h).filter(w => !isGeneral(w)));
 // what the lines `given` are about, the headings that line j has and they do not, and those of them that name something nobody asked about
 function around(ix, q, given, j, s) {
-  const { B } = ix, b = B[j], T = termsOf(ix, q).filter(t => !t.kind), hits = i => { const bag = bagOf([B[i].text, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n')); return T.filter(t => degree(t, x => bag.has(x)) >= .7).length; }, G = given.filter(i => B[i] && i !== j && B[i].kind !== 'h'), most = Math.max(0, ...G.map(hits)), A = G.filter(i => hits(i) === most), known = bagOf([q, ix.doc?.title || '', ...A.flatMap(i => [B[i].cells ? B[i].cells[0] || '' : sentences(B[i].text)[0] || '', B[i].label || '', ...(B[i].path || [])])].join('\n')), knows = w => wordsOf(w).some(x => known.has(x)) || known.has(stem(w)), wide = WHOLE.test(s), heavy = t => words(t).filter(w => w.length > 2 && !isGeneral(w) && !WHEN(w) && !/^\d/.test(w)), own = bagOf(s);
+  const { B } = ix, b = B[j], T = termsOf(ix, q).filter(t => !t.kind), hits = i => { const bag = bagOf([B[i].text, B[i].label || '', ...headsOf(ix, i)].join('\n')); return T.filter(t => degree(t, x => bag.has(x)) >= .7).length; }, G = given.filter(i => B[i] && i !== j && B[i].kind !== 'h'), most = Math.max(0, ...G.map(hits)), A = G.filter(i => hits(i) === most), known = bagOf([q, ix.doc?.title || '', ...A.flatMap(i => [B[i].cells ? B[i].cells[0] || '' : sentences(B[i].text)[0] || '', B[i].label || '', ...(B[i].path || [])])].join('\n')), knows = w => wordsOf(w).some(x => known.has(x)) || known.has(stem(w)), wide = WHOLE.test(s), heavy = t => words(t).filter(w => w.length > 2 && !isGeneral(w) && !WHEN(w) && !/^\d/.test(w)), own = bagOf(s);
   const heads = (b.path || []).filter((h, k) => k > 0 || !B.some(x => x.kind === 'h' && x.level === 1 && x.text === h)).filter(h => !A.some(i => (B[i].path || []).includes(h)));
   return { B, b, A, knows, wide, heavy, own, heads, strange: heads.filter(h => { const W = heavy(h); return W.length && !LOOSE.test(h) && !W.some(w => MATTER.test(w)) && !W.some(w => knows(w) || wordsOf(w).some(x => own.has(x) || [...own].some(y => sameFamily(x, y, false) >= .75))); }) };
 }
@@ -128,7 +128,7 @@ function statements(ix, kind, A, hit, but = () => false) {
 // a day or an hour ties nothing, it may be the time that the line is about, unless the value is counted by it
 const tie = t => new Set([...words(t).filter(w => w.length > 2 && (!isGeneral(w) || isBound(w)) && !WHEN(w) && !HANGS_ON.test(w) && !gives('duration', '2 ' + w)).map(stem), ...[...t.matchAll(BY_THE)].map(m => `per ${stem(m[1])}`)]);
 function ownerOf(ix, kind, own, asked) {
-  const { B } = ix, over = i => [B[i].label || '', ...(B[i].path || []).slice(1)].join('\n'), its = tie(own.map(x => x.s + '\n' + over(x.i)).join('\n')); let rest;
+  const { B } = ix, over = i => [B[i].label || '', ...headsOf(ix, i)].join('\n'), its = tie(own.map(x => x.s + '\n' + over(x.i)).join('\n')); let rest;
   return (j, s) => {
     rest ||= B.flatMap((b, i) => b.edge || b.hidden || !b.text || b.kind === 'h' || b.head ? [] : (b.cells ? [b.text] : sentences(b.text)).filter(t => !own.some(x => x.i === i && x.s === t) && worth(kind, t) && !changes(kind, t)).map(t => ({ under: b.under, W: tie(t + '\n' + over(i)) })));
     const every = QUANTS.test(s) || OVERALL.test(s) || WHOLE.test(s), S = [...tie(s)].filter(w => !every || !w.startsWith('per ') && !gives(kind, '1 ' + w)), mine = S.filter(w => its.has(w)), here = own.some(x => B[x.i].under === B[j].under); let more = mine.length > 0;
@@ -143,7 +143,7 @@ export function astray(ix, q, given) {
     const kind = kindOf(rest); if (!['money', 'time', 'duration', 'number', 'length', 'weight', 'bytes'].includes(kind)) continue; const G = given.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head), change = s => /^(?:by|instead)$/.test(changes(kind, s)), C = G.flatMap(i => B[i].cells ? [] : sentences(B[i].text).filter(s => change(s) && meets(ix, cond, s)).map(s => ({ i, s }))); if (!C.length) continue;
     const { hit, asked } = hitting(ix, rest), own = statements(ix, kind, G, hit, change).filter(x => x.v && x.h); if (!own.length) continue;
     // "for the singing lesson" is the thing itself and no condition, where a value stands with it or under it
-    if (G.some(i => (B[i].cells ? [B[i].text] : sentences(B[i].text)).some(s => !change(s) && worth(kind, s) && meets(ix, cond, [s, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n'))))) continue; const of = ownerOf(ix, kind, own, asked); const whose = C.map(x => of(x.i, x.s)); if (whose.every(x => !x)) return { cond, whose: '' }; if (whose.every(x => x !== 'its')) return { cond, whose: 'either' }; }
+    if (G.some(i => (B[i].cells ? [B[i].text] : sentences(B[i].text)).some(s => !change(s) && worth(kind, s) && meets(ix, cond, [s, B[i].label || '', ...headsOf(ix, i)].join('\n'))))) continue; const of = ownerOf(ix, kind, own, asked); const whose = C.map(x => of(x.i, x.s)); if (whose.every(x => !x)) return { cond, whose: '' }; if (whose.every(x => x !== 'its')) return { cond, whose: 'either' }; }
   return null;
 }
 // the lines that change what lines `given` say in answer to q. each: { i, s, how }
@@ -157,7 +157,7 @@ export function turns(ix, q, given, { kind = kindOf(q), seen = new Map() } = {})
   if (ASKS_MORE.test(q)) return []; const { B } = ix; if (kind === 'date' && given.some(i => B[i] && gives('time', B[i].text))) kind = 'time'; if (POLAR.test(q) && OPEN.test(q)) kind = 'time'; if (!['money', 'time', 'duration', 'number', 'length', 'weight', 'bytes'].includes(kind)) return []; const A = given.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head && !B[i].by); if (!A.length) return []; const has = new Set(given), { T, hit, asked } = hitting(ix, q);
   // the very statements that answer, and what they are about: the sentence with most of the question, or the name of the row
   const own = statements(ix, kind, A, hit); if (!own.length || kind === 'money' && !own.some(x => x.v)) return []; if (kind === 'time' && POLAR.test(q) && !own.some(x => x.v || DAILY.test(x.s) || days(x.s).size || months(x.s).size)) return [];
-  const valued = new Set(B.flatMap((b, i) => has.has(i) || !plain(b) ? [] : sentences(b.text).filter(s => gives(kind, s) && !changes(kind, s)).map(s => stem(nounsOf(s).at(-1) || '')))), mine = new Set([...own.flatMap(x => x.sub), ...own.flatMap(x => (B[x.i].path || []).slice(1).flatMap(stems)).filter(w => !valued.has(w))]);
+  const valued = new Set(B.flatMap((b, i) => has.has(i) || !plain(b) ? [] : sentences(b.text).filter(s => gives(kind, s) && !changes(kind, s)).map(s => stem(nounsOf(s).at(-1) || '')))), mine = new Set([...own.flatMap(x => x.sub), ...own.flatMap(x => headsOf(ix, x.i).flatMap(stems)).filter(w => !valued.has(w))]);
   // the other things of this page: what has a heading, a row or a statement of its own with such a value. a word of the title is about the
   // whole page only where it is not the name of one thing on it: "all pools" is not said of the gym of the pool
   // the head over the names of the rows says what they all are: under "vehicle" stands the car, and "every vehicle" takes it in
@@ -167,7 +167,7 @@ export function turns(ix, q, given, { kind = kindOf(q), seen = new Map() } = {})
   // "lístek" and "lístky" are one thing. a word that is only alike keeps a line out, and never brings one in
   const alike = (a, b) => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return n > 3 && n >= Math.max(a.length, b.length) * .6; }, isOther = w => others.has(stem(w)) || [...others].some(o => alike(o, stem(w)));
   // a word that stands in the statement of another thing, and in none of these: "anyone alone in a cabin" is about the cabins
-  const near_ = bagOf([q, ...own.map(x => x.s), ...own.flatMap(x => (B[x.i].path || []).slice(1))].join('\n')), theirs = new Set(B.flatMap((b, i) => has.has(i) || !plain(b) ? [] : sentences(b.text).filter(s => gives(kind, s) && !changes(kind, s)).flatMap(s => words(s).filter(w => w.length > 3 && !isGeneral(w) && !VERB.test(w) && !WHEN(w) && !SUM.test(w) && !gives(kind, '1 ' + w)).map(stem))).filter(w => !near_.has(w)));
+  const near_ = bagOf([q, ...own.map(x => x.s), ...own.flatMap(x => headsOf(ix, x.i))].join('\n')), theirs = new Set(B.flatMap((b, i) => has.has(i) || !plain(b) ? [] : sentences(b.text).filter(s => gives(kind, s) && !changes(kind, s)).flatMap(s => words(s).filter(w => w.length > 3 && !isGeneral(w) && !VERB.test(w) && !WHEN(w) && !SUM.test(w) && !gives(kind, '1 ' + w)).map(stem))).filter(w => !near_.has(w)));
   const D = days(q), M = months(q), out = [], belongs = ownerOf(ix, kind, own, asked);
   // of a long paragraph only what everybody has to pay is read, and that sentence of it is what is shown
   B.forEach((b, j) => { const was = seen.get(j); if (has.has(j) && was === undefined || !readable(b)) return; const S = sentences(b.text), long = was !== undefined || !plain(b); for (const [n, s] of S.entries()) { const how = changes(kind, s); if (!how || long && how !== 'due' || was?.includes(s.trim()) || own.some(x => x.s === s) || POINTS.test(s) && !WHOEVER.test(s)) continue;
@@ -232,7 +232,7 @@ export function unrated(ix, q, given) {
 // the list of sources, and not one word of the question in what is given of it: whatever put it first, it is no sure answer. elsewhere that proves
 // nothing, the parts of a handbook answer "what topics does it cover" without a word of it
 export function unrelated(ix, q, given) {
-  const { B } = ix, T = termsOf(ix, q).filter(t => !t.kind); if (T.length < 2 || !given.some(i => ix.byBlock[i]?.some(n => ix.S[n].ref))) return ''; const bag = new Set(wordsOf(given.flatMap(i => [B[i].text, B[i].label || '', ...(B[i].path || []).slice(1), ...(B[i].cells && ix.table.has(B[i].table) ? [B[ix.table.get(B[i].table)].text] : [])]).join('\n')));
+  const { B } = ix, T = termsOf(ix, q).filter(t => !t.kind); if (T.length < 2 || !given.some(i => ix.byBlock[i]?.some(n => ix.S[n].ref))) return ''; const bag = new Set(wordsOf(given.flatMap(i => [B[i].text, B[i].label || '', ...headsOf(ix, i), ...(B[i].cells && ix.table.has(B[i].table) ? [B[ix.table.get(B[i].table)].text] : [])]).join('\n')));
   return T.some(t => degree(t, x => bag.has(x)) >= .5) ? '' : 'it has none of the words of the question';
 }
 // an exception to a yes: "you can cancel until 14 days before arrival", and two lines on "bookings for new year cannot be cancelled". it stands in

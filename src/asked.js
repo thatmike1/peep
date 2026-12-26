@@ -2,7 +2,7 @@
 // paragraph that has the one at its beginning and the other at its end says nothing of the two together, and a piece of code that uses a thing is no list of
 // what there is. "the default of thread_gap" asks for one field of one named setting: that is a cell, or a clause that has the name and the default together
 import { sentences } from './lex.js';
-import { degree, gives, kindOf, termsOf, wordsOf } from './seek.js';
+import { degree, gives, headsOf, kindOf, termsOf, wordsOf } from './seek.js';
 import { isLight } from './doubts.js';
 import { neighbour } from './owner.js';
 import { leadOf } from './second.js';
@@ -222,7 +222,7 @@ export function ofOthers(ix, q, given) {
   const other = h => [...h.matchAll(/(?<=[\p{L}\p{N}]\s)\p{Lu}\p{L}{2,}/gu)].some(m => !asked.has(wordsOf(m[0])[0]));
   for (const i of given) {
     const b = B[i]; if (!b || b.kind === 'h') continue; const own = bagOf([b.text, over(ix, i), ...(b.path || [])].join('\n'));
-    const head = names.length && names.every(t => !holds(t, own)) && [(b.path || []).slice(1).at(-1) || '', b.label || ''].find(other), whose = head ? head.trim() : neighbour(ix, q, i); if (whose) out.push({ i, whose });
+    const head = names.length && names.every(t => !holds(t, own)) && [headsOf(ix, i).at(-1) || '', b.label || ''].find(other), whose = head ? head.trim() : neighbour(ix, q, i); if (whose) out.push({ i, whose });
   }
   return out;
 }

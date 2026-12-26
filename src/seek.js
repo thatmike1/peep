@@ -114,6 +114,8 @@ export function namesSomebody(text, q) {
   return [...text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}’'-]+/gu)].some(m => !(at => /(?:^|[.!?…]["”’)]?\s|\n)\W*$/u.test(at) || /[:|]\s*$/.test(at) && !/(?:author|by|from|name|\p{L}{3}(?:er|or))s?\W*$/iu.test(at))(text.slice(Math.max(0, m.index - 60), m.index)) && !SMALL.has(m[0].toLowerCase()) && !known.has(m[0].toLowerCase()) && !/^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(m[0]));
 }
 // whether some lines give the kind of thing that was asked for. "Cost (FLOPs)" over a figure says itself what the cost is counted in
+// the headings over a line, without the name of the page. a page whose name is no heading of its own has parts from the first one on
+export const headsOf = (ix, i) => { ix.tops ||= new Set(ix.B.filter(b => b.kind === 'h' && b.level === 1).map(b => b.text)); return (ix.B[i].path || []).filter((h, k) => k || !ix.tops.has(h)); };
 export const gives = (kind, text) => KINDS[kind](text) || kind === 'money' && /(?<!\p{L})(?:costs?|price)\s*[([]\s*\p{L}[^)\]]*[)\]]/iu.test(text) && /\d/.test(text);
 const PERSON = /\p{Lu}[\p{Ll}’'-]+\s+(?:\p{Lu}\.?\s+)?(?:v[ao]n |de[rl]? |of )?\p{Lu}[\p{Ll}’'-]+|[A-Z][a-z]+\d*[A-Z_][A-Za-z]+/u;
 export const FEATURES = ['own', 'block', 'head', 'upper', 'label', 'before', 'after', 'union', 'exact', 'rarest', 'pair', 'tight', 'kindHit', 'kindMiss', 'isHead', 'nav', 'ref', 'early', 'long', 'short', 'hidden', 'asks', 'pre', 'cell', 'dense', 'named', 'leads', 'defines', 'fresh', 'person', 'place', 'code', 'faq', 'topic', 'echo', 'first', 'kindHead', 'kindNear', 'said'];

@@ -1,7 +1,7 @@
 // whose value is it. a page that tells of several things of a kind, in rows, in a list, under headings or one sentence each, has a name for every one of them. a name that
 // stands whole in the question is what was asked about, and a value that is given for sure has to be said of that one. where its own entry has no such value, the one that
 // was found is its neighbour's. it is a check of place alone: no list of words, and it only ever takes a sure answer back
-import { gives, kindOf, namesKind, wordsOf } from './seek.js';
+import { gives, headsOf, kindOf, namesKind, wordsOf } from './seek.js';
 import { sentences, WORD } from './lex.js';
 import { isBound, isGeneral, subjectOf } from './holds.js';
 import { ANY_OF } from './turns.js';
@@ -39,7 +39,7 @@ function askedOf(ix, q) {
 }
 // line i stands in the entry of a neighbour of what was asked about
 export function foreign(ix, q, i) {
-  const { B } = ix, things = askedOf(ix, q); if (!things.length || things.length > 3) return false; const of = namesOf(ix).filter(x => !x.matter && (x.i === i || B[x.i].kind === 'h' && x.i < i && (B[i].path || []).includes(B[x.i].text))); return of.length > 0 && of.some(x => things.some(t => t.set === x.set)) && !of.some(x => things.some(t => within(t.words, x.words))) && !things.some(t => within(t.words, every([B[i].text, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n'))));
+  const { B } = ix, things = askedOf(ix, q); if (!things.length || things.length > 3) return false; const of = namesOf(ix).filter(x => !x.matter && (x.i === i || B[x.i].kind === 'h' && x.i < i && (B[i].path || []).includes(B[x.i].text))); return of.length > 0 && of.some(x => things.some(t => t.set === x.set)) && !of.some(x => things.some(t => within(t.words, x.words))) && !things.some(t => within(t.words, every([B[i].text, B[i].label || '', ...headsOf(ix, i)].join('\n'))));
 }
 // the neighbour that line i names itself, where the line stands in its entry and not in that of the thing asked about, or ''
 export function neighbour(ix, q, i) {
@@ -48,7 +48,7 @@ export function neighbour(ix, q, i) {
 // the entry that line i belongs to is another one than those of lines `given`, in the same row of things, and the question does not name it
 export function otherEntry(ix, q, given, i) {
   const { B } = ix, N = namesOf(ix), asked = keys(q), of = j => N.filter(x => !x.matter && (x.i === j || B[x.i].kind === 'h' && (B[j].path || []).includes(B[x.i].text) && x.i < j)), mine = given.flatMap(of);
-  const text = every([B[i].text, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n')); if (mine.some(y => within(y.words, asked) && within(y.words, text)) && !of(i).some(x => mine.some(y => y.set === x.set && x.words.size > y.words.size && within(y.words, x.words)))) return false;
+  const text = every([B[i].text, B[i].label || '', ...headsOf(ix, i)].join('\n')); if (mine.some(y => within(y.words, asked) && within(y.words, text)) && !of(i).some(x => mine.some(y => y.set === x.set && x.words.size > y.words.size && within(y.words, x.words)))) return false;
   return of(i).some(x => mine.some(y => y.set === x.set && y.i !== x.i && !(within(x.words, y.words) && within(y.words, x.words))) && !(within(x.words, asked) && !mine.some(y => y.set === x.set && within(y.words, asked) && y.words.size >= x.words.size)));
 }
 // a part of a question is about the things that it names itself. "its warranty" is about the thing that another part names as well, and so is a part without a name
@@ -59,7 +59,7 @@ const ofEach = (N, x, s, i) => { const of = ANY_OF.exec(s)?.slice(1).filter(Bool
 // what speaks against the values in lines `given`, which stand among the lines that are `shown`, in words, or ''. with `only` for that one part of the question
 export function notTheirs(ix, q, given, shown = given, only = -1) {
   const { B } = ix, P = asks(q); if (!COUNTED.has(kindOf(P[0])) || !given.length) return ''; const N = namesOf(ix), all_ = askedOf(ix, q); if (all_.length > 3) return '';
-  const over = i => [B[i].label || '', ...(B[i].path || []).slice(1), B[i].cells ? B[i].cells[0] || '' : ''].join('\n'), said = (i, kind) => (B[i].cells ? [B[i].text] : sentences(B[i].text)).filter(s => (kind ? gives(kind, s) : /\d/.test(s)) || B[i].cells && /\d/.test(s)).map(s => every(`${LABEL.exec(B[i].text)?.[1] || ''}\n${over(i)}\n${s}`));
+  const over = i => [B[i].label || '', ...headsOf(ix, i), B[i].cells ? B[i].cells[0] || '' : ''].join('\n'), said = (i, kind) => (B[i].cells ? [B[i].text] : sentences(B[i].text)).filter(s => (kind ? gives(kind, s) : /\d/.test(s)) || B[i].cells && /\d/.test(s)).map(s => every(`${LABEL.exec(B[i].text)?.[1] || ''}\n${over(i)}\n${s}`));
   for (const [n, p] of P.entries()) { if (only >= 0 && n !== only) continue; const things = named_(p, all_, P.length > 1 && N); const kind = COUNTED.has(kindOf(p)) ? kindOf(p) : '', real = L => L.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head), lines = real(shown), S = lines.flatMap(i => said(i, kind)); const sums = real(given); if (/^(?:duration|length|weight|bytes)$/.test(kind) && sums.length && P.length < 2 && sums.every(i => gives('money', B[i].text) && !['date', 'duration', 'length', 'weight', 'bytes'].some(k => gives(k, B[i].text)))) return things.length ? missing(things[0].text) : 'it gives a sum of money for it, and not what was asked'; if (!S.length) continue;
     if (!things.length) { const first = real(given), theirs = first.flatMap(i => N.filter(x => !x.matter && (x.i === i || B[x.i].kind === 'h' && B[i].under === x.i) && N.some(y => y !== x && y.set === x.set))); if (theirs.length && first.every(i => theirs.some(x => (x.i === i || B[i].under === x.i) && beside(ix, q, x.text)))) return `it stands there for “${lower(theirs[0].text)}”, and could not be matched to what was asked`; continue; }
     for (const x of things) if (!S.some(w => within(x.words, w)) && !lines.some(i => !B[i].cells && sentences(B[i].text).some(s => gives(kind || 'number', s) && ofEach(N, x, s, i))) && lines.filter(i => said(i, kind).length).every(i => N.some(y => y.set === x.set && (y.i === i || B[y.i].kind === 'h' && B[i].under === y.i)))) return missing(x.text);

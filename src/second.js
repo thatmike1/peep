@@ -2,7 +2,7 @@
 // question is met, at the best place there is for it: in the statement, in its block, in the label, the headings, the line that leads in to a list, the head of a
 // table, the lines beside it. what it finds first is what a reply points at. the numbers were set once and are not fitted: fitting them to one set of pages made
 // them worse on two others
-import { termsOf, wordsOf, kindOf, gives, degree, namesKind } from './seek.js';
+import { termsOf, wordsOf, kindOf, gives, degree, headsOf, namesKind } from './seek.js';
 import { otherEntry } from './owner.js';
 import { isLight } from './doubts.js';
 import { sentences } from './lex.js';
@@ -59,7 +59,7 @@ const BACK = /(?<!\p{L})(?:deposit|we hold|hold back|refund\p{L}*|kauce|záloh\p
 const COUNTED = new Set(['money', 'time', 'duration', 'number', 'length', 'weight', 'bytes']);
 export function sameThing(ix, question, given, most = 4) {
   const { B } = ix, kind = kindOf(question); if (!COUNTED.has(kind)) return []; const T = termsOf(ix, question).filter(t => !t.kind && t.n && !gives(kind, '1 ' + t.word) && ![t.key, ...t.forms.keys()].some(f => namesKind(kind, f))), all = T.reduce((a, t) => a + t.idf, 0); if (!all) return [];
-  const over = i => [B[i].label || '', ...(B[i].path || []).slice(1), B[i].cells ? B[i].cells[0] || '' : '', leadOf(B, i) >= 0 ? B[leadOf(B, i)].text : ''].join('\n'), parts = i => B[i].cells ? [B[i].text] : (ix.byBlock[i] || []).map(n => ix.S[n].text), has = (i, s) => { const bag = bagOf(s + '\n' + over(i)); return T.filter(t => degree(t, x => bag.has(x)) >= .7); }, nums = t => t.match(/\d+(?:[.,]\d+)*/g) || [];
+  const over = i => [B[i].label || '', ...headsOf(ix, i), B[i].cells ? B[i].cells[0] || '' : '', leadOf(B, i) >= 0 ? B[leadOf(B, i)].text : ''].join('\n'), parts = i => B[i].cells ? [B[i].text] : (ix.byBlock[i] || []).map(n => ix.S[n].text), has = (i, s) => { const bag = bagOf(s + '\n' + over(i)); return T.filter(t => degree(t, x => bag.has(x)) >= .7); }, nums = t => t.match(/\d+(?:[.,]\d+)*/g) || [];
   let mine = [], top = 0; const told = new Set(); for (const i of given) if (B[i]?.text) for (const s of parts(i)) if (gives(kind, s) || B[i].cells) { nums(s).forEach(n => told.add(n)); const c = has(i, s), v = c.reduce((a, t) => a + t.idf, 0); if (v > top) { top = v; mine = c; } }
   // a heading was given and the lines under it are what it stands for
   if (!top) for (const i of given) if (B[i]?.text) { const c = has(i, B[i].text), v = c.reduce((a, t) => a + t.idf, 0); if (v > top) { top = v; mine = c; } }
