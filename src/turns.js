@@ -43,12 +43,14 @@ const MAYBE = r(String.raw`kann|können|peu\p{L}*|pued\p{L}*|optional|if you (?:
 const WHOLE = r(String.raw`(?:whole|entire|celý|celá|celé|ganze\p{L}*|tout l\p{L}*|todo el|toda la)\s+\p{L}+|everything|everywhere|všechno|vše|alles|tout|todo|all (?:buildings|areas|facilities|departments|parts)`), subjectText = s => { const w = words(s), last = subjectOf(s).at(-1); return last ? s.slice(0, s.indexOf(last) + last.length) : s.slice(0, w.length ? s.indexOf(w[Math.min(8, w.length - 1)]) : 0); };
 // a charge that comes with every one of them, whoever asks for it: "a cleaning fee of 30 euros is charged for every stay"
 const DUE = r(String.raw`(?:is|are) (?:due|charged|payable|added|levied|collected)|appl(?:y|ies) to|comes on top|účtuje se|připočítává se|wird (?:berechnet|erhoben|fällig)|est (?:due?|facturée?|perçue?)|se (?:cobra|añade)`), ALL = r(EACH);
+// what nobody can leave out: "a compulsory insurance fee", "all guests also pay 3 for the lake"
+const FORCED = r(String.raw`compulsory|mandatory|obligatory|povinn\p{L}*|obligatoire\p{L}*|obligatori\p{L}*`), PAYS = r(String.raw`(?:also|must|have to|has to) pays?|(?:také|navíc|musí) (?:platí|zaplatí|platit|zaplatit)|(?:zahlen|zahlt) (?:auch|außerdem|zusätzlich)|pa(?:ie|ient|yent) (?:aussi|en plus)`), forced = s => FORCED.test(s) || PAYS.test(s) && ALL.test(s);
 const TO_ALL = new RegExp(`(?<!\\p{L})(?:for|to|on|with|per|za|na|ke?|für|auf|pour|sur|à|por|para)\\s+(?:${EACH})\\s+((?:\\p{L}+\\s+)?\\p{L}+)`, 'iu');
 const ADDED_TO = /(?<!\p{L})(?:in addition to|on top of|added to|zusätzlich zu[mr]?|en plus d[eu]s?|además del?|navíc k)\s+((?:\p{L}+\s+){0,5}?\p{L}+)(?=\s*(?:[.,;:)]|$)|\s+(?:for|if|when|on|in|at|per)(?!\p{L}))/iu;
 const ONCE = /(?<!\p{L})(?:in|since|until|before|from|v roce|im jahr|en) (?:1\d|20)\d\d(?!\d)|(?<!\p{L})than (?:today|now|last year|before)(?!\p{L})/iu;
 const GONE = r(String.raw`was|were|used to|no longer|formerly|previously`);
 const SMALL_ = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|per|a|the|and|or|to|of|for|jeden|jedna|dvě|dva|tři|ein|eine|zwei|drei|une?|deux|trois|dos|tres|\d+)$/i;
-const plain = b => b.text && b.kind !== 'h' && b.kind !== 'pre' && b.kind !== 'caption' && !b.cells && !b.hidden && !b.edge && !b.data && !b.beside && !b.by && !b.hand && !b.option && b.aside !== 'quote' && b.text.length < 900;
+const LONG = 900, readable = b => b.text && b.kind !== 'h' && b.kind !== 'pre' && b.kind !== 'caption' && !b.cells && !b.hidden && !b.edge && !b.data && !b.beside && !b.by && !b.hand && !b.option && b.aside !== 'quote', plain = b => readable(b) && b.text.length < LONG;
 // "every message can have 100 more" gives the bound itself, and leaves nothing to choose
 const MAY_HAVE = /(?<!\p{L})(?:can|may)\s+(?:have|hold|be|send|use|keep|last|take|store|carry)(?!\p{L})/giu;
 // what was measured or seen is no rule
@@ -76,7 +78,7 @@ export const passed = s => ONCE.test(s) || GONE.test(s);
 // is a sentence such a change, for the kind of value that was asked for
 function changes(kind, s) {
   if (/\?\W*$/.test(s) || s.length > 260 || ONCE.test(s)) return ''; s = s.replace(PER, ' '); const by = HANGS.test(s.replace(FIRM, ' '));
-  if (kind === 'money') { if (SANS.test(s) && s.length < 160) return 'without'; if (ADDED_TO.test(s) && gives('currency', s)) return 'by'; if (DUE.test(s) && ALL.test(s) && gives('currency', s) && !/(?<!\p{L})(?:lost|late|damag\p{L}*|broken|if|unless|fines?)(?!\p{L})/iu.test(s)) return 'due'; if (MAYBE.test(s)) return ''; if (by && (gives('currency', s) || /\d\s?(?:%|(?:p|ct|cents?|pence|haléř\p{L}*|rappen|centimes?|céntimos?)(?!\p{L}))/iu.test(s)) || PART.test(s) && (ALL.test(s) || WHOEVER.test(s) || nounsOf(s).length)) return 'by'; return TIMED.test(s) || days(s).size || months(s).size ? gives('currency', s) || /(?<!\p{L})free(?!\p{L})/iu.test(s) ? 'instead' : '' : ''; }
+  if (kind === 'money') { if (SANS.test(s) && s.length < 160) return 'without'; if (ADDED_TO.test(s) && gives('currency', s)) return 'by'; if ((DUE.test(s) && ALL.test(s) || forced(s) && !MAYBE.test(s)) && gives('currency', s) && !/(?<!\p{L})(?:lost|late|damag\p{L}*|broken|if|unless|fines?)(?!\p{L})/iu.test(s)) return 'due'; if (MAYBE.test(s)) return ''; if (by && (gives('currency', s) || /\d\s?(?:%|(?:p|ct|cents?|pence|haléř\p{L}*|rappen|centimes?|céntimos?)(?!\p{L}))/iu.test(s)) || PART.test(s) && (ALL.test(s) || WHOEVER.test(s) || nounsOf(s).length)) return 'by'; return TIMED.test(s) || days(s).size || months(s).size ? gives('currency', s) || /(?<!\p{L})free(?!\p{L})/iu.test(s) ? 'instead' : '' : ''; }
   if (kind === 'time' && STOPS.test(s) && WHILE.test(s)) return 'shut'; if (kind === 'time' && CLOCKS.test(s) && s.length < 160) return 'clock';
   if (kind === 'time') return (TIMED.test(s) || days(s).size || months(s).size) && (gives('time', s) || SHUT.test(s) || by && gives('duration', s)) ? 'instead' : '';
   if (kind === 'duration' || kind === 'number' || kind === 'length' || kind === 'weight' || kind === 'bytes') return !MAYBE.test(s.replace(MAY_HAVE, ' ')) && !SEEN.test(s) && by && gives(kind, s) ? 'by' : '';
@@ -145,7 +147,13 @@ export function astray(ix, q, given) {
   return null;
 }
 // the lines that change what lines `given` say in answer to q. each: { i, s, how }
-export function turns(ix, q, given, { kind = kindOf(q) } = {}) {
+// sentence n of a paragraph with … for what is left out, set into what was printed of it before
+function spliced(S, n, was = '') {
+  const s = S[n].trim(), a = n ? '… ' : '', z = n < S.length - 1 ? ' …' : ''; if (!was) return a + s + z;
+  const first = S.findIndex(x => was.includes(x.trim())); return first > n ? `${a}${s} … ${was.replace(/^…\s*/, '')}` : `${was.replace(/\s*…$/, '')} … ${s}${z}`;
+}
+// `seen`: what was printed of a paragraph that was cut, by its place. what everybody has to pay may stand in the part that was left out
+export function turns(ix, q, given, { kind = kindOf(q), seen = new Map() } = {}) {
   if (ASKS_MORE.test(q)) return []; const { B } = ix; if (kind === 'date' && given.some(i => B[i] && gives('time', B[i].text))) kind = 'time'; if (POLAR.test(q) && OPEN.test(q)) kind = 'time'; if (!['money', 'time', 'duration', 'number', 'length', 'weight', 'bytes'].includes(kind)) return []; const A = given.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head && !B[i].by); if (!A.length) return []; const has = new Set(given), { T, hit, asked } = hitting(ix, q);
   // the very statements that answer, and what they are about: the sentence with most of the question, or the name of the row
   const own = statements(ix, kind, A, hit); if (!own.length || kind === 'money' && !own.some(x => x.v)) return []; if (kind === 'time' && POLAR.test(q) && !own.some(x => x.v || DAILY.test(x.s) || days(x.s).size || months(x.s).size)) return [];
@@ -161,12 +169,14 @@ export function turns(ix, q, given, { kind = kindOf(q) } = {}) {
   // a word that stands in the statement of another thing, and in none of these: "anyone alone in a cabin" is about the cabins
   const near_ = bagOf([q, ...own.map(x => x.s), ...own.flatMap(x => (B[x.i].path || []).slice(1))].join('\n')), theirs = new Set(B.flatMap((b, i) => has.has(i) || !plain(b) ? [] : sentences(b.text).filter(s => gives(kind, s) && !changes(kind, s)).flatMap(s => words(s).filter(w => w.length > 3 && !isGeneral(w) && !VERB.test(w) && !WHEN(w) && !SUM.test(w) && !gives(kind, '1 ' + w)).map(stem))).filter(w => !near_.has(w)));
   const D = days(q), M = months(q), out = [], belongs = ownerOf(ix, kind, own, asked);
-  B.forEach((b, j) => { if (has.has(j) || !plain(b)) return; for (const s of sentences(b.text)) { const how = changes(kind, s); if (!how || own.some(x => x.s === s) || POINTS.test(s) && !WHOEVER.test(s)) continue;
+  // of a long paragraph only what everybody has to pay is read, and that sentence of it is what is shown
+  B.forEach((b, j) => { const was = seen.get(j); if (has.has(j) && was === undefined || !readable(b)) return; const S = sentences(b.text), long = was !== undefined || !plain(b); for (const [n, s] of S.entries()) { const how = changes(kind, s); if (!how || long && how !== 'due' || was?.includes(s.trim()) || own.some(x => x.s === s) || POINTS.test(s) && !WHOEVER.test(s)) continue;
     const d = days(s), m = months(s); if (D.size && d.size && ![...D].some(x => d.has(x)) || M.size && m.size && ![...M].some(x => m.has(x))) continue;
     // for whom: nobody by name, the thing itself, or every one of a sort
     // "rides after midnight" are rides: what stands behind the noun is the condition, and it is shown. "members get books for 15 % less" is told of the books
-    const to = how === 'due' && TO_ALL.exec(s)?.[1], own_ = nounsOf(s), told = to ? words(to).filter(w => w.length > 2 && !isGeneral(w)) : subjectOf(s).filter(w => !isGeneral(w)), self = how === 'shut' && SELF.test(s) || how === 'clock' || how === 'by' && WHOEVER.test(s), blind = !to && !self && !told.some(w => !WHEN(w)) && !WHOLE.test(s) && !OVERALL.test(s), heads_ = self ? [] : blind ? thingsOf(s) : told; // a list entry ("adult: 64, updated in august", "an unofficial pass with 25 % discounts") is no rule about what stands above it
-    if (!heads_ || blind && (/^\W*(?:an?|eine?|une?|una)\s/iu.test(s) || how === 'instead' && !heads_.length && !WHEN(s.slice(0, Math.max(0, s.search(/\d/)))))) continue; const same = to || blind || !own_.length ? heads_.some(known) : known(own_.at(-1)), far = self ? [] : to || blind ? same ? [] : heads_ : same ? [] : [...new Set(strangers(s, known))]; const got = GETS.exec(s)?.[1]; if (got && !ALL.test(got) && words(got).some(w => w.length > 2 && !isGeneral(w) && !known(w))) continue;
+    // "a compulsory insurance fee" names the fee, and who pays it stands in front
+    const to = how === 'due' && TO_ALL.exec(s)?.[1], fee = how === 'due' && !to && forced(s) ? s.slice(s.search(FORCED.test(s) ? FORCED : PAYS)) : '', own_ = nounsOf(s), told = to ? words(to).filter(w => w.length > 2 && !isGeneral(w)) : subjectOf(s).filter(w => !isGeneral(w)), self = how === 'shut' && SELF.test(s) || how === 'clock' || how === 'by' && WHOEVER.test(s), blind = !to && !self && !told.some(w => !WHEN(w)) && !WHOLE.test(s) && !OVERALL.test(s), heads_ = self ? [] : blind ? thingsOf(s) : told; // a list entry ("adult: 64, updated in august", "an unofficial pass with 25 % discounts") is no rule about what stands above it
+    if (!heads_ || blind && !fee && (/^\W*(?:an?|eine?|une?|una)\s/iu.test(s) || how === 'instead' && !heads_.length && !WHEN(s.slice(0, Math.max(0, s.search(/\d/)))))) continue; const same = to || blind || !own_.length ? heads_.some(known) : known(own_.at(-1)), far = (self || same ? [] : to || blind ? heads_ : fee ? told.filter(w => !known(w)) : [...new Set(strangers(s, known))]).filter(w => !fee.includes(w)); const got = GETS.exec(s)?.[1]; if (got && !ALL.test(got) && words(got).some(w => w.length > 2 && !isGeneral(w) && !known(w))) continue;
     // "the tern ferry leaves at 9:40 on sundays" is another ferry than the marlow one: a name in front of the same noun, or another word where the question has
     // one of its own. "large tents cost 4 more" is told of some of the tents and stays
     const front = same && !to && !blind ? own_.slice(0, -1).filter(w => !known(w) && !TIMED.test(w)) : []; if (front.length && (how === 'instead' || front.some(w => /^\p{Lu}/u.test(w) && !s.trimStart().startsWith(w)) || fronted(q, own_.at(-1)))) continue;
@@ -174,7 +184,7 @@ export function turns(ix, q, given, { kind = kindOf(q) } = {}) {
     const near = own.some(x => { const a = B[x.i]; return a.under === b.under || (b.path || []).length < (a.path || []).length && (b.path || []).every((p, k) => p === a.path[k]); }); if (onto && !near && reach !== 'added') continue; if (!near && reach !== 'kind' && !(reach === 'added' && own.some(x => (B[x.i].path || []).length > 1 && (B[x.i].path || []).slice(0, -1).every((p, k) => p === b.path?.[k])))) { const head = B[b.under]?.text || '', loose = LOOSE.test(head) || how === 'by' && stems(head).length > 0 && stems(head).every(w => mine.has(w) || asked.has(w)); if (how === 'without' && reach !== 'same' && !OVERALL.test(s) && !TOTAL.test(s) && !named) continue; if (how === 'shut' && reach === 'all' && !SELF.test(s)) continue; if (loose || how === 'shut' && !priced.has(b.under)) ; else if (reach === 'here' || reach === 'all' && !(priced.has(b.under) ? TOTAL : OVERALL).test(s) || priced.has(b.under) && stems(head).some(w => others.has(w)) && !TOTAL.test(s)) continue; }
     const open = {}; if (how !== 'clock' && how !== 'shut' && reach !== 'added' && confined(ix, q, own.map(x => x.i), j, s, open)) continue;
     const of = (how === 'by' || how === 'instead') && reach !== 'added' && reach !== 'kind' ? belongs(j, s) : 'its'; if (!of) continue;
-    out.push({ i: j, s, how, reach, near, its: of === 'its' && !open.under, ...(open.under ? { under: open.under } : {}) }); break; } });
+    out.push({ i: j, s, ...(long ? { was, cut: spliced(S, n, was) } : {}), how, reach, near, its: of === 'its' && !open.under, ...(open.under ? { under: open.under } : {}) }); break; } });
   return out.sort((a, b) => b.near - a.near || a.i - b.i);
 }
 // the condition at the end or the beginning of a question, "on a holiday weekend", and the question without it
