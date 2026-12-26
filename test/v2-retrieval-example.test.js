@@ -10,7 +10,7 @@ const TOLD = 'Threshold rules (over, under) give either 0 or 1, so other rules c
 const BODY = more => h('Rules of the timer') + p('The timer opens from the Fire menu.', TOLD) + more + h('Shelves') + FILL, SAMPLES = h('Samples', 3) + code(FADE) + p('The fade rule cools a shelf slowly.') + code(HOT) + p(SAYS), Q = 'How do I use threshold rules in the timer?';
 
 describe('an example', () => {
-  test('comes with a sure answer to how a thing is used, with the line that explains it and as no answer of its own', () => {
+  test('comes with a sure answer to how a thing is used, with the line that explains it, and both are part of that answer', () => {
     const r = answer(page('Kiln handbook', BODY(SAMPLES)), Q), L = r.units[0].passages.flatMap(x => x.lines); expect(r.exit).toBe(0); for (const x of [TOLD, HOT, SAYS]) expect(r.text).toContain(x); expect(r.text).not.toContain(FADE); expect(r.text.indexOf(HOT)).toBeLessThan(r.text.indexOf(SAYS)); expect(L.filter(l => l.text === HOT || l.text === SAYS).map(l => l.role)).toEqual(['answer', 'answer']); expect(L.find(l => l.text === TOLD)?.role).toBe('answer');
   });
   test('is not brought where the one on the page is for something else', () => { const r = answer(page('Kiln handbook', BODY(h('Samples', 3) + code(FADE) + p('The fade rule cools a shelf slowly.'))), Q); expect(r.text).toContain(TOLD); expect(r.text).not.toContain(FADE); });
