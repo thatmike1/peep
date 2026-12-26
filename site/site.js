@@ -8,13 +8,14 @@
 
   // ---- one toast, one way to copy
   let hush; const toast = text => { const t = $('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(hush); hush = setTimeout(() => t.classList.remove('on'), 2600); };
+  const copied = pre => { toast('Copied. Paste it into your terminal'); if (pre.closest('.hero')) shut('wink'); };
   async function copy(pre) {
     const text = pre.textContent.replace(/\n$/, '');
-    try { await navigator.clipboard.writeText(text); return toast('Copied. Paste it into your terminal'); } catch {}
+    try { await navigator.clipboard.writeText(text); return copied(pre); } catch {}
     // without the clipboard of the browser: the old way, and when that is refused too, the text is left marked
     const area = el('textarea', { readonly: true, 'aria-hidden': 'true', class: 'aside' }); area.value = text; document.body.append(area); const back = document.activeElement; area.select();
     let done = false; try { done = document.execCommand('copy'); } catch {} area.remove(); back?.focus?.({ preventScroll: true });
-    if (done) return toast('Copied. Paste it into your terminal');
+    if (done) return copied(pre);
     getSelection().selectAllChildren(pre); toast('Your browser didn’t allow copying. The text is selected, press Ctrl+C');
   }
   const dress = box => { if (box.querySelector('.copy')) return box; box.append(el('button', { class: 'copy', type: 'button', onclick: () => copy(box.querySelector('pre')) }, 'Copy')); return box; };
@@ -25,12 +26,15 @@
 
   // ---- the eyes: they look at what is being pointed at, and blink when something new lies under the cover
   // at rest they look up and to the right, as they were drawn. both move by the same amount, and never so far that a pupil leaves its eye
-  const mark = document.querySelector('.hero .mark'), pupils = $('pupils'); let tired;
-  const calm = () => { clearTimeout(tired); pupils.style.transform = ''; };
-  const look = (x, y) => { if (still.matches) return calm(); clearTimeout(tired); const r = mark.getBoundingClientRect(), dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * .22), d = Math.hypot(dx, dy) || 1, near = Math.min(1, d / 260); pupils.style.transform = `translate(${(dx / d * 15 * near - 14.5).toFixed(1)}px, ${(dy / d * 9.5 * near + 8.5).toFixed(1)}px)`; };
-  const blink = () => { mark.classList.remove('blink'); void mark.getBoundingClientRect(); mark.classList.add('blink'); };
-  const lookAt = e => { if (!e) return; const r = e.getBoundingClientRect(); look(r.left + r.width / 2, r.top + r.height / 2); if (!follows) tired = setTimeout(calm, 2200); };
-  const follows = matchMedia('(pointer: fine)').matches; if (follows) { let due = 0; addEventListener('pointermove', e => { if (due || scrollY > innerHeight) return; due = requestAnimationFrame(() => { due = 0; look(e.clientX, e.clientY); }); }, { passive: true }); document.documentElement.addEventListener('pointerleave', calm); }
+  const mark = document.querySelector('.hero .mark'), pupils = $('pupils'), follows = matchMedia('(pointer: fine)').matches; let steps = [], held = 0;
+  const aim = (x, y) => { pupils.style.transform = x === undefined || still.matches ? '' : `translate(${(x * 15 - 14.5).toFixed(1)}px, ${(y * 9.5 + 8.5).toFixed(1)}px)`; };
+  const look = (x, y) => { const r = mark.getBoundingClientRect(), dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * .22), far = Math.max(260, Math.hypot(dx, dy)); aim(dx / far, dy / far); };
+  const lookAt = e => { const r = e?.getBoundingClientRect(); if (r) look(r.left + r.width / 2, r.top + r.height / 2); };
+  // a blink, or a wink with one eye. one that is under way comes to its end, so that quick clicks don't make them flicker
+  const shut = how => { if (still.matches || mark.querySelector('.lids + .lids').getAnimations().length) return; mark.classList.remove('blink', 'wink'); void mark.getBoundingClientRect(); mark.classList.add(how); };
+  // a few looks, each after its time. the next ones end them, and so does the pointer once they had their moment
+  const glance = (hold, ...list) => { steps.forEach(clearTimeout); held = performance.now() + hold; steps = still.matches ? [] : list.map(([after, what]) => setTimeout(what, after)); };
+  if (follows) { let due = 0; addEventListener('pointermove', e => { if (due || scrollY > innerHeight || performance.now() < held) return; due = requestAnimationFrame(() => { due = 0; glance(0); look(e.clientX, e.clientY); }); }, { passive: true }); document.documentElement.addEventListener('pointerleave', () => { if (performance.now() > held) { glance(0); aim(); } }); }
 
   // what a listener hears after something changed. one place, so that nothing is said twice
   const say = text => { $('say').textContent = ''; requestAnimationFrame(() => { $('say').textContent = text; }); };
@@ -60,9 +64,9 @@
   // ---- the picture: the page under a card, and the card is cut open where peep printed something
   function sheet(c) {
     const v = coverOf(c), root = el('div', { class: 'sheet', lang: c.lang }), spoken = s => el('span', { class: 'sr', lang: 'en' }, s + ': '); let win = null, covered = false;
-    for (const b of v.blocks) {
+    let wins = 0; for (const b of v.blocks) {
       const line = el('p', { class: `l l-${b.kind}${b.first ? ' l-names' : ''}` }, b.bits.map(x => x.missing ? el('span', { class: 'miss' }, spoken('Needed, but not printed'), x.text) : x.shown && !b.shown ? el('span', { class: 'cut' + (x.need ? ' need' : '') }, spoken('Printed'), x.text) : x.need && x.shown ? el('mark', { class: 'need' }, x.text) : x.text));
-      if (b.shown) { if (!win) { root.append(win = el('div', { class: 'win' })); line.prepend(spoken('Printed by peep')); } win.append(line); covered = false; } else { if (!covered) line.prepend(spoken('Not printed')); covered = true; win = null; root.append(line); }
+      if (b.shown) { if (!win) { root.append(win = el('div', { class: 'win', style: `--i: ${wins++}` })); line.prepend(spoken('Printed by peep')); } win.append(line); covered = false; } else { if (!covered) line.prepend(spoken('Not printed')); covered = true; win = null; root.append(line); }
     }
     return root;
   }
@@ -92,7 +96,7 @@
   $('asks').append(...asks.map(a => a.b));
   function ask(id, first) {
     if (asked === id) return; asked = id; lift(false);
-    for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); a.s.classList.toggle('fresh', on && !first); }
+    for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); }
     const a = asks.find(a => a.c.id === id), c = a.c, asked_at = c.rerun.peep.indexOf('"'), lost = left_out(c), label = verdict(c, 'peep');
     $('verdict').replaceChildren(...label); $('verdict').parentNode.classList.toggle('fresh', !first);
     $('told').replaceChildren(el('span', {}, lost ? [el('strong', {}, 'Left out: '), lost + '. ', el('a', { href: '#next' }, 'How to get the\u00a0rest'), '. '] : c.absent ? 'The page doesn’t say it, so there is nothing to find. ' : c.smaller ? `${num(c.peep.bytes)} bytes printed. The whole main text is ${num(c.defuddle.bytes)}. ` : '', el('a', { href: '#' + id }, 'See both\u00a0replies')));
@@ -104,9 +108,14 @@
     const hole = slide(a.s, innerWidth < 640 ? 34 : 90); reach();
     // in a row that runs off the screen the chosen question comes into view whole
     const row = $('asks'), off = a.b.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(getComputedStyle(row).paddingLeft); if (!first && row.scrollWidth > row.clientWidth && Math.abs(off) > 1) row.scrollTo({ left: row.scrollLeft + off, behavior: still.matches ? 'auto' : 'smooth' });
-    if (!first) { blink(); lookAt(hole || a.b); say(aloud(label) + (lost ? `Left out: ${lost}.` : '')); }
+    // the eyes close while the slab does, and open on the answer. then they find what was left out. when the page has no answer, they look around for it once
+    const need = a.s.querySelector('.need') || hole, missed = [...a.s.querySelectorAll('.miss')].pop(), home = after => follows ? [] : [[after, () => aim()]];
+    if (!first) { glance(missed ? 1700 : 900, [0, () => shut('blink')], ...!need ? [[120, () => aim(-.95, .3)], [480, () => aim(.95, .3)], [860, () => aim()]] : missed ? [[120, () => lookAt(need)], [950, () => lookAt(missed)], ...home(2600)] : [[120, () => lookAt(need)], ...home(2200)]); say(aloud(label) + (lost ? `Left out: ${lost}.` : '')); }
   }
-  function lift(up) { $('lift').setAttribute('aria-pressed', up); $('lift').textContent = up ? 'Put the cover back' : 'Lift the cover'; sheets.classList.toggle('up', up); }
+  // the moment in which the edge of the cover has come a part of its way, by the curve --out of the styles
+  const passes = way => { const at = (s, a, b) => 3 * (1 - s) ** 2 * s * a + 3 * (1 - s) * s * s * b + s ** 3; let low = 0, high = 1; for (let i = 0; i < 12; i++) { const s = (low + high) / 2; if (at(s, .8, 1) < way) low = s; else high = s; } return at(low, .2, .2); };
+  function lift(up) { const page = asks.find(a => a.c.id === asked)?.s.firstChild; if (page && sheets.classList.contains('up') !== up) { const r = page.getBoundingClientRect(), lines = [...page.children].filter(e => e.matches('.l')).map(e => [e, e.getBoundingClientRect()]); for (const [e, l] of lines) { const below = (r.bottom - (l.top + l.bottom) / 2) / r.height; e.style.setProperty('--edge', passes(up ? below : 1 - below).toFixed(3)); } }
+    $('lift').setAttribute('aria-pressed', up); $('lift').textContent = up ? 'Put the cover back' : 'Lift the cover'; sheets.classList.toggle('up', up); }
   $('lift').addEventListener('click', () => lift(!sheets.classList.contains('up')));
   // a page that is longer than its place scrolls, and then the keyboard has to get to it
   // and the place is as high as the page that lies in it
@@ -180,7 +189,8 @@
       $('kind').textContent = c.label; $('question').textContent = c.question; $('note').textContent = c.invalid ? `This question is faulty and counts for neither: ${c.invalid.why}` : `What is hard here: ${lower(c.note)}`;
       page.what.replaceChildren(el('a', { href: '../' + c.page.path, target: '_blank', rel: 'noopener' }, 'Open it'), `, ${num(c.page.bytes)} bytes of HTML`); framed(c); page.card.replaceChildren(sheet(c)); laid(false);
       const [a, b] = sides(c); parts.a = { ...A, reader: a }; parts.b = { ...Z, reader: b };
-      for (const { box } of [A, Z]) { box.style.transition = 'none'; box.classList.remove('whole'); box.style.maxHeight = ''; void box.offsetHeight; box.style.transition = ''; }
+      // what belonged to the last case is gone at once. a cover that is still on its way back would show what peep printed of this one before the guess
+      for (const box of [A.box, Z.box, page.card]) { box.style.transition = 'none'; box.classList.remove('whole'); box.style.maxHeight = ''; void box.offsetHeight; box.style.transition = ''; }
       show(); if (address || move) say(`${c.question} ${heard()}`); const kase = $('case'); kase.classList.remove('fresh'); void kase.offsetWidth; kase.classList.add('fresh');
     }
     if (address) history.replaceState(null, '', '#' + id);
@@ -194,7 +204,7 @@
     for (const p of [parts.a, parts.b]) {
       const o = c[p.reader], text = said(o);
       p.name.textContent = on ? NAME[p.reader] : 'Reply ' + p.letter; p.what.textContent = `${on ? (p.reader === 'peep' ? 'Got the page and the question. ' : 'Got only the page. ') : ''}${num(o.bytes)} bytes printed`; p.label.replaceChildren(...verdict(c, p.reader, !on));
-      p.pre.replaceChildren(...PEEP_COVER.marked(text, c.expected, [...o.evidence.found, ...o.evidence.nameless]).map(x => x.need ? el('mark', { class: 'need' }, x.text) : x.text));
+      if (!p.filled) p.pre.replaceChildren(...PEEP_COVER.marked(text, c.expected, [...o.evidence.found, ...o.evidence.nameless]).map(x => x.need ? el('mark', { class: 'need' }, x.text) : x.text)); p.filled = true;
       p.more.dataset.all = `Show all ${num(o.bytes)} bytes`; if (!p.box.classList.contains('whole')) p.more.textContent = p.more.dataset.all;
     }
     page.swap.classList.toggle('off', !on); page.swap.disabled = !on; for (const [id, b] of tiles) { const o = always || known.has(id), x = B.cases.find(x => x.id === id); b.classList.toggle('opened', o); b.setAttribute('aria-label', x.label + (o && !x.absent && !x.invalid ? `. peep’s reply: ${lower(key(x, x.peep).word)}` : '')); } measure();
@@ -232,4 +242,6 @@
 
   const ids = new Set(B.cases.map(c => c.id)); routes.push({ has: id => ids.has(id), go: choose, start: () => $('question'), box: $('case') });
   ask(three[0].id, true); choose(three[0].id, { address: false }); measure(); arrive();
+  // once, when there was time to arrive: the eyes drop to the answer, and a blink later they are back, if the first screen is still what is being looked at. whoever moves the pointer or asks before that has them already
+  const greet = () => scrollY < innerHeight / 3 && document.visibilityState === 'visible'; glance(0, [1500, () => greet() && lookAt(asks[0].s.querySelector('.need'))], [2700, () => greet() && shut('blink')], [2820, () => aim()]);
 })();

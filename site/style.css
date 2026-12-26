@@ -67,7 +67,7 @@ main > section:not(:last-child) { padding-bottom: calc(clamp(3rem, 5vw, 6.5rem) 
 .mark { display: block; width: 100%; height: auto; fill: var(--ink); }
 #pupils { transition: transform .28s var(--out); }
 .lids { transform: translateY(-72px); }
-.blink .lids { animation: blink .3s ease-in-out; }
+.blink .lids { animation: blink .3s ease-in-out; } .wink .lids + .lids { animation: blink .42s ease-in-out; }
 @keyframes blink { 42%, 58% { transform: none; } }
 
 /* first screen */
@@ -120,11 +120,17 @@ main > .hero { padding-top: clamp(1rem, 1.5vw, 2.4rem); display: grid; column-ga
 
 /* the page under the slab */
 .sheets { display: grid; align-items: start; position: relative; overflow-y: clip; transition: height .35s var(--out); }
-.under { grid-area: 1 / 1; position: relative; visibility: hidden; opacity: 0; transition: opacity .28s, visibility .28s; }
-.under.on { visibility: visible; opacity: 1; }
+/* another question: the slab closes over the old reply and opens where the new one stands, from the top down, and then the evidence is marked. all of it
+   can turn round halfway, and the words are there from the start */
+.under { grid-area: 1 / 1; position: relative; visibility: hidden; transition: visibility 0s .11s; }
+.under.on { z-index: 1; visibility: visible; transition: none; }
+.under .win { clip-path: inset(50% 0 round 1.2rem); transition: clip-path .11s var(--out); }
+.under.on .win { clip-path: inset(0 round 0); transition: clip-path .42s var(--out) calc(40ms + var(--i) * 50ms); }
+.under > .sheet > .l { --turn: color .09s calc(var(--edge, 0) * .45s - 45ms); opacity: 0; transition: opacity .09s, var(--turn); } .under.on > .sheet > .l { opacity: 1; transition: opacity .2s .06s, var(--turn); }
 .sheet { position: relative; font-family: var(--book); padding: 1rem 1rem 1.2rem; margin-inline: -1rem; isolation: isolate; }
-.sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--cream); transform: scaleY(0); transform-origin: 50% 0; transition: transform .5s var(--out); }
-.up .sheet::before { transform: none; }
+.sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--cream); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .45s var(--out); }
+/* the cover goes up when it is lifted, and comes down again. every line changes its colour when the edge passes it, which site.js works out */
+.up .on .sheet::before { transform: none; } .under:not(.on) .sheet::before { transition-duration: .11s; }
 .l { max-width: none; font-size: .74rem; line-height: 1.5; color: color-mix(in srgb, var(--cream) 56%, var(--ink)); transition: color .3s; text-wrap: wrap; overflow-wrap: anywhere; }
 .l + .l, .l + .win, .win + .l { margin-top: .42em; }
 .l.l-row + .l.l-row, .l.l-item + .l.l-item, .l.l-code + .l.l-code { margin-top: 0; }
@@ -133,19 +139,21 @@ main > .hero { padding-top: clamp(1rem, 1.5vw, 2.4rem); display: grid; column-ga
 .l.l-item { padding-left: 1em; text-indent: -.75em; }
 .l.l-item::before { content: "\2022"; margin-right: .4em; }
 .l.l-code { font-family: var(--code); white-space: pre-wrap; min-height: 1em; }
-.up .l { color: var(--ink); }
+.up .on .l { color: var(--ink); }
 .win { background: var(--cream); padding: .6rem .95rem .7rem; margin: .5rem -.95rem; break-inside: avoid; }
-/* another question: the slab opens where the reply stands */
-.under.fresh .win { animation: open .42s var(--out); }
-@keyframes open { from { clip-path: inset(48% 0 round 1.2rem); } to { clip-path: inset(0 round 0); } }
 .win .l { font-size: 1.16rem; line-height: 1.45; color: var(--ink); }
 .win .l.l-head:first-child { margin-top: 0; }
 .win .l.l-code { font-size: .92rem; }
 .cut { background: var(--cream); color: var(--ink); font-size: 1.16rem; padding: .1em .4em; border-radius: .4em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 mark { color: inherit; background: none; }
-.need, .cut.need { background: var(--need); -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: .06em .2em; margin: 0 -.2em; border-radius: .3em; }
+.need, .cut.need { background: linear-gradient(var(--need), var(--need)) 0 0 / 100% 100% no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: .06em .2em; margin: 0 -.2em; border-radius: .3em; }
+.cut.need { background-color: var(--cream); }
+/* evidence is marked by hand, along the line, wherever a reply comes in. what was left out draws attention once, when the eyes get there */
+.under:not(.on) .need { background-size: 0 100%; transition: background-size 0s .11s; } .under.on .need { transition: background-size .4s var(--out) .28s; }
+.fresh .long .need { animation: draw .4s var(--out) .15s backwards; } @keyframes draw { from { background-size: 0 100%; } }
+.ready .told.fresh ~ .sheets .under.on .miss { animation: found .5s var(--out) .95s; } @keyframes found { 35% { outline-offset: 6px; } }
 .miss { color: var(--lack); font-size: 1.05rem; line-height: 1.6; font-weight: 700; outline: 2px dashed var(--lack); outline-offset: 1px; padding: .02em .3em; margin: 0 .2em; border-radius: .3em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: color .3s, outline-color .3s; }
-.up .miss { color: var(--miss); outline-color: var(--miss); }
+.up .on .miss { color: var(--miss); outline-color: var(--miss); }
 .key { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; max-width: none; }
 .key span { display: inline-flex; align-items: center; gap: .5rem; transition: opacity .2s, visibility .2s; }
 .key i { width: 1.5rem; height: .95rem; border-radius: .3rem; }
@@ -184,7 +192,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .tile { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: .7rem; padding: .3rem; border: 0; background: transparent; color: var(--ink); font: .92rem/1.25 var(--plain); text-align: left; cursor: pointer; transition: background-color .15s, transform .16s var(--out); }
 .tile svg { width: 40px; height: 52px; border-radius: .5rem; background: var(--ink); transition: background-color .15s, transform .2s var(--out); }
 .tile .c { fill: color-mix(in srgb, var(--cream) 34%, var(--ink)); } .tile .s { fill: var(--cream); rx: 1.2px; } .tile .m { fill: #8389ff; rx: 1.2px; }
-.tile rect { transition: opacity .3s; } .tile:not(.opened) .s, .tile:not(.opened) .m { opacity: 0; }
+.tile rect { transform-box: fill-box; transform-origin: 50% 50%; transition: opacity .2s, transform .35s var(--out); } .tile:not(.opened) .s, .tile:not(.opened) .m { opacity: 0; transform: scaleY(.2); }
 @media (hover: hover) { .tile:hover { background: var(--paper); } }
 .tile:active { transform: scale(.97); }
 .tile[aria-current=true] { background: var(--card); }
@@ -194,7 +202,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .case header h3 { font-size: clamp(1.45rem, 1.1rem + 1.1vw, 2.3rem); line-height: 1.15; letter-spacing: -.02em; max-width: 46ch; text-wrap: balance; }
 .case header h3:focus-visible { outline-offset: 6px; }
 .fresh > header, .fresh .long pre, .fresh .card, .fresh .proof { animation: come .3s ease-out; }
-@keyframes come { from { opacity: 0; } }
+/* new words can be read from the first moment on */
+@keyframes come { from { opacity: .4; } }
 .guess p { max-width: 84ch; }
 .guess { border-radius: var(--r2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 1.6rem; padding: .9rem 1.1rem; background: var(--sun); min-height: 4.6rem; }
 .guess div { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -212,11 +221,11 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .more { min-height: 2.75rem; border: 0; background: var(--paper); color: var(--ink); font: 700 .95rem var(--voice); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; transition: background-color .15s, opacity .2s, visibility .2s; }
 @media (hover: hover) { .more:hover { background: var(--need); } }
 .both { display: grid; height: calc(31rem + 5.85rem); }
-.frame, .card { grid-area: 1 / 1; min-height: 0; transition: opacity .3s, visibility .3s; }
+.frame, .card { grid-area: 1 / 1; min-height: 0; }
 .frame iframe { width: 100%; height: 100%; border: 0; background: var(--paper); opacity: 0; transition: opacity .2s; }
 .frame iframe.on { opacity: 1; }
-.card { background: var(--ink); overflow-y: auto; visibility: hidden; opacity: 0; padding: 0 1.4rem; overscroll-behavior: auto; }
-.laid .card { visibility: visible; opacity: 1; }
+.card { background: var(--ink); overflow-y: auto; visibility: hidden; clip-path: inset(0 0 100%); transition: clip-path .45s var(--out), visibility 0s .45s; padding: 0 1.4rem; overscroll-behavior: auto; }
+.laid .card { visibility: visible; clip-path: inset(0); transition: clip-path .45s var(--out); }
 .card .win .l, .card .cut { font-size: 1rem; } .card .miss { font-size: .95rem; }
 .proof { display: grid; gap: 1.6rem clamp(1.5rem, 3vw, 4rem); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .proof table { width: 100%; }
@@ -228,7 +237,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .proof q { display: block; font-family: var(--book); font-size: .92rem; color: var(--soft); quotes: "\201c" "\201d"; }
 .proof td { font-weight: 700; }
 .proof .no { color: var(--miss); }
-.told.fresh > p > span, .told.fresh .verdict div > *, .ready article .verdict div > *, .ready .guess > *, .open .pane h4 { animation: come .35s ease-out; }
+.told.fresh > p > span, .told.fresh .verdict div > * { animation: come .2s ease-out; } .ready article .verdict div > *, .ready .guess > *, .open .pane h4 { animation: come .35s ease-out; }
 .size { margin-top: .8rem; }
 .rerun, .run-all { display: grid; gap: .7rem; align-content: start; min-width: 0; }
 .rerun h4 { font-size: 1.16rem; }
@@ -422,5 +431,5 @@ main > .install { --ground: var(--sun); }
 @media (max-width: 22rem) {
   .who h1 { width: 13rem; } .tag { font-size: 1.28rem; } .lead { font-size: .94rem; } .try h2 { font-size: .88rem; } #asks button { font-size: .88rem; padding-inline: 1.1rem; } .slab .code pre { font-size: .75rem; line-height: 1.4; }
 }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: .01ms !important; scroll-behavior: auto !important; } .ready *, .ready ::before, .ready ::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; scroll-behavior: auto !important; } .ready *, .ready ::before, .ready ::after { animation: none !important; } }
 @media print { .button, .copy, .more, .nav { display: none; } .long { max-height: none; mask-image: none; } }
