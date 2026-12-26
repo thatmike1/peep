@@ -11,7 +11,7 @@
 peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
 ```
 
-One address, one question. **Your agent gets the few lines that fit, word for word and under their headings, and the rest of the page stays out of its context.**
+One address, one question. **Your agent gets the few lines that fit, word for word and under their headings, instead of the whole page.**
 
 The exit code is peep's own estimate of that fit, not a promise. It can miss a condition that stands elsewhere on the page, and it can print a line that only comes close. When it doesn't find enough, it may suggest a linked page to ask next.
 
@@ -21,7 +21,25 @@ It is a command first. The same reader is also [an MCP server](MCP.md), [a skill
 
 peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli. [How it came about](#where-it-comes-from).
 
-> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried. The call above needs the installed command. The steps below work straight from a clone.
+> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried. The call above needs the installed command. [The first steps](#the-first-five-minutes) work straight from a clone.
+
+## How well it works
+
+Not well enough to use it without a fallback. We asked peep 0.2.0 about saved public pages, with questions that had been held back from its builders. Here it is beside two of the other readers, after a blind review of the scoring:
+
+| Of 331 questions that the page answers | peep | Firecrawl Local | oc `raw` |
+| --- | ---: | ---: | ---: |
+| Everything needed was in what it printed | 254 | 321 | 288 |
+| Median output, in estimated tokens | 425 | 3,835 | 4,201 |
+
+- **Exit 0 isn't proof.** Of 96 replies with exit 0, 15 were wrong.
+- **One call often isn't enough.** It settled 96 of 418 questions, counting those where "not found" was right. Most other replies came with a warning, and many of those held the whole answer.
+- **With follow-ups, one agent did well with either.** Claude Opus 5.6 got 31 of 32 tasks right with peep alone, and 32 of 32 with Firecrawl Local alone. That is a small set of easy tasks, so it doesn't rank the two.
+- **A shorter reply isn't the same saving for your agent.** In those sessions its largest context was only 6% smaller with peep, and it needed about three times as many commands.
+
+**Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
+
+We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/tree/main/study) has all the counts, the misses and the limits. In a checkout it is `study/README.md`.
 
 ## The first five minutes
 
@@ -162,7 +180,7 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 
 **[A page that lays peep's replies over the pages they came from](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
 
-**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. Every reply lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
+**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those. Every reply lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
 
 ```sh
 bun benchmark/run.js --list
@@ -170,7 +188,7 @@ bun benchmark/run.js --only peep ferry-bicycle
 bun benchmark/run.js --only peep
 ```
 
-It is a small set by the makers of peep. It shows how the two differ, and says nothing about the web as a whole.
+It shows how the two differ, and says nothing about the web as a whole.
 
 ## What it reads
 
@@ -187,6 +205,7 @@ It is a small set by the makers of peep. It shows how the two differ, and says n
 
 - **It asks with GET only.** It sends no form, POST or socket, also when a page's script runs in Chrome. A site can still act on a GET, so give it addresses that are meant for reading. When a page in Chrome leads to a mail address or another one that isn't of the web, peep blocks that step. This was tested with Chrome 155 on Linux, where two bars stand in the way. macOS has only one of them, untested. Cookies of yours go along only from a file you name with `--login`. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. The next read starts without them. [How that works](design-v2/safety.md).
 - **It stops at a no.** A refusal, a login or a bot check ends the read. There is no second identity, no proxy and no CAPTCHA solving. The address isn't asked again for 15 minutes, and after a rate limit or a bot check the whole host is left alone. Only where a page wants a login can you ask once more, with `--login` and cookies of your own. [What that means for you](docs/web.md#when-a-site-says-no).
+- **It stops at another host.** A redirect to one isn't followed. peep ends with exit 2 and names the new address, but version 0.2.0 prints it simplified: what follows a `?` is left out, and so are repeated slashes in the path. **Take that address as a hint, and look up the exact one yourself**, for example in the `Location` header. The one task that was lost with peep in the study went wrong here: the agent copied the printed address, and our strict setup refused it.
 - **It doesn't search by itself.** `peep search` is a command of its own and sends its words to DuckDuckGo. Reading never does.
 - **It has no hosted part.** When your machine can't reach a page, peep can't either.
 - **It doesn't think.** It finds passages. It doesn't add up, compare prices or draw conclusions.
@@ -215,7 +234,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, including reviewed summaries of its agent sessions, and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 **Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 
@@ -226,6 +245,14 @@ bun test test/v2-packaging.test.js test/v2-packaging-docs.test.js
 ```
 
 That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest.
+
+**On a busy laptop, `test/formats.test.js` can fail only because time ran out.** Bun gives each test 5 seconds. Run that file alone with more:
+
+```sh
+bun test --timeout 60000 test/formats.test.js
+```
+
+A case that still fails then needs a look.
 
 **Run the browser tests of the current version only.** They need Chrome. An earlier one could ask your desktop to open a mail program. The current one opens such a page only on Linux with `bwrap`, in a closed environment where stand-ins that do nothing take the place of the programs that open mail. Elsewhere it skips that case. This keeps one known case away from your desktop. It is no sandbox for everything a test or a page can do.
 
