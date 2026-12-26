@@ -4,7 +4,7 @@ What happens between an address and the text, and what to do when it doesn't com
 
 ## How a page is fetched
 
-peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. **That address can be shortened.** Version 0.2.0 leaves out what follows a `?` and a slash at the end, and joins repeated slashes in the path. Look up the exact one separately, for example in the `Location` header, and give it in a call of its own only if you trust it.
+peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. **That address can be shortened.** Version 0.2.0 leaves out a slash at the end and what follows a `?` or `#`, and joins repeated slashes in the path. Look up the exact one separately, for example in the `Location` header, and give it in a call of its own only if you trust it.
 
 A copy is reused for 15 minutes. `--fresh` asks again. The plain request may take 10 seconds, and `--timeout SECONDS` sets one limit for the whole call, 300 at most.
 
@@ -32,7 +32,7 @@ Every page starts without cookies. What the site or its script sets while the pa
 What stays out, and is told:
 
 - **Pages that load their text by POST or over a socket**, such as many GraphQL apps, live chats and dashboards. peep sends neither, and no option changes that. You get exit 2 or 3 and the reason, never "not found".
-- **Frames of other sites.** They are named. Read one with its own address.
+- **Frames of other sites.** They are named, but without what follows a `?` or `#`. Look up the exact address in the page's source, and read it only if you trust it.
 - **Closed shadow roots**, and text that needs a click.
 - **Pictures, films and web fonts** aren't loaded.
 
@@ -42,7 +42,7 @@ The browser closes itself after ten idle minutes, `peep --stop` closes it now. I
 
 ## Addresses that do something
 
-**A site can act on a plain GET, and nobody can tell that from outside.** `/x7?u=1` may unsubscribe somebody. So give peep addresses that are meant for reading, and look at a link from a page before you open it. Leave alone what confirms, orders, cancels, unsubscribes or signs in.
+**A site can act on a plain GET, and nobody can tell that from outside.** `/x7?u=1` may unsubscribe somebody. So give peep addresses that are meant for reading, and look at a link from a page before you open it. `--links` prints its whole address. Leave alone what confirms, orders, cancels, unsubscribes or signs in.
 
 An address that says so by itself, like `/item/12/delete`, isn't asked for, exit 2. A followed link of that kind is exit 64. No option turns that off. [What is and isn't caught](../design-v2/safety.md).
 
