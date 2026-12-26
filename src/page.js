@@ -542,9 +542,12 @@ export function wantsLogin(page, doc) {
 export const blank = doc => !doc.blocks.some(b => !b.hidden && !b.edge && b.kind !== 'h' && /[\p{L}\p{N}]/u.test(b.text) && b.text !== doc.title && !(b.text.length < 200 && /javascript|(?<!\p{L})(?:loading|načítá\p{L}*|please wait|moment)(?!\p{L})/iu.test(b.text)));
 // 2: a page that is nothing until its script runs. 1: so little text that the script may add some. 0: a page
 // the frames a visitor sees in a page, by their markup. one that is hidden, tiny or without an address shows nothing to read
+// inline: what it shows is written out in its own address, text/html above all. it is only recognised, never taken apart. a picture there holds no text, and an
+// empty one shows nothing. where such an address has a bare ">" in it the tag was cut there, and it counts as markup that stands in the page, like srcdoc
+const WRITTEN = /^data:(?:text\/(?:html|plain)|application\/xhtml\+xml|(?=[;,]))[^,]*,(?!(?:\s|%(?:09|0a|0d|20))*$)/i;
 export function framesOf(html) {
   const out = []; if (!/<i?frame\b/i.test(html)) return out; const bare = html.replace(/<!--[^]*?-->|<(script|noscript|template|style|textarea)\b[^]*?<\/\1\s*>/gi, ' ');
-  for (const m of bare.matchAll(/<(?:iframe|frame)\b[^>]*>/gi)) { const a = attrs(m[0]), src = decode((a.src || a['data-src'] || '').trim()), small = x => /^\s*\d+(?:px)?\s*$/.test(x || '') && parseInt(x) <= 40, css = a.style || ''; if (!src && !a.srcdoc || /^(?:about:|javascript:|data:|blob:)/i.test(src) && !a.srcdoc || 'hidden' in a || a['aria-hidden'] === 'true' || small(a.width) || small(a.height) || /display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w])(?:width|height)\s*:\s*[0-3]?\d(?:px)?\s*(?:;|$)/i.test(css)) continue; out.push({ src, ...(a.srcdoc ? { inside: true } : {}) }); }
+  for (const m of bare.matchAll(/<(?:iframe|frame)\b[^>]*>/gi)) { const a = attrs(m[0]), src = decode((a.src || a['data-src'] || '').trim()), small = x => /^\s*\d+(?:px)?\s*$/.test(x || '') && parseInt(x) <= 40, css = a.style || '', inline = !a.srcdoc && WRITTEN.test(src); if (!src && !a.srcdoc || /^(?:about:|javascript:|data:|blob:)/i.test(src) && !a.srcdoc && !inline || 'hidden' in a || a['aria-hidden'] === 'true' || small(a.width) || small(a.height) || /display\s*:\s*none|visibility\s*:\s*hidden|(?<![-\w])(?:width|height)\s*:\s*[0-3]?\d(?:px)?\s*(?:;|$)/i.test(css)) continue; out.push({ src, ...(a.srcdoc || /^["']data:/i.test(src) ? { inside: true } : inline ? { inline } : {}) }); }
   return out;
 }
 export function shell(page, doc) {

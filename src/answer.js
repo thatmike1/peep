@@ -437,11 +437,13 @@ function once(doc, question, { more, all, cap, max, asked } = {}) {
   for (const f of found) besides(ix, f, line);
   for (const f of found) { const m = f.part.match || (f.part.terms ? matcher(ix, f.part) : null); byDate(ix, f, line, m); forAge(ix, f, line, m); }
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
-  return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
+  return { ...r, exit: 3, status: 'partial', text: `[PARTIAL: the page breaks off ${doc.cut}, and what is there does not answer]\n${inPart(r.text, doc.title)}` };
 }
 
 // a long title is cut between words, and says so
 const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); return s.slice(0, s.lastIndexOf(' ') > 40 ? s.lastIndexOf(' ') : 90).replace(/[\s,;:|–—-]+$/, '') + ' …'; };
+// a miss on a page that is known not to have come whole is one in what was read of it, and says so right behind the name of the page
+export const inPart = (text, title) => { const on = `NOT FOUND on ${title ? `"${short(title)}"` : 'a page without a title'}`; return text.startsWith(on + '.') ? `${on}, in the part that was read${text.slice(on.length)}` : text.replace(/^NOT FOUND:/, 'NOT FOUND in the part that was read:'); };
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)

@@ -27,12 +27,17 @@ Every page starts without cookies. What the site or its script sets while the pa
 
 **If you expect an answer and get "not found", try `--browser always` once.** A page with a little text of its own doesn't look empty, so peep may not have opened Chrome by itself. For a long list, try `--scroll 20`.
 
+**What comes late is waited for, up to 3 seconds.** That is when the page, or a frame of its site, has set a timer. A sandboxed frame counts too. What is set for later ends a miss with exit 3 instead of "not found". So does a frame that doesn't answer, or a Chrome that is closed before peep has the whole page. `--wait 10s` waits longer.
+
+**A short page that names another site is still read.** That may be a tracker, or the place its text comes from, and peep can't tell. You get the text that is there, and a miss ends with exit 3. Without any text of its own the page ends with exit 2.
+
 **The step from a page to another program is blocked.** When a script, a frame or a redirect leads to an address that isn't of the web, such as `mailto:`, peep calls it off inside Chrome. On Linux, Chrome also gets no session bus and no working `xdg-open`. Both were in place in the tests, with Chrome 155 on Linux. macOS has only the first, untested. If the script that starts Chrome on your system undoes the second, peep doesn't use this Chrome and says "it could not be kept from opening other programs". `WEB_READER_CHROME` can name another one.
 
 What stays out, and is told:
 
 - **Pages that load their text by POST or over a socket**, such as many GraphQL apps, live chats and dashboards. peep sends neither, and no option changes that. You get exit 2 or 3 and the reason, never "not found".
 - **Frames of other sites.** They are named, but without what follows a `?` or `#`. Look up the exact address in the page's source, and read it only if you trust it.
+- **Frames that carry their text in their own address**, as in `src="data:text/html,…"`. No browser is opened for them. When Chrome has the page open anyway, as with `--browser always`, their text is read.
 - **Closed shadow roots**, and text that needs a click.
 - **Pictures, films and web fonts** aren't loaded.
 

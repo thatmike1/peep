@@ -87,7 +87,7 @@ for, exit 2. One with a password, session or key in it is turned down, exit 64.
 Others pass: look at an address from a page before you open it.
 
 What stayed out is told: a page that gets its text by POST or a socket is NO
-PAGE or PARTIAL, never NOT FOUND. --json has it in withheld.
+PAGE or PARTIAL, never a plain NOT FOUND. --json has it in withheld.
 
 The address and the time of a read are known to the site. Your question stays
 on this machine. Only {search} sends words: to one search service, or

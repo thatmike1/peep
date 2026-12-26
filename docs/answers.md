@@ -14,6 +14,13 @@ peep ranks the passages of one page and prints the ones that fit your question. 
 | 2 | `NO PAGE` and the reason | Nothing about your question | |
 | 64 | What was wrong with the call | Nothing was read | |
 
+**A miss on a page that peep couldn't read whole is exit 3.** The first line says `PARTIAL` and what is missing, and the second one keeps to what was read:
+
+```text
+[PARTIAL: what was read does not answer, and not all of the page was: a frame in this page could not be read (/groups is not in the file)]
+NOT FOUND on "Visiting", in the part that was read. No mention of: students.
+```
+
 A view without a question, such as `--text`, ends with 0 when it is whole and with 3 when it was cut or part of the page is missing.
 
 **A pipe hides the exit code.** Behind `| head` the shell reports the last command, so a miss looks like success. Use `set -o pipefail`, or `--out FILE`. Exit 1 and 3 are results to read, not crashes.
