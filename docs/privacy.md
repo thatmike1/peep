@@ -100,6 +100,12 @@ For one page without a project, `peep URL --changes` keeps two dated snapshots a
 
 - **An address that begins with `//`** is refused, and no old copy of it is given. The site isn't asked, and nothing is deleted.
 - **A page that ended at another address than the one you gave**, by a redirect or in Chrome: the old copy names only the last address, so peep can't tell whether a `//` address was on the way. That goes for every old redirect, also from `http` to `https`. An ordinary read or search asks the site again, once. `--cache only`, an ID and an old `--checkpoint` ask nobody, so they give no answer from it.
+- **An unfinished crawl** goes on with `--resume` only if every page in it came from the site itself, or from a copy that is still here and came from that very address. peep refuses it if it
+  - read a page or a sitemap at an address that begins with `//`,
+  - took a page from a copy that ended at another address, that Chrome made, or that was removed or replaced since,
+  - began at a sitemap, unless a good copy of that sitemap is here.
+
+  Then the site isn't asked and the crawl's file stays. `--fresh` and `--clear URL` don't change such a crawl, so begin a new one with `--crawl` or `--map`. The first version can't go on with a crawl of this one.
 - **A page in Chrome that loaded its data from such an address** can't be told from a good one. Its old copy is used for 15 minutes, and with `--cache only` or an ID for as long as it is there. `--fresh`, or `fresh` in MCP, reads the page again. An old `--checkpoint` repeats the answer even after that, so name a new file.
 - **A project** keeps the old text as an earlier version, also after `--fresh`, and `recall` can find it. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
 - **The first `--changes`** may list lines of the wrong page as gone.
