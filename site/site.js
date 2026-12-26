@@ -179,8 +179,11 @@
   const measure = () => { for (const p of [A, Z]) { if (p.box.classList.contains('whole')) { p.box.style.maxHeight = p.pre.offsetHeight + 'px'; continue; } const over = p.pre.offsetHeight > p.box.clientHeight + 4; p.box.classList.toggle('over', over); p.more.classList.toggle('off', !over); } };
   new ResizeObserver(measure).observe($('panes'));
 
+  // until the page itself is there, its main text lies in its place, pale. it is out of the record, so it needs no network, and it is only text
+  const pale = c => el('div', { class: 'soon', 'aria-hidden': 'true', lang: c.lang }, el('p', { class: 'l-head' }, c.page.title), coverOf(c).blocks.map(b => el('p', { class: `l-${b.kind}` }, b.text)));
+
   // a new frame for each page, so that the way back in the browser isn't filled with them. a link inside that leads away is answered with the page again
-  function framed(c) { const f = el('iframe', { sandbox: '', referrerpolicy: 'no-referrer', title: `The page: ${c.page.title}`, src: '../' + c.page.path }); let n = 0; f.addEventListener('load', () => { if (n++) framed(c); else f.classList.add('on'); }); page.frame.replaceChildren(f); }
+  function framed(c) { const f = el('iframe', { sandbox: '', referrerpolicy: 'no-referrer', title: `The page: ${c.page.title}`, src: '../' + c.page.path }); let n = 0; f.addEventListener('load', () => { if (n++) framed(c); else f.classList.add('on'); }); page.frame.replaceChildren(f, pale(c)); }
 
   function choose(id, { move = false, address = true } = {}) {
     const c = B.cases.find(c => c.id === id); if (!c) return false;

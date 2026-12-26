@@ -224,6 +224,10 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .frame, .card { grid-area: 1 / 1; min-height: 0; }
 .frame iframe { width: 100%; height: 100%; border: 0; background: var(--paper); opacity: 0; transition: opacity .2s; }
 .frame iframe.on { opacity: 1; }
+/* the page itself comes in over its pale text, which is gone when it is there */
+.frame { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; background: var(--paper); } .frame > * { grid-area: 1 / 1; }
+.soon { overflow: hidden; padding: 8px; font: 16px/1.2 serif; color: color-mix(in srgb, var(--ink) 34%, var(--paper)); overflow-wrap: anywhere; } .soon p { max-width: none; margin: 0 0 1em; } .soon .l-head { font-weight: 700; font-size: 1.4em; } .soon .l-code { font-family: monospace; } .soon .l-row, .soon .l-item { margin-bottom: .2em; }
+.frame iframe.on + .soon { visibility: hidden; transition: visibility 0s .2s; }
 .card { background: var(--ink); overflow-y: auto; visibility: hidden; clip-path: inset(0 0 100%); transition: clip-path .45s var(--out), visibility 0s .45s; padding: 0 1.4rem; overscroll-behavior: auto; }
 .laid .card { visibility: visible; clip-path: inset(0); transition: clip-path .45s var(--out); }
 .card .win .l, .card .cut { font-size: 1rem; } .card .miss { font-size: .95rem; }

@@ -190,7 +190,7 @@ peep URL --text<span class="note">                  # the main part</span></code
 <section class="install" id="install" aria-labelledby="install-h">
   <div class="head">
     <h2 id="install-h">Get it from source, then hand it to your agent</h2>
-    <p>This is early. There is no package and no finished program to download. You run it from a checkout of the repository, or build one file from it. That was done on Linux with an x86_64 processor and Bun 1.5.0. Other systems haven’t been tried.</p>
+    <p>This is early. <strong>The npm package hasn’t been published yet.</strong> This page will say when it is. Until then, a <code>peep-reader</code> on npm isn’t ours. You run peep from a checkout of the repository, or make one command out of it there. That was done on Linux with an x86_64 processor, glibc and Bun 1.5.0. Other systems haven’t been tried.</p>
   </div>
   <h2 class="sub">First, straight from the checkout</h2>
   <p>Nothing to build, and after the clone nothing that needs a network. White is what it prints, and “…” stands for what is left out here.</p>
@@ -233,7 +233,12 @@ URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
   <h2 class="sub">Then, as one command</h2>
   <div class="steps two">
     <div>
-      <h3>Build and install it</h3>
+      <h3>As an npm package</h3>
+      <div class="code"><pre tabindex="0"><code>npm pack &amp;&amp; npm install -g ./peep-reader-0.2.1.tgz</code></pre></div>
+      <p>With Node 22 or newer. That makes the package from what you have there and installs it as <code>peep</code> and <code>peep-reader</code>. npm fetches Bun for it, 81 MB. If you already have another <code>peep</code> from npm, it stays, and npm stops with <code>EEXIST</code>.</p>
+    </div>
+    <div>
+      <h3>As one file</h3>
       <div class="code"><pre tabindex="0"><code>bun pack.js --to ../peep-build &amp;&amp; ../peep-build/peep install</code></pre></div>
       <p>That makes one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>.</p>
     </div>
