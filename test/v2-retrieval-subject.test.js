@@ -100,6 +100,10 @@ m('S20','paint','Can chalk paint be wiped?',[],{absent:1,not:[/Can be wiped/]}),
 
 // those the page answers in so many words are answered for sure. the rest may carry a doubt, but never the line of something else as the answer
 const SURE = 'A10 B2 B4 B7 B10 D2 D3 D5 D7 D9 E1 E2 E3 E5 E7 E8 E9 E10 S1 S3 S5 S7 S10 S11 S13 S15 S17 S18'.split(' ');
+// known to go wrong: a `todo` of the test runner, by name and with the same check. WEB_READER_ALL_CASES=1 asks these like any other
+const KNOWN = { A4: 'the answer is there and is not shown whole' };
 const GROUPS = { A: 'a limit belongs to the thing it stands with', B: 'a fact of another product is not a fact of this one', D: 'the row of the code that was named, and of no other', E: 'what somebody says is their words and not the line with their name', S: 'the part that sounds like the question is not always the one that answers it' };
-for (const [k, name] of Object.entries(GROUPS)) test(name, () => { for (const c of C.filter(c => c.id[0] === k && c.id !== 'A4')) { const r = answer(load(P[c.p]), c.q); const seen = { q: c.q, sure: r.exit === 0, has: c.must.map(g => g.some(x => x.test(r.text))), else: r.exit === 0 ? (c.not || []).filter(x => x.test(r.text)) : [] };
-  expect({ ...seen, sure: SURE.includes(c.id) || c.absent ? seen.sure : null }).toEqual({ q: c.q, sure: SURE.includes(c.id) ? true : c.absent ? false : null, has: c.must.map(() => true), else: [] }); } });
+const check = c => { const r = answer(load(P[c.p]), c.q); const seen = { q: c.q, sure: r.exit === 0, has: c.must.map(g => g.some(x => x.test(r.text))), else: r.exit === 0 ? (c.not || []).filter(x => x.test(r.text)) : [] };
+  expect({ ...seen, sure: SURE.includes(c.id) || c.absent ? seen.sure : null }).toEqual({ q: c.q, sure: SURE.includes(c.id) ? true : c.absent ? false : null, has: c.must.map(() => true), else: [] }); };
+for (const [k, name] of Object.entries(GROUPS)) test(name, () => { for (const c of C.filter(c => c.id[0] === k && !KNOWN[c.id])) check(c); });
+for (const c of C.filter(c => KNOWN[c.id])) (process.env.WEB_READER_ALL_CASES ? test : test.todo)(`${c.p}: ${c.q} [known failure: ${KNOWN[c.id]}]`, () => check(c));

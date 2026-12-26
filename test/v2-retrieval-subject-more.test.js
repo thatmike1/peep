@@ -44,7 +44,7 @@ const C=[
 
 const load = html => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return d; };
 const SURE = 'g1 g2 g5 g7 d1 d2 d3 d4 d6 d7 c1 c2 c4 k4 z2 t2 t3 t4 n1 n2 n3 n4 l1 l2 l5 p1 p2 r1 i5 m1 m2 m4 h1 j3'.split(' ');
-for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page && c.id !== 'k3')) { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); } });
+for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page)) { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); } });
 // a code the list does not have is said to be missing from it, unless a line speaks of all others
 const codes = rest => `<title>Codes</title><main><h1>Codes</h1><table><tr><th>Code</th><th>Meaning</th></tr><tr><td>E10</td><td>No water</td></tr><tr><td>E20</td><td>No drain</td></tr><tr><td>E40</td><td>Door open</td></tr></table>${rest}</main>`;
 test('a code that is not in the list', () => {

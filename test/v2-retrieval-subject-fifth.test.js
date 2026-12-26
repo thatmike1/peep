@@ -31,6 +31,9 @@ const C=[
 ].map(([id,p,q,must,not=[],absent=0])=>({id,p,q,must,not,absent}));
 
 const load = html => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return d; };
-// what it does not find yet is left out: s5, t1, v3, v5, r4
-const SURE = 'c2 c3 c7 k1 k2 k4 k6 l1 l2 l4 l5 s1 s2 s3 s4 t2 t6 d2 d3 d4 d5 a1 a3 p1 p2 p3 p4 r1 r2 r5'.split(' '), MISSED = 's5 t1 v3 v5 r4'.split(' ');
-for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page && !MISSED.includes(c.id))) { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); } });
+const SURE = 'c2 c3 c7 k1 k2 k4 k6 l1 l2 l4 l5 s1 s2 s3 s4 t2 t6 d2 d3 d4 d5 a1 a3 p1 p2 p3 p4 r1 r2 r5'.split(' ');
+// known to go wrong: a `todo` of the test runner, by name and with the same check. WEB_READER_ALL_CASES=1 asks these like any other
+const KNOWN = { s5: 'the answer is there and is not shown whole', t1: 'the line of another thing is given as sure', v3: 'the answer is there and is not shown whole', v5: 'the answer is there and is not shown whole' };
+const check = c => { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); };
+for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page && !KNOWN[c.id])) check(c); });
+for (const c of C.filter(c => KNOWN[c.id])) (process.env.WEB_READER_ALL_CASES ? test : test.todo)(`${c.p}: ${c.q} [known failure: ${KNOWN[c.id]}]`, () => check(c));
