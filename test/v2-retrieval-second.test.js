@@ -13,7 +13,7 @@ const HARBOUR = page('Seal harbour', h('History') + p(...FILL) + h('Boats') + p(
 
 describe('an unsure reply', () => {
   const r = answer(HARBOUR, 'What does mooring a small boat overnight cost?', {});
-  test('marks the lines that come closest', () => { expect(r.exit).toBe(3); expect(lines(r).filter(l => l.role === 'answer').map(l => l.text)).toContain('Mooring a small boat overnight is paid at the kiosk.'); });
+  test('marks the lines that come closest', () => { expect(r.exit).toBe(3); expect(lines(r).filter(l => l.role === 'closest').map(l => l.text)).toContain('Mooring a small boat overnight is paid at the kiosk.'); expect(lines(r).filter(l => l.role === 'answer')).toEqual([]); });
   test('starts with the likeliest place', () => { expect(r.text.indexOf('paid at the kiosk')).toBeGreaterThan(-1); expect(r.text.indexOf('paid at the kiosk')).toBeLessThan(r.text.indexOf('Visitors sometimes ask')); });
 });
 

@@ -529,7 +529,11 @@ export function doubted(r, wide) {
   if (!fresh.some(L => L.length)) return r; const said = fresh.map((L, k) => L.length ? `UNCERTAIN${r.units.length > 1 ? ` for “${r.units[k].part.replace(/\?$/, '')}”` : ''}: a search with more room was not sure. ${L.join(', ')}` : '').filter(Boolean).join('; ');
   return { ...r, exit: 3, status: r.exit === 0 ? 'uncertain' : r.status, text: r.exit === 3 && /\n\[[^\n]*\]$/.test(r.text) ? r.text.replace(/\]$/, `; ${said}]`) : `${r.text}\n[${said}]`, units: r.units.map((u, k) => fresh[k].length ? { ...u, state: u.state === 'full' ? 'partial' : u.state, why: [...(u.why || []), ...fresh[k]] } : u) };
 }
+// inside, the likeliest line of a doubt has the mark of an answer. whoever gets the reply is told that it is only the closest one
 export function answer(doc, question, o) {
+  const r = replied(doc, question, o); return r.exit !== 3 || !r.units ? r : { ...r, units: r.units.map(u => u.state === 'full' ? u : { ...u, passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l.role === 'answer' ? { ...l, role: 'closest' } : l) })) }) };
+}
+function replied(doc, question, o) {
   // --more is about the reply that was given without it, so that one is made first, with room for all it had to say
   const { more, ...plain } = o || {}, less_ = more ? { ...plain, cap: READ_ON } : o, made_ = o => { let r = withTurns(doc, question, surely(doc, question, o), o); r = squared(doc, question, followed(doc, roomy(doc, question, r, o), question, o)); const told = owned(doc, question, warranted(doc, question, r)); r = pointed(doc, question, told, o); return tied(r === told ? r : { ...(r.exit === 3 ? squared(doc, question, r) : r), ...(told.why ? { why: told.why } : {}) }); };
   // the search with more room is made without --max: what it finds and what it doubts are held against the limit after that
