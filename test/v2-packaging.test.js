@@ -2,8 +2,9 @@
 // is tested in v2-packaging-built.test.js. here Bun stands in for it, told that it was built, and an install gets a small script to copy.
 // nothing leaves this machine, and every home folder is a new one
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+import { isAbsolute } from 'path';
 setDefaultTimeout(40e3);
 const ROOT = import.meta.dir + '/..', DEFINE = 'PEEP_BUILD={"commit":"abc1234","day":"2026-12-25"}'; let dir, n = 0;
 beforeAll(() => { dir = mkdtempSync(tmpdir() + '/peep-pa-'); }); afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -58,6 +59,31 @@ async function inst(h, what, given = {}, path = `/usr/bin:${h}/.local/bin`, env 
 // Bun keeps a cache of its own in the home folder when it runs a source file. the built program does not (v2-packaging-built.test.js)
 const tree = d => existsSync(d) ? readdirSync(d, { recursive: true }).map(String).filter(f => !/^\.bun(?:\/|$)/.test(f)).sort() : [], bytes = f => readFileSync(f, 'utf8'), P = h => h + '/.local/share/peep/program', L = h => h + '/.local/bin/peep';
 const foreign = (d, name = 'peep') => { mkdirSync(d, { recursive: true }); writeFileSync(`${d}/${name}`, '#!/bin/sh\necho somebody else\n'); chmodSync(`${d}/${name}`, 0o755); return `${d}/${name}`; };
+
+describe('from a checkout, for an MCP client', () => {
+  // the way a client takes: the entry from the help as it stands, started by itself, with nothing in the PATH
+  const entry = out => JSON.parse(out.split('\n').find(l => l.trim().startsWith('{'))).mcpServers.peep, far = () => { const at = `${realpathSync(dir)}/a "far" checkout, it's ${n++}`; mkdirSync(at); for (const f of ['mcp.js', 'src']) cpSync(`${ROOT}/${f}`, `${at}/${f}`, { recursive: true }); return at; };
+  const say = (id, method, params = {}) => JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n';
+  test('the printed entry starts the server where no program can be found, and the bare name does not', async () => {
+    const at = far(), path = home(), help = await start([process.execPath, at + '/mcp.js', '--help'], { path }), e = entry(help.out); let code = '';
+    expect([help.exit, help.err, Object.keys(e), isAbsolute(e.command), realpathSync(e.command), e.args]).toEqual([0, '', ['command', 'args'], true, realpathSync(process.execPath), [at + '/mcp.js']]);
+    try { Bun.spawn(['bun', ...e.args], { env: { PATH: path }, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).kill(); } catch (x) { code = x.code; } expect(code).toBe('ENOENT');
+    let asked = 0; const site = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch() { asked++; return new Response('<!doctype html><title>Fees</title><main><h1>Fees</h1><p>A tent costs 9 euros per night.</p></main>', { headers: { 'content-type': 'text/html' } }); } }); try {
+      const r = await start([e.command, ...e.args], { path, stdin: say(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'desk', version: '1' } }) + say(2, 'tools/list') + say(3, 'tools/call', { name: 'read_page', arguments: { url: `http://127.0.0.1:${site.port}/fees`, question: 'How much does a tent cost?' } }) }), M = Object.fromEntries(r.out.trim().split('\n').map(l => JSON.parse(l)).map(m => [m.id, m.result]));
+      expect([r.exit, M[1].serverInfo.name, M[2].tools.map(t => t.name)]).toEqual([0, 'peep', ['read_page', 'read_pages', 'follow_link', 'crawl_site', 'check']]);
+      // an address on this machine stays shut, and the reply doesn't tell whoever calls how that is changed
+      expect([M[3].isError, M[3].structuredContent.status, asked, /allow.local|--/.test(M[3].content[0].text)]).toEqual([true, 'usage', 0, false]); } finally { site.stop(true); }
+  });
+  test('of the ways to this very Bun it names the one in the PATH, and never another program called bun', async () => {
+    const at = far(), other = home(), mine = `${realpathSync(home())}/its "own" bin`; writeFileSync(other + '/bun', '#!/bin/sh\n'); chmodSync(other + '/bun', 0o755); mkdirSync(mine); symlinkSync(process.execPath, mine + '/bun');
+    const all = await start([process.execPath, at + '/mcp.js', '--help'], { path: `${other}:${mine}` }), one = await start([process.execPath, at + '/mcp.js', '--help'], { path: other }); expect(entry(all.out).command).toBe(mine + '/bun'); expect(realpathSync(entry(one.out).command)).toBe(realpathSync(process.execPath));
+    expect((await start([entry(all.out).command, ...entry(all.out).args], { path: other, stdin: say(1, 'ping') })).out).toBe('{"jsonrpc":"2.0","id":1,"result":{}}\n');
+  });
+  test('the built program names itself and no Bun, and the guide shows both entries with full paths', async () => {
+    const { out } = await as('peep', ['mcp', '--help']); expect([entry(out).args, /\bbun\b|mcp\.js|MCP\.md/i.test(out.replace(entry(out).command, ''))]).toEqual([['mcp'], false]);
+    const shown = [...readFileSync(ROOT + '/MCP.md', 'utf8').matchAll(/^\{ "mcpServers".*$/gm)].map(m => entry(m[0])); expect(shown.map(e => [isAbsolute(e.command), e.args.length, isAbsolute(e.args[0]) ? e.args[0].split('/').at(-1) : e.args[0]])).toEqual([[true, 1, 'mcp.js'], [true, 1, 'mcp']]);
+  });
+});
 
 describe('putting it in place', () => {
   test('in a new home, once more, an update, back again, and away without a trace', async () => {

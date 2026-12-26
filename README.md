@@ -73,7 +73,7 @@ bun peep.js --file examples/fees.html --find "tent"
 bun peep.js --file examples/fees.html --section 2twef:4
 ```
 
-`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, and there is a surcharge that the answer left out:
+`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, and there is a surcharge that the answer left out. This is an excerpt, without the first lines, which name the page, the full path of the file and the time:
 
 ```
 Camping
@@ -164,7 +164,7 @@ Canoe | 8 | 30
 | --- | --- |
 | Command line | It only has to know the command. `peep --help` fits on one screen, `peep --help topics` lists the rest |
 | Skill | `peep skill` prints [the guide for agents](SKILL.md), under 8 KB. Save it where your agent looks for skills |
-| MCP | `peep mcp --help` prints the entry for your client, with the path on your machine. [More](MCP.md) |
+| MCP | `bun mcp.js --help` prints the entry for your client, with the full paths on your machine. The built program has `peep mcp --help`. [More](MCP.md) |
 | Code | `import { read } from './api.js'` in Bun, `./node.mjs` in Node. [More](docs/code.md) |
 
 To quote something later, let peep keep it in a project. `recall` finds the words again and `cite` opens one passage with its source and date, both without asking the site:

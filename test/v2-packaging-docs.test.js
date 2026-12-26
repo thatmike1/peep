@@ -10,15 +10,17 @@ const run = async args => { const c = Bun.spawn([process.execPath, 'peep.js', ..
 beforeAll(async () => { home = mkdtempSync(tmpdir() + '/peep-pd-'); serve = Bun.spawn([process.execPath, 'examples/serve.js', '0'], { cwd: ROOT, env: { HOME: home, PATH: '/usr/bin' }, stdout: 'pipe', stderr: 'inherit' }); const r = serve.stdout.getReader(); at = new TextDecoder().decode((await r.read()).value).trim(); });
 afterAll(async () => { serve?.kill(); await serve?.exited; rmSync(home, { recursive: true, force: true }); });
 const blocks = (f, kind = '[a-z]*') => [...text(f).matchAll(new RegExp('^```(' + kind + ')\\n([^]*?)^```$', 'gm'))].map(m => ({ kind: m[1], body: m[2].trimEnd() }));
+// the paragraph above an answer that is shown. one that isn't the whole reply has to say so there
+const above = (f, body) => text(f).split('```\n' + body + '\n```')[0].trimEnd().split('\n\n').at(-1), honest = (f, body, shown, out) => out.trimEnd() === shown || /\bexcerpt\b/.test(above(f, body));
 const split = line => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
 
 describe('what the guides show', () => {
   test('the first steps of the README, in their order', async () => {
     const B = blocks('README.md').map(b => b.body), S = B.flatMap(b => b.split('\n')).filter(l => l.startsWith('bun peep.js --file ')), want = [[0, 'A tent costs 9 euros'], [0, '2twef:4  # Camping'], [0, 'On holiday weekends every pitch costs 4 euros more']]; expect(S.length).toBe(want.length);
-    for (const [i, line] of S.entries()) { const r = await run(split(line).slice(2)); expect([line, r.exit, r.err, r.out.includes(want[i][1])]).toEqual([line, want[i][0], '', true]); if (i !== 1) expect(B.some(b => r.out.trimEnd().endsWith(b))).toBe(true); }
+    for (const [i, line] of S.entries()) { const r = await run(split(line).slice(2)); expect([line, r.exit, r.err, r.out.includes(want[i][1])]).toEqual([line, want[i][0], '', true]); if (i !== 1) { const b = B.find(b => r.out.trimEnd().endsWith(b)); expect([line, !!b, honest('README.md', b, b, r.out)]).toEqual([line, true, true]); } }
   });
   test('every call that is shown with its answer', async () => {
-    let n = 0; const EXIT = [[/canoe cost for a day/, 3]]; for (const f of GUIDES) for (const { body } of blocks(f)) { const [call, ...rest] = body.split('\n'); if (!/^\$ (?:peep|bun peep\.js) --file examples\//.test(call)) continue; n++; const r = await run(split(call.replace(/^\$ (?:peep|bun peep\.js) /, ''))); expect([f, call, r.exit, r.out.includes(rest.join('\n'))]).toEqual([f, call, EXIT.find(([re]) => re.test(call))?.[1] ?? 0, true]); }
+    let n = 0; const EXIT = [[/canoe cost for a day/, 3]]; for (const f of GUIDES) for (const { body } of blocks(f)) { const [call, ...rest] = body.split('\n'); if (!/^\$ (?:peep|bun peep\.js) --file examples\//.test(call)) continue; n++; const r = await run(split(call.replace(/^\$ (?:peep|bun peep\.js) /, ''))); expect([f, call, r.exit, r.out.includes(rest.join('\n'))]).toEqual([f, call, EXIT.find(([re]) => re.test(call))?.[1] ?? 0, true]); expect([call, honest(f, body, rest.join('\n'), r.out)]).toEqual([call, true]); }
     expect(n).toBeGreaterThanOrEqual(3);
   });
   // the IDs in the guides are those of port 8321, since an ID is made of the address and the words of a page. the test has another port and so other IDs

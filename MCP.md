@@ -1,38 +1,54 @@
 # Use peep from an MCP client
 
-The standalone program is its own MCP server. It talks over standard input and output, opens no port, and needs no Bun or Node.
+peep is its own MCP server. It talks over standard input and output and opens no port. A client starts it by an entry in its settings. peep prints that entry with the paths of your machine, and sets up nothing itself.
+
+## From a checkout
+
+```sh
+bun mcp.js --help
+```
+
+The entry names two full paths, the one of Bun and the one of `mcp.js`:
+
+```json
+{ "mcpServers": { "peep": { "command": "/home/you/.bun/bin/bun", "args": ["/home/you/peep/mcp.js"] } } }
+```
+
+**Copy it as it is printed.** A client, above all a desktop app, often starts programs with another `PATH` than your shell has. With only `bun` as the command it can then fail with `spawn bun ENOENT`. If the checkout moves, or an update puts Bun into another folder, print the entry again.
+
+## With the built program
+
+It needs no Bun or Node. [How it is built](design-v2/packaging.md).
 
 ```sh
 peep mcp --help
 ```
 
-That prints the entry for a client, with the full path of the program on this machine. Nothing is set up by it.
-
 ```json
 { "mcpServers": { "peep": { "command": "/home/you/.local/bin/peep", "args": ["mcp"] } } }
 ```
 
-Use the path that `peep mcp --help` prints, because many clients start programs with another `PATH` than your shell has. If peep was installed as `peep-reader`, the path says so.
+If peep was installed as `peep-reader`, the printed path says so.
 
-**In a checkout without the program**, the command is `bun` with `["/full/path/to/peep/mcp.js"]`, and `bun mcp.js --help` prints it with your path.
+## Clients with a command for it
 
-| Client | Command |
-| --- | --- |
-| Claude Code | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
-| Codex | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Client | From a checkout | With the program |
+| --- | --- | --- |
+| Claude Code | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Codex | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
 
-**An agent should ask before it runs one of these**, because it changes the person's settings.
+In a shell, a path with a space in it needs quotes. **An agent should ask before it runs one of these**, because it changes the person's settings.
 
 ## Options
 
-They go into `args`, after `mcp`. A tool call can't change any of them.
+They go to the end of `args`, after `mcp` or the path of `mcp.js`. A tool call can't change any of them.
 
 | Option | What it does |
 | --- | --- |
 | none | Reads public pages. Keeps copies for 15 minutes of use, like the command line |
 | `--project NAME` | Also keeps what is read in that project, and adds the tools `recall`, `cite`, `changes` and `history` |
 | `--private` | Keeps no copy of any page. `crawl_site` is refused then, because a crawl keeps copies. A read has no IDs, so `follow_link` and `section` have nothing to go by. [What it leaves all the same](docs/privacy.md#what-stays) |
-| `--allow-local` | Also reads addresses on this machine and its network. Without it they are refused before anything is requested |
+| `--allow-local` | Also reads addresses on this machine and its network. Without it they are refused before anything is requested, on purpose: a page could talk an agent into asking for them. Whether to add it is up to the person who owns the machine, and no agent should do it by itself |
 
 With all of them, a refusal is noted for 15 minutes without any page text, so that the site isn't asked again. After a 429, a 503 or a bot check the note names the site.
 
@@ -160,11 +176,12 @@ If your client sends a `progressToken` with `read_pages` or `crawl_site`, the se
 
 ## What was tried
 
-All on 25 December 2026, on Linux, with invented pages on the same machine and no other network.
+All on 25 December 2026, the checkout with full paths on 26 December, on Linux, with invented pages on the same machine and no other network.
 
 | Client | With | Result |
 | --- | --- | --- |
 | A test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](test/v2-packaging-built.test.js) |
+| A test client that finds no program in its `PATH` | A checkout in a folder with spaces and quotes in its name, by the entry it prints | Start, list of tools, and the refusal of an address on the same machine. It is part of [the packaging tests](test/v2-packaging.test.js) |
 | Claude Code 2.1.355, new and empty profile | The standalone program | `claude mcp add` and `claude mcp list`, which starts the server and reported it connected. No model was asked, so whether one picks the tools well is not shown here |
 | Codex 0.179.0, new and empty profile | The standalone program | `codex mcp add` wrote the entry. Codex doesn’t start a server for that, so nothing more is shown |
 | [MCP Inspector 2.20.0](https://github.com/modelcontextprotocol/inspector) and [MCPorter 0.18.0](https://github.com/steipete/mcporter) | An earlier version in a checkout, with Bun | Tools, questions, links, several pages and broken setups. Not repeated with the standalone program |

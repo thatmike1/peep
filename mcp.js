@@ -8,7 +8,7 @@ import { usage, fault, noFile, VIEWS, MOST } from './src/reader.js';
 import { read, readAll, clash, changes, secluded } from './src/history/reads.js';
 import { recall, cite, history } from './src/history/look.js';
 import { walkSite, CRAWL_VIEWS } from './src/walks.js';
-import { BUILT, HERE, MCP, VERSION } from './src/name.js';
+import { BUILT, HERE, MCP, VERSION, onPath, same } from './src/name.js';
 import { program } from './src/program.js';
 import { homeless, settled } from './src/place.js';
 import { HOME } from './src/words.js';
@@ -16,7 +16,10 @@ import { HOME } from './src/words.js';
 const args = process.argv.slice(2), at = args.findIndex(a => /^--project(?:=|$)/.test(a)), PROJECT = at < 0 ? undefined : args[at].includes('=') ? args[at].slice(10) : args[at + 1] ?? '', PRIVATE = args.includes('--private') || secluded();
 const rest_ = args.filter((a, i) => at < 0 || i !== at && !(i === at + 1 && args[at] === '--project')), no = PROJECT === undefined ? '' : clash({ project: PROJECT, ...(PRIVATE ? { private: true } : {}) }); if (no) { console.log(no); process.exit(64); }
 const odd = rest_.find(a => !/^--(?:allow-local|private)$/.test(a));
-if (odd) { const how = BUILT ? { command: HERE, args: ['mcp'] } : { command: 'bun', args: [import.meta.path] }; console.log(`${MCP} [--allow-local] [--project NAME | --private]\n\nAn MCP server on stdio, the web reader for AI agents. An MCP client starts it. The entry for one that takes JSON:\n\n  ${JSON.stringify({ mcpServers: { peep: how } })}\n\nThis only prints it: no client is set up from here. The options go into args.\n\n--allow-local   also read addresses on this machine and its network\n--project NAME  keep what is read in that project on this machine, and offer recall, cite, changes and history of it\n--private       keep no copy of any page${odd === '--help' || odd === '-h' ? '' : '\n\nno such option'}`); process.exit(/^(?:--help|-h)$/.test(odd) ? 0 : 64); }
+// a client often starts programs with another PATH than the shell in which this is typed. so a checkout names its Bun by a full path too: the way to it
+// through the PATH here, since the file behind a link moves with an update, or else the very file that runs this
+const bun = () => onPath('bun').find(p => same(p, process.execPath)) || process.execPath;
+if (odd) { const how = BUILT ? { command: HERE, args: ['mcp'] } : { command: bun(), args: [import.meta.path] }; console.log(`${MCP} [--allow-local] [--project NAME | --private]\n\nAn MCP server on stdio, the web reader for AI agents. An MCP client starts it. The entry for one that takes JSON:\n\n  ${JSON.stringify({ mcpServers: { peep: how } })}\n\nThis only prints it: no client is set up from here. The options go into args.${BUILT ? '' : '\nBoth paths are full on purpose. If Bun or this folder moves, print the entry again.\nMore is in MCP.md.'}\n\n--allow-local   also read addresses on this machine and its network\n--project NAME  keep what is read in that project on this machine, and offer recall, cite, changes and history of it\n--private       keep no copy of any page${odd === '--help' || odd === '-h' ? '' : '\n\nno such option'}`); process.exit(/^(?:--help|-h)$/.test(odd) ? 0 : 64); }
 // a client hears nothing on standard output but messages, so what is wrong with the place for copies goes to the other line
 settled({ to: 2 });
 const LOCAL = args.includes('--allow-local'), VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'], AT_ONCE = 4;

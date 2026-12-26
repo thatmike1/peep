@@ -59,7 +59,7 @@ peep URL --cards --as csv --out cards.csv
 
 These go by tags, not by meaning. Check the first rows against the page. An empty cell is `(empty)` and moves nothing. `--form` never prints what is typed in, hidden fields or where the form goes. Import CSV cells as text: the page wrote them, and one that begins with `=` would run as a formula.
 
-This is what the table in [examples/fees.html](../examples/fees.html) gives:
+This is what the table in [examples/fees.html](../examples/fees.html) gives. It is an excerpt, without the first lines, which name the page, the full path of the file and the time:
 
 ```
 $ peep --file examples/fees.html --records
@@ -70,7 +70,7 @@ $ peep --file examples/fees.html --records
 
 ## JSON
 
-An address, a file or standard input can hold JSON, or one JSON value a line. [examples/plans.json](../examples/plans.json) holds four plans:
+An address, a file or standard input can hold JSON, or one JSON value a line. [examples/plans.json](../examples/plans.json) holds four plans. This is an excerpt too, without the same first lines:
 
 ```
 $ peep --file examples/plans.json --field "plans[].price"
