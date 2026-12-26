@@ -27,7 +27,7 @@ Every page starts without cookies. What the site or its script sets while the pa
 
 **If you expect an answer and get "not found", try `--browser always` once.** A page with a little text of its own doesn't look empty, so peep may not have opened Chrome by itself. For a long list, try `--scroll 20`.
 
-**A page can't start your other programs.** An address that isn't of the web, such as `mailto:`, goes nowhere, whether a script, a frame or a redirect leads there. That was tested with Google Chrome 155 on Linux. On Linux, Chrome also gets no session bus and no working `xdg-open`. If the script that starts Chrome on your system changes that, peep doesn't use this Chrome and says "it could not be kept from opening other programs". `WEB_READER_CHROME` can name another one.
+**The step from a page to another program is blocked.** When a script, a frame or a redirect leads to an address that isn't of the web, such as `mailto:`, peep calls it off inside Chrome. On Linux, Chrome also gets no session bus and no working `xdg-open`. Both were in place in the tests, with Chrome 155 on Linux. macOS has only the first, untested. If the script that starts Chrome on your system undoes the second, peep doesn't use this Chrome and says "it could not be kept from opening other programs". `WEB_READER_CHROME` can name another one.
 
 What stays out, and is told:
 

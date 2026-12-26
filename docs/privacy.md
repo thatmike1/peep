@@ -47,7 +47,7 @@ Never kept: a read with `--login` or `--file`, an address with something like a 
 
 ### What Chrome hands on
 
-**No address from a page goes to your other programs**, such as a mail program for `mailto:`. That was tested on Linux with one Chrome. On macOS only the bar inside Chrome is there, and it wasn't tested.
+Chrome hands some addresses, such as `mailto:`, to other programs. peep blocks that step when a page leads there. On Linux it has two bars, one inside Chrome and one around it, and both were in place when this was tested with Chrome 155. macOS has only the one inside, and it wasn't tested. This is about that one way out of Chrome, and no promise about every page and program.
 
 ### What Chrome leaves
 
