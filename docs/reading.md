@@ -18,6 +18,8 @@ Leave out the question and choose one view. `peep` stands for the installed comm
 | `--source`, `--cleaned` | The markup as text. Nothing in it is run |
 | `--regions` | What was kept, cut or hidden, with word counts |
 
+**An option that peep doesn't know, alone after the address, is a question.** A page may well be about `--dry-run`, so peep looks for it there, and says so beside the reply: on standard error, or in `notes` with `--json`. If you mean the text, `peep URL -- --dry-run` asks without that note. A close misspelling of a real option is turned down with exit 64.
+
 Exit 0 means that the view is whole, not that you have seen the whole page. The last line of `--text` counts what was left out.
 
 `--limit N` stops after N characters with exit 3, and the last line gives the `--from` that goes on. Views stop by themselves at 6,000 characters (`--find`), 12,000 (lists and data) or 20,000 (markup).
