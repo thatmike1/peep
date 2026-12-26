@@ -43,7 +43,17 @@ In the [development examples](../benchmark/RESULTS.md), Peep printed all of the 
 
 The reader's source is the same as in revision `2133d74272dfe104730459ae372e1b4852116198` of this repository. The packed program was not asked the held-back questions.
 
+**What `builds` means in the replay data.** It has a short code for each local tool of the sessions, a fingerprint of how that tool was set up on our machine: its command, its environment settings and the files selected for it. For some installations only the names and sizes of the files went in, not what is in them. The codes are not commit IDs, and they don't prove which program ran. Jina and Exa have no code there, only the label `hosted`.
+
 **Not in it:** Parallel, because its free limit had been reached the day before, and the agent's built-in fetch, because it has another model read the page. Jina and Exa can't read saved copies, so they have no score on the held-back questions.
+
+### Credit for Crawl4AI
+
+**This credit belongs to the comparison. Crawl4AI is not a component of Peep**, which neither contains nor uses it. We compared Peep with it on the held-back questions, and agents could choose it in the [recorded sessions](replays.md). Its license asks for this sentence in publications, and it applies to this study and to those records:
+
+> This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
+
+[The license notes](../LICENSES.md#crawl4ai) say more.
 
 ## The seven targets
 
@@ -294,6 +304,7 @@ The first works without the private records. It does this:
 - **Compares the two replay files.** Every session in replays.md has to follow from replays.json, character by character, apart from two spaces at the end of one line. Both have to have the checksums in [counts.json](counts.json).
 - **Works out the arithmetic** of the 419 questions from counts.json: sums, shares, sign tests, and the exact and Wilson intervals.
 - **Goes through every number written in digits** in this text and at the beginning of replays.md. Each has to stand in a sentence that the check makes from the data, or in a short list of facts that the data doesn't have, such as versions and dates. It says how many of each there are in this text.
+- **Looks for the credit for Crawl4AI**: the exact sentence, in view under the table of versions and the same as in the license notes, and a link to it on the front page.
 
 **What it can't notice**, also when all checks pass:
 

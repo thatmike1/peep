@@ -2,6 +2,7 @@
 // checks study/README.md and the two replay files against study/counts.json, without a network or private data.
 // it recounts the sessions from replays.json, compares the two replay files, works out the arithmetic of counts.json,
 // and looks at every number written in digits in README.md and at the beginning of replays.md.
+// it also wants the credit for Crawl4AI, word for word and in view, and the front page's link to it.
 // it can't notice a false sentence without such a number, a wrong count that stands in counts.json and in the text alike,
 // a text changed in both replay files with new checksums, or a wrong grade
 import { createHash } from 'node:crypto';
@@ -194,6 +195,21 @@ const numbers = closeText();
 // links lead somewhere
 const slug = h => h.toLowerCase().replace(/[^\p{L}\d\s-]/gu, '').trim().replaceAll(' ', '-');
 for (const [, to] of text.matchAll(/\]\(([^)]+)\)/g)) { if (/^https:/.test(to)) continue; const [f, at] = to.split('#'), path = f ? join(import.meta.dir, f) : join(import.meta.dir, 'README.md'); ok(existsSync(path), `dead link: ${to}`); if (at && existsSync(path)) ok(bare(readFileSync(path, 'utf8')).split('\n').some(l => /^#/.test(l) && slug(l.replace(/^#+/, '')) === at), `no such heading: ${to}`); }
+
+// the credit that the license of Crawl4AI asks for stands in view beside the comparison, says whose it is, and the front page leads to it
+{ const CREDIT = 'This product includes software developed by UncleCode (https://x.com/unclecode) as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).', HEAD = 'Credit for Crawl4AI', HERE = `study/README.md#${slug(HEAD)}`;
+  const inView = s => bare(s.replace(/<!--[^]*?(?:-->|$)/g, '').replace(/<(details|template|script|style)\b[^]*?(?:<\/\1>|$)/gi, '')).split('\n'), top = f => { const p = join(import.meta.dir, '..', f); ok(existsSync(p), `not there: ${f}`); return existsSync(p) ? inView(readFileSync(p, 'utf8')) : []; };
+  const under = (lines, head) => { const i = lines.indexOf(head), level = /^#+/.exec(head)[0].length, n = i < 0 ? -1 : lines.slice(i + 1).findIndex(l => (/^#+(?= )/.exec(l)?.[0].length ?? 9) <= level); return i < 0 ? [] : lines.slice(i + 1, n < 0 ? undefined : i + 1 + n); };
+  const seen = inView(text), measured = under(seen, '## What was measured'), credit = under(measured, `### ${HEAD}`), said = credit.join('\n'), front = top('README.md'), beside = front.filter(l => l.includes('](study/README.md)') && l.includes('](study/replays.md)'));
+  same(seen.filter(l => l === `### ${HEAD}`).length, 1, 'headings of the credit'); ok(measured.indexOf(`### ${HEAD}`) > measured.findIndex(l => l.startsWith('| Crawl4AI |')) && measured.some(l => l.startsWith('| Crawl4AI |')), 'the credit does not stand below the table of versions');
+  same(credit.filter(l => l === `> ${CREDIT}`).length, 1, 'the credit for Crawl4AI, word for word on a line of its own'); same(seen.filter(l => l.includes('This product includes')).length, 1, 'sentences of credit'); ok(!/<\/?[a-z!]/i.test(said), 'HTML in the credit');
+  for (const s of ['**This credit belongs to the comparison. Crawl4AI is not a component of Peep**, which neither contains nor uses it.', '[recorded sessions](replays.md)', 'it applies to this study and to those records:', '](../LICENSES.md#crawl4ai)']) ok(said.includes(s), `the credit doesn't say: ${s}`);
+  same(under(top('LICENSES.md'), '## Crawl4AI').filter(l => l === CREDIT).length, 1, 'the same credit in LICENSES.md'); same(beside.length, 1, 'places on the front page that lead to the study and the records'); ok(beside[0]?.includes(`Crawl4AI, which is not a part of peep: [credit for Crawl4AI](${HERE})`), `the front page has no link to ${HERE} beside the one to the records`); }
+
+// what the codes in the replay data are, and which tools have one
+{ const codes = Object.entries(J.builds), label = codes.filter(([, v]) => v === 'hosted').map(([k]) => k).sort(), title = k => k[0].toUpperCase() + k.slice(1), about = lines.find(l => l.startsWith('**What `builds` means in the replay data.**')) ?? '';
+  ok(codes.every(([, v]) => v === 'hosted' || /^[\da-f]{12}$/.test(v)), 'a build that is neither a code nor hosted'); same(codes.map(([k]) => k).sort().join(), freely[0].offered.map(t => t.tool).sort().join(), 'tools with a build'); same(label.join(), 'exa,jina', 'hosted tools');
+  for (const s of ['a short code for each local tool of the sessions', 'a fingerprint of how that tool was set up on our machine: its command, its environment settings and the files selected for it.', 'For some installations only the names and sizes of the files went in, not what is in them.', "The codes are not commit IDs, and they don't prove which program ran.", `${label.reverse().map(title).join(' and ')} have no code there, only the label \`hosted\`.`]) ok(about.includes(s), `README.md doesn't say about builds: ${s}`); }
 
 for (const b of bad) console.error(b);
 console.log(bad.length ? `${bad.length} of ${checks} checks failed` : `${checks} checks passed. In README.md, ${numbers.data} numbers written in digits stand in sentences made from counts.json and the replays, and ${numbers.list} in a list of facts that they don't have. README.md says what no check here can notice.`);

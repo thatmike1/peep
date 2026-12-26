@@ -39,7 +39,7 @@ Not well enough to use it without a fallback. We asked peep 0.2.0 about saved pu
 
 **Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
 
-We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again.
+We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 
