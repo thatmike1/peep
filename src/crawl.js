@@ -4,7 +4,7 @@
 // its state stands in a private file on this machine. what was not read is counted by reason, and then nothing is said to be absent
 import { lstatSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
-import { plain, saved, resting, rests, until } from './get.js';
+import { plain, saved, resting, rests, until, asksLogin } from './get.js';
 import { clash } from './agree.js';
 import { read, addressOf, usage, noFile, doubtful, frank, brief, FORMAT } from './reader.js';
 import { rulesOf, allowed, fits, sitemapOf, pathOf } from './robots.js';
@@ -221,7 +221,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     if (ruled(q)) return true;
     if (doubled(q.url)) { if (q.first) finish(q, 'failed', 2, { note: UNSENT(q.url) }); else { drop(q); delete S.known[q.url]; S.skips[shown(q.url)] ||= (S.aside = (S.aside || 0) + 1, { why: 'slashes', from: q.from }); } return true; }
     // a copy of the last minutes does as well as a request, and a refusal among them ends the walk
-    let page = saved(q.url, ...room); if (page?.refused || page?.barred) { const why = page.refused || page.barred.why, told = frank(page).refused || why, status = page.barred?.status || page.status; if (denies({ status }, why)) { finish(q, 'refused', 2, { http: status, note: `${told}, a few minutes ago` }); refuse(q.url, `${told}, a few minutes ago`, 0); return false; } run.asked++; finish(q, /login/.test(why) ? 'login' : 'failed', 2, { http: status, note: told, copy: true }); return true; }
+    let page = saved(q.url, ...room); if (page?.refused || page?.barred) { const why = page.refused || page.barred.why, told = frank(page).refused || why, status = page.barred?.status || page.status; if (denies({ status }, why)) { finish(q, 'refused', 2, { http: status, note: `${told}, a few minutes ago` }); refuse(q.url, `${told}, a few minutes ago`, 0); return false; } run.asked++; finish(q, asksLogin(why) ? 'login' : 'failed', 2, { http: status, note: told, copy: true }); return true; }
     // where an older copy ended elsewhere, nobody knows by which way. the walk goes there itself, one step after the other
     if (doubtful(q.url, page)) page = null;
     if (page && page.url && page.url !== q.url && (new URL(page.url).origin !== S.origin || doubled(page.url) || !allowed(S.robots, page.url))) page = null;
@@ -238,7 +238,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     const sum = Bun.hash(page.body || '').toString(36), twin = S.sums[sum], mine = !S.include.length || S.include.some(p => fits(p, pathOf(q.url))), links = S.mode === 'map' || q.first && (!mine || S.exclude.some(p => fits(p, pathOf(q.url)))), priv = { page, all: true, cap: 2400 }, base = { url: q.url, ...(S.space ? { space: S.space } : {}) };
     const res = await read(!links && S.question ? { ...base, question: S.question, ...(S.max ? { max: S.max } : {}) } : !links && S.view ? { ...base, view: S.view, ...(S.find ? { find: S.find } : {}), limit: S.limit || 2000 } : { ...base, view: 'outline' }, priv), seen = priv.seen || { doc: null, no: res.data.error || 'could not be read', empty: 0 }, no = seen.no;
     if (denies(page, no || '')) { finish(q, 'refused', 2, { http: page.status, note: no }); refuse(q.url, no, page.status || 403, page.again); return false; }
-    if (no) { finish(q, /login/.test(no) ? 'login' : 'failed', 2, { http: page.status, note: no, bytes: (page.body || '').length }); return true; }
+    if (no) { finish(q, asksLogin(no) ? 'login' : 'failed', 2, { http: page.status, note: no, bytes: (page.body || '').length }); return true; }
     const quiet = [...(page.body || '').slice(0, 2e5).matchAll(/<meta\b[^>]*>/gi)].some(m => /\bname\s*=\s*["']?(?:robots|web-reader)["'\s>]/i.test(m[0]) && /\bcontent\s*=\s*["'][^"']*\b(?:nofollow|none)\b/i.test(m[0]));
     if (seen.doc) for (const l of linksOf(seen.doc, page.url || q.url)) if (l.kind === 'page' || l.kind === 'other_site') admit(l.address, { depth: q.depth + 1, from: q.url, label: l.label || '', beside: besides(seen.doc.page, l.at), shy: l.shy || quiet, hidden: l.hidden, secret: l.secret });
     const about_ = { http: page.status, bytes: (page.body || '').length, title: res.data.source?.title || '', ...(copy ? { copy: true } : {}) }; if (seen.empty === 2) about_.unrendered = true; else if (seen.empty === 1) about_.thin = true;

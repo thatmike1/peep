@@ -41,8 +41,10 @@ export const led = p => { if (!p?.url && !p?.place) return false; let u; try { u
 // stands beside it (own): in a refusal for that, and in one that is kept with a page for that one, since the page may be older or newer. every copy
 // comes by here, whoever asks for it and in whatever way
 export const LED = 'sends the reader on to ', UNSAID = `${LED}another address, and is not followed there. That address was noted earlier and may be shortened, so it is left out`;
-const WHY = '(asks for a login|shows a bot check)', ENDS = new RegExp(`, which ${WHY}(?: \\(\\d+\\))?(?: in the last 15 minutes, and that is not asked again)+$`), TOLD = new RegExp(`^${UNSAID}\\. It ${WHY}$`);
-export const unsaid = why => { const about = (ENDS.exec(why) || TOLD.exec(why))?.[1]; return about ? `${UNSAID}. It ${about}` : UNSAID; };
+const WHY = '(asks for a login|shows a bot check)', ENDS = new RegExp(`(?:, which|left out\\. It) ${WHY}(?: \\(\\d+\\)|\\. It gave no page)?(?: in the last 15 minutes, and that is not asked again)+$`), TOLD = new RegExp(`^${UNSAID}\\. It ${WHY}$`), reason = why => (ENDS.exec(why) || TOLD.exec(why))?.[1];
+export const unsaid = why => { const about = reason(why); return about ? `${UNSAID}. It ${about}` : UNSAID; };
+// a refusal that is about a login by what it says. an address with that word in it says nothing
+export const asksLogin = why => why.startsWith(LED) ? reason(why) === 'asks for a login' : /^(?:still )?asks for a login/.test(why);
 export const frank = c => { if (c?.refused?.startsWith(LED) && !c.own) c = { ...c, refused: unsaid(c.refused) }; return c?.barred?.why?.startsWith(LED) && !c.barred.own ? { ...c, barred: { ...c.barred, why: unsaid(c.barred.why) } } : c; };
 // where a site leads to an address that is not asked again. what that one said may be such a refusal itself, and then its own sentence ends before this one
 export const heldBack = (to, no) => `${LED}${whither(to).text}, which ${no.refused.startsWith(UNSAID) ? `sends the reader on to another address. That one was noted earlier and may be shortened, so it is left out${no.refused.slice(UNSAID.length)}. It gave no page` : no.refused} in the last 15 minutes, and that is not asked again`;
@@ -150,7 +152,7 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
   try {
     for (let hop = 0; ; hop++) {
       // an address that is only led to is looked up before it is asked. a login may open what asked for one, and nothing else
-      const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(heldBack(led, no), no.status), held: at };
+      const no = hop ? barred(at) : null; if (no && !(cookie && asksLogin(no.refused))) return { ...fail(heldBack(led, no), no.status), held: at };
       const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${whither(led).text}, which the login file does not cover`, r?.status || 0);
       const asks = cookie || step || anew ? {} : asksOf(kept, at, variant);
       r = await fetch(at, { headers: own ? { ...headers, cookie: own } : { ...headers, ...asks }, signal: till, redirect: 'manual', proxy: g.address });
