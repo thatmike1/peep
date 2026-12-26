@@ -26,6 +26,7 @@ The rules about addresses are in [safe.js](../src/safe.js).
 | A form that a script sends off | Never sent, GET included |
 | WebSocket, WebTransport, WebRTC | Never opened |
 | Service workers, shared workers, other windows, prefetch, prerender | Never loaded |
+| An address that isn't of the web, like `mailto:` | Never handed to another program |
 | A redirect, frame, script or data request whose address says it acts, like `/cart/add/3` | Not asked for |
 | A link in a crawl whose address or text says so, like "Place order" | Left out and counted |
 | An address the caller gives | Refused only when it names a deed **and** what it is done to: `/item/12/delete`, `/unsubscribe?u=1`. `/commands/reset` and `/account/delete` are read |
@@ -46,6 +47,15 @@ The second row is on purpose. Some pages load their text only for whoever has th
 **A login is only brought where one was asked for.** After a 401 or a login form a call with `--login` may ask that address again, with the caller's cookies. After 402, 403, 429, 451 or a bot check it may not, and neither may any other call after any of them.
 
 **Chrome's own folders lie beside its profile.** A profile of its own is not enough on Linux: Chrome keeps crash reports in the user's settings folder, the script that starts it makes a `mimeapps.list`, and on some systems that script reads switches from `chrome-flags.conf` there, which are meant for the user's own browser. So `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` point into `chrome/user` in the reader's home. Only the fonts are linked from the user's. Two limits: macOS has no such setting and wasn't checked, and a Chrome that can only be started through a version manager like mise may no longer be found, because that looks for its programs in the same folders. `WEB_READER_CHROME` can then name the program itself.
+
+**A page starts no other program.** Chrome hands an address that isn't of the web to a program of the system. For a mail address it does that without a question, once after each start of the browser. Until 26 December 2026 the reader didn't stop this. An earlier check missed it, because it happens only on the first such page after a start, and not if that page is closed quickly. Two bars hold now, and neither goes by the address or by what kind it is:
+
+* **Inside Chrome**, on every system. Every document gets Chrome's own `sandbox` rule in its header, with all permissions but those to open windows and to lead out. That binds the frames. The page itself isn't bound by it, so a listener in a separate world of scripts, which the page can't reach, calls off each step out of the web before it is taken. A redirect to such an address isn't passed on to Chrome.
+* **Around Chrome**, on Linux. Chrome finds these programs by name (`xdg-open`, `xdg-email`), so it gets stand-ins that only fail, before the system's own, and no session bus, which is the other way there. A script that starts Chrome could undo that. So the keeper looks at what the running browser was really given. Until that is right nobody gets to it, and one that has something else is ended and not used.
+
+What the rule costs: `window.open` gives a page nothing, a frame can't move the page around it, and a page gets no window group of its own (`cross-origin-opener-policy` is dropped). Setting `document.domain` is passed over, as in Chrome by default.
+
+Limits: it was tested with Google Chrome 155 on Linux. On macOS there is only the first bar, untested. The stand-ins cover the programs whose names are in that Chrome. On a system whose starter puts its own `xdg-open` first, as some do, peep doesn't use Chrome and says why.
 
 **The page is asked for once.** The browser goes on from the reply that the plain request got in the same read. That reply hangs on the page object of that read, so two reads of one address never share it, a stopped read leaves it to nobody, and one with a login never keeps it.
 

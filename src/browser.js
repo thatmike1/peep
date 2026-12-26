@@ -28,8 +28,8 @@ const tongues = l => l.split(',').map(x => x.split(';')[0].trim()).filter(Boolea
 const PLAIN = plainly(MOST.page);
 // what a browser was started with stands beside it. one that an older reader left running, with other switches or in the user's own folders, is
 // not used
-const KIND = HOME + '/chrome.kind', kind = () => Bun.hash([...SWITCHES, 'folders of its own'].join('\n')).toString(36), ours = () => { try { return readFileSync(KIND, 'utf8') === kind(); } catch { return false; } };
-const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used', PID = HOME + '/chrome.pid';
+const KIND = HOME + '/chrome.kind', kind = () => Bun.hash([...SWITCHES, 'folders of its own', 'no way to other programs'].join('\n')).toString(36), ours = () => { try { return readFileSync(KIND, 'utf8') === kind(); } catch { return false; } };
+const PORT = HOME + '/chrome/DevToolsActivePort', BEAT = HOME + '/chrome.used', PID = HOME + '/chrome.pid', SHUT = HOME + '/chrome.shut';
 // the process that owns the browser, when it is really ours: a number alone may belong to somebody else by now, also to the keeper of another
 // home. so it has to name this very profile. one that an older reader started names none
 const PROFILE = '--user-data-dir=' + HOME + '/chrome';
@@ -39,15 +39,17 @@ async function put_down(pid) { try { process.kill(pid, 'SIGTERM'); } catch { ret
 // where our browser listens. the note of one that ended without cleaning up may name a port that somebody else's program has by now, so what
 // answers there has to know the long name that stands in the note
 async function endpoint(most = 500) {
-  if (!ours()) return null;
+  // the keeper has looked whether this very browser is cut off from the programs of the system. until it says so, there is none for anybody
+  if (!ours() || !existsSync(SHUT)) return null;
   try { const [port, path] = readFileSync(PORT, 'utf8').split('\n'); const r = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(Math.max(1, most)) }); if (path && r.ok && (await r.json()).webSocketDebuggerUrl?.endsWith(path)) return `ws://127.0.0.1:${port}${path}`; } catch {}
   return null;
 }
 const CHROMES = [process.env.WEB_READER_CHROME, 'google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
 export const chrome = () => { for (const c of CHROMES) { const p = c && (c.includes('/') ? existsSync(c) && c : Bun.which(c)); if (p) return p; } return null; };
 // why it did not come up, as far as it said so itself
+const OPEN = 'it could not be kept from opening other programs';
 function because() {
-  let t = ''; try { t = readFileSync(HOME + '/chrome.why', 'utf8'); } catch {} if (!t) return '';
+  let t = ''; try { t = readFileSync(HOME + '/chrome.why', 'utf8'); } catch {} if (!t) return ''; if (t.startsWith(OPEN)) return `: ${OPEN}`;
   if (/running as root without/i.test(t)) return ': it does not run as root, and its sandbox stays on here. run the reader as an ordinary user'; if (/no usable sandbox|sandbox.{0,80}(?:not permitted|failed|denied)|clone\(\)|unprivileged user namespace/i.test(t)) return ': this system gives it no sandbox (user namespaces are off, in a container for example), and it is not run without one';
   if (/socket path too long|ProcessSingleton|profile appears to be in use/i.test(t)) return ': its profile folder is in use, or the path of the folder for temporary files is too long (TMPDIR)'; const lib = /error while loading shared libraries: ([^:\s]+)/i.exec(t)?.[1]; if (lib) return `: ${lib} is missing on this system`;
   const last = t.trim().split('\n').filter(l => /ERROR|FATAL|cannot|failed/i.test(l)).at(-1)?.replace(/^\[[^\]]*\]\s*/, '').replace(/\/[^\s:]+/g, '…').slice(0, 140); return last ? ': ' + last : '';
@@ -73,9 +75,19 @@ async function launch(most) {
   } finally { free(); }
 }
 // what a header of the reply would make the browser do on its own, and what no longer holds once the body is unpacked
-const STRIPPED = /^(?:content-encoding|content-length|transfer-encoding|connection|keep-alive|alt-svc|report-to|reporting-endpoints|nel|speculation-rules|attribution-reporting-.*|observe-browsing-topics|refresh-policy|clear-site-data)$/i;
+const STRIPPED = /^(?:content-encoding|content-length|transfer-encoding|connection|keep-alive|alt-svc|cross-origin-opener-policy|report-to|reporting-endpoints|nel|speculation-rules|attribution-reporting-.*|observe-browsing-topics|refresh-policy|clear-site-data)$/i;
+// a page may lead to an address that is none of the web, and Chrome hands that to a program of the system: the first one after its start without a
+// question. so every document comes with a rule of Chrome's own, which leaves it all it had but two things: it opens no other window, and nothing
+// in it leads out of the browser, whatever the address is. frames in it are bound by it too. with such a rule Chrome shows no page that asks for a
+// window group of its own (cross-origin-opener-policy, dropped above), and setting document.domain is an error, where it is passed over otherwise.
+// the page itself is not bound by it. there every step is announced before it is taken, and one that leads out of the web is called off, in a world
+// of scripts of its own that the page cannot get at
+const BOUND = { name: 'content-security-policy', value: 'sandbox ' + ['downloads', 'forms', 'modals', 'orientation-lock', 'pointer-lock', 'presentation', 'same-origin', 'scripts', 'storage-access-by-user-activation'].map(x => 'allow-' + x).join(' ') };
+const DOMAIN = "(()=>{const d=Object.getOwnPropertyDescriptor(Document.prototype,'domain');if(d)Object.defineProperty(Document.prototype,'domain',{...d,set(){}})})()";
+const STAYS = "navigation.addEventListener('navigate',e=>{let p='';try{p=new URL(e.destination.url).protocol}catch{}if(!/^(?:https?|about|blob|data):$/.test(p))e.preventDefault()},true)";
 // why a frame may go somewhere without anything being sent. a reason that is not among these is none
 const STEPS = new Set(['initialFrameNavigation', 'scriptInitiated', 'anchorClick', 'metaTagRefresh', 'httpHeaderRefresh', 'reload']);
+const web = (where, from) => { try { return /^https?:$/.test(new URL(where || '', from).protocol); } catch { return false; } };
 // so many requests for one visit, and for one address of it. a page that asks for the same thing over and over is not kept busy
 const ALL = 400, SAME = 12;
 // a page that names no character set is read as western european by the browser. where its bytes are proper utf-8, it is told so. one
@@ -137,7 +149,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // a frame in a process of its own is looked after like the page. a worker of the page may run, since what it asks for is paused with the page.
   // everything else that comes to life beside the page, like a worker that would outlive it, is never let go
   async function joined(p) { const { type, targetId, url: at } = p.targetInfo; kin.set(p.sessionId, { type, id: targetId }); if (type === 'iframe') return attend(p.sessionId, true); if (type === 'worker') return void (say('Network.enable', {}, p.sessionId), say('Runtime.runIfWaitingForDebugger', {}, p.sessionId)); if (type === 'service_worker') quietly.add(bare(at)); }
-  const attend = async (s, held) => { const pauses = say('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, s); await Promise.all([pauses, say('Page.enable', {}, s), say('DOM.enable', {}, s), say('Network.enable', {}, s), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }, s), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') }, s)] : []), say('Network.setBypassServiceWorker', { bypass: true }, s), say('Page.setPrerenderingAllowed', { isAllowed: false }, s), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS }, s), say('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s), ...(held ? [say('Runtime.runIfWaitingForDebugger', {}, s)] : [])]); return !(await pauses).errorText; };
+  const attend = async (s, held) => { const pauses = say('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, s); await Promise.all([pauses, say('Page.enable', {}, s), say('DOM.enable', {}, s), say('Network.enable', {}, s), say('Network.setUserAgentOverride', { userAgent: UA, acceptLanguage: tongues(lang || LANG) }, s), ...(lang ? [say('Emulation.setLocaleOverride', { locale: lang.split(/[,;]/)[0].trim().replace('-', '_') }, s)] : []), say('Network.setBypassServiceWorker', { bypass: true }, s), say('Page.setPrerenderingAllowed', { isAllowed: false }, s), say('Page.addScriptToEvaluateOnNewDocument', { source: TIMERS + '\n;' + DOMAIN }, s), say('Page.addScriptToEvaluateOnNewDocument', { source: STAYS, worldName: 'stays' }, s), say('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s), ...(held ? [say('Runtime.runIfWaitingForDebugger', {}, s)] : [])]); return !(await pauses).errorText; };
 
   // where a frame goes, and why: '' for a link, a script or the frame's own address, 'form' for a form that is sent off, 'other' when nobody says.
   // the reason comes on another line than the request and may come after it, so nothing is made of its absence. it takes a word that this frame
@@ -182,7 +194,9 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     try {
       const r = waits ? replay.shift() : await net.get(to.href, q.headers, { document: kind === 'Document' }); if (off || over) return await fail('Aborted');
       if (r.error) { lacked(kind, to.href, 0); if (main) trouble ||= r.error; return await fail(main ? 'Aborted' : /timed out/.test(r.error) ? 'TimedOut' : 'Failed'); }
-      let H = r.headers.filter(h => !STRIPPED.test(h.name)); const code = r.status, turned = code >= 300 && code < 400; refusedBy(to.href, code, r.headers); if (r.live) streams.add(to.href); if (kind === 'Document' && !turned) H = lettered(H, r.body);
+      let H = r.headers.filter(h => !STRIPPED.test(h.name)); const code = r.status, turned = code >= 300 && code < 400; refusedBy(to.href, code, r.headers); if (r.live) streams.add(to.href); if (kind === 'Document' && !turned) H = [...lettered(H, r.body), BOUND];
+      // a site may send the browser on to such an address as well, before there is any document
+      if (turned && !web(headOf(r.headers, 'location'), to)) { if (main) trouble ||= 'leads to another program and to no page'; return await fail(main ? 'Aborted' : 'Failed'); }
       if (main && !turned) { begun = true; status = code; partly = !!r.part; blockade = headOf(r.headers, 'cf-mitigated') === 'challenge'; } else if (kind === 'Document' && !turned) said.set(p.frameId, code);
       if (DENIED.has(code) && !main) no.set(to.href, code); if (code >= 400) lacked(kind, to.href, code); else missed.delete(bare(to.href));
       // a number or a header that Chrome does not take: the reply once more with what matters of it, or the request would hang

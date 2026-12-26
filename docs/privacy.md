@@ -45,6 +45,10 @@ Copies lie in `~/.cache/web-reader`, together with the profile of peep's own Chr
 
 Never kept: a read with `--login` or `--file`, an address with something like a key in it, and in a project also a page that the site marks with `no-store`.
 
+### What Chrome hands on
+
+**No address from a page goes to your other programs**, such as a mail program for `mailto:`. That was tested on Linux with one Chrome. On macOS only the bar inside Chrome is there, and it wasn't tested.
+
 ### What Chrome leaves
 
 peep never uses your own Chrome profile. Each page gets a fresh, separate session in peep's Chrome, which is thrown away when the page is closed.

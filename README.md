@@ -183,7 +183,7 @@ It is a small set by the makers of peep. It shows how the two differ, and says n
 
 ## What it won't do
 
-- **It only reads.** It asks with GET and sends no form, POST or socket, also when a page's script runs in Chrome. Cookies of yours go along only from a file you name with `--login`. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. The next read starts without them. A site can still act on a GET, so give it addresses that are meant for reading. [How that works](design-v2/safety.md).
+- **It only reads.** It asks with GET and sends no form, POST or socket, also when a page's script runs in Chrome. A page that leads to a mail address or the like starts no program of yours, which was checked on Linux only. Cookies of yours go along only from a file you name with `--login`. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. The next read starts without them. A site can still act on a GET, so give it addresses that are meant for reading. [How that works](design-v2/safety.md).
 - **It stops at a no.** A refusal, a login or a bot check ends the read. There is no second identity, no proxy and no CAPTCHA solving. The address isn't asked again for 15 minutes, and after a rate limit or a bot check the whole host is left alone. Only where a page wants a login can you ask once more, with `--login` and cookies of your own. [What that means for you](docs/web.md#when-a-site-says-no).
 - **It doesn't search by itself.** `peep search` is a command of its own and sends its words to DuckDuckGo. Reading never does.
 - **It has no hosted part.** When your machine can't reach a page, peep can't either.
