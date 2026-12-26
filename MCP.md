@@ -164,12 +164,13 @@ A call can end early in different ways, and only some of them stop the reading. 
 | --- | --- | --- |
 | The client sent `notifications/cancelled` | None | Not asked for |
 | The server process was ended | None | Not asked for |
+| The client itself was ended, also outright (`SIGKILL`) | Nobody is left to get one | Not asked for |
 | The client stopped waiting and sent nothing | Still sent | **Asked for** |
 | The client closed the server’s input | Still sent | **Asked for**, then the server ended |
 
-The page that was loading had already been asked for in all four. With addresses on several sites, up to four pages can be loading at once, one from each site. So no reply doesn’t mean that nothing was requested. After a cancel the server goes on with other calls.
+The page that was loading had already been asked for in all of them. With addresses on several sites, up to four pages can be loading at once, one from each site. So no reply doesn’t mean that nothing was requested. After a cancel the server goes on with other calls.
 
-These messages came from a test client. With MCP Inspector and MCPorter, `read_pages` was stopped from outside while the first of three pages was loading. Ctrl-C also ended the reader. **When only the client’s own process was ended, the reader went on and asked for all three**, and there was nobody left to get the result. A program that kills the client after a time limit can do that. On the reader’s own command line, Ctrl-C stops [a list of pages](docs/reading.md#compare-several-pages) and keeps what came.
+These messages came from a test client. With MCP Inspector and MCPorter, Ctrl-C while the first of three pages was loading also ended the reader. **When only the client’s own process is ended,** as by a program with a time limit, the reader sees within a 40th of a second that nobody can get its replies. It drops the open calls and ends. [What a command from npm does](design-v2/packaging.md#the-npm-package) when it is ended itself has two limits more. On the reader’s own command line, Ctrl-C stops [a list of pages](docs/reading.md#compare-several-pages) and keeps what came.
 
 ## Read one site
 

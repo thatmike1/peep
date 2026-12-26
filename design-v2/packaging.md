@@ -21,14 +21,16 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 - Earlier in the `PATH`, it stays the one you get as `peep`. This one then goes by `peep-reader`, and prints itself by that name.
 - **Don't put another program in the place of npm's own link.** `npm uninstall` takes away what stands under the names `peep` and `peep-reader` in its folder, whoever put it there. Uninstall first.
 
-**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. Called by `npx`, it's the same `npx` call, with the archive or the name that you gave it. In a project that it belongs to, it's `npx --no -- peep-reader`, which never fetches another one.
+**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. Called by `npx`, it's the same `npx` call, with the archive or the name that you gave it. In a project that it belongs to, it's `npx --no -- peep-reader`, which never installs another one: outside that project npm looks the name up in its registry and stops, and your address isn't sent.
 
 **How it works inside.** [The command](../npm/start.mjs) is a short Node program. It starts the Bun that npm put beside it, with the words as they were typed, and passes on signals and the exit code. It never takes a `bun` from the `PATH`. Bun reads `.env`, `bunfig.toml` and `tsconfig.json` of the folder it is called in, and the last two can put other code in the place of peep's. So it is started with those of the folder shut out. The reader itself is the source as it is here, not a build of it.
 
 **When its caller gives up,** it asks for nothing more. A timeout often ends a program outright (`SIGKILL`, as Python's `subprocess.run` does), and then the Node part can't pass anything on. So [the reader asks Linux](../npm/tied.mjs) to be stopped together with it. What that leaves open:
 
 - A request that is already on its way arrives.
-- `npx` is one more program in front. The command looks 40 times a second whether it's still there, so a page can still be asked for in that 40th of a second, and in the first moment, before the command has looked for the first time. Other programs that start packages, such as `pnpm dlx`, aren't looked after.
+- An ordinary stop signal, such as the `SIGTERM` of a supervisor, that reaches only the command and not the reader is passed on after 0.3 seconds. One more page can be asked for in that time. The wait is there because Ctrl-C reaches both, and a second signal would cost you the last lines.
+- `npx` is one more program in front. When it was ended outright before the command could look, the command sees that the program above it now isn't the one that started it. Then it says so, ends with exit 2 and starts nothing. After that it looks 40 times a second, so a page can still be asked for in that 40th of a second.
+- That is for `npx` and `npm exec`, with a shell between or without. A call that you send to the background yourself, with an `&` in the line that `npx` runs or with `setsid`, goes on without them, and so does one where `/proc` can't be read. `npm run`, `pnpm dlx` and other programs that start packages aren't looked after.
 - A client of the MCP server that is ended outright ends the calls it had open, within the same 40th of a second. A client that only closes the input still gets its answers.
 - The shared browser stays for the next call, as always. It closes itself after 10 idle minutes.
 
@@ -95,7 +97,7 @@ All of them take `--json`, and none asks the network for anything.
 
 Exit 3 keeps `install && peep URL ...` from starting somebody else's program with your address.
 
-The program prints the name it was started by. Under `peep-reader`, the help, the errors, the guide, the MCP entry and the line that goes on with a crawl all say `peep-reader`. An alias or a function of your shell can't be seen from inside. A `peep` that comes into the `PATH` later isn't noticed by itself, but `peep --check` and `--help` say so when the name leads elsewhere.
+The program prints the name it was started by. Under `peep-reader`, the help, the errors, the guide, the MCP entry and the line that goes on with a crawl all say `peep-reader`. An alias or a function of your shell can't be seen from inside. When somebody else's `peep` comes before it in the `PATH` later, it prints its whole path in the place of the name, and `--check` and `--help` say why.
 
 ## How to use it responsibly
 

@@ -41,7 +41,9 @@ export const FLAGS = PACKED ? process.execArgv.filter(a => /^--(?:no-env-file$|n
 export const NAME = BUILT ? [basename(TYPED), basename(process.execPath)].find(n => NAMED.test(n)) || 'peep' : PACKED ? [basename(TYPED), 'peep', 'peep-reader'].find(n => NAMED.test(n) && leads(n)) || '' : '';
 // the path to write into a setting: as it was called, because the program behind a link moves with every update
 export const HERE = PACKED ? TYPED.includes('/') && same(TYPED, START) ? lasting(resolve(TYPED)) : START : !BUILT ? '' : TYPED.includes('/') ? resolve(TYPED) : onPath(NAME).find(p => same(p, process.execPath)) || process.execPath;
-export const READ = BUILT ? NAME : PACKED ? NAME || (NPX ? ['npx', ...NPX].map(quoted).join(' ') : HERE === START || LOCAL.test(dirname(HERE)) ? 'npx --no -- peep-reader' : quoted(HERE)) : 'bun read.js', SEARCH = ONE ? `${READ} search` : 'bun search.js', MCP = ONE ? `${READ} mcp` : 'bun mcp.js';
+// somebody else's program under this name would get the address, so then it is the whole path
+const taken = () => { const first = onPath(NAME)[0]; return !!first && !same(first, process.execPath); };
+export const READ = BUILT ? taken() ? quoted(HERE) : NAME : PACKED ? NAME || (NPX ? ['npx', ...NPX].map(quoted).join(' ') : HERE === START || LOCAL.test(dirname(HERE)) ? 'npx --no -- peep-reader' : quoted(HERE)) : 'bun read.js', SEARCH = ONE ? `${READ} search` : 'bun search.js', MCP = ONE ? `${READ} mcp` : 'bun mcp.js';
 // '' when typing the name starts this very program. otherwise what to type, and whose name it is
 export function astray() {
   if (!BUILT) return ''; const first = onPath(NAME)[0]; if (first && same(first, process.execPath)) return '';
@@ -59,5 +61,6 @@ export function told(text, { short = false } = {}) {
       out += rest.slice(0, m.index) + word; rest = !gap || !more ? tail : tail.slice(0, gap.index) + ' '.repeat(Math.max(2, gap[0].length - more)) + tail.slice(gap.index + gap[0].length); }
     return out + rest; }).join('\n');
 }
-// the guide for agents writes peep where it means the command: at the start of a line of code, or of words set as code
-export const renamed = text => !ONE || READ === 'peep' ? text : text.replace(/(^|`|\| )peep(?= )/gm, (_, b) => b + READ);
+// the guide for agents writes peep where it means the command: at the start of a line of code, after its $, or of words set as code. in a checkout that is
+// bun peep.js, because read.js has not all of the words in it
+export const renamed = text => READ === 'peep' ? text : text.replace(/(^|`|\| |^\$ )peep(?= )/gm, (_, b) => b + (ONE ? READ : 'bun peep.js'));

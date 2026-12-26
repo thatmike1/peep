@@ -8,7 +8,7 @@ import { usage, fault, noFile, VIEWS, MOST } from './src/reader.js';
 import { read, readAll, clash, changes, secluded } from './src/history/reads.js';
 import { recall, cite, history } from './src/history/look.js';
 import { walkSite, CRAWL_VIEWS } from './src/walks.js';
-import { BUILT, HERE, MCP, NPX, PACKED, SPEC, VERSION, lasting, onPath, quoted, same } from './src/name.js';
+import { BUILT, HERE, MCP, NPX, PACKED, READ, SPEC, VERSION, lasting, onPath, quoted, same } from './src/name.js';
 import { readlinkSync } from 'fs';
 import { unshelled } from './src/safe.js';
 import { program } from './src/program.js';
@@ -23,7 +23,7 @@ const odd = rest_.find(a => !/^--(?:allow-local|private)$/.test(a));
 // and what npx fetched may be gone tomorrow, so there the entry is npx again
 const bun = () => onPath('bun').map(lasting).find(p => same(p, process.execPath)) || process.execPath, node = () => { try { return onPath('node').map(lasting)[0] || readlinkSync(`/proc/${process.ppid}/exe`); } catch { return 'node'; } };
 const entry = () => BUILT ? { command: HERE, args: ['mcp'] } : NPX ? { command: 'npx', args: [...NPX, 'mcp'] } : PACKED ? { command: node(), args: [HERE, 'mcp'] } : { command: bun(), args: [import.meta.path] };
-const moves = () => BUILT ? '' : NPX ? `\nThis one is only for a try. npx runs from a cache that npm may clear, looks for the package\nat every start, and the client has to find npx in its own PATH. For an entry that lasts:\n\n  npm install -g ${quoted(SPEC)}\n  peep mcp --help` : `\nBoth paths are full on purpose. If ${PACKED ? 'Node or the package' : 'Bun or this folder'} moves, print the entry again.\nMore is in MCP.md.`;
+const moves = () => BUILT ? '' : NPX ? `\nThis one is only for a try. npx runs from a cache that npm may clear, looks for the package\nat every start, and the client has to find npx in its own PATH. For an entry that lasts:\n\n  npm install -g ${quoted(SPEC)}\n  peep-reader mcp --help\n\nIf npm stops with EEXIST, another program has one of its two names there. Leave it alone,\nand read what to do then:  ${READ} help install` : `\nBoth paths are full on purpose. If ${PACKED ? 'Node or the package' : 'Bun or this folder'} moves, print the entry again.\nMore is in MCP.md.`;
 if (odd) { console.log(`${MCP} [--allow-local] [--project NAME | --private]\n\nAn MCP server on stdio, the web reader for AI agents. An MCP client starts it. The entry for one that takes JSON:\n\n  ${JSON.stringify({ mcpServers: { peep: entry() } })}\n\nThis only prints it: no client is set up from here. The options go into args.${moves()}\n\n--allow-local   also read addresses on this machine and its network\n--project NAME  keep what is read in that project on this machine, and offer recall, cite, changes and history of it\n--private       keep no copy of any page${odd === '--help' || odd === '-h' ? '' : '\n\nno such option'}`); process.exit(/^(?:--help|-h)$/.test(odd) ? 0 : 64); }
 // a client hears nothing on standard output but messages, so what is wrong with the place for copies goes to the other line
 settled({ to: 2 });
