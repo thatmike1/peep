@@ -18,16 +18,18 @@
   }
   const dress = box => { if (box.querySelector('.copy')) return box; box.append(el('button', { class: 'copy', type: 'button', onclick: () => copy(box.querySelector('pre')) }, 'Copy')); return box; };
   const code = text => dress(el('div', { class: 'code' }, el('pre', { tabindex: 0 }, el('code', {}, flags(text)))));
-  // a flag stays in one piece where a line wraps. the text stays the same, letter for letter
-  const flags = text => text.split(/(--[a-z-]+)/).map((t, i) => i % 2 ? el('span', { class: 'flag' }, t) : t);
+  // where a line wraps, a flag stays in one piece and an address breaks behind a slash. the text stays the same, letter for letter
+  const flags = text => text.split(/(--[a-z-]+)/).flatMap((t, i) => i % 2 ? el('span', { class: 'flag' }, t) : t.split(/(?<=[^/]\/)(?=[^/])/).flatMap((s, n) => n ? [el('wbr'), s] : s));
   document.querySelectorAll('.code').forEach(dress); for (const e of document.querySelectorAll('.code code, .out')) for (const t of [...e.childNodes]) if (t.nodeType === 3) t.replaceWith(...flags(t.data));
 
   // ---- the eyes: they look at what is being pointed at, and blink when something new lies under the cover
-  const mark = document.querySelector('.hero .mark'), pupils = mark.querySelector('.pupils');
-  const look = (x, y) => { const r = mark.getBoundingClientRect(), dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * .3), d = Math.hypot(dx, dy) || 1, near = Math.min(1, d / 260); pupils.style.transform = `translate(${(dx / d * 15 * near - 4).toFixed(1)}px, ${(dy / d * 13 * near + 4).toFixed(1)}px)`; };
+  // at rest they look up and to the right, as they were drawn. both move by the same amount, and never so far that a pupil leaves its eye
+  const mark = document.querySelector('.hero .mark'), pupils = $('pupils'); let tired;
+  const calm = () => { clearTimeout(tired); pupils.style.transform = ''; };
+  const look = (x, y) => { if (still.matches) return calm(); clearTimeout(tired); const r = mark.getBoundingClientRect(), dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height * .22), d = Math.hypot(dx, dy) || 1, near = Math.min(1, d / 260); pupils.style.transform = `translate(${(dx / d * 15 * near - 14.5).toFixed(1)}px, ${(dy / d * 9.5 * near + 8.5).toFixed(1)}px)`; };
   const blink = () => { mark.classList.remove('blink'); void mark.getBoundingClientRect(); mark.classList.add('blink'); };
-  const lookAt = e => { if (!e) return; const r = e.getBoundingClientRect(); look(r.left + r.width / 2, r.top + r.height / 2); };
-  if (matchMedia('(pointer: fine)').matches) { let due = 0; addEventListener('pointermove', e => { if (due || scrollY > innerHeight) return; due = requestAnimationFrame(() => { due = 0; look(e.clientX, e.clientY); }); }, { passive: true }); }
+  const lookAt = e => { if (!e) return; const r = e.getBoundingClientRect(); look(r.left + r.width / 2, r.top + r.height / 2); if (!follows) tired = setTimeout(calm, 2200); };
+  const follows = matchMedia('(pointer: fine)').matches; if (follows) { let due = 0; addEventListener('pointermove', e => { if (due || scrollY > innerHeight) return; due = requestAnimationFrame(() => { due = 0; look(e.clientX, e.clientY); }); }, { passive: true }); document.documentElement.addEventListener('pointerleave', calm); }
 
   // what a listener hears after something changed. one place, so that nothing is said twice
   const say = text => { $('say').textContent = ''; requestAnimationFrame(() => { $('say').textContent = text; }); };
@@ -89,11 +91,11 @@
   $('asks').append(...asks.map(a => a.b));
   function ask(id, first) {
     if (asked === id) return; asked = id; lift(false);
-    for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); }
-    const a = asks.find(a => a.c.id === id), c = a.c, lost = left_out(c), label = verdict(c, 'peep');
+    for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); a.s.classList.toggle('fresh', on && !first); }
+    const a = asks.find(a => a.c.id === id), c = a.c, asked_at = c.rerun.peep.indexOf('"'), lost = left_out(c), label = verdict(c, 'peep');
     $('verdict').replaceChildren(...label);
     $('told').replaceChildren(el('span', {}, lost ? [el('strong', {}, 'Left out: '), lost + '. ', el('a', { href: '#next' }, 'How to get the\u00a0rest'), '. '] : c.absent ? 'The page doesn’t say it, so there is nothing to find. ' : c.smaller ? `${num(c.peep.bytes)} bytes printed. The whole main text is ${num(c.defuddle.bytes)}. ` : '', el('a', { href: '#' + id }, 'See both\u00a0replies')));
-    $('hero-code').querySelector('code').replaceChildren(...flags([...B.readers.peep.install, c.rerun.peep].join('\n')));
+    $('hero-code').querySelector('code').replaceChildren(...flags(c.rerun.peep.slice(0, asked_at)), el('span', { class: 'asked' }, c.rerun.peep.slice(asked_at)));
     $('next').textContent = lost ? 'Get what it left out. This prints the whole main part:' : c.absent ? 'Look for yourself. This prints the whole main part:' : 'Before you rely on it, read around it. This prints the whole main part:';
     $('next-code').querySelector('code').replaceChildren(...flags(whole(c)));
     $('k-miss').classList.toggle('off', !lost);
@@ -106,7 +108,8 @@
   function lift(up) { $('lift').setAttribute('aria-pressed', up); $('lift').textContent = up ? 'Put the cover back' : 'Lift the cover'; sheets.classList.toggle('up', up); }
   $('lift').addEventListener('click', () => lift(!sheets.classList.contains('up')));
   // a page that is longer than its place scrolls, and then the keyboard has to get to it
-  function reach() { for (const a of asks) if (a.s.scrollHeight > a.s.clientHeight + 4) a.s.tabIndex = 0; else a.s.removeAttribute('tabindex'); }
+  // and the place is as high as the page that lies in it
+  function reach() { sheets.style.height = (asks.find(a => a.c.id === asked)?.s.offsetHeight ?? 0) + 'px'; for (const a of asks) if (a.s.scrollHeight > a.s.clientHeight + 4) a.s.tabIndex = 0; else a.s.removeAttribute('tabindex'); }
   addEventListener('resize', reach);
   arrows($('asks'), () => asks.map(a => a.b), b => b.click());
 
@@ -145,7 +148,7 @@
   const full = (c, k) => c[k].evidence.status === 'full', groups = [['Both replies are complete', c => full(c, 'peep') && full(c, 'defuddle')], ['One reply is incomplete', c => full(c, 'peep') !== full(c, 'defuddle')], ['Both replies are incomplete', c => !c.absent && !full(c, 'peep') && !full(c, 'defuddle')], ['The page doesn’t say it', c => c.absent]].map(([name, fits]) => [name, B.cases.filter(c => !c.invalid && fits(c))]);
   groups.push(['Faulty question, counted for neither', B.cases.filter(c => c.invalid)]);
   const order = groups.flatMap(g => g[1]), tiles = new Map(order.map(c => [c.id, el('button', { type: 'button', class: 'tile', tabindex: -1, 'aria-label': c.label, onclick: () => choose(c.id) }, small(c), el('span', {}, c.label))]));
-  $('index').append(...groups.filter(g => g[1].length).map(([name, list]) => el('div', { class: 'set' }, el('h3', {}, name, ' ', el('b', {}, num(list.length))), el('div', { class: 'tiles' }, list.map(c => tiles.get(c.id))))), el('p', { class: 'fine' }, 'A card opens when you know which reply is peep’s. White is what it printed, blue is what it left out.'));
+  $('index').append(...groups.filter(g => g[1].length).map(([name, list]) => el('div', { class: 'set' }, el('h3', {}, name, ' ', el('b', {}, num(list.length))), el('div', { class: 'tiles' }, list.map(c => tiles.get(c.id))))), el('p', { class: 'fine' }, 'A card opens when you know which reply is peep’s. The openings are what it printed, blue is what it left out.'));
   arrows($('index'), () => [...tiles.values()], b => b.click());
 
   // ---- one case. the names of the two readers stay hidden until somebody guesses or asks for them
