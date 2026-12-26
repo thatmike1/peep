@@ -96,13 +96,12 @@ For one page without a project, `peep URL --changes` keeps two dated snapshots a
 
 **Restart a running MCP server first.** Until then it uses the old code. A restart removes no copies.
 
-Now a read refuses such an address and gives no old copy of it, not with `--cache only` or an ID either. The site isn't asked, and nothing is deleted. The same goes for an old copy of a page that redirected to such an address.
+**`peep --clear` then removes all old copies at once**, with unfinished crawls and the snapshots of `--changes`. It leaves projects, spaces and checkpoint files. If you don't run it, this happens to what is there:
 
-An old copy that Chrome made shows such an address only as the last one in its address bar, and a script may have written that. So an ordinary read asks the site again instead. `--cache only`, an ID and an old `--checkpoint` ask nobody, so they give no answer from it.
-
-**One kind of old copy can't be told from a good one:** a page in Chrome that loaded its data from such an address. If you read a page like that:
-
-- **Read the page again with `--fresh`**, or `fresh` in MCP. Its old copy is reused for 15 minutes, and with `--cache only` or an ID for as long as it is there. `peep --clear URL` removes it, but not a project's copy.
-- **A project keeps the old text** as an earlier version, also after `--fresh`, and `recall` can find it. That goes for the refused addresses too. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
+- **An address that begins with `//`** is refused, and no old copy of it is given. The site isn't asked, and nothing is deleted.
+- **A page that ended at another address than the one you gave**, by a redirect or in Chrome: the old copy names only the last address, so peep can't tell whether a `//` address was on the way. That goes for every old redirect, also from `http` to `https`. An ordinary read or search asks the site again, once. `--cache only`, an ID and an old `--checkpoint` ask nobody, so they give no answer from it.
+- **A page in Chrome that loaded its data from such an address** can't be told from a good one. Its old copy is used for 15 minutes, and with `--cache only` or an ID for as long as it is there. `--fresh`, or `fresh` in MCP, reads the page again. An old `--checkpoint` repeats the answer even after that, so name a new file.
+- **A project** keeps the old text as an earlier version, also after `--fresh`, and `recall` can find it. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
+- **The first `--changes`** may list lines of the wrong page as gone.
 
 An answer that you or an agent already took from an old session isn't corrected by any of this. Ask again if it matters.
