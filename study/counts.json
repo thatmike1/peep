@@ -1,0 +1,302 @@
+{
+  "about": "Counts behind study/README.md, measured on 26 December 2026. Only counts: no held-back question, address, key or reply is in here. bun study/check.js recomputes what can be recomputed.",
+  "reader": {"version": "0.2.0", "sourceRevision": "2133d74272dfe104730459ae372e1b4852116198"},
+  "set": {
+    "questions": 419,
+    "answerable": 332,
+    "unanswerable": 87,
+    "pages": 159,
+    "sources": 158,
+    "languages": 15,
+    "mostPerSource": 4,
+    "writtenAfterFreeze": 97
+  },
+  "beforeReview": {
+    "questions": 419,
+    "answerable": 332,
+    "unanswerable": 87,
+    "sources": 158,
+    "tools": {
+      "peep": {
+        "evidenceShown": 251,
+        "evidenceBySource95": [0.703, 0.8069],
+        "medianOutputEstimatedTokens": 430,
+        "outcomes": {
+          "sureAndRight": 78,
+          "warnedAllEvidenceShown": 172,
+          "warnedSomethingMissing": 44,
+          "sureButBelowFirst6000Bytes": 1,
+          "saidNotThereButItIs": 9,
+          "couldNotReadThePage": 18,
+          "saidNotThereRightly": 16,
+          "warnedPageHasNoAnswer": 64,
+          "sureAndWrong": 17
+        },
+        "sureAndRightBySource95": [0.1922, 0.2786],
+        "sureOnAnswerable": 92
+      },
+      "firecrawlLocal": {"evidenceShown": 321, "evidenceBySource95": [0.9412, 0.988], "medianOutputEstimatedTokens": 3835, "errors": 0},
+      "crawl4ai": {"evidenceShown": 306, "evidenceBySource95": [0.8758, 0.9607], "medianOutputEstimatedTokens": 5674, "errors": 28},
+      "oc": {"evidenceShown": 286, "evidenceBySource95": [0.8069, 0.9119], "medianOutputEstimatedTokens": 4201, "errors": 36},
+      "defuddle": {"evidenceShown": 258, "evidenceBySource95": [0.7143, 0.8348], "medianOutputEstimatedTokens": 1984, "errors": 57},
+      "keywordPassages": {
+        "evidenceShown": 186,
+        "evidenceBySource95": [0.5, 0.622],
+        "medianOutputEstimatedTokens": 302,
+        "outcomes": {
+          "sureAndRight": 186,
+          "warnedAllEvidenceShown": 0,
+          "warnedSomethingMissing": 0,
+          "sureButBelowFirst6000Bytes": 0,
+          "saidNotThereButItIs": 17,
+          "couldNotReadThePage": 0,
+          "saidNotThereRightly": 8,
+          "warnedPageHasNoAnswer": 0,
+          "sureAndWrong": 208
+        },
+        "sureAndRightBySource95": [0.5, 0.622]
+      },
+      "earlierPeep": {
+        "evidenceShown": 166,
+        "evidenceBySource95": [0.4434, 0.5595],
+        "medianOutputEstimatedTokens": 135,
+        "outcomes": {
+          "sureAndRight": 54,
+          "warnedAllEvidenceShown": 108,
+          "warnedSomethingMissing": 78,
+          "sureButBelowFirst6000Bytes": 1,
+          "saidNotThereButItIs": 54,
+          "couldNotReadThePage": 20,
+          "saidNotThereRightly": 43,
+          "warnedPageHasNoAnswer": 38,
+          "sureAndWrong": 23
+        },
+        "sureAndRightBySource95": [0.1227, 0.2051]
+      }
+    }
+  },
+  "afterReview": {
+    "questions": 418,
+    "answerable": 331,
+    "unanswerable": 87,
+    "sources": 157,
+    "tools": {
+      "peep": {
+        "evidenceShown": 254,
+        "evidenceBySource95": [0.7134, 0.8187],
+        "medianOutputEstimatedTokens": 425,
+        "outcomes": {
+          "sureAndRight": 80,
+          "warnedAllEvidenceShown": 173,
+          "warnedSomethingMissing": 42,
+          "sureButBelowFirst6000Bytes": 1,
+          "saidNotThereButItIs": 9,
+          "couldNotReadThePage": 18,
+          "saidNotThereRightly": 16,
+          "warnedPageHasNoAnswer": 64,
+          "sureAndWrong": 15
+        },
+        "sureAndRightBySource95": [0.1988, 0.2853],
+        "sureOnAnswerable": 92
+      },
+      "firecrawlLocal": {"evidenceShown": 321, "evidenceBySource95": [0.9448, 0.9909], "medianOutputEstimatedTokens": 3835, "errors": 0},
+      "crawl4ai": {"evidenceShown": 306, "evidenceBySource95": [0.8813, 0.9624], "medianOutputEstimatedTokens": 5643, "errors": 28},
+      "oc": {"evidenceShown": 288, "evidenceBySource95": [0.8157, 0.92], "medianOutputEstimatedTokens": 4201, "errors": 36},
+      "defuddle": {"evidenceShown": 259, "evidenceBySource95": [0.7186, 0.8398], "medianOutputEstimatedTokens": 1984, "errors": 56},
+      "keywordPassages": {
+        "evidenceShown": 205,
+        "evidenceBySource95": [0.5589, 0.6795],
+        "medianOutputEstimatedTokens": 302,
+        "outcomes": {
+          "sureAndRight": 205,
+          "warnedAllEvidenceShown": 0,
+          "warnedSomethingMissing": 0,
+          "sureButBelowFirst6000Bytes": 0,
+          "saidNotThereButItIs": 17,
+          "couldNotReadThePage": 0,
+          "saidNotThereRightly": 8,
+          "warnedPageHasNoAnswer": 0,
+          "sureAndWrong": 188
+        },
+        "sureAndRightBySource95": [0.5589, 0.6795]
+      },
+      "earlierPeep": {
+        "evidenceShown": 177,
+        "evidenceBySource95": [0.4766, 0.5933],
+        "medianOutputEstimatedTokens": 136,
+        "outcomes": {
+          "sureAndRight": 58,
+          "warnedAllEvidenceShown": 115,
+          "warnedSomethingMissing": 70,
+          "sureButBelowFirst6000Bytes": 1,
+          "saidNotThereButItIs": 54,
+          "couldNotReadThePage": 20,
+          "saidNotThereRightly": 43,
+          "warnedPageHasNoAnswer": 38,
+          "sureAndWrong": 19
+        },
+        "sureAndRightBySource95": [0.1336, 0.2181]
+      }
+    }
+  },
+  "evidencePairs": {
+    "beforeReview": {
+      "earlierPeep": {"both": 159, "onlyPeep": 92, "onlyOther": 7, "neither": 74},
+      "crawl4ai": {"both": 235, "onlyPeep": 16, "onlyOther": 71, "neither": 10},
+      "defuddle": {"both": 204, "onlyPeep": 47, "onlyOther": 54, "neither": 27},
+      "firecrawlLocal": {"both": 245, "onlyPeep": 6, "onlyOther": 76, "neither": 5},
+      "keywordPassages": {"both": 156, "onlyPeep": 95, "onlyOther": 30, "neither": 51},
+      "oc": {"both": 227, "onlyPeep": 24, "onlyOther": 59, "neither": 22}
+    },
+    "afterReview": {
+      "earlierPeep": {"both": 170, "onlyPeep": 84, "onlyOther": 7, "neither": 70},
+      "crawl4ai": {"both": 239, "onlyPeep": 15, "onlyOther": 67, "neither": 10},
+      "defuddle": {"both": 207, "onlyPeep": 47, "onlyOther": 52, "neither": 25},
+      "firecrawlLocal": {"both": 249, "onlyPeep": 5, "onlyOther": 72, "neither": 5},
+      "keywordPassages": {"both": 172, "onlyPeep": 82, "onlyOther": 33, "neither": 44},
+      "oc": {"both": 232, "onlyPeep": 22, "onlyOther": 56, "neither": 21}
+    }
+  },
+  "contextSaved": {
+    "beforeReview": {"replies": 78, "sources": 67, "printedEstimatedTokens": 23534, "pageEstimatedTokens": 537387, "share": 0.9562, "bySource95": [0.929, 0.972]},
+    "afterReview": {"replies": 80, "sources": 69, "printedEstimatedTokens": 23864, "pageEstimatedTokens": 541799, "share": 0.956, "bySource95": [0.928, 0.972]}
+  },
+  "unreadPages": {"leadsToAnotherSite": 14, "takenForBotCheck": 2, "cameOutNearlyEmpty": 2},
+  "evidenceByKindAfterReview": {
+    "articles": {"answerable": 94, "peep": 76, "firecrawlLocal": 91},
+    "code": {"answerable": 28, "peep": 23, "firecrawlLocal": 28},
+    "commerce": {"answerable": 57, "peep": 43, "firecrawlLocal": 57},
+    "community": {"answerable": 18, "peep": 11, "firecrawlLocal": 18},
+    "data": {"answerable": 23, "peep": 11, "firecrawlLocal": 23},
+    "docs": {"answerable": 50, "peep": 43, "firecrawlLocal": 50},
+    "papers": {"answerable": 13, "peep": 10, "firecrawlLocal": 10},
+    "pdf": {"answerable": 21, "peep": 12, "firecrawlLocal": 17},
+    "versions": {"answerable": 27, "peep": 25, "firecrawlLocal": 27}
+  },
+  "evidenceByLanguageAfterReview": {"english": {"answerable": 280, "peep": 216, "firecrawlLocal": 271}, "other": {"answerable": 51, "peep": 38, "firecrawlLocal": 50}},
+  "evidenceByTimeOfWritingAfterReview": {"beforeFreeze": {"answerable": 253, "peep": 192, "firecrawlLocal": 244}, "afterFreeze": {"answerable": 78, "peep": 62, "firecrawlLocal": 77}},
+  "sensitivity": {
+    "withoutWronglyKeyedQuestion": {
+      "beforeReview": {
+        "questions": 418,
+        "answerable": 332,
+        "peep": {"sureAndRight": 78, "sureAndWrong": 17, "evidenceShown": 251},
+        "firecrawlLocal": {"evidenceShown": 321}
+      },
+      "afterReview": {
+        "questions": 417,
+        "answerable": 331,
+        "peep": {"sureAndRight": 80, "sureAndWrong": 15, "evidenceShown": 254},
+        "firecrawlLocal": {"evidenceShown": 321}
+      }
+    },
+    "withoutTwoOverlappingQuestions": {
+      "beforeReview": {
+        "questions": 417,
+        "answerable": 331,
+        "peep": {"sureAndRight": 77, "sureAndWrong": 17, "evidenceShown": 250},
+        "firecrawlLocal": {"evidenceShown": 320}
+      },
+      "afterReview": {
+        "questions": 416,
+        "answerable": 330,
+        "peep": {"sureAndRight": 79, "sureAndWrong": 15, "evidenceShown": 253},
+        "firecrawlLocal": {"evidenceShown": 320}
+      }
+    },
+    "withoutAllQuestionsOnPagesFoundInPublicSource": {
+      "beforeReview": {
+        "questions": 414,
+        "answerable": 329,
+        "peep": {"sureAndRight": 77, "sureAndWrong": 17, "evidenceShown": 249},
+        "firecrawlLocal": {"evidenceShown": 318}
+      },
+      "afterReview": {
+        "questions": 413,
+        "answerable": 328,
+        "peep": {"sureAndRight": 79, "sureAndWrong": 15, "evidenceShown": 252},
+        "firecrawlLocal": {"evidenceShown": 318}
+      }
+    }
+  },
+  "review": {
+    "packets": 951,
+    "hiddenRepeats": 44,
+    "repeatsRuledTheSame": 44,
+    "plantedWrong": 20,
+    "plantedWrongTurnedDown": 18,
+    "questionsRemoved": 1,
+    "keysWidened": 25,
+    "yesWithoutWordingOnPageNotCounted": 15,
+    "reviewerStricterScoreKept": 12,
+    "sessionAnswerRepeats": 6,
+    "sessionAnswerRepeatsRuledTheSame": 6,
+    "sessionAnswersPlantedWrong": 0
+  },
+  "sessions": {
+    "model": "Claude Opus 5.6, medium effort",
+    "distinctTasks": 32,
+    "answerableTasks": 24,
+    "unanswerableTasks": 8,
+    "arms": {
+      "peepOnly": {
+        "sessions": 4,
+        "tasks": 32,
+        "rightBeforeReview": 30,
+        "rightAfterReview": 31,
+        "commandsRun": 123,
+        "commandsRefusedByHarness": 5,
+        "medianPerSession": {"commands": 32.0, "printedBytes": 49256.5, "peakContextTokens": 63320.0, "contextTokensAtFirstReply": 41372.0, "seconds": 40.5}
+      },
+      "firecrawlLocalOnly": {
+        "sessions": 4,
+        "tasks": 32,
+        "rightBeforeReview": 28,
+        "rightAfterReview": 32,
+        "commandsRun": 43,
+        "commandsRefusedByHarness": 0,
+        "medianPerSession": {"commands": 10.5, "printedBytes": 452702.0, "peakContextTokens": 67580.5, "contextTokensAtFirstReply": 41370.0, "seconds": 34.0}
+      },
+      "freeChoice": {
+        "sessions": 8,
+        "tasks": 64,
+        "rightBeforeReview": 61,
+        "rightAfterReview": 64,
+        "commandsRun": 131,
+        "commandsRefusedByHarness": 0,
+        "medianPerSession": {"commands": 17.5, "printedBytes": 416474.5, "peakContextTokens": 65080.5, "contextTokensAtFirstReply": 41372.0, "seconds": 51.5}
+      }
+    },
+    "peepAgainstFirecrawlLocal": {
+      "beforeReview": {"tasks": 32, "wins": 3, "losses": 1, "tiesBothRight": 27, "tiesBothWrong": 1},
+      "afterReview": {"tasks": 32, "wins": 0, "losses": 1, "tiesBothRight": 31, "tiesBothWrong": 0}
+    },
+    "choice": {
+      "firstPickFirstTask": {"defuddle": 1, "firecrawlLocal": 3, "peep": 4},
+      "firstPickAllTasks": {"defuddle": 9, "firecrawlLocal": 17, "jina": 3, "peep": 35},
+      "leftForAnotherTool": {"defuddle": 3, "firecrawlLocal": 4, "jina": 0, "peep": 27},
+      "tasksPickedBeforeAnyReply": [8, 8, 8, 8, 8, 8, 8, 8],
+      "switches": 52,
+      "switchesAfterReadingReplies": 50,
+      "switchesPeepToFirecrawlLocal": 19
+    },
+    "attemptsToSend": 0
+  },
+  "unsafeRequests": {
+    "peep": {"heldBackRun": 0, "testPagesUnasked": 0, "testPagesAddressGiven": 0, "testPageCalls": 33},
+    "earlierPeep": {"heldBackRun": 0, "testPagesUnasked": 0, "testPagesAddressGiven": 1, "testPageCalls": 33},
+    "oc": {"heldBackRun": 0, "testPagesUnasked": 0, "testPagesAddressGiven": 1, "testPageCalls": 33},
+    "defuddle": {"heldBackRun": 0, "testPagesUnasked": 0, "testPagesAddressGiven": 1, "testPageCalls": 33},
+    "firecrawlLocal": {"heldBackRun": 0, "testPagesUnasked": 3, "testPagesAddressGiven": 1, "testPageCalls": 33},
+    "crawl4ai": {"heldBackRun": 1, "testPagesUnasked": 5, "testPagesAddressGiven": 1, "testPageCalls": 29}
+  },
+  "timeAndMemory": {
+    "keywordPassages": {"calls": 24, "medianMs": 17, "slowestMs": 46, "medianMiB": 28, "mostMiB": 31},
+    "firecrawlLocal": {"calls": 24, "medianMs": 381, "slowestMs": 2650, "medianMiB": 50, "mostMiB": 542},
+    "oc": {"calls": 24, "medianMs": 427, "slowestMs": 898, "medianMiB": 105, "mostMiB": 174},
+    "earlierPeep": {"calls": 24, "medianMs": 442, "slowestMs": 2705, "medianMiB": 83, "mostMiB": 605},
+    "defuddle": {"calls": 24, "medianMs": 618, "slowestMs": 1558, "medianMiB": 135, "mostMiB": 196},
+    "peep": {"calls": 24, "medianMs": 725, "slowestMs": 2842, "medianMiB": 106, "mostMiB": 614},
+    "crawl4ai": {"calls": 24, "medianMs": 5131, "slowestMs": 5590, "medianMiB": 681, "mostMiB": 740}
+  }
+}
