@@ -5,6 +5,7 @@ import { answer } from '../src/reply.js';
 
 const page = (title, body, lang = 'en') => { const d = fromHtml(`<!doctype html><html lang="${lang}"><head><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return d; };
 const p = (...t) => t.map(x => `<p>${x}</p>`).join(''), h = (t, n = 2) => `<h${n}>${t}</h${n}>`;
+const table = (head, ...rows) => `<table><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</table>`;
 const roles = (r, role) => (r.units || []).flatMap(u => u.passages.flatMap(g => g.lines)).filter(l => l.role === role).map(l => l.text);
 const walk = n => Array.from({ length: n }, (_, i) => `Path ${i + 1} runs past the boat house and along the pond to the old oak.`).join(' ');
 
@@ -20,5 +21,11 @@ describe('what everybody has to pay on top, at the end of a long paragraph', () 
   test('and not what others pay, what is handed back, what nobody has to take, or a fine', () => {
     for (const [line, q] of [['A compulsory cleaning fee of 35 euros is added for each cabin.', TENT], ['Each cabin also pays a compulsory cleaning fee of 35 euros.', TENT], ['Boat drivers pay a compulsory 12 euro licence fee.', CABIN], ['The compulsory deposit of 50 euros is given back.', CABIN], ['A mandatory fine of 50 euros is charged for smoking.', CABIN], ['Insurance is not compulsory and costs 5 euros.', CABIN]]) { const r = ask(PRICES + p(`${walk(40)} ${line}`), q); expect([r.exit, r.text.includes(line)], line).toEqual([0, false]); }
     expect(ask(PRICES + p(`${walk(40)} Each cabin also pays a compulsory cleaning fee of 35 euros.`), CABIN).text).toContain('cleaning fee of 35 euros');
+  });
+});
+describe('what stands under a heading of its own', () => {
+  test('is not put in doubt where the line says whose it is', () => {
+    const r = answer(page('Name prices', h('Prices') + table(['Ending', 'First year'], ['.reed', '11 euros'], ['.moss', '78 euros']) + h('Renewals') + p('A .moss name renews at 95 euros a year.')), 'How much is a .moss name?'); expect(r.exit).toBe(0); for (const x of ['78 euros', '95 euros']) expect(r.text).toContain(x); expect(r.text).not.toContain('may be said of that alone');
+    const s = answer(page('Plans', h('Harbour') + p('Harbour costs 29 euros a month.') + h('Small print') + p('All plans: the price is 5 euros higher in the first month.')), 'How much does Harbour cost?'); expect(s.exit).toBe(0); for (const x of ['29 euros', '5 euros higher']) expect(s.text).toContain(x); expect(s.text).not.toContain('may be said of that alone');
   });
 });

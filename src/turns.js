@@ -7,7 +7,7 @@
 // what a line does to a value (`how`): it is so much more or less (by), it is another one at a time of its own (instead), it comes on top for everybody
 // (due), something is not in it (without), it is shut for a while (shut), it is told by the clock of one place (clock). whom it covers (`reach`): the same
 // thing, all of the page, every one of a sort that is named here or in the head of the table (here, kind), the very thing it is added to (added)
-import { sentences, stem, WORD, NEG } from './lex.js';
+import { sentences, stem, sameFamily, WORD, NEG } from './lex.js';
 import { kindOf, gives, termsOf, wordsOf, degree } from './seek.js';
 import { days, months } from './agree.js';
 import { subjectOf, isBound, isGeneral, strangers, VERB } from './holds.js';
@@ -32,7 +32,7 @@ const WHOEVER = /^\W*(?:anything|anyone|anybody|everything|everyone|everybody|wh
 // "breakfast is not included" names what is left out, and not what it is left out of: that is the price beside it
 const LEFT = /(?<!\p{L})(?:(?:is|are|isn['’]t|aren['’]t)(?: not)? (?:included|extra)|nicht (?:enthalten|inbegriffen|inklusive)|n['’]est pas compris\p{L}*|no (?:está|están) incluid\p{L}*|není v ceně|nejsou v ceně)(?!\p{L})/iu;
 // a part of the page for whatever holds for all of it
-const LOOSE = /^\W*(?:(?:good|nice|worth) to know|(?:please )?note[sd]?|(?:house |general |our )*(?:rules|terms|conditions|information|info|notes)(?: (?:and|&) \p{L}+)?|important(?: \p{L}+)?|general|details|remarks?|extras?|surcharges?|supplements?|discounts?|exceptions?|news|notices?|before you (?:go|come|book|start)|more|other|faq|questions|dobré vědět|pravidla|poznámk\p{L}*|důležité|podmínky|aktuality|příplatky|slevy|hinweise?|wichtig|gut zu wissen|regeln|aktuelles|zuschläge|à savoir|remarques?|conditions|bon à savoir|suppléments?|notas?|condiciones|información|importante|suplementos)\W*$/iu;
+const LOOSE = /^\W*(?:(?:good|nice|worth) to know|(?:please )?note[sd]?|(?:house |general |our )*(?:rules|terms|conditions|information|info|notes)(?: (?:and|&) \p{L}+)?|important(?: \p{L}+)?|general|details|remarks?|extras?|surcharges?|supplements?|discounts?|exceptions?|news|notices?|before you (?:go|come|book|start)|(?:the )?(?:small|fine) print|drobn\p{L}* písm\p{L}*|kleingedrucktes|more|other|faq|questions|dobré vědět|pravidla|poznámk\p{L}*|důležité|podmínky|aktuality|příplatky|slevy|hinweise?|wichtig|gut zu wissen|regeln|aktuelles|zuschläge|à savoir|remarques?|conditions|bon à savoir|suppléments?|notas?|condiciones|información|importante|suplementos)\W*$/iu;
 // every one of a sort
 const EACH = String.raw`every|each|all|any|both|každ\p{L}*|všech\p{L}*|jede[rnms]?|alle[rn]?|chaque|tou(?:s|tes?)|cada|tod[oa]s`, QUANT = new RegExp(`(?<!\\p{L})(?:${EACH})\\s+(?:the |our |other |of |les |los |las )*(?:\\p{L}+\\s+)??$`, 'iu'), OVERALL = new RegExp(`(?<!\\p{L})(?:${EACH})\\s+(?:the |our |listed |les |los |las )*(?:prices?|fees?|rates?|charges?|costs?|amounts?|bookings?|orders?|reservations?|stays?|visits?|tickets?|loans?|hires?|rentals?|hours|times|opening times|limits?|cen\\p{L}*|objednáv\\p{L}*|preise?|buchung\\p{L}*|prix|réservations?|precios|reservas?)(?!\\p{L})|^\\W*(?:(?:our|the|these|listed) )?(?:prices|fees|rates|charges|hours|opening times|loans|limits)(?!\\p{L})|(?<!\\p{L})(?:everything|everywhere|(?:the )?whole (?:site|place|house|camp|building|page)|všechno|alles|tout|todo)(?!\\p{L})`, 'iu');
 // a section with values of its own speaks of those, unless it says "all prices" or "the whole site"
@@ -102,7 +102,7 @@ const isThing = (ix, kind, h, j) => ix.B.some((x, k) => k !== j && x.text && x.k
 function around(ix, q, given, j, s) {
   const { B } = ix, b = B[j], T = termsOf(ix, q).filter(t => !t.kind), hits = i => { const bag = bagOf([B[i].text, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n')); return T.filter(t => degree(t, x => bag.has(x)) >= .7).length; }, G = given.filter(i => B[i] && i !== j && B[i].kind !== 'h'), most = Math.max(0, ...G.map(hits)), A = G.filter(i => hits(i) === most), known = bagOf([q, ix.doc?.title || '', ...A.flatMap(i => [B[i].cells ? B[i].cells[0] || '' : sentences(B[i].text)[0] || '', B[i].label || '', ...(B[i].path || [])])].join('\n')), knows = w => wordsOf(w).some(x => known.has(x)) || known.has(stem(w)), wide = WHOLE.test(s), heavy = t => words(t).filter(w => w.length > 2 && !isGeneral(w) && !WHEN(w) && !/^\d/.test(w)), own = bagOf(s);
   const heads = (b.path || []).filter((h, k) => k > 0 || !B.some(x => x.kind === 'h' && x.level === 1 && x.text === h)).filter(h => !A.some(i => (B[i].path || []).includes(h)));
-  return { B, b, A, knows, wide, heavy, own, heads, strange: heads.filter(h => { const W = heavy(h); return W.length && !LOOSE.test(h) && !W.some(w => MATTER.test(w)) && !W.some(w => knows(w) || wordsOf(w).some(x => own.has(x))); }) };
+  return { B, b, A, knows, wide, heavy, own, heads, strange: heads.filter(h => { const W = heavy(h); return W.length && !LOOSE.test(h) && !W.some(w => MATTER.test(w)) && !W.some(w => knows(w) || wordsOf(w).some(x => own.has(x) || [...own].some(y => sameFamily(x, y, false) >= .75))); }) };
 }
 // another value of the same thing, under the heading of something that nobody asked about: that heading, or ''
 export const elsewhere = (ix, q, given, j, s) => around(ix, q, given, j, s).strange[0] || '';
