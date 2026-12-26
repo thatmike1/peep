@@ -5,6 +5,7 @@ globalThis.PEEP_BENCHMARK = {
  "invented": "Every page here was written for this benchmark. The places, people, shops, programs, prices and figures are invented.",
  "scope": [
   "23 questions on 22 short to medium pages, all written by the makers of peep for this benchmark. That is a set of examples to look into, not a survey of the web, and percentages from it mean little.",
+  "These are development examples, not unseen ones. They were fixed before either reader was first run on them, and after that they could be seen while Peep was tuned further. So they show how the two behave, and they do not estimate how Peep does on pages it has not met.",
   "The two do different jobs. Defuddle takes the main part out of a page and knows of no question. Peep picks passages for one question. A whole-page reader is the better choice if you want all of a page.",
   "It shows if the words that answer a question are in the reply. It does not show if an agent then answers correctly, how much it costs, or which reader is better in general.",
   "Bytes are not tokens. How many tokens a reply has depends on the model.",
@@ -25,7 +26,7 @@ globalThis.PEEP_BENCHMARK = {
   "peep": {
    "name": "Peep",
    "version": "0.2.0",
-   "source": "a5dd0611331e248989dc37000967ca194de1398c6f6698acc624f84026e47adf",
+   "source": "5383e5547bc02109561c5809a4107f33c0f2d8e307b462caa6979c9520a86c29",
    "url": "https://github.com/thatmike1/peep",
    "license": "Apache-2.0",
    "kind": "Prints the passages that answer one question",
@@ -44,7 +45,7 @@ globalThis.PEEP_BENCHMARK = {
    "kind": "Prints the main part of the page as Markdown",
    "needs": "Node.js 18 or later and npm",
    "install": [
-    "npm install --prefix ../peep-benchmark-tools defuddle@0.19.13 linkedom@0.18.15 turndown@7.2.5 temml@0.13.5"
+    "npm install --prefix ../peep-benchmark-tools --ignore-scripts --before 2026-12-26 defuddle@0.19.13 linkedom@0.18.15 turndown@7.2.5 temml@0.13.5"
    ],
    "call": "../peep-benchmark-tools/node_modules/.bin/defuddle parse PAGE --markdown"
   }
@@ -68,10 +69,10 @@ globalThis.PEEP_BENCHMARK = {
   "answerable": 20,
   "absent": 3,
   "peep": {
-   "full": 10,
-   "part": 5,
-   "none": 5,
-   "bytes": 17630,
+   "full": 11,
+   "part": 6,
+   "none": 3,
+   "bytes": 18040,
    "sureAndFull": 6,
    "sureNotFull": 6,
    "sureOnAbsent": 0,
@@ -85,10 +86,10 @@ globalThis.PEEP_BENCHMARK = {
    "bytes": 55700
   },
   "bothFull": {
-   "cases": 9,
-   "peepBytes": 5347,
-   "defuddleBytes": 20288,
-   "peepSmaller": 9,
+   "cases": 10,
+   "peepBytes": 5744,
+   "defuddleBytes": 21926,
+   "peepSmaller": 10,
    "defuddleSmaller": 0
   }
  },
@@ -403,7 +404,7 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/tarn-pack.html \"What does the Tarn pack cost in 45 litres and moss, and is it in stock?\"",
     "exit": 0,
-    "stdout": "Tarn trekking pack | Fellstitch\n# Prices and stock\nSize | Colour | Price | Stock\n30 litres | Slate | 129 euros | In stock\n45 litres | Moss | 164 euros | Sold out, back on 9 February\n",
+    "stdout": "Tarn trekking pack | Fellstitch\n# Prices and stock\nSize | Colour | Price | Stock\n45 litres | Slate | 159 euros | In stock\n45 litres | Moss | 164 euros | Sold out, back on 9 February\n",
     "stderr": "",
     "bytes": 182,
     "evidence": {
@@ -467,15 +468,15 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/larkspool-changelog.html \"Which version of Larkspool stopped reading INI configuration files?\"",
     "exit": 3,
-    "stdout": "Changelog | Larkspool\n# 4.0.0 (11 January 2025)\n- New file format. Queues of version 3 are converted at the first start.\n[UNCERTAIN: closest passage, it does not mention stopped, reading, configuration, INI; around it: --section fyfbm:30]\n",
+    "stdout": "Changelog | Larkspool\n# 5.0.0 (2 June 2026)\n- Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a larkspool.ini.\n# 4.0.0 (11 January 2025)\nNew file format. Queues of version 3 are converted at the first start.\n[UNCERTAIN: the closest passages, not a sure answer. “stopped” stands in another place than the rest; around it: --section fyfbm:14]\n",
     "stderr": "",
-    "bytes": 239,
+    "bytes": 397,
     "evidence": {
-     "status": "none",
-     "found": [],
-     "missing": [
+     "status": "full",
+     "found": [
       "removed"
      ],
+     "missing": [],
      "nameless": []
     },
     "claim": "unsure"
@@ -496,7 +497,10 @@ globalThis.PEEP_BENCHMARK = {
     },
     "claim": "none"
    },
-   "smaller": null,
+   "smaller": {
+    "reader": "peep",
+    "bytes": 1241
+   },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/larkspool-changelog.html \"Which version of Larkspool stopped reading INI configuration files?\"",
     "defuddle": "../peep-benchmark-tools/node_modules/.bin/defuddle parse benchmark/pages/larkspool-changelog.html --markdown",
@@ -694,9 +698,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/well-pump-thread.html \"What does oriel_t advise about leaving the pump in the well over winter?\"",
     "exit": 3,
-    "stdout": "Garden well pump: leave it running in winter? | Plotholders forum\n# oriel_t\n[written by oriel_t, 19 October 2025]\nTake it out. I left mine in for two winters and it was fine, and in the third the housing cracked at minus fourteen. Drain the pipe as well, or the pipe goes next. A new housing was 90 euros and three weeks of waiting.\n…\n[written by oriel_t, 22 October 2025]\ncopperbeech is right about the depth, I should have asked first. Mine is at one metre twenty. Below two metres I would leave it in too. At your metre and a half I would still pull it, it is twenty minutes of work.\n[UNCERTAIN: the closest passages, not a sure answer. oriel_t writes nothing of “over” here, these are all of their words; around it: --section 38hjb:5]\n",
+    "stdout": "Garden well pump: leave it running in winter? | Plotholders forum\n# oriel_t\n[written by oriel_t, 19 October 2025]\nTake it out. I left mine in for two winters and it was fine, and in the third the housing cracked at minus fourteen. Drain the pipe as well, or the pipe goes next. A new housing was 90 euros and three weeks of waiting.\n…\n[written by oriel_t, 22 October 2025]\ncopperbeech is right about the depth, I should have asked first. Mine is at one metre twenty. Below two metres I would leave it in too. At your metre and a half I would still pull it, it is twenty minutes of work.\n[UNCERTAIN: the closest passages, not a sure answer. oriel_t writes nothing of “over” here, these are all of their words; around it: --section 38hjb:5; --thread in place of the question has the whole discussion, with who said what]\n",
     "stderr": "",
-    "bytes": 745,
+    "bytes": 825,
     "evidence": {
      "status": "full",
      "found": [
@@ -909,15 +913,16 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/auberge-des-aulnes.html \"How late can I cancel a room at the Auberge des Aulnes without paying?\"",
     "exit": 3,
-    "stdout": "Réserver et annuler | Auberge des Aulnes\n# Arriver et partir\nLes chambres sont prêtes à partir de 16 heures. Le jour du départ, merci de rendre la clé avant 10 heures 30. Si vous arrivez après 21 heures, prévenez-nous: le portail est fermé la nuit.\n[UNCERTAIN: closest passage, it does not mention cancel, room, Auberge, des, Aulnes, without, paying; around it: --section 1jy7x:7]\n",
+    "stdout": "Réserver et annuler | Auberge des Aulnes\n# Arriver et partir\nLes chambres sont prêtes à partir de 16 heures. Le jour du départ, merci de rendre la clé avant 10 heures 30. Si vous arrivez après 21 heures, prévenez-nous: le portail est fermé la nuit.\n# Annuler\nPendant la fête des lanternes, du 4 au 13 décembre, le délai est de trente jours.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: cancel, room, Auberge, Aulnes, without or paying. “des” stands in another place than the rest; around it: --section 1jy7x:7]\n",
     "stderr": "",
-    "bytes": 389,
+    "bytes": 547,
     "evidence": {
-     "status": "none",
-     "found": [],
-     "missing": [
-      "usual",
+     "status": "part",
+     "found": [
       "festival"
+     ],
+     "missing": [
+      "usual"
      ],
      "nameless": []
     },
@@ -1017,9 +1022,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/quillmeet.html \"Who gives the opening keynote at Quillmeet 2027?\"",
     "exit": 1,
-    "stdout": "NOT FOUND on \"Quillmeet: the meeting for people who make letters\". What fits the words is said of “Looking back: Quillmeet 2026” and “Tickets for 2027”, not of “Quillmeet 2027”. No mention of: opening, keynote.\nSections: Quillmeet · Quillmeet 2027\n[nearest, for you to check, not taken as an answer: --section 1614k:4 (Quillmeet 2027); or --outline, --find \"words\"]\n",
+    "stdout": "NOT FOUND on \"Quillmeet: the meeting for people who make letters\". What fits the words is said of “Looking back: Quillmeet 2026” and “Tickets for 2027”, not of “Quillmeet 2027”. No mention of: opening, keynote.\nSections: Quillmeet · Quillmeet 2027\n[nearest, for you to check, not taken as an answer: --section 1614k:4 (Quillmeet 2027); or --text (673 characters), --find \"words\"]\n",
     "stderr": "",
-    "bytes": 379,
+    "bytes": 393,
     "evidence": {
      "status": "absent",
      "found": [],

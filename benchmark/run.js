@@ -10,7 +10,7 @@ import { CLAIMS, holds, plain, score } from './score.js';
 const HERE = import.meta.dir, ROOT = dirname(HERE), RESULTS = join(HERE, 'results.js'), TABLE = join(HERE, 'RESULTS.md'), OUTPUTS = join(HERE, 'outputs');
 // the versions that Defuddle was recorded with. it reads HTML with linkedom and writes Markdown with turndown, so these two matter as well
 const PINNED = { defuddle: '0.19.13', linkedom: '0.18.15', turndown: '7.2.5', temml: '0.13.5' };
-const TOOLS = '../peep-benchmark-tools', INSTALL = `npm install --prefix ${TOOLS} ${Object.entries(PINNED).map(([name, v]) => `${name}@${v}`).join(' ')}`;
+const TOOLS = '../peep-benchmark-tools', INSTALL = `npm install --prefix ${TOOLS} --ignore-scripts --before 2026-12-26 ${Object.entries(PINNED).map(([name, v]) => `${name}@${v}`).join(' ')}`;
 const USAGE = `bun benchmark/run.js [CASE...] [options]
 
   no CASE        runs all of them, one line for each
@@ -117,6 +117,7 @@ function results(replies, about) {
     schema: 1, title: 'Peep and Defuddle on the same pages', invented,
     scope: [
       `${cases.length} questions on ${new Set(cases.map(c => c.page)).size} short to medium pages, all written by the makers of peep for this benchmark. That is a set of examples to look into, not a survey of the web, and percentages from it mean little.`,
+      'These are development examples, not unseen ones. They were fixed before either reader was first run on them, and after that they could be seen while Peep was tuned further. So they show how the two behave, and they do not estimate how Peep does on pages it has not met.',
       'The two do different jobs. Defuddle takes the main part out of a page and knows of no question. Peep picks passages for one question. A whole-page reader is the better choice if you want all of a page.',
       'It shows if the words that answer a question are in the reply. It does not show if an agent then answers correctly, how much it costs, or which reader is better in general.',
       'Bytes are not tokens. How many tokens a reply has depends on the model.',
@@ -147,7 +148,7 @@ function table(data) {
 
 This file is written by \`bun benchmark/run.js --record\`. [How to read it, and what it doesn't show](README.md).
 
-Peep ${data.readers.peep.version}, Defuddle ${data.readers.defuddle.version}. ${t.answerable} questions that the pages answer, ${t.absent} about facts that they don't have.
+Peep ${data.readers.peep.version}, Defuddle ${data.readers.defuddle.version}. ${t.answerable} questions that the pages answer, ${t.absent} about facts that they don't have. These are development examples that could be seen while Peep was tuned, not a blind test.
 
 | | Peep | Defuddle |
 | --- | --- | --- |
