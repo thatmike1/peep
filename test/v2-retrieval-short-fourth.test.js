@@ -1,5 +1,6 @@
-// short pages, fourth set, written after the engine it was first asked of was frozen. the word lists and the numbers in src/nearest.js
-// have not changed since, so they were not fitted to it. it was looked at afterwards, for a variant that does not ship
+// short pages, fourth set: invented pages for developing the reader. it was written after the numbers in src/nearest.js had been fitted, so they
+// were not fitted to it, but it has been seen since. what the reader gives for a single heading over a bare list of names was corrected with this
+// set in view, the question which topics the handbook covers. so what passes here is no result on new pages
 // every page is made up. kinds of question: menu and xref, the page only names the place where it is told, so a sure answer is wrong. list and
 // way, a name or a direction is the answer. reph, the answer stands there in other words. none, it does not stand there, and nothing else will do
 import { expect, test } from 'bun:test';
