@@ -21,40 +21,37 @@ It is a command first. The same reader is also [an MCP server](MCP.md), [a skill
 
 peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli. [How it came about](#where-it-comes-from).
 
-> **Early, and only for Linux on x86_64 so far.** The npm package is `peep-reader`, and it gives you the command `peep`. Other systems haven't been tried, and npm refuses there. [How to get it, and what to do if you already have another `peep`](#get-it).
+> **Early, and only for Linux on x86_64 so far.** Other systems haven't been tried. [Get it](#get-it), also when you already have another `peep`.
 
 ## Get it
 
-With Node 22 or newer, on Linux with an x86_64 processor and glibc:
+You need Linux with an x86_64 processor and glibc, and Node 22 or newer.
 
-```sh
-npm install -g peep-reader
-```
-
-That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
-
-**If you already have another `peep`,** or want nothing in your `PATH`, this leaves everything as it is:
-
-```sh
-npx -y peep-reader https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
-```
-
-peep then prints itself as `npx -y peep-reader`, so what it tells you to type next works too. Each such call starts about half a second later, because npm first asks its registry for the newest version. Your address and your question don't go there. The install wouldn't replace the other `peep` either: npm stops with `EEXIST`. The npm package that is called just `peep` is somebody else's.
-
-**If npm answers `E404`, the package isn't there yet.** This shows the newest version on npm and the repository it names, which should be this one:
-
-```sh
-npm view peep-reader version repository.url
-```
-
-Until then, make the same package from the source and install that. npm still fetches Bun:
+**From this source.** You make the npm package yourself and install that:
 
 ```sh
 git clone https://github.com/thatmike1/peep.git && cd peep
 npm pack && npm install -g ./peep-reader-0.2.1.tgz
 ```
 
-You can also [run it from a clone](#the-first-five-minutes), or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
+That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
+
+**From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package. When it does say so:
+
+```sh
+npm install -g peep-reader
+```
+
+**If you already have another `peep`,** npm stops with `EEXIST` and leaves yours alone. Beside it, or without any new command in your `PATH`, this works. The first is the package that you made, the second the one from npm, with the same look at the site before:
+
+```sh
+npx -y --package ./peep-reader-0.2.1.tgz peep-reader --file examples/fees.html "How much does a tent cost?"
+npx -y peep-reader https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
+```
+
+peep then prints itself as the same `npx` call, so what it tells you to type next works too. Each such call starts about half a second later. By the second way npm also asks its registry for the newest version each time. Your address and your question don't go there. The npm package that is called just `peep` is somebody else's.
+
+You can also [run it from a clone](#the-first-five-minutes) without installing it, or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 
 ## How well it works
 

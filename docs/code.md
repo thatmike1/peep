@@ -34,7 +34,7 @@ The format still has its old name, `web-reader/1`, so that programs that read it
 
 ## Bun
 
-After `npm install peep-reader` in your project ([if npm has it](../README.md#get-it)), import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
+Install [the package that you made, or the one from npm once it's out there](../README.md#get-it), in your project and without `-g`. Then import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
 
 ```js
 import { read, readAll, stream, crawl, map, recall, cite } from './api.js';
@@ -68,7 +68,7 @@ The last argument is about the call: `{ signal, onPage }`. An aborted signal sto
 
 ## Node
 
-[node.mjs](../node.mjs) offers the same calls to Node. It starts a program for each call, opens no port and installs nothing. After `npm install peep-reader` in your project it is what `'peep-reader'` imports, and it starts the Bun that npm fetched with it, never another one from your `PATH`. The package needs Node 22 or newer. The file alone works from Node 18 on, and starts `peep` if that lies beside it, or Bun in a checkout.
+[node.mjs](../node.mjs) offers the same calls to Node. It starts a program for each call, opens no port and installs nothing. With the package in your project it is what `'peep-reader'` imports, and it starts the Bun that npm fetched with it, never another one from your `PATH`. The package needs Node 22 or newer. The file alone works from Node 18 on, and starts `peep` if that lies beside it, or Bun in a checkout.
 
 ```js
 import { read, ReaderError } from 'peep-reader';   // './node.mjs' in a checkout

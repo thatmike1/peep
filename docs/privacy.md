@@ -9,7 +9,7 @@
 | `peep search "words"` | DuckDuckGo gets the words, once. **`--private` doesn't change that** |
 | `peep search --in ADDRESS "words"` | That site gets one request, without the words. Only `{words}` in the address puts them in |
 | `--login FILE` | One site gets the cookies you wrote into that file |
-| `npx -y peep-reader`, each time, and `npm install -g peep-reader` | npm's registry is asked for the package and its newest version. That is npm, before peep starts, and your address and question aren't sent |
+| Installing the npm package, and each call with `npx -y peep-reader` | npm's registry is asked for the package, its newest version and Bun. That is npm, before peep starts, and your address and question aren't sent |
 | `--file`, `recall`, `cite`, `history`, `changes --offline`, `--cache only` | Nobody |
 
 There is no telemetry, no update check and no hosted service. **No LLM and no remote model is asked.** Small learned weights that come with peep pick the answer on your machine. A [local reranker](../LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself, and it runs on your machine too.

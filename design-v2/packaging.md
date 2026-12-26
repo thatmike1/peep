@@ -1,44 +1,53 @@
 # The npm package, and one program
 
-There are two ways to have `peep` as a command. [The npm package `peep-reader`](#from-npm) is the short one. It needs Node, and npm fetches Bun with it. The other is one executable file that you build from the source. It needs no Bun, no Node, no account, no key and no download on the machine it runs on. The rest of this note is about that file: how it is made, put in place and taken away, what it can't do, and what was tried.
+There are two ways to have `peep` as a command. [The npm package `peep-reader`](#the-npm-package) is the short one. It needs Node, and npm fetches Bun with it. The other is one executable file that you build from the source. It needs no Bun, no Node, no account, no key and no download on the machine it runs on. The rest of this note is about that file: how it is made, put in place and taken away, what it can't do, and what was tried.
 
-## From npm
+## The npm package
+
+**`PACKAGE` below is the archive that you [made from the source](../README.md#get-it),** with its path, like `./peep-reader-0.2.1.tgz`. It's `peep-reader` only when [the project's site](https://peep.thatmike1.dev/) says that the package is out on npm. Until then that name isn't ours, whatever the package says about itself. [Compare the two](#pack-it-again) if you want to be sure.
 
 | | |
 | --- | --- |
-| Install | `npm install -g peep-reader`. Where npm's folder belongs to root, use a folder of your own: `npm install -g --prefix ~/.npm-global peep-reader`, with `~/.npm-global/bin` in your `PATH` |
-| Run it without installing a command | `npx -y peep-reader URL "question"` |
-| Update | `npm install -g peep-reader@latest` |
+| Install | `npm install -g PACKAGE`. Where npm's folder belongs to root, use a folder of your own: `npm install -g --prefix ~/.npm-global PACKAGE`, with `~/.npm-global/bin` in your `PATH` |
+| Run it without a command of its own | `npx -y --package PACKAGE peep-reader URL "question"` |
+| Update | Install the newer package in the same way |
 | Remove | `npm uninstall -g peep-reader`. Kept pages and projects stay, and `peep --check` says where they are |
-
-**If npm answers `E404`,** the package isn't published yet. [Make it from the source](../README.md#get-it) then.
 
 **It runs on Linux on x86_64 with glibc, and on nothing else yet.** npm refuses other systems with `EBADPLATFORM`. It needs Node 22 or newer, and was tried with 22, 24 and 26. The package has 1 MB. Bun, which npm fetches beside it, has 81 MB to download and 159 MB on disk. `WEB_READER_BUN=/full/path/to/bun` names another Bun, and only 1.5.0 was tried.
 
 **When there is another `peep`:**
 
-- In the same folder, npm stops with `EEXIST` and changes nothing. `npx -y peep-reader` works beside it, and so does another `--prefix`.
+- In the same folder, npm stops with `EEXIST` and changes nothing. `npx` works beside it, and so does another `--prefix`.
 - Earlier in the `PATH`, it stays the one you get as `peep`. This one then goes by `peep-reader`, and prints itself by that name.
 - **Don't put another program in the place of npm's own link.** `npm uninstall` takes away what stands under the names `peep` and `peep-reader` in its folder, whoever put it there. Uninstall first.
 
-**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, `npx -y peep-reader` if it came by `npx` or belongs to a project, and otherwise the full path.
+**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. Called by `npx`, it's the same `npx` call, with the archive or the name that you gave it. In a project that it belongs to, it's `npx --no -- peep-reader`, which never fetches another one.
 
 **How it works inside.** [The command](../npm/start.mjs) is a short Node program. It starts the Bun that npm put beside it, with the words as they were typed, and passes on signals and the exit code. It never takes a `bun` from the `PATH`. Bun reads `.env`, `bunfig.toml` and `tsconfig.json` of the folder it is called in, and the last two can put other code in the place of peep's. So it is started with those of the folder shut out. The reader itself is the source as it is here, not a build of it.
 
-**Check it.** This packs the package, installs it into folders of its own under `TMPDIR` with an empty home, uses it as a command, a server and an import, removes it, and looks whether another `peep` is as it was. It needs a network and takes under a minute:
+**When its caller gives up,** it asks for nothing more. A timeout often ends a program outright (`SIGKILL`, as Python's `subprocess.run` does), and then the Node part can't pass anything on. So [the reader asks Linux](../npm/tied.mjs) to be stopped together with it. What that leaves open:
+
+- A request that is already on its way arrives.
+- `npx` is one more program in front. The command looks 40 times a second whether it's still there, so a page can still be asked for in that 40th of a second, and in the first moment, before the command has looked for the first time. Other programs that start packages, such as `pnpm dlx`, aren't looked after.
+- A client of the MCP server that is ended outright ends the calls it had open, within the same 40th of a second. A client that only closes the input still gets its answers.
+- The shared browser stays for the next call, as always. It closes itself after 10 idle minutes.
+
+**Check it.** This packs the package, installs it into folders of its own under `TMPDIR` with an empty home, uses it as a command, a server and an import, ends its callers outright in the middle of a crawl, removes it, and looks whether another `peep` is as it was. It needs a network and takes about a minute:
 
 ```sh
 node test/npm-package.mjs
 ```
 
-**Pack it again.** The same commit gives the same archive, to the byte. That was tried with npm 10 and 11 on Node 22, 24 and 26. It takes the committed files with the usual rights: npm keeps it when only you may read a file, and then the archive is another one. This leaves the archive in the folder where you type it, and prints its `integrity`:
+### Pack it again
+
+The same commit gives the same archive, to the byte. That was tried with npm 10 and 11 on Node 22, 24 and 26. It takes the committed files with the usual rights: npm keeps it when only you may read a file, and then the archive is another one. This leaves the archive in the folder where you type it, and prints its `integrity`:
 
 ```sh
 out=$PWD dir=$(mktemp -d)
 (umask 022 && git archive HEAD | tar -x -C "$dir" && cd "$dir" && npm pack --json --pack-destination "$out")
 ```
 
-`npm view peep-reader@VERSION dist.integrity` prints what npm has for a version.
+`npm view peep-reader@VERSION dist.integrity` prints what npm has for a version. When it's the same as that of your own archive, the two are the same, whoever published it.
 
 Everything from here on is about the one file.
 

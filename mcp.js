@@ -8,7 +8,8 @@ import { usage, fault, noFile, VIEWS, MOST } from './src/reader.js';
 import { read, readAll, clash, changes, secluded } from './src/history/reads.js';
 import { recall, cite, history } from './src/history/look.js';
 import { walkSite, CRAWL_VIEWS } from './src/walks.js';
-import { BUILT, HERE, MCP, NPX, PACKED, VERSION, onPath, same } from './src/name.js';
+import { BUILT, HERE, MCP, NPX, PACKED, SPEC, VERSION, lasting, onPath, quoted, same } from './src/name.js';
+import { readlinkSync } from 'fs';
 import { unshelled } from './src/safe.js';
 import { program } from './src/program.js';
 import { homeless, settled } from './src/place.js';
@@ -20,9 +21,9 @@ const odd = rest_.find(a => !/^--(?:allow-local|private)$/.test(a));
 // a client often starts programs with another PATH than the shell in which this is typed. so a checkout names its Bun by a full path too: the way to it
 // through the PATH here, since the file behind a link moves with an update, or else the very file that runs this. npm's command needs its Node the same way,
 // and what npx fetched may be gone tomorrow, so there the entry is npx again
-const bun = () => onPath('bun').find(p => same(p, process.execPath)) || process.execPath;
-const entry = () => BUILT ? { command: HERE, args: ['mcp'] } : NPX ? { command: 'npx', args: ['-y', 'peep-reader', 'mcp'] } : PACKED ? { command: onPath('node')[0] || 'node', args: [HERE, 'mcp'] } : { command: bun(), args: [import.meta.path] };
-const moves = () => BUILT ? '' : NPX ? '\nThe client has to find npx in its own PATH. A desktop app often does not: install\nthe package then, and this prints full paths instead.' : `\nBoth paths are full on purpose. If ${PACKED ? 'Node or the package' : 'Bun or this folder'} moves, print the entry again.\nMore is in MCP.md.`;
+const bun = () => onPath('bun').map(lasting).find(p => same(p, process.execPath)) || process.execPath, node = () => { try { return onPath('node').map(lasting)[0] || readlinkSync(`/proc/${process.ppid}/exe`); } catch { return 'node'; } };
+const entry = () => BUILT ? { command: HERE, args: ['mcp'] } : NPX ? { command: 'npx', args: [...NPX, 'mcp'] } : PACKED ? { command: node(), args: [HERE, 'mcp'] } : { command: bun(), args: [import.meta.path] };
+const moves = () => BUILT ? '' : NPX ? `\nThis one is only for a try. npx runs from a cache that npm may clear, looks for the package\nat every start, and the client has to find npx in its own PATH. For an entry that lasts:\n\n  npm install -g ${quoted(SPEC)}\n  peep mcp --help` : `\nBoth paths are full on purpose. If ${PACKED ? 'Node or the package' : 'Bun or this folder'} moves, print the entry again.\nMore is in MCP.md.`;
 if (odd) { console.log(`${MCP} [--allow-local] [--project NAME | --private]\n\nAn MCP server on stdio, the web reader for AI agents. An MCP client starts it. The entry for one that takes JSON:\n\n  ${JSON.stringify({ mcpServers: { peep: entry() } })}\n\nThis only prints it: no client is set up from here. The options go into args.${moves()}\n\n--allow-local   also read addresses on this machine and its network\n--project NAME  keep what is read in that project on this machine, and offer recall, cite, changes and history of it\n--private       keep no copy of any page${odd === '--help' || odd === '-h' ? '' : '\n\nno such option'}`); process.exit(/^(?:--help|-h)$/.test(odd) ? 0 : 64); }
 // a client hears nothing on standard output but messages, so what is wrong with the place for copies goes to the other line
 settled({ to: 2 });
@@ -108,4 +109,7 @@ async function handle(line) {
 const going = new Set(), start = line => { if (!line.trim()) return; const p = handle(line).catch(() => {}).finally(() => going.delete(p)); going.add(p); };
 const decoder = new TextDecoder(); let rest = '', skipping = false;
 for await (const chunk of Bun.stdin.stream()) { rest += decoder.decode(chunk, { stream: true }); const lines = rest.split('\n'); rest = lines.pop(); for (const l of lines) { if (skipping) { skipping = false; continue; } start(l); } if (rest.length > 1e6) { if (!skipping) bad(null, -32600, 'a message may not be longer than 1 MB'); rest = ''; skipping = true; } }
-if (rest && !skipping) start(rest); while (going.size) await Promise.all(going); process.exit(0);
+if (rest && !skipping) start(rest);
+// no more is coming in, and what was asked for is still answered, unless there is nobody left to hear it: a client that was killed closes both ends
+if (going.size) { const { heard } = await import('./src/heard.js'); setInterval(() => { if (!heard()) for (const m of open.values()) { m.off = true; m.end.abort(); } }, 25); }
+while (going.size) await Promise.all(going); process.exit(0);

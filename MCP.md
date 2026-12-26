@@ -2,10 +2,11 @@
 
 peep is its own MCP server. It talks over standard input and output and opens no port. A client starts it by an entry in its settings. peep prints that entry with the paths of your machine, and sets up nothing itself.
 
-## From npm
+## With the installed command
+
+After [getting it](README.md#get-it):
 
 ```sh
-npm install -g peep-reader
 peep mcp --help
 ```
 
@@ -15,13 +16,15 @@ The entry names two full paths, the one of Node and the one of the command:
 { "mcpServers": { "peep": { "command": "/usr/bin/node", "args": ["/home/you/.npm-global/bin/peep", "mcp"] } } }
 ```
 
-**Without installing a command,** this entry does the same. It needs a client that finds `npx`. A desktop app often doesn't, and then the full paths above are the way:
+**This is the entry that lasts.** It needs no `PATH`, and an update of peep keeps it. Some tools give each shell a folder of its own in the `PATH` that goes away with it, as fnm does. peep names the folder behind it. When you change to another Node, or remove the one that is named, print the entry again.
+
+**The entry for `npx` is only for a try:**
 
 ```json
 { "mcpServers": { "peep": { "command": "npx", "args": ["-y", "peep-reader", "mcp"] } } }
 ```
 
-[What the package needs](README.md#get-it). If npm answers `E404`, it isn't there yet. [Make it from the source](README.md#get-it) then, and use the entry with the two full paths.
+It fetches from npm, so [look first whether the package is out there](README.md#get-it). It runs from a cache that npm may clear, asks npm's registry at every start, and needs a client that finds `npx`. A desktop app often doesn't.
 
 ## From a checkout
 
@@ -53,12 +56,12 @@ If peep was installed as `peep-reader`, the printed path says so.
 
 ## Clients with a command for it
 
-| Client | With npx | From a checkout | With the program |
+| Client | With the installed command | From a checkout | With the program |
 | --- | --- | --- | --- |
-| Claude Code | `claude mcp add peep -- npx -y peep-reader mcp` | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
-| Codex | `codex mcp add peep -- npx -y peep-reader mcp` | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Claude Code | `claude mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep mcp` | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Codex | `codex mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep mcp` | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
 
-With the command installed from npm, put the two paths that `peep mcp --help` prints and `mcp` after the `--`.
+Put the paths that are printed for you after the `--`.
 
 In a shell, a path with a space in it needs quotes. **An agent should ask before it runs one of these**, because it changes the person's settings.
 

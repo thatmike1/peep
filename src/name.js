@@ -1,7 +1,7 @@
 // how this program is called here, so that a command it prints can be typed as it stands. in a checkout that is "bun read.js". in the
 // standalone program it is the name it was started by, and that is another one where somebody else's peep was there first. in the npm package it is
 // a name that leads here, or what starts it without one
-import { accessSync, constants, readFileSync, statSync } from 'fs';
+import { accessSync, constants, readFileSync, realpathSync, statSync } from 'fs';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'path';
 
 export const VERSION = '0.2.1';
@@ -21,12 +21,18 @@ const program = p => { try { if (!statSync(p).isFile()) return false; accessSync
 export const same = (a, b) => { try { const x = statSync(a), y = statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch { return false; } };
 // every program of that name, in the order a shell looks for it. a folder that is not written in full means another one in every place
 export const onPath = (name, path = process.env.PATH || '') => [...new Set(path.split(delimiter).filter(isAbsolute).map(d => join(d, name)))].filter(program);
+// for an entry that has to work tomorrow. some tools give every shell a folder of its own in the PATH, a link that goes away with it (fnm does). the
+// folder is named as what it really is then, and the name in it stays, because an update changes what is behind that
+export const lasting = p => { try { return join(realpathSync(dirname(p)), basename(p)); } catch { return p; } };
 export const quoted = s => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 
 // ---- the npm package
-// its commands are links to this file. npx keeps what it fetches in a folder of its own, which may be gone tomorrow
-const START = join(import.meta.dir, '../npm/start.mjs'), LOCAL = /[\\/]node_modules[\\/]\.bin$/;
-export const NPX = PACKED && /[\\/]_npx[\\/]/.test(START);
+// its commands are links to this file. npx keeps what it fetches in a folder of its own, which may be gone tomorrow, and writes down there where the
+// package is from: a version stands for this name on npm, and all else for itself. what comes next is told with the same, so that nobody who has an
+// archive is sent to a name that may not be ours yet
+const START = join(import.meta.dir, '../npm/start.mjs'), LOCAL = /[\\/]node_modules[\\/]\.bin$/, CACHE = PACKED && /^(.*[\\/]_npx[\\/][^\\/]+)[\\/]node_modules[\\/]/.exec(START)?.[1];
+const from = () => { try { const is = JSON.parse(readFileSync(join(CACHE, 'package.json'), 'utf8')).dependencies['peep-reader']; return /^file:/.test(is) ? resolve(CACHE, is.slice(5)) : /^[\^~]?\d/.test(is) ? '' : is; } catch { return ''; } };
+export const SPEC = CACHE ? from() || 'peep-reader' : '', NPX = !SPEC ? null : SPEC === 'peep-reader' ? ['-y', SPEC] : ['-y', '--package', SPEC, 'peep-reader'];
 // what npm starts gets its folders of commands in front of the PATH, and a shell doesn't have those
 const leads = n => { const first = onPath(n, (process.env.PATH || '').split(delimiter).filter(d => !LOCAL.test(d)).join(delimiter))[0]; return !!first && same(first, START); };
 // what npm/runtime.mjs shuts out for this process, for another one that it starts in the same folder
@@ -34,8 +40,8 @@ export const FLAGS = PACKED ? process.execArgv.filter(a => /^--(?:no-env-file$|n
 
 export const NAME = BUILT ? [basename(TYPED), basename(process.execPath)].find(n => NAMED.test(n)) || 'peep' : PACKED ? [basename(TYPED), 'peep', 'peep-reader'].find(n => NAMED.test(n) && leads(n)) || '' : '';
 // the path to write into a setting: as it was called, because the program behind a link moves with every update
-export const HERE = PACKED ? TYPED.includes('/') && same(TYPED, START) ? resolve(TYPED) : START : !BUILT ? '' : TYPED.includes('/') ? resolve(TYPED) : onPath(NAME).find(p => same(p, process.execPath)) || process.execPath;
-export const READ = BUILT ? NAME : PACKED ? NAME || (NPX || HERE === START || LOCAL.test(dirname(HERE)) ? 'npx -y peep-reader' : quoted(HERE)) : 'bun read.js', SEARCH = ONE ? `${READ} search` : 'bun search.js', MCP = ONE ? `${READ} mcp` : 'bun mcp.js';
+export const HERE = PACKED ? TYPED.includes('/') && same(TYPED, START) ? lasting(resolve(TYPED)) : START : !BUILT ? '' : TYPED.includes('/') ? resolve(TYPED) : onPath(NAME).find(p => same(p, process.execPath)) || process.execPath;
+export const READ = BUILT ? NAME : PACKED ? NAME || (NPX ? ['npx', ...NPX].map(quoted).join(' ') : HERE === START || LOCAL.test(dirname(HERE)) ? 'npx --no -- peep-reader' : quoted(HERE)) : 'bun read.js', SEARCH = ONE ? `${READ} search` : 'bun search.js', MCP = ONE ? `${READ} mcp` : 'bun mcp.js';
 // '' when typing the name starts this very program. otherwise what to type, and whose name it is
 export function astray() {
   if (!BUILT) return ''; const first = onPath(NAME)[0]; if (first && same(first, process.execPath)) return '';

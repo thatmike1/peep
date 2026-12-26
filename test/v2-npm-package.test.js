@@ -39,19 +39,31 @@ describe('what it says of itself', () => {
   });
 });
 
+// a timeout ends a program outright, and nothing can pass that on. here the command is ended so, then a client of the server with its two ends
+test('nothing is asked for once the one in front of it is gone', async () => {
+  const seen = {}, site = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(q) { const m = /^\/(\w+)\/p(\d+)$/.exec(new URL(q.url).pathname); if (!m) return new Response('no', { status: 404 }); (seen[m[1]] ||= []).push(performance.now()); const n = +m[2]; return new Response(`<title>P${n}</title><main><h1>Page ${n}</h1><p>Pitch ${n} costs ${n} euros.</p><a href="/${m[1]}/p${n + 1}">next page</a></main>`, { headers: { 'content-type': 'text/html' } }); } }), at = `http://127.0.0.1:${site.port}/`, start = join(dir, PLACES.global, 'peep-reader/npm/start.mjs'), PATH = `${dirname(Bun.which('node'))}:/usr/bin`;
+  const talk = [{ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }, { id: 2, method: 'tools/call', params: { name: 'crawl_site', arguments: { url: at + 'client/p0', question: 'What does a pitch cost?', pages: 20, depth: 5 } } }].map(m => JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n').join(''), client = join(dir, 'client.mjs'); writeFileSync(client, `import { spawn } from 'node:child_process'; const c = spawn(process.execPath, [${JSON.stringify(start)}, 'mcp', '--allow-local'], { stdio: ['pipe', 'pipe', 'inherit'] }); c.stdout.resume(); c.stdin.write(${JSON.stringify(talk)}); setInterval(() => {}, 1e3);`);
+  try { await Promise.all([['command', [start, '--crawl', at + 'command/p0', 'What does a pitch cost?', '--pages', '20', '--depth', '10']], ['client', [client]]].map(async ([name, args]) => { const c = Bun.spawn(['node', ...args], { env: { HOME: join(dir, 'home-' + name), PATH, WEB_READER_BUN: process.execPath }, stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }); while (!(seen[name]?.length > 1) && c.exitCode === null) await Bun.sleep(5); await Bun.sleep(300); const k = performance.now(); c.kill('SIGKILL'); await Bun.sleep(3000); expect([name, seen[name].filter(t => t > k).map(t => Math.round(t - k))]).toEqual([name, []]); })); } finally { site.stop(true); }
+});
+
 describe('what it calls itself', () => {
   test('a name that leads to it, or what starts it without one', async () => {
     const G = bins('global'), of = async (...a) => (await as(...a)).out.split(' <address>')[0]; expect(await of('global', 'peep', ['--help'], [G])).toBe('peep'); expect(await of('global', 'peep-reader', ['--help'], [G])).toBe('peep-reader');
     // behind somebody else's peep, also when it was started by its path
     for (const n of ['peep', 'peep-reader']) expect(await of('global', n, ['--help'], [dir + '/theirs', G])).toBe('peep-reader'); expect(await of('global', 'peep', ['--help'])).toBe(G + '/peep');
     // npm puts these folders into the PATH only for what it starts itself
-    for (const k of ['npx', 'project']) expect([k, await of(k, 'peep-reader', ['--help'], [bins(k)])]).toEqual([k, 'npx -y peep-reader']);
+    for (const [k, says] of [['npx', 'npx -y peep-reader'], ['project', 'npx --no -- peep-reader']]) expect([k, await of(k, 'peep-reader', ['--help'], [bins(k)])]).toEqual([k, says]);
+    // npx writes down where the package is from. an archive is no name on npm, and nobody is sent to one
+    const note = join(dir, 'cache/_npx/0a1b2c/package.json'), said = async is => { writeFileSync(note, JSON.stringify({ dependencies: { 'peep-reader': is } })); try { return [await of('npx', 'peep-reader', ['--help']), (await as('npx', 'peep-reader', ['mcp', '--help'])).out]; } finally { rmSync(note); } }, [own, mcp] = await said('file:../../../a b/peep-reader-0.2.1.tgz'), file = dir + '/a b/peep-reader-0.2.1.tgz';
+    expect(own).toBe(`npx -y --package '${file}' peep-reader`); expect(mcp).toContain(`["-y","--package","${file}","peep-reader","mcp"]`); expect(mcp).toContain(`npm install -g '${file}'\n`); expect((await said('^0.2.1'))[0]).toBe('npx -y peep-reader'); expect((await said('github:thatmike1/peep'))[0]).toBe('npx -y --package github:thatmike1/peep peep-reader');
   });
   test('every screen of the help fits, and sends nobody to a file of the source', async () => {
     const { TOPICS } = await import('../src/help.js'); for (const [k, path] of [['global', [bins('global')]], ['npx', [bins('npx')]]]) for (const t of ['', ...Object.keys(TOPICS)]) { const { out } = await as(k, 'peep', ['help', ...(t ? [t] : [])], path), L = out.trimEnd().split('\n'); expect([k, t, L.length <= 25, L.filter(l => [...l].length > (k === 'npx' ? 95 : 80)), /(?:api|read|search|mcp|pack)\.js|node\.mjs|checkout|standalone|\{(?:read|search|mcp|npm|[+no-])\}/.exec(out)?.[0]]).toEqual([k, t, true, [], undefined]); }
   });
   test('the entry for an MCP client starts it again', async () => {
     const entry = async (k, path) => JSON.parse((await as(k, 'peep', ['mcp', '--help'], path)).out.split('\n').find(l => l.trim().startsWith('{'))).mcpServers.peep; mkdirSync(dir + '/node'); writeFileSync(dir + '/node/node', '#!/bin/sh\n'); chmodSync(dir + '/node/node', 0o755);
+    // a folder in the PATH that is a link may go away with the shell it was made for
+    symlinkSync(bins('global'), dir + '/shell'); symlinkSync(dir + '/node', dir + '/shell-node'); const own = join(dir, PLACES.global, 'peep-reader'), linked = Bun.spawnSync([process.execPath, own + '/peep.js', '--', 'mcp', '--help'], { argv0: dir + '/shell/peep', env: { HOME: dir + '/home', PATH: `${dir}/shell:${dir}/shell-node` } }).stdout.toString(); expect(JSON.parse(linked.split('\n').find(l => l.trim().startsWith('{'))).mcpServers.peep).toEqual({ command: dir + '/node/node', args: [bins('global') + '/peep', 'mcp'] });
     expect(await entry('global', [bins('global'), dir + '/node'])).toEqual({ command: dir + '/node/node', args: [bins('global') + '/peep', 'mcp'] }); expect(await entry('npx', [bins('npx')])).toEqual({ command: 'npx', args: ['-y', 'peep-reader', 'mcp'] }); expect((await entry('project', [bins('project'), dir + '/node'])).args).toEqual([bins('project') + '/peep', 'mcp']);
   });
   test('version, check, the guide for agents, and who takes it away', async () => {
