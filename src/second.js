@@ -68,12 +68,13 @@ export function sameThing(ix, question, given, most = 4) {
   return out.length > most ? [] : out;
 }
 // "how do i use threshold rules": the page tells what they give, and in another place it has one at work. one such example, a piece of code with the line right beside it that
-// names the very thing. what the line does not name itself has to stand in the headings over it, and the answer has to name the thing as well
+// names the very thing. what the line does not name itself has to stand in the headings over it, and the answer has to name the thing as well. that is how it is done, and
+// so both are part of the answer
 const HOWTO = /^\W*(?:how (?:do|does|can|could|should|would|to)|jak|wie|comment|cómo)(?!\p{L})/iu;
 export function atWork(ix, question, given) {
   const { B } = ix; if (!HOWTO.test(question) || kindOf(question) || given.some(i => B[i]?.kind === 'pre')) return []; const T = termsOf(ix, question).filter(t => !t.kind && !isLight(t.word)), has = (t, text) => { const w = bagOf(text); return degree(t, x => w.has(x)) >= .7; }, told = given.map(i => B[i]?.text || '').join('\n'), open = b => b?.text && !b.hidden && !b.edge && !b.data && !b.by;
   for (let i = 0; i < B.length; i++) if (open(B[i]) && B[i].kind === 'pre' && B[i].text.length < 400) for (const j of [i + 1, i - 1]) {
-    const b = B[j]; if (!open(b) || !/^(?:p|li|dd)$/.test(b.kind) || b.under !== B[i].under || b.text.length > 500 || given.includes(j)) continue; const heads = (b.path || []).join('\n'), own = T.filter(t => !has(t, heads)); if (own.length && own.every(t => has(t, b.text) && has(t, told)) && T.filter(t => has(t, b.text)).length > 1) return [i, j].sort((x, y) => x - y).map(k => ({ i: k, s: B[k].text, how: 'also', its: false })); }
+    const b = B[j]; if (!open(b) || !/^(?:p|li|dd)$/.test(b.kind) || b.under !== B[i].under || b.text.length > 500 || given.includes(j)) continue; const heads = (b.path || []).join('\n'), own = T.filter(t => !has(t, heads)); if (own.length && own.every(t => has(t, b.text) && has(t, told)) && T.filter(t => has(t, b.text)).length > 1) return [i, j].sort((x, y) => x - y).map(k => ({ i: k, s: B[k].text, how: 'also', shows: true })); }
   return [];
 }
 // a special case has a heading of its own, inside the part that has the plain one: "an extra 440 a year", and right above it what everybody pays. the lines of that

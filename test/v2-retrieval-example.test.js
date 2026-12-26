@@ -11,7 +11,7 @@ const BODY = more => h('Rules of the timer') + p('The timer opens from the Fire 
 
 describe('an example', () => {
   test('comes with a sure answer to how a thing is used, with the line that explains it and as no answer of its own', () => {
-    const r = answer(page('Kiln handbook', BODY(SAMPLES)), Q), L = r.units[0].passages.flatMap(x => x.lines); expect(r.exit).toBe(0); for (const x of [TOLD, HOT, SAYS]) expect(r.text).toContain(x); expect(r.text).not.toContain(FADE); expect(r.text.indexOf(HOT)).toBeLessThan(r.text.indexOf(SAYS)); expect(L.filter(l => l.text === HOT || l.text === SAYS).map(l => l.role)).toEqual(['context', 'context']);
+    const r = answer(page('Kiln handbook', BODY(SAMPLES)), Q), L = r.units[0].passages.flatMap(x => x.lines); expect(r.exit).toBe(0); for (const x of [TOLD, HOT, SAYS]) expect(r.text).toContain(x); expect(r.text).not.toContain(FADE); expect(r.text.indexOf(HOT)).toBeLessThan(r.text.indexOf(SAYS)); expect(L.filter(l => l.text === HOT || l.text === SAYS).map(l => l.role)).toEqual(['answer', 'answer']); expect(L.find(l => l.text === TOLD)?.role).toBe('answer');
   });
   test('is not brought where the one on the page is for something else', () => { const r = answer(page('Kiln handbook', BODY(h('Samples', 3) + code(FADE) + p('The fade rule cools a shelf slowly.'))), Q); expect(r.text).toContain(TOLD); expect(r.text).not.toContain(FADE); });
   test('is not brought to a question that asks for something else', () => { const r = answer(page('Kiln handbook', BODY(SAMPLES)), 'Which menu opens the timer?'); expect(r.exit).toBe(0); expect(r.text).toContain('Fire menu'); expect(r.text).not.toContain(HOT); });
