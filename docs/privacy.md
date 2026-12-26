@@ -6,7 +6,7 @@
 | --- | --- |
 | A read | The site gets the address, the time, your IP address, the languages asked for and the name `web-reader/0.1` in the user agent. Your question isn't sent |
 | A page that needs its script | The same site also gets the GET requests that the page's script makes, with the cookies set during that visit |
-| `peep search "words"` | DuckDuckGo gets the words, once |
+| `peep search "words"` | DuckDuckGo gets the words, once. **`--private` doesn't change that** |
 | `peep search --in ADDRESS "words"` | That site gets one request, without the words. Only `{words}` in the address puts them in |
 | `--login FILE` | One site gets the cookies you wrote into that file |
 | `--file`, `recall`, `cite`, `history`, `changes --offline`, `--cache only` | Nobody |
@@ -28,15 +28,18 @@ There is no telemetry, no update check and no hosted service. **No LLM and no re
 | A copy of the page, reused for 15 minutes. Then it lies unused until a new read replaces it or `--clear` removes it | Yes | Yes, in a place of the project's own | No |
 | The words of the page, for later sessions | No | Yes | No |
 | The name of a site that needs its script, so that Chrome opens it at once next time | Yes | Yes, in the project's own place | No |
+| What `peep search` found, used again for 15 minutes. Then it lies unused until another search or `peep search --clear` removes it | Yes | A search has no project | No |
 | That a site refused, and why, for 15 minutes or as long as the site asked | Yes | Yes | **Yes** |
 
 **The last row holds for a private read too.** Otherwise the next call would ask a site again that has just said no. The note holds the reason and no word of the page. It is filed under a hash of the address. After a 429, a 503 or a bot check it also names the site.
 
-**This wait is shared.** A private read that is refused holds up your other calls to that address, in every project, and theirs hold up a private one. After a 429 or a bot check that goes for the whole host. [How long](web.md#when-a-site-says-no).
+**This wait is shared.** A private read or search that is refused holds up your other calls to that address, in every project, and theirs hold up a private one. After a 429 or a bot check that goes for the whole host, and after any refusal by DuckDuckGo for every web search. [How long](web.md#when-a-site-says-no).
 
 **A crawl that stops early keeps your question** and what it has read, so that `--resume` can go on. `--clear` removes that, and so does the next crawl once it is seven days old. A crawl also notes the `robots.txt` rules of a site by its name, and `--clear` leaves that note.
 
-`WEB_READER_PRIVATE=1` makes every read private. A crawl needs copies, so it is turned down then. **It doesn't cover `peep search`**, which keeps the results it found, without your words, and uses them again for 15 minutes. `peep search --clear` removes them.
+`WEB_READER_PRIVATE=1` makes every read private. A crawl needs copies, so it is turned down then.
+
+**A private search** is `peep search --private`, or any search with `WEB_READER_PRIVATE=1`. It takes no copy that is here, so it asks again each time, and it keeps neither your words nor what it found. The same goes for the page that `--in ADDRESS` reads. Two things are noted: when the last web search was, in an empty file, because the next one waits a moment, and a refusal, as above. If a site refuses `--in` with `{words}` in the address, the hash is of the whole address, words included.
 
 Copies lie in `~/.cache/web-reader`, together with the profile of peep's own Chrome. Projects lie in `~/.local/share/peep`. `WEB_READER_HOME` moves both. New folders and files are readable by you alone, and nothing is encrypted. If that place can't be written to, peep asks no site at all and says so.
 

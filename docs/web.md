@@ -94,8 +94,11 @@ Reading never searches. A second command does:
 peep search "sqlite join limit"                    # sends these words to DuckDuckGo, once
 peep search --in links.md "join"                   # looks in a list of yours, sends nothing
 peep search --in https://example.com/feed "join"   # one request to that site, without the words
+peep search --private "sqlite join limit"          # sends them too, and keeps nothing it finds
 ```
 
 It prints titles, addresses and the text beside them, and opens none. A snippet is no evidence, so read the page before you cite it.
+
+The same words are answered from a copy for 15 minutes, unless you add `--fresh`. With `--private`, or `WEB_READER_PRIVATE=1`, no copy is used or kept. DuckDuckGo still gets the words. [What is noted all the same](privacy.md#what-stays).
 
 **Don't rely on the web search.** It reads DuckDuckGo's HTML page, which is no API, and can be refused or break at any time. When it is refused, it rests for 15 minutes and asks nobody else. If your agent has a search of its own, use that one.

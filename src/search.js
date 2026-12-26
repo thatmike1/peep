@@ -3,7 +3,8 @@
 //   a source: a list, a page of links, a feed or a sitemap the caller names. the words are matched here and leave this machine only
 //   where the caller wrote {words} into the address
 // one call makes one request. nothing that is found is opened, and a service that refuses, asks for a proof or answers with something
-// else is not asked again for 15 minutes
+// else is not asked again for 15 minutes. a private search asks like any other and hides nothing from whoever is asked. it takes no copy that is
+// here and leaves none. what stays is that a service said no and when the last search was, without a word of the search or of what it found
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
 import { plain, saved, save, resting, rests, wide, barred, groundless } from './get.js';
@@ -17,6 +18,7 @@ import { stem, WORD } from './lex.js';
 import { shown, named, secretIn } from './tell.js';
 import { misled, placeOf } from './safe.js';
 import { READ } from './name.js';
+import { secluded } from './history/reads.js';
 
 export const WEB = { name: 'DuckDuckGo', host: 'html.duckduckgo.com', at: 'https://html.duckduckgo.com/html/' }, USUAL = 8, TOP = 30;
 const ROOM = HOME + '/searches', KEEP = 15 * 60e3, SECRET = /(?<![\w-])(?:sk|pk|ghp|gho|xox[bp]|AKIA|eyJ)[-_A-Za-z\d]{16,}|(?:password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S+|:\/\/[^\s/]+:[^\s/]+@/i;
@@ -41,25 +43,25 @@ export function resultsIn(html) {
 const done = (status, exit, data, text) => ({ exit, status, data: tidyAll({ format: FORMAT, status, exit, ...data }), text: clean(text) });
 const print = (list, from = 0) => list.map((r, i) => `${from + i + 1}. ${r.title || r.url}\n   ${r.url}${r.snippet ? '\n   ' + r.snippet : ''}`).join('\n');
 
-export async function web(query, { max = USUAL, fresh = false, signal } = {}, { get = plain, to = service() } = {}) {
+export async function web(query, { max = USUAL, fresh = false, private: own = false, signal } = {}, { get = plain, to = service() } = {}) {
   const hidden = secretIn(String(query || '')); query = String(query || '').replace(/\s+/g, ' ').trim(); if (!query) return usage('what to search for? the words go to ' + to.host); if (query.length > 400) return usage('the words are over 400 characters long'); if (SECRET.test(query) || hidden) return usage('the words look like they hold a password, a key or a token, and they would go to ' + to.host + '. nothing was sent');
   if (!Number.isInteger(max) || max < 1 || max > TOP) return usage(`--max needs a number from 1 to ${TOP}`);
   const url = to.at + (to.at.includes('?') ? '&' : '?') + 'q=' + encodeURIComponent(query), f = `${ROOM}/${Bun.hash(url).toString(36)}.json`, provider = { name: to.name, host: to.host, asked: url }, stop = (why, more = {}) => done('no_answer', 2, { provider, query, error: why, results: [], ...more }, `NO ANSWER: ${why}`);
-  let got = fresh ? null : kept(f), copy = !!got;
+  const alone = own || secluded(); let got = fresh || alone ? null : kept(f), copy = !!got;
   if (!got) {
     const held = resting(to.at); if (held) return stop(`${to.name} was not asked: it ${past(held.why)} in the last 15 minutes, and that holds for every search`, { requested: false });
     // a no of this service has to be written down, so without a place for it nothing is asked. the first time this also makes the folder
     const shut = groundless(); if (shut) return stop(`${to.name} ${shut}`, { requested: false });
     // a second search in a row waits a moment
     const last = `${HOME}/search.last`, since = (() => { try { return Date.now() - statSync(last).mtimeMs; } catch { return Infinity; } })(); if (since < 2000 && !to.test) await Bun.sleep(2000 - since); writeFileSync(last, '', { mode: 0o600 });
-    const step = { most: 3e6, signal }, p = await get(url, { limit: 10e3, step }), no = why => { rests(to.at, why, 429, 'search'); return stop(`${to.name} ${why}. It is not asked again for 15 minutes, and no other service is asked instead`, { requested: true, http: p.status || null }); };
-    if (signal?.aborted) return stop('the search was stopped', { requested: true }); if (p.to !== undefined) return no(`sent the search on to ${(() => { try { return new URL(p.to).host; } catch { return 'nowhere'; } })()}, and nothing was asked there`); if (p.error) return stop(`${to.name} could not be asked (${p.error})`, { requested: true, http: p.status || null });
+    const step = { most: 3e6, signal }, p = await get(url, { limit: 10e3, step }), no = (why, noted = why) => { rests(to.at, alone ? noted : why, 429, 'search'); return stop(`${to.name} ${why}. It is not asked again for 15 minutes, and no other service is asked instead`, { requested: true, http: p.status || null }); };
+    if (signal?.aborted) return stop('the search was stopped', { requested: true }); if (p.to !== undefined) return no(`sent the search on to ${(() => { try { return new URL(p.to).host; } catch { return 'nowhere'; } })()}, and nothing was asked there`, 'sent the search on to another place'); if (p.error) return stop(`${to.name} could not be asked (${p.error})`, { requested: true, http: p.status || null });
     if (p.wall || p.status === 202) return no('asks for a proof that a person is searching'); if (p.status !== 200) return no(`answered ${p.status}`);
-    const r = resultsIn(p.body || ''); if (r?.gate) return no('asks for a proof that a person is searching'); if (!r) return no('answered with a page that holds no results this reader knows'); got = { at: Date.now(), list: r.list }; try { keep(f, { list: r.list }); } catch { /* what came is told all the same */ }
+    const r = resultsIn(p.body || ''); if (r?.gate) return no('asks for a proof that a person is searching'); if (!r) return no('answered with a page that holds no results this reader knows'); got = { at: Date.now(), list: r.list }; if (!alone) try { keep(f, { list: r.list }); } catch { /* what came is told all the same */ }
   }
   const list = got.list.slice(0, max), rest = got.list.length - list.length, age = Math.round((Date.now() - got.at) / 1000), head = `[${to.name}, ${to.host}, asked for: ${query}${copy ? `; from ${age} s ago, not asked again` : ''}]`;
   if (!got.list.length) return done('not_found', 1, { provider, query, from_copy: copy, age_seconds: age, came: 0, results: [] }, `${head}\nNOTHING FOUND: ${to.name} says it has no results for these words`);
-  return done('ok', 0, { provider, query, from_copy: copy, age_seconds: age, came: got.list.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of the ${got.list.length} that came${rest ? `. --max ${Math.min(TOP, got.list.length)} shows all of them, without another request` : ''}. None was opened: ${READ} ADDRESS "question" does that]`);
+  return done('ok', 0, { provider, query, from_copy: copy, age_seconds: age, came: got.list.length, results: list.map((r, i) => ({ n: i + 1, ...r })) }, `${head}\n${print(list)}\n[${list.length} of the ${got.list.length} that came${rest ? `. --max ${Math.min(TOP, got.list.length)} shows all of them, ${alone ? `and asks ${to.name} again, because nothing is kept of a private search` : 'without another request'}` : ''}. None was opened: ${READ} ADDRESS "question" does that]`);
 }
 
 // ---- a source the caller names
@@ -97,15 +99,15 @@ function linesOf(text, base) {
 // short names for a few public lists, so that nobody has to look their addresses up. the two of pypi hold its latest entries only. each stands for one address and nothing else: when it
 // refuses or lacks what is looked for, no other one is asked. a file whose name begins with @ is ./@name
 export const SHORTCUTS = Object.freeze({ '@node-releases': 'https://nodejs.org/en/feed/releases.xml', '@go-blog': 'https://go.dev/blog/feed.atom', '@python-stdlib': 'https://docs.python.org/3/library/index.html', '@pypi-updates': 'https://pypi.org/rss/updates.xml', '@pypi-new': 'https://pypi.org/rss/packages.xml' });
-export async function within(source, query, { max = USUAL, fresh = false, signal } = {}, { get = plain, open } = {}) {
+export async function within(source, query, { max = USUAL, fresh = false, private: own = false, signal } = {}, { get = plain, open } = {}) {
   const hidden = secretIn(String(query || '')); query = String(query || '').replace(/\s+/g, ' ').trim(); const short = /^@/.test(source) ? source.toLowerCase() : ''; if (short && !Object.hasOwn(SHORTCUTS, short)) return usage(`there is no shortcut of that name. There are ${Object.keys(SHORTCUTS).join(', ')}. A file whose name begins with @ is ./@name`); if (short) source = SHORTCUTS[short]; const told = short || (/^https?:\/\//i.test(source) ? shown(source) : named(source, null)); if (!Number.isInteger(max) || max < 1 || max > 500) return usage('--max needs a number from 1 to 500 for a source of your own'); if (hidden) return usage(`the words hold an address with ${hidden} in it, and none is taken`);
-  let text, base, where, asked = null, copy = false; const stop = why => done('no_answer', 2, { source: { given: told, ...(asked ? { asked, host: new URL(asked).host } : {}) }, query, error: why, results: [] }, `NO ANSWER: ${why}`);
+  const alone = own || secluded(); let text, base, where, asked = null, copy = false; const stop = why => done('no_answer', 2, { source: { given: told, ...(asked ? { asked, host: new URL(asked).host } : {}) }, query, error: why, results: [] }, `NO ANSWER: ${why}`);
   if (/^https?:\/\//i.test(source)) {
     const sent = /\{words\}/.test(source); if (sent && !query) return usage('the address has {words} in it, and there are none'); if (/^https?:\/\/[^/?#]*\{/i.test(source)) return usage('{words} goes into the path or the query of an address, not into the name of its host'); if (sent && SECRET.test(query)) return usage('the words look like they hold a password, a key or a token, and they would go out with the address. nothing was sent');
-    const url = source.replace(/\{words\}/g, () => encodeURIComponent(query)); try { addressOf(url); } catch (e) { return usage(e.message); } asked = new URL(url).href; const no = saved(asked, { only: true }), held = resting(asked), c = fresh || no ? null : saved(asked);
+    const url = source.replace(/\{words\}/g, () => encodeURIComponent(query)); try { addressOf(url); } catch (e) { return usage(e.message); } asked = new URL(url).href; const no = saved(asked, { only: true }), held = resting(asked), c = fresh || alone || no ? null : saved(asked);
     if (no?.refused) return stop(`${new URL(asked).host} ${no.refused}. Not asked again, this is the reply from a few minutes ago`); if (held?.wide) return stop(`${new URL(asked).host} was not asked: it ${past(held.why)} in the last 15 minutes`); let p = c && !c.refused && !c.barred ? c : null; copy = !!p;
     if (!p) { const site = siteOf(asked); let at = asked; for (let hop = 0; ; hop++) { p = await get(at, { limit: 10e3, step: { most: 10e6, signal } }); if (p.to === undefined) break; let to; try { to = new URL(p.to); } catch {} if (!to || to.origin !== new URL(asked).origin || hop > 3) return stop(`${new URL(asked).host} sends the call on to ${to ? placeOf(to.href) : 'nowhere'}, and it is not followed there. Give that address yourself`); if (misled(to.href, asked)) return stop(`${new URL(asked).host} sends the call on to ${placeOf(to.href)}, an address that may change something, and it is not followed there`); at = to.href; const held = barred(at); if (held) return stop(`${new URL(asked).host} sends the call on to ${placeOf(to.href)}, which ${held.refused} in the last 15 minutes, and that is not asked again`); }
-      if (signal?.aborted) return stop('the call was stopped'); const doc = { size: (p.body || '').length, blocks: [{ text: 'x' }] }, bad = p.error ? `could not be read (${p.error})` : p.status >= 400 || p.wall ? refusal(p, doc) : ''; if (bad) { if (!p.error && ![404, 410, 500, 502, 504].includes(p.status)) for (const u of new Set([asked, at])) save(u, { status: p.status, type: 'text', via: 'request', refused: bad, body: '' }); return stop(`${new URL(asked).host} ${bad}`); } if (!sent) save(asked, p); }
+      if (signal?.aborted) return stop('the call was stopped'); const doc = { size: (p.body || '').length, blocks: [{ text: 'x' }] }, bad = p.error ? `could not be read (${p.error})` : p.status >= 400 || p.wall ? refusal(p, doc) : ''; if (bad) { if (!p.error && ![404, 410, 500, 502, 504].includes(p.status)) for (const u of new Set([asked, at])) save(u, { status: p.status, type: 'text', via: 'request', refused: bad, body: '' }); return stop(`${new URL(asked).host} ${bad}`); } if (!sent && !alone) save(asked, p); }
     text = p.body || ''; base = p.url || asked; where = `${asked}${sent ? `; the words went to ${new URL(asked).host}` : '; the words stayed here'}${copy ? '; from a copy of the last 15 minutes' : ''}`;
   } else { if (/\{words\}/.test(source)) return usage('{words} goes into a web address'); try { text = await open(source); } catch (e) { return stop(e.message); } base = 'http://list.invalid/'; where = `${source === '-' ? 'standard input' : told || 'the source'}; nothing was asked`; }
   const got = entriesOf(text, base), each = whole(got.list), all = once(each).filter(x => !x.url.startsWith('http://list.invalid/')); if (!all.length) return stop(`${source === '-' ? 'standard input' : told || 'the source'} ${got.none ? 'is a feed without any entry' : 'lists no web address'}`);
