@@ -94,13 +94,14 @@ For one page without a project, `peep URL --changes` keeps two dated snapshots a
 
 [Revision `a97ff40`](https://github.com/thatmike1/peep/tree/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5) asked for `https://example.com//en/` as `https://example.com/en/` and didn't say so. It did the same when a site redirected to such an address, and for scripts and data that a page in Chrome loaded from one. So an answer could come from the wrong page. Only slashes at the start of the path were affected. `/en//` was sent as it stands.
 
+**Restart a running MCP server first.** Until then it uses the old code. A restart removes no copies.
+
 Now a read refuses such an address and gives no old copy of it, not with `--cache only` or an ID either. The site isn't asked, and nothing is deleted. The same goes for an old copy of a page that redirected to such an address.
 
 An old copy that Chrome made shows such an address only as the last one in its address bar, and a script may have written that. So an ordinary read asks the site again instead. `--cache only`, an ID and an old `--checkpoint` ask nobody, so they give no answer from it.
 
 **One kind of old copy can't be told from a good one:** a page in Chrome that loaded its data from such an address. If you read a page like that:
 
-- **Restart a running MCP server.** It uses the old code until then. A restart removes no copies.
 - **Read the page again with `--fresh`**, or `fresh` in MCP. Its old copy is reused for 15 minutes, and with `--cache only` or an ID for as long as it is there. `peep --clear URL` removes it, but not a project's copy.
 - **A project keeps the old text** as an earlier version, also after `--fresh`, and `recall` can find it. That goes for the refused addresses too. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
 
