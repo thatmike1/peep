@@ -92,6 +92,16 @@ describe('of the thing that was asked about', () => {
   test('its own closure does', () => { asks('Harbour house', HOURS + p('From 24 December 2026 to 3 January 2027 the chart room is closed.'), DAY, 0, ['the chart room is closed']); });
 });
 
+describe('a text that the page hides right beside the answer', () => {
+  const bubble = (shown, hidden, after = '') => page('Boat hire', `${h('What comes with a season ticket')}<ul><li>Free mooring<span style="visibility:hidden">${hidden}</span></li></ul>${p(shown)}${after}`), Q = 'Is mooring free with a season ticket?';
+  test('puts a sure reply in doubt where it is about the same and has a limit or a price that is not shown', () => {
+    for (const t of ['Mooring is free for the first 12 nights.', 'Mooring by day is free. A night costs 9 euros.']) { const r = answer(bubble('Tickets are sold at the pier.', t), Q); expect(r.exit).toBe(3); expect(r.text).toContain('Free mooring'); expect(r.text).toContain('the page hides a text right beside it'); expect(r.text).not.toContain(t); }
+  });
+  test('and leaves it alone where it only says the same, is about something else, or is shown as well', () => {
+    for (const [shown, t] of [['Tickets are sold at the pier.', 'Free mooring with every season ticket.'], ['Tickets are sold at the pier.', 'Only 12 lockers are left.'], ['Mooring is free for the first 12 nights.', 'Mooring is free for the first 12 nights.']]) expect(answer(bubble(shown, t), Q).text).not.toContain('the page hides a text');
+  });
+});
+
 test('as data the nearest lines of a doubt are the closest ones, and none of them is an answer', () => {
   const d = page('Dye works', p('Dyeing a scarf again is common, and dip() does it.') + pre('dip(\n    scarf,\n    fixing=Fixing.salt)') + p('Methods of the Basket class help with heavy scarves.') + tail), r = answer(d, 'Which fixing methods can dip use?'), lines = pointers(r.units.map(u => ({ ...u, state: u.state === 'full' ? 'answered' : 'partial' }))).flatMap(u => u.passages.flatMap(g => g.lines));
   expect(r.exit).toBe(3); expect(lines.some(l => l.role === 'answer')).toBe(false); expect(lines.some(l => l.role === 'closest')).toBe(true);
