@@ -139,7 +139,7 @@ const astray = (url, c) => doubled(url) ? UNSENT(url) : c && !c.refused && c.via
 // own. an older copy that ended at another address than it was asked for counts as none where the site may be asked, and where it may not, that is said
 const plainly = u => { try { return bare(new URL(printable(u)).href); } catch { return u; } }, apart = (url, end) => !!end && plainly(end) !== plainly(url);
 export const doubtful = (url, c) => !!c && !c.refused && !c.own && apart(url, c.url);
-const DOUBT = (c, anew = '--fresh does that') => `has no copy that can be used: ${c.via === 'browser' ? 'the browser of an older version ended' : 'an older version was sent on, and ended'} at ${whither(c.url).text}. ${doubled(c.url) ? DOUBLED[0].toUpperCase() + DOUBLED.slice(1) : 'On the way it may have asked for another page than the site meant'}. It was not asked again. ${anew}`;
+const DOUBT = (c, anew = '--fresh asks again') => `was not asked, and its old copy can't be used: ${c.via === 'browser' ? 'the browser of an older version ended' : 'an older version was sent on, and ended'} at ${whither(c.url).text}. ${doubled(c.url) ? DOUBLED[0].toUpperCase() + DOUBLED.slice(1) : 'On the way it may have asked for another page than the site meant'}. ${anew}`;
 const unusable = (url, c) => astray(url, c) || (doubtful(url, c) ? DOUBT(c) : '');
 
 // a question asked of one place: the section with that id, or the one a link points into
