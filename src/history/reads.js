@@ -45,8 +45,17 @@ function shut(r, name, e, priv) {
 const copyless = ({ fresh, ...r }) => fresh && r.cache ? { ...r, fresh } : { ...r, cache: r.cache || 'no' };
 
 // a copy that lies in the project's place: the site may be asked with it whether it still holds. the history knows which copy belongs to this
-// address, read in this way, and no other is taken
-function holding(name, space, r) { try { const url = addressOf(r.url).url, names = using(name, {}, h => { const p = pageOf(h, url, wayOf(r)); return p ? h.all('SELECT copy FROM copy WHERE page = ? ORDER BY seen DESC', p.id).map(x => x.copy) : []; }) || []; if (!names.length) return null; const c = saved(url, { space, is: c => (c.etag || c.modified) && !c.nostore && names.includes(copyOf(url, c)) }); return c && !c.refused && !c.barred ? c : null; } catch { return null; } }
+// address, read in this way, and no other is taken. the name of a copy goes by its words alone, so the same page in two languages may have one name
+// and two marks. the copy of this very way is looked up by its place, which is named as in reader.js. where it is gone, another one does only when all
+// that are left were asked for alike: which of them comes first in a folder says nothing
+const wayAt = r => [r.browser && r.browser !== 'auto' ? `browser=${r.browser}` : '', r.lang ? `lang=${String(r.lang).trim().split(/\s*,\s*/).map((l, i) => i ? `${l};q=${(1 - i * .1).toFixed(1)}` : l).join(',')}` : '', r.ocr ? `ocr=${r.ocr}` : ''].filter(Boolean).join('\n');
+function holding(name, space, r) {
+  try {
+    const url = addressOf(r.url).url, names = using(name, {}, h => { const p = pageOf(h, url, wayOf(r)); return p ? h.all('SELECT copy FROM copy WHERE page = ? ORDER BY seen DESC', p.id).map(x => x.copy) : []; }) || []; if (!names.length) return null;
+    const fits = c => (c.etag || c.modified) && !c.nostore && !c.refused && names.includes(copyOf(url, c)), own = saved(url, { any: true, space, how: wayAt(r) }); if (own && fits(own)) return own.barred ? null : own;
+    const L = []; saved(url, { space, is: c => { if (fits(c)) L.push(c); return false; } }); return L.length && L.every(c => c.variant === L[0].variant && !c.barred) ? L[0] : null;
+  } catch { return null; }
+}
 
 // what the reader printed as the main part, as passages with the headings they stand under
 function passagesFrom(blocks) {

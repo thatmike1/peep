@@ -1,9 +1,10 @@
 // what goes over the wire for a page that a project holds, through the real command. the site is asked whether the page still holds, at that
 // address and for that project only, and an answer that is not a plain yes to that question makes nothing good again
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { readFileSync, rmSync } from 'fs';
 import { kit, page } from './v2-history-kit.js';
 setDefaultTimeout(40e3);
-const K = kit(), { base, paths, log, home, peep, back } = K, P = ['--project', 'camping'], Q = 'How much does a tent cost?', H = { 'content-type': 'text/html; charset=utf-8' };
+const K = kit(), { base, paths, log, home, peep, back, files } = K, P = ['--project', 'camping'], Q = 'How much does a tent cost?', H = { 'content-type': 'text/html; charset=utf-8' };
 const FEES = (tent, more = '') => page('Fees', `<main><h1>Fees</h1><p>A tent costs ${tent} euros per night.</p>${more}</main>`), DAY = 'Fri, 25 Dec 2026 10:00:00 GMT';
 // a page with a mark, that answers "not modified" to whoever still has it
 const marked = (body, etag, more = {}) => q => q.tag === etag ? new Response(null, { status: 304, headers: { etag, ...more } }) : new Response(body, { headers: { ...H, etag, 'last-modified': DAY, ...more } });
@@ -27,6 +28,23 @@ test('the mark goes to no other address, question mark, language, project or way
   const other = [[base + '/d2', '--text', ...P], [base + '/d?p=2', '--text', ...P], [base + '/d', '--text', '--lang', 'cs', ...P], [base + '/d', '--text', '--project', 'other'], [base + '/d', '--text', '--space', 'mine'], [base + '/d', '--text'], [base + '/d', '--text', '--fresh'], [base + '/d', '--text', '--private'], ['--crawl', base + '/d', '--pages', '1', '--pause', '0']]; for (const a of other) { const n = log.length, r = await peep(a, at); expect([a.slice(1), log.length > n, log.slice(n).map(l => l.tag).filter(Boolean), log.slice(n).map(l => l.day).filter(Boolean)]).toEqual([a.slice(1), true, [], []]); expect(r.out + r.err).not.toContain('d1"'); }
   // and with a login no project is read at all
   const n = log.length; expect((await peep([base + '/d', '--text', '--login', K.dir + '/none', ...P], at)).exit).toBe(64); expect(log.length).toBe(n); await peep([base + '/d', '--text', '--fresh', ...P], at); expect(log.at(-1).tag).toBe('"d1"'); const dbg = await peep([base + '/d', '--text', '--fresh', '--json', '--debug', ...P], at); expect(dbg.out + dbg.err).not.toContain('d1"');
+});
+
+// the same words in two languages are one name for two copies. each has a mark of its own, and in which order they came or lie in their folder is no matter
+test('two ways of reading that bring the very same words keep a mark each', async () => {
+  const WAYS = { plain: [], cs: ['--lang', 'cs, EN'] }, BODY = FEES(9); let way, mark; paths['/e'] = q => q.tag === mark[way] ? new Response(null, { status: 304, headers: { etag: q.tag } }) : new Response(BODY, { headers: { ...H, etag: mark[way] } });
+  const read = async (at, w, ...x) => { way = w; log.length = 0; const r = await peep([base + '/e', '--text', ...WAYS[w], ...P, ...x], at); expect([w, r.exit, r.out.includes('9 euros')]).toEqual([w, 0, true]); return log.map(l => l.tag); }, kept = at => files(at + '/spaces').filter(f => /\/pages\/[^/]+$/.test(f)).map(f => [f, readFileSync(f, 'utf8')]);
+  for (const order of [['plain', 'cs'], ['cs', 'plain']]) {
+    mark = { plain: '"plain-1"', cs: '"cs-1"' }; const at = home(), told = (w, tags) => [order, w, tags];
+    // the first read in a language sends nothing, also not the mark of the other one. then there are two copies with the same words
+    for (const w of order) expect(told(w, await read(at, w))).toEqual(told(w, [null])); expect(kept(at).map(([, t]) => [t.includes(BODY), /"etag":"\\"(\w+)/.exec(t)[1]]).toSorted()).toEqual([[true, 'cs'], [true, 'plain']]);
+    // each is asked about with its own, again and again: a "not modified" writes the copy anew and so may change the order in the folder
+    for (const w of [...order, ...order, ...order.toReversed()]) expect(told(w, await read(at, w, '--fresh'))).toEqual(told(w, [mark[w]]));
+    // the same words with a new mark in one of them, and the other one still has the old
+    mark.cs = '"cs-2"'; expect(told('cs', await read(at, 'cs', '--fresh'))).toEqual(told('cs', ['"cs-1"'])); for (const w of order) expect(told(w, await read(at, w, '--fresh'))).toEqual(told(w, [mark[w]]));
+    // where the copy of one way is gone, the page comes whole and not with the mark of the other
+    rmSync(kept(at).find(([, t]) => t.includes('plain-1'))[0]); expect(told('plain', await read(at, 'plain', '--fresh'))).toEqual(told('plain', [null])); for (const w of order) expect(told(w, await read(at, w, '--fresh'))).toEqual(told(w, [mark[w]]));
+  }
 });
 
 describe('an answer that is no yes', () => {
