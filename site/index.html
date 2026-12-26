@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>peep: the web reader for AI agents</title>
-<meta name="description" content="Give peep one address and one question. It prints the passages of that page that fit, word for word, and an exit code that says how far to trust them.">
+<meta name="description" content="Give peep one address and one question. Your agent gets the few lines that fit, word for word, and the rest of the page stays out of its context. The exit code is an estimate, not a promise.">
 <meta property="og:title" content="peep: the web reader for AI agents">
-<meta property="og:description" content="One address, one question. The passages that fit, word for word, and an exit code that says how far to trust them.">
+<meta property="og:description" content="One address, one question. Your agent gets the few lines that fit, word for word, and the rest of the page stays out of its context.">
 <meta name="theme-color" content="#ff9ec7">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.className = 'js'</script>
-<noscript><style>.told, .key, .sums, .case, .again { display: none !important; }</style></noscript>
+<noscript><style>.told, .key, .sums, .case, .again, .then, #next-code { display: none !important; }</style></noscript>
 </head>
 <body>
 <a class="skip" href="#examples">Skip to the examples</a>
@@ -41,7 +41,7 @@
       </svg>
     </h1>
     <p class="tag">The web reader for AI agents.</p>
-    <p class="lead">Give it one address and one question. peep prints the passages of that page that fit, word for word, and an exit code that says how far to trust them. The rest of the page stays out of your agent’s context.</p>
+    <p class="lead">Give it one address and one question. Your agent gets the few lines that fit, word for word, and the rest of the page stays out of its context. The exit code is an estimate of that fit, not a promise.</p>
 
     <div class="now">
       <h2>Run this example</h2>
@@ -49,6 +49,8 @@
 cd peep
 bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
       <p>You need Git and <a href="https://bun.sh/docs/installation">Bun</a>, nothing else. It is source only for now, tested on Linux with an x86_64 processor.</p>
+      <p class="then" id="next" tabindex="-1">Then read around it. This prints the whole main part:</p>
+      <div class="code" id="next-code"><pre tabindex="0"><code>bun peep.js --file examples/fees.html --find "tent"</code></pre></div>
     </div>
     <p class="go"><a class="button" href="https://github.com/thatmike1/peep">Source on GitHub</a> <a class="button quiet" href="#install">All ways to use it</a></p>
   </div>
@@ -57,12 +59,13 @@ bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre><
     <h2 id="ask">Ask a page</h2>
     <div class="asks" id="asks" role="radiogroup" aria-labelledby="ask"></div>
     <div class="told">
-      <p id="told" role="status"></p>
+      <dl class="verdict" id="verdict"></dl>
+      <p id="told"></p>
       <button class="button" id="lift" type="button" aria-pressed="false">Lift the cover</button>
     </div>
     <div class="sheets" id="sheets"><noscript><p>This picture needs JavaScript. <a href="../benchmark/RESULTS.md">The results as a plain table</a> don’t.</p></noscript></div>
     <p class="key"><span><i class="k-shown"></i>printed by peep</span> <span><i class="k-need"></i>what the answer needs</span> <span id="k-miss"><i class="k-miss"></i>needed, but not printed</span></p>
-    <p class="fine">A recorded run on an invented page, not a live one. Under the cover is the page’s main text as <a href="#credit">Defuddle</a>, a whole-page reader, printed it.</p>
+    <p class="fine">A recorded reply on an invented page. Your peep may print something else. The answer key is part of the example and was fixed beforehand. peep never sees it. Under the cover is the page’s main text as <a href="#credit">Defuddle</a>, a whole-page reader, printed it.</p>
   </div>
 </section>
 
@@ -70,23 +73,24 @@ bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre><
   <div class="head">
     <h2 id="reply-h">peep picks the passages. It doesn’t write the answer.</h2>
     <p>peep needs no language model. Small learned weights rank the passages of one page on your machine, and the best ones are printed as the page wrote them. Adding up, comparing and deciding is left to your agent, or to you.</p>
-    <p>So every line can be true and the reply can still lack the surcharge two headings down. That is why there is an exit code, and why the last line matters.</p>
+    <p>So every line can be true and the reply can still lack the surcharge two headings down. The exit code is peep’s own estimate of the fit. It can’t tell you what it left out.</p>
   </div>
   <ol class="exits" id="exits">
     <li><b>0</b><div><h3>The words and the kind of answer fit</h3><p>Check the heading above each line, the exact name and the year. Then quote it with its address.</p></div></li>
-    <li><b>3</b><div><h3>Only part of it, or only close</h3><p>The last line names the gap and a place to look. Close the gap, or report it.</p></div></li>
-    <li><b>1</b><div><h3>Not found</h3><p>Try the page’s own words with <code>--find</code>. It doesn’t prove that the page lacks it.</p></div></li>
+    <li><b>3</b><div><h3>Only part of it, or only close</h3><p>The last line says why. Open what stands around it, or report the gap.</p></div></li>
+    <li><b>1</b><div><h3>Not found</h3><p>Ask the linked page if the last line names one, or try the page’s own words. It doesn’t prove that the page lacks it.</p></div></li>
     <li><b>2</b><div><h3>No page</h3><p>Refused, a login, a bot check, or unreachable. Give the reason and stop.</p></div></li>
     <li><b>64</b><div><h3>The call was wrong</h3><p>Or the address carries a secret. Read the message.</p></div></li>
   </ol>
   <div class="wrong">
     <h3>Exit 0 can be wrong</h3>
-    <p id="wrong">It is the reader’s own judgment. It can miss a notice elsewhere on the page, or take a neighbour for the thing you asked about.</p>
-    <p>Before something depends on it, look around it. A saved copy is used where there is one, so this costs the site nothing:</p>
-    <div class="code"><pre tabindex="0"><code>peep URL --find "exact words"  # every place that says it
-peep URL --section ID          # all that stands around it
-peep URL --text                # the whole main part</code></pre></div>
-    <p><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/answers.md">Ten known misses, and how to catch them</a></p>
+    <p id="wrong">What it misses most easily is a line under another heading that changes the answer in words of its own: a closure, an exception, a surcharge. It can also print a line that only comes close, such as a neighbour’s price.</p>
+    <p>Before something depends on it, go one step further. The first and the third use the ID that peep prints:</p>
+    <div class="code"><pre tabindex="0"><code>peep URL --section ID<span class="note">            # all around it</span>
+peep URL --find "exact words"<span class="note">    # every such place</span>
+peep URL "question" --follow ID<span class="note">  # the linked page</span>
+peep URL --text<span class="note">                  # the main part</span></code></pre></div>
+    <p><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/answers.md#known-misses">Known misses, and how to catch them</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/next-read.md">when the answer is on another page</a></p>
   </div>
 </section>
 
@@ -126,20 +130,52 @@ peep URL --text                # the whole main part</code></pre></div>
 <section class="install" id="install" aria-labelledby="install-h">
   <div class="head">
     <h2 id="install-h">Get it from source, then hand it to your agent</h2>
-    <p>This is early. There is no package and no finished program to download. You build it from the repository, on Linux with an x86_64 processor, and it was checked with Bun 1.5.0. Other systems haven’t been tried.</p>
+    <p>This is early. There is no package and no finished program to download. You run it from a checkout of the repository, or build one file from it. That was done on Linux with an x86_64 processor and Bun 1.5.0. Other systems haven’t been tried.</p>
   </div>
+  <h2 class="sub">First, straight from the checkout</h2>
+  <p>Nothing to build, and after the clone nothing that needs a network. White is what it prints, and “…” stands for what is left out here.</p>
   <div class="steps">
     <div>
-      <h3>Try it in a checkout</h3>
+      <h3>Ask a page</h3>
       <div class="code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git
 cd peep
 bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
-      <p>Git and <a href="https://bun.sh/docs/installation">Bun</a> are all it takes. The page is in the repository, so this one needs no network.</p>
+      <pre class="out" tabindex="0" data-exit="0" data-all>Fees and times | Lake camp
+# Camping
+A tent costs 9 euros per night. A camper van costs 21 euros per night.</pre>
+      <p>Exit 0. That is right, and it isn’t all.</p>
     </div>
     <div>
-      <h3>Make it one command</h3>
+      <h3>Look around the answer</h3>
+      <div class="code"><pre tabindex="0"><code>bun peep.js --file examples/fees.html --find "tent"
+bun peep.js --file examples/fees.html --section 2twef:4</code></pre></div>
+      <pre class="out" tabindex="0" data-exit="0">…
+On holiday weekends every pitch costs 4 euros more per night.</pre>
+      <p>The first call lists every place that says “tent”, each with its ID. The second opens the section around one, and at its end stands a surcharge that the answer left out.</p>
+    </div>
+    <div>
+      <h3>Go on when it isn’t there</h3>
+      <p>Serve the example pages to your own machine, and leave that running:</p>
+      <div class="code"><pre tabindex="0"><code>bun examples/serve.js</code></pre></div>
+      <p>Then, in a second terminal:</p>
+      <div class="code"><pre tabindex="0"><code>bun peep.js http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?"</code></pre></div>
+      <pre class="out" tabindex="0" data-exit="1">…
+[to look yourself: linked here, not read yet: “Exit statuses” (/tarn-statuses.html), add --follow yab13:L1 to this call; …</pre>
+      <p>Exit 1, and the last line names a page to ask. Do what it says:</p>
+      <div class="code"><pre tabindex="0"><code>bun peep.js http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?" --follow yab13:L1</code></pre></div>
+      <pre class="out" tabindex="0" data-exit="0" data-all>Exit statuses | Tarn handbook
+Status | Meaning
+41 | A file changed while it was being copied. Run the same command again.
+URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
+    </div>
+  </div>
+
+  <h2 class="sub">Then, as one command</h2>
+  <div class="steps two">
+    <div>
+      <h3>Build and install it</h3>
       <div class="code"><pre tabindex="0"><code>bun pack.js --to ../peep-build &amp;&amp; ../peep-build/peep install</code></pre></div>
-      <p>That builds one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>.</p>
+      <p>That makes one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>.</p>
     </div>
     <div>
       <h3>Read a real page</h3>
@@ -211,6 +247,7 @@ bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre><
   <p><a href="https://github.com/thatmike1/peep">Source</a> <a href="https://github.com/thatmike1/peep/issues">Report a miss</a></p>
 </footer>
 
+<p class="sr" id="say" role="status"></p>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../benchmark/results.js"></script>
 <script src="cover.js"></script>
