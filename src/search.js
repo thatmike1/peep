@@ -7,7 +7,7 @@
 // here and leaves none. what stays is that a service said no and when the last search was, without a word of the search or of what it found
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { HOME } from './words.js';
-import { plain, saved, save, resting, rests, wide, barred, groundless } from './get.js';
+import { plain, saved, save, resting, rests, wide, barred, groundless, unsure } from './get.js';
 import { addressOf, usage, past, FORMAT, tidyAll } from './reader.js';
 import { fromHtml, refusal, decode } from './page.js';
 import { linksOf, clean } from './view.js';
@@ -16,7 +16,7 @@ import { sitemapOf } from './robots.js';
 import { local, siteOf } from './site.js';
 import { stem, WORD } from './lex.js';
 import { shown, named, secretIn } from './tell.js';
-import { misled, whither, doubled, DOUBLED } from './safe.js';
+import { misled, whither, doubled, unfit, DOUBLED, UNSENT } from './safe.js';
 import { READ } from './name.js';
 import { secluded } from './history/reads.js';
 
@@ -104,8 +104,10 @@ export async function within(source, query, { max = USUAL, fresh = false, privat
   const alone = own || secluded(); let text, base, where, asked = null, copy = false; const stop = why => done('no_answer', 2, { source: { given: told, ...(asked ? { asked, host: new URL(asked).host } : {}) }, query, error: why, results: [] }, `NO ANSWER: ${why}`);
   if (/^https?:\/\//i.test(source)) {
     const sent = /\{words\}/.test(source); if (sent && !query) return usage('the address has {words} in it, and there are none'); if (/^https?:\/\/[^/?#]*\{/i.test(source)) return usage('{words} goes into the path or the query of an address, not into the name of its host'); if (sent && SECRET.test(query)) return usage('the words look like they hold a password, a key or a token, and they would go out with the address. nothing was sent');
-    const url = source.replace(/\{words\}/g, () => encodeURIComponent(query)); try { addressOf(url); } catch (e) { return usage(e.message); } asked = new URL(url).href; const no = saved(asked, { only: true }), held = resting(asked), c = fresh || alone || no ? null : saved(asked);
-    if (no?.refused) return stop(`${new URL(asked).host} ${no.refused}. Not asked again, this is the reply from a few minutes ago`); if (held?.wide) return stop(`${new URL(asked).host} was not asked: it ${past(held.why)} in the last 15 minutes`); let p = c && !c.refused && !c.barred ? c : null; copy = !!p;
+    const url = source.replace(/\{words\}/g, () => encodeURIComponent(query)); try { addressOf(url); } catch (e) { return usage(e.message); } asked = new URL(url).href; if (unfit(asked)) return stop(`${new URL(asked).host} ${UNSENT(asked)}`); const no = saved(asked, { only: true }), held = resting(asked), c = fresh || alone || no ? null : saved(asked);
+    if (no?.refused) return stop(`${new URL(asked).host} ${no.refused}. Not asked again, this is the reply from a few minutes ago`); if (held?.wide) return stop(`${new URL(asked).host} was not asked: it ${past(held.why)} in the last 15 minutes`); let p = c && !c.refused && !c.barred ? c : null;
+    // an older copy may come from the wrong page: its request was sent on to an address that went out with one slash too few. it stays, and nobody is asked again. what a browser kept says less, since a script may write any address into the bar: such a page is asked for anew
+    if (p && doubled(p.url || '')) { if (p.via === 'request') return stop(`${new URL(asked).host} ${unsure(new URL(p.url))}`); p = null; } copy = !!p;
     if (!p) { const site = siteOf(asked); let at = asked; for (let hop = 0; ; hop++) { p = await get(at, { limit: 10e3, step: { most: 10e6, signal } }); if (p.to === undefined) break; let to; try { to = new URL(p.to); } catch {} if (!to || to.origin !== new URL(asked).origin || hop > 3) { const on = to && whither(to.href); return stop(`${new URL(asked).host} sends the call on to ${on ? on.text : 'nowhere'}, and it is not followed there${on && doubled(to.href) ? `. This reader cannot ask for it either: ${DOUBLED}` : on?.whole ? '. Give that address yourself' : on?.web ? '. Look up the whole address before you give it' : ''}`); } if (misled(to.href, asked)) return stop(`${new URL(asked).host} sends the call on to ${whither(to.href).text}, an address that may change something, and it is not followed there`); at = to.href; const held = barred(at); if (held) return stop(`${new URL(asked).host} sends the call on to ${whither(to.href).text}, which ${held.refused} in the last 15 minutes, and that is not asked again`); }
       if (signal?.aborted) return stop('the call was stopped'); const doc = { size: (p.body || '').length, blocks: [{ text: 'x' }] }, bad = p.error ? `could not be read (${p.error})` : p.status >= 400 || p.wall ? refusal(p, doc) : ''; if (bad) { if (!p.error && ![404, 410, 500, 502, 504].includes(p.status)) for (const u of new Set([asked, at])) save(u, { status: p.status, type: 'text', via: 'request', refused: bad, body: '' }); return stop(`${new URL(asked).host} ${bad}`); } if (!sent && !alone) save(asked, p); }
     text = p.body || ''; base = p.url || asked; where = `${asked}${sent ? `; the words went to ${new URL(asked).host}` : '; the words stayed here'}${copy ? '; from a copy of the last 15 minutes' : ''}`;

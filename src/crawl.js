@@ -81,12 +81,15 @@ function lock(origin) {
 export function forgetWalks(space) { let gone = 0; if (existsSync(ROOM)) for (const f of readdirSync(ROOM)) if (/^[a-z\d]{8}\.json$/.test(f)) { const s = load(`${ROOM}/${f}`); if (!s || (s.space || undefined) === space) { rmSync(`${ROOM}/${f}`, { force: true }); gone++; } } return gone; }
 const sweep = () => { if (existsSync(ROOM)) for (const f of readdirSync(ROOM)) try { if (/^[a-z\d]{8}\.json$/.test(f) && Date.now() - statSync(`${ROOM}/${f}`).mtimeMs > OLD) rmSync(`${ROOM}/${f}`, { force: true }); } catch {} };
 
+// the first public version asked for a path that begins with two slashes with one of them. what a walk got there may be another page, and what it found
+// after that came from it. an address that only waits was never asked for, and one that failed gave nothing
+const strayed = S => doubled(S.url) ? S.url : (S.done || []).filter(d => !/^(?:failed|refused|login)$/.test(d.status)).find(d => doubled(d.url))?.url || '';
 // ---- the walk. tell(text, data) prints what is finished, signal ends it
 // alone: for code, which cannot go on with it, so nothing of it is kept. pace: what has to be done with a page before the next one is asked for
 export async function walk(r, { tell = () => {}, signal, alone, pace } = {}) {
   if (!PARSED.has(r)) return usage('a site is walked only on a command line that says so: --map, --crawl or --resume (--help site)');
-  if (!r.resume && declines(r.url)) return noFile(DECLINED(r.url)); if (!r.resume && doubled(r.url)) return noFile(UNSENT(r.url)); sweep(); let S, again = false;
-  if (r.resume) { const open = opened(fileOf(r.resume)); if (open) return usage(`--resume does not take up this crawl: ${open}. It is left as it is, and nothing was asked for`); S = load(fileOf(r.resume)); if (S?.v !== 1 || !/^(?:map|crawl)$/.test(S.mode) || !S.url || !S.origin) return usage(`there is no such crawl to go on with: it was finished, removed, or is over 7 days old`); again = true; }
+  if (!r.resume && declines(r.url)) return noFile(DECLINED(r.url)); if (!r.resume && unfit(r.url)) return noFile(UNSENT(r.url)); sweep(); let S, again = false;
+  if (r.resume) { const open = opened(fileOf(r.resume)); if (open) return usage(`--resume does not take up this crawl: ${open}. It is left as it is, and nothing was asked for`); S = load(fileOf(r.resume)); if (S?.v !== 1 || !/^(?:map|crawl)$/.test(S.mode) || !S.url || !S.origin) return usage(`there is no such crawl to go on with: it was finished, removed, or is over 7 days old`); const wrong = strayed(S); if (wrong) return noFile(`--resume does not go on with crawl ${S.id}. It has read ${whither(wrong).text}, and the version of peep that did it asked for that address with one slash at the start of its path instead of two. That may be another page, so nothing of this crawl is shown and nothing was asked for. It is left as it is. ${doubled(S.url) ? 'Begin a new one with --crawl or --map at another page of that site' : 'Begin a new one with --crawl or --map and the address it began at'}`); again = true; }
   else S = { v: 1, id: Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstvwxyz23456789'[b % 30]).join(''), mode: r.mode, url: r.url, origin: new URL(r.url).origin, question: r.question || '', view: r.view || '', ...(r.max ? { max: r.max } : {}), ...(r.limit ? { limit: r.limit } : {}), ...(r.find ? { find: r.find } : {}), first: !!r.first, include: r.include || [], exclude: r.exclude || [], depth: r.depth ?? BOUNDS.depth[r.mode], pause: r.pause ?? BOUNDS.pause.usual, urls: r.urls ?? BOUNDS.urls.usual, space: r.space || '', robots: null, lists: [], unlisted: [], queue: [], known: {}, skips: {}, done: [], sums: {}, count: 0, spent: { requests: 0, bytes: 0, runs: 0 }, last: 0 };
   const cap = { pages: r.pages ?? BOUNDS.pages.usual, timeout: r.timeout ?? BOUNDS.timeout.usual, megabytes: r.megabytes ?? BOUNDS.megabytes.usual };
   const free = lock(S.origin); if (!free) return noFile(`another crawl of ${S.origin} is running on this machine, and a site gets one at a time`);
@@ -167,9 +170,10 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
   async function one(q) {
     if (run.asked >= cap.pages) return halt('pages', `the ${many(cap.pages, 'page')} of --pages are read`), false;
     if (!allowed(S.robots, q.url)) { drop(q); delete S.known[q.url]; S.skips[q.url] = { why: 'robots', from: q.from }; return true; }
+    if (doubled(q.url)) { if (q.first) finish(q, 'failed', 2, { note: UNSENT(q.url) }); else { drop(q); delete S.known[q.url]; S.skips[shown(q.url)] ||= (S.aside = (S.aside || 0) + 1, { why: 'slashes', from: q.from }); } return true; }
     // a copy of the last minutes does as well as a request, and a refusal among them ends the walk
     let page = saved(q.url, ...room); if (page?.refused || page?.barred) { const why = page.refused || page.barred.why, status = page.barred?.status || page.status; if (denies({ status }, why)) { finish(q, 'refused', 2, { http: status, note: `${why}, a few minutes ago` }); refuse(q.url, `${why}, a few minutes ago`, 0); return false; } run.asked++; finish(q, /login/.test(why) ? 'login' : 'failed', 2, { http: status, note: why, copy: true }); return true; }
-    if (page && page.url && page.url !== q.url && (new URL(page.url).origin !== S.origin || !allowed(S.robots, page.url))) page = null;
+    if (page && page.url && page.url !== q.url && (new URL(page.url).origin !== S.origin || doubled(page.url) || !allowed(S.robots, page.url))) page = null;
     // a walk that was begun by an older reader, and a copy of a page that led somewhere else, come by the same gate
     const reached = page?.url && page.url !== q.url ? page.url : q.url; if ((reached !== q.url || q.hops || !q.first) && leads(reached, reached === q.url ? q.label : '')) { admitted(q, reached); return true; }
     const copy = !!page; if (!page) { page = await ask(q.url); if (!page) return false; } run.asked++;
