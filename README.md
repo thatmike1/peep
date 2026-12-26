@@ -213,7 +213,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Guides and one comment in the source were reworded, and so were passages and headers of some tests, in their older versions too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 ## Tests and license
 
