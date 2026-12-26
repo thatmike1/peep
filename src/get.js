@@ -11,7 +11,7 @@ import { siteOf, within, pageAt, bare } from './site.js';
 import { SESSION } from './tell.js';
 import { SCAN } from './ocr.js';
 import { UA, LANG, MOST, big, DENIED, NAY, capped, headsOf, remember } from './wire.js';
-import { declines, declined, misled, whither, doubled, unsent, DOUBLED } from './safe.js';
+import { declines, declined, misled, whither, doubled, unfit, unsent, sent, BLURRED, DOUBLED } from './safe.js';
 export { siteOf };
 export { browser, chrome, stop } from './browser.js';
 const KEEP = 15 * 60e3;
@@ -109,7 +109,7 @@ export const unsure = to => `sends the reader on to ${whither(to.href).text}, an
 // one address, asked for by two calls of the same program at once: the second waits for the first, and a no to that one is a no to both
 const going = new Map();
 export async function plain(url, o = {}) {
-  if (declines(url, { login: !!o.cookie })) return declined(url); if (doubled(url)) return unsent(url); { const no = groundless(); if (no) return { status: 0, error: no, body: '', via: 'none', passing: true }; }
+  if (declines(url, { login: !!o.cookie })) return declined(url); if (unfit(url)) return unsent(url); { const no = groundless(); if (no) return { status: 0, error: no, body: '', via: 'none', passing: true }; }
   const k = bare(url), quit = o.step?.signal || o.signal, off = quit && new Promise(ok => quit.aborted ? ok(null) : quit.addEventListener('abort', () => ok(null), { once: true }));
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
   const mine = once(url, o); if (o.cookie) return mine; const told = mine.catch(() => null); going.set(k, told); try { return await mine; } finally { if (going.get(k) === told) going.delete(k); }
@@ -147,8 +147,8 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
         if (!nostore(r.headers) && speaksOf(kept, r.headers)) { const { at: _, saved: _1, barred: _2, since: _3, place: _4, ...same } = kept; return { ...same, url: at, ...(spot ? { place: spot } : {}), confirmed: Date.now() }; }
         // it speaks of a version that is not here. as the standard has it, the page is asked for once more, without the question
         anew = true; hop--; continue; }
-      const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
-      r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
+      const said_ = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!said_) break; const to = sent(said_);
+      r.body?.cancel().catch(() => {}); if (to === null) return fail(BLURRED, r.status); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
       // what is not sent of it is still a part of where it leads, and is told as left out
       const next = new URL(to, at), said = new URL(next); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
       if (!within(at, next)) return fail(away(said, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(said), r.status); if (doubled(next.href)) return fail(unsure(said), r.status);

@@ -11,7 +11,7 @@ import { acts } from './acts.js';
 import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
-import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither, doubled, unsent } from './safe.js';
+import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither, doubled, unfit, unsent } from './safe.js';
 import { save, barred, resting, wide, askedToWait, deed, away, unsure, groundless } from './get.js';
 
 // no proxy but a dead one and no names for anything Chrome wants for itself: a visit gets its own wall. the switch for calls was renamed, and an
@@ -104,7 +104,7 @@ function lettered(headers, b) {
 // shot: 'view', 'full' or 'pdf', a picture or a print of the page as it stands at the end
 // first: the page object that plain() gave in this same read. the browser then goes on from that reply, and the address is asked for once
 export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot, show, signal, first } = {}) {
-  const replay = replyOf(first, bare(url), lang); if (declines(url)) return declined(url); if (doubled(url)) return unsent(url);
+  const replay = replyOf(first, bare(url), lang); if (declines(url)) return declined(url); if (unfit(url)) return unsent(url);
   let end = Date.now() + limit; const left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); { const no = groundless(); if (no) return { ...none(''), error: no, passing: true }; } let ep = await endpoint();
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }

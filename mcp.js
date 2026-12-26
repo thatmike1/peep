@@ -9,6 +9,7 @@ import { read, readAll, clash, changes, secluded } from './src/history/reads.js'
 import { recall, cite, history } from './src/history/look.js';
 import { walkSite, CRAWL_VIEWS } from './src/walks.js';
 import { BUILT, HERE, MCP, VERSION, onPath, same } from './src/name.js';
+import { unshelled } from './src/safe.js';
 import { program } from './src/program.js';
 import { homeless, settled } from './src/place.js';
 import { HOME } from './src/words.js';
@@ -71,7 +72,14 @@ async function call(name, given, signal, onPage) {
 }
 // a whole page is handed over as text once, not a second time in pieces
 const lean = d => { if (d.pages) return { ...d, pages: d.pages.map(lean) }; if (d.markup !== undefined) { const { markup, ...rest } = d; return { ...rest, characters: markup.length }; } if (!d.blocks) return d; const { blocks, ...rest } = d; return { ...rest, passages: blocks.length }; };
-const wrap = r => { const own = /^(?:usage|no_page)$/.test(r.status) ? r.text.replace(/--([a-z]+)/g, '$1') : r.text, data = lean(r.data); if (data.error) data.error = data.error.replace(/--([a-z]+)/g, '$1'); return { content: [{ type: 'text', text: own }], structuredContent: (data.passages !== undefined || data.characters !== undefined) && !data.parts || data.pages ? { ...data, text: own } : data, ...(r.exit === 2 || r.exit === 64 ? { isError: true } : {}) }; };
+// an option is an argument here and has no hyphens. an address keeps its own
+const optionless = t => t.replace(/\S+/g, w => w.includes('://') ? w : w.replace(/(?<!\w)--([a-z]+)/g, '$1'));
+// an address in the reader's own words was put in quotes for a shell, and there is none here. in the text it is changed only where those very words stand
+function unshell(d, text) {
+  const put = t => { if (typeof t !== 'string') return t; const s = unshelled(t); if (s !== t) text = text.replaceAll(t, s); return s; }, go = x => { if (!x || typeof x !== 'object') return x; if (Array.isArray(x)) return x.map(go); return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, /^(?:error|note|why)$/.test(k) ? put(v) : /^(?:notes|gaps)$/.test(k) && Array.isArray(v) ? v.map(put) : /^(?:pages|failed)$/.test(k) ? go(v) : v])); };
+  const data = go(d); return { data, text };
+}
+const wrap = r => { const { data, text } = unshell(lean(r.data), r.text), own = /^(?:usage|no_page)$/.test(r.status) ? optionless(text) : text; if (data.error) data.error = optionless(data.error); return { content: [{ type: 'text', text: own }], structuredContent: (data.passages !== undefined || data.characters !== undefined) && !data.parts || data.pages ? { ...data, text: own } : data, ...(r.exit === 2 || r.exit === 64 ? { isError: true } : {}) }; };
 
 const send = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n'), bad = (id, code, message) => send({ id, error: { code, message } });
 const open = new Map(), waiting = []; let busy = 0;

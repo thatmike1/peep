@@ -1,7 +1,7 @@
 // the requests of a page, made by the reader in the place of the browser: only ever a GET, only through the gate, and never past the limits.
 // the browser asks here for everything it wants and gets back what came, so it needs no way out of its own
 import { gate } from './gate.js';
-import { doubled } from './safe.js';
+import { doubled, sent, BLURRED } from './safe.js';
 
 // the one name this reader goes by, in plain requests and for what a page asks for
 export const UA = 'Mozilla/5.0 (compatible; web-reader/0.1; local reading tool)', LANG = 'en,cs;q=0.8';
@@ -13,7 +13,9 @@ export async function capped(stream, most) {
   const r = stream.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > most) { r.cancel().catch(() => {}); return null; } parts.push(value); }
   return new Uint8Array(Buffer.concat(parts));
 }
-export const headsOf = r => [...[...r.headers].filter(([k]) => k.toLowerCase() !== 'set-cookie').map(([name, value]) => ({ name, value })), ...r.headers.getSetCookie().map(value => ({ name: 'set-cookie', value }))];
+// a line that leads the browser on is handed over the way its address goes out, and not at all where nobody knows that
+const LEADS = /^(?:location|refresh|link)$/i;
+export const headsOf = r => [...[...r.headers].filter(([k]) => k.toLowerCase() !== 'set-cookie').map(([name, value]) => ({ name, value: LEADS.test(name) ? sent(value) : value })).filter(h => h.value !== null), ...r.headers.getSetCookie().map(value => ({ name: 'set-cookie', value }))];
 export const headOf = (list, name) => list.find(h => h.name.toLowerCase() === name)?.value ?? '';
 
 // what the plain request got, byte for byte, kept under the page object it gave back and under nothing else. so the browser can go on from the
@@ -38,7 +40,7 @@ export async function wire(home, { resolve, lang, left, bytes } = {}) {
       const late = AbortSignal.timeout(Math.max(50, Math.min(SLOW, left(SLOW)))), till = AbortSignal.any([late, stop.signal]); if (stop.signal.aborted) return { error: 'was stopped' };
       const headers = { ...Object.fromEntries(Object.entries(given).filter(([k]) => !OWN.test(k) && !OVERRIDE.test(k))), 'user-agent': UA, 'accept-language': lang || LANG };
       r = await fetch(url, { headers, signal: till, redirect: 'manual', proxy: g.address }); if (g.trouble && r.status === 502) return { error: g.trouble }; const list = headsOf(r);
-      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { r.body?.cancel().catch(() => {}); return { status: r.status, headers: list, body: Buffer.alloc(0) }; }
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { r.body?.cancel().catch(() => {}); if (sent(r.headers.get('location')) === null) return { error: BLURRED }; return { status: r.status, headers: list, body: Buffer.alloc(0) }; }
       if (+r.headers.get('content-length') > MOST.page) { r.body?.cancel().catch(() => {}); return big(MOST.page); }
       const stream = /event-stream/i.test(r.headers.get('content-type') || ''), reader = r.body?.getReader(), began = Date.now(); let pending = null;
       while (reader) {

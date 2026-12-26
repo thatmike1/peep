@@ -44,7 +44,10 @@ export const declined = url => ({ status: 0, error: DECLINED(url), body: '', via
 // one it may be another page. so such an address is not asked for at all. slashes further on and at the end go out as they are
 export const doubled = url => { try { return new URL(url).pathname.startsWith('//'); } catch { return false; } };
 export const DOUBLED = 'its path begins with more than one slash, and this reader would ask for it with one, which may be another page';
-export const UNSENT = url => `was not asked for ${whither(url).text}: ${DOUBLED}`, unsent = url => ({ status: 0, error: UNSENT(url), body: '', via: 'none', passing: true });
+// quote marks that came along from a line somebody copied. no host has one in its name, and they are not taken off here: whoever gave them knows what was meant
+const misquoted = url => { try { return /['"`]/.test(new URL(url).hostname); } catch { return false; } };
+export const unfit = url => misquoted(url) || doubled(url);
+export const UNSENT = url => misquoted(url) ? 'was not asked: a quote mark stands before the address. Give the address without the quotes around it' : `was not asked for ${whither(url).text}: ${DOUBLED}`, unsent = url => ({ status: 0, error: UNSENT(url), body: '', via: 'none', passing: true });
 
 // what a part of a path says once nothing in it is encoded any more, however often it was. null: it still is after that. bytes that are no utf-8 are
 // read one by one, so that nothing hides behind a broken one
@@ -61,6 +64,16 @@ export function placeOf(url) {
 }
 // an address as it can be typed, in a shell too, with its end in sight where words go on behind it. '' where no quotes do for it
 const typed = s => /^[\w@%+=:,./~-]*[\w@%+=/-]$/.test(s) ? s : !s.includes("'") ? `'${s}'` : /[$!]/.test(s) ? '' : `"${s}"`;
+// the same words for a client that takes an address as it is and runs no shell. an address that typed() has put in quotes stands there without them,
+// and on the next line alone where its end would not be seen. quotes that typed() would not have set are not its own and stay
+export const unshelled = text => text.split('\n').flatMap(line => { const own = []; const said = line.replace(/'(https?:\/\/[^\s']+)'|"(https?:\/\/[^\s"]+)"/g, (all, a, b) => { const at = a || b; let u; try { u = new URL(at).href; } catch {} if (u !== at || typed(at) !== all) return all; if (/[\w@%+=/-]$/.test(at)) return at; own.push(at); return 'the address on the next line'; }); return [said, ...own]; }).join('\n');
+// where a site sends the reader is written in bytes, and fetch hands over one character for each. what is UTF-8 is written the way it goes out, byte by
+// byte. what is not may be meant in any other way of writing letters, and then it is null: nobody knows the address
+export function sent(value) {
+  if (!/[^\x00-\x7f]/.test(value)) return value; if (/[^\x00-\xff]/.test(value)) return null; try { new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(value, 'latin1')); } catch { return null; }
+  return value.replace(/[\x80-\xff]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+export const BLURRED = 'sends the reader on to an address with letters that are not written in UTF-8. Which address is meant is not certain, so it is not followed and not shown';
 // where the reader is led and does not go. whoever reads this may type the address, and another one may name another page. so it is the whole one,
 // to the last character, or none at all: then only its host is named, and what is left out. whole says which, and web that it is one of the web
 export function whither(url) {
