@@ -4,7 +4,7 @@ What happens between an address and the text, and what to do when it doesn't com
 
 ## How a page is fetched
 
-peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. If you trust that address, give it in a call of its own.
+peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. **That address can be shortened.** Version 0.2.0 leaves out what follows a `?` and a slash at the end, and joins repeated slashes in the path. Look up the exact one separately, for example in the `Location` header, and give it in a call of its own only if you trust it.
 
 A copy is reused for 15 minutes. `--fresh` asks again. The plain request may take 10 seconds, and `--timeout SECONDS` sets one limit for the whole call, 300 at most.
 
