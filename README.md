@@ -15,9 +15,11 @@ One address, one question. **Your agent gets the few lines that fit, word for wo
 
 The exit code is peep's own estimate of that fit, not a promise. It can miss a condition that stands elsewhere on the page, and it can print a line that only comes close. When it doesn't find enough, it may suggest a linked page to ask next.
 
-The page is fetched from your machine, and your question about it never leaves it. peep needs no account, no API key and no LLM, and it calls no remote model. Small learned weights that come with it rank the passages on your machine. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
+When you read a page, your machine fetches it, and your question about it stays there. Only `peep search`, a command of its own, sends the words you search for to DuckDuckGo. [What leaves and what stays](docs/privacy.md). peep needs no account, no API key and no LLM, and it calls no remote model. Small learned weights that come with it rank the passages on your machine. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
 
 It is a command first. The same reader is also [an MCP server](MCP.md), [a skill for agents](SKILL.md) and [an import for Bun and Node](docs/code.md).
+
+peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli. [How it came about](#where-it-comes-from).
 
 > **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried. The call above needs the installed command. The steps below work straight from a clone.
 
@@ -209,11 +211,13 @@ How it works inside: [safe reads](design-v2/safety.md), [extraction and page ada
 
 ## Where it comes from
 
-I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it for months. While I was preparing some research, DuckDuckGo answered with a CAPTCHA, and that led to a comparison of readers. It recommended keeping oc. peep grew out of wanting the same economy on harder pages.
+I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it for months. While I was preparing an experiment, DuckDuckGo answered with a CAPTCHA, and that led to a first comparison of readers. It recommended keeping oc. peep grew out of wanting the same economy on harder pages.
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+
+**Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 
 ## Tests and license
 
@@ -221,7 +225,9 @@ peep is a separate program. If oc does what you need, use oc.
 bun test test/v2-packaging.test.js test/v2-packaging-docs.test.js
 ```
 
-That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest. The browser tests need Chrome.
+That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest.
+
+**Run the browser tests of the current version only.** They need Chrome. An earlier one could ask your desktop to open a mail program. The current one opens such a page only on Linux with `bwrap`, in a closed environment where stand-ins that do nothing take the place of the programs that open mail. Elsewhere it skips that case. This keeps one known case away from your desktop. It is no sandbox for everything a test or a page can do.
 
 **Many questions are known to go wrong**, most of them about short pages. A normal run sets them aside as `todo` and passes. This asks them like all the others:
 
