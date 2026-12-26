@@ -64,6 +64,8 @@ async function remember(name, space, r, res) {
   // somebody may take the project away at any moment of this, and then that is the reason and not what it broke
   const removed = () => { if (sameProject(name, space)) return null; discard(space); return not('the project was removed meanwhile'); };
   try {
+    // that an old copy is not used says nothing about the page: nobody asked for it, and what the project holds of it is as good as before
+    if (res.exit === 2 && res.debug?.doubt) return not('nothing was read');
     if (res.exit === 2) { const url = s?.requested || (() => { try { return addressOf(r.url).url; } catch { return ''; } })(); if (!url || r.cache === 'only' || res.data.stopped || /the call was stopped/.test(res.data.error || '')) return not('nothing was read');
       const last = using(name, { write: true }, h => { const p = failed(h, { requested: url, how, at: Date.now(), why: res.data.error || 'could not be read' }); return p && pageState(h, p); }); const v = last && (last.whole || last.newest); return not('nothing was read', v ? { last_read: new Date(v.last).toISOString() } : {}); }
     if (res.data.earlier) return not('it was read in an earlier call'); if (s?.api) return not("it came from the site's own data and not from the page"); if (!s?.copy) return not(s?.not_kept || 'no copy of it is kept');

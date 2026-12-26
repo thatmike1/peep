@@ -126,6 +126,19 @@ describe('a project', () => {
   });
 });
 
+describe('what a project holds of a page', () => {
+  test('does not count as out of date because an old copy of it is not used, and does after a read that failed', async () => {
+    const { h, ids } = await home({ project: true }), ask = (...x) => peep(h, ...x, ...P);
+    const told = async () => { const r = await ask('history', a + '/hop'); expect([r.exit, r.asked]).toEqual([0, []]); return /the last try/.test(r.out); }; expect(await told()).toBe(false);
+    // by the name of the copy, in each way that takes one. nobody is asked, and nothing is written down
+    for (const x of [['--section', ids['/hop'] + ':1'], [Q, '--section', ids['/hop'] + ':1'], ['--text', '--from', ids['/hop'] + ':1'], ['--follow', ids['/hop'] + ':L0'], [Q, '--cache', 'only']]) { const r = await ask(a + '/hop', ...x, ...N); expect([x, r.exit, r.asked]).toEqual([x, 2, []]); expect([x, await told()]).toEqual([x, false]); }
+    // a page that is gone now is another matter
+    const was = SITE['/hop']; SITE['/hop'] = () => ['404', '']; try { const r = await ask(a + '/hop', Q, ...N); expect([r.exit, r.asked]).toEqual([2, ['/hop']]); expect(await told()).toBe(true); } finally { SITE['/hop'] = was; }
+    // and so it is after a good read
+    const good = await ask(a + '/hop', Q, '--fresh', ...N); expect([good.exit, good.asked]).toEqual([0, ['/hop', '/end/']]); expect(await told()).toBe(false);
+  });
+});
+
 describe('in code', () => {
   const code = file => `const m = await import(${JSON.stringify(ROOT + '/' + file)}), U = ${JSON.stringify(a)} + '//en/', Q = ${JSON.stringify(Q)}, B = { browser: 'never' }, out = []; for (const r of [await m.read(U, { question: Q, ...B }), await m.read(U, { view: 'text', cache: 'only', ...B }), await m.read(${JSON.stringify(a)} + '/go', { question: Q, ...B }), await m.readAll([U], { question: Q, ...B }), await m.read(${JSON.stringify(a)} + '/en//', { question: Q, ...B })]) out.push([r.exit, JSON.stringify(r)]); console.log(JSON.stringify(out)); process.exit(0);`;
   const check = r => { const L = JSON.parse(r.out); expect([L.map(x => x[0]), r.asked]).toEqual([[2, 2, 2, 2, 0], []]); for (const [, t] of L.slice(0, 4)) { expect(t).toContain(WHY); expect(t).not.toMatch(WRONG); } expect(L[4][1]).toContain('21:40'); };
