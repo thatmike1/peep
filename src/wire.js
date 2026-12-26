@@ -1,6 +1,7 @@
 // the requests of a page, made by the reader in the place of the browser: only ever a GET, only through the gate, and never past the limits.
 // the browser asks here for everything it wants and gets back what came, so it needs no way out of its own
 import { gate } from './gate.js';
+import { doubled } from './safe.js';
 
 // the one name this reader goes by, in plain requests and for what a page asks for
 export const UA = 'Mozilla/5.0 (compatible; web-reader/0.1; local reading tool)', LANG = 'en,cs;q=0.8';
@@ -30,6 +31,8 @@ export async function wire(home, { resolve, lang, left, bytes } = {}) {
   const turn = () => new Promise(ok => { if (busy < AT_ONCE) { busy++; ok(); } else queue.push(ok); }), free = () => { const next = queue.shift(); if (next) next(); else busy--; };
   // one request. a redirect is handed back as it came. part: what had come of a page when the time was up. live: a stream that has no end
   async function get(url, given = {}, { document } = {}) {
+    // a path that begins with two slashes would go out with one, and what came back would stand in the page as the answer of an address nobody asked
+    if (doubled(url)) return { error: 'was not asked for' };
     await turn(); let r = null; const parts = []; let n = 0, cut = false;
     try {
       const late = AbortSignal.timeout(Math.max(50, Math.min(SLOW, left(SLOW)))), till = AbortSignal.any([late, stop.signal]); if (stop.signal.aborted) return { error: 'was stopped' };

@@ -120,7 +120,8 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // whatever way, gets the same number and the site is not asked. after "slow down", "not now" or a bot check that goes for the whole site.
   // what was on its way before the no came is no second try
   // the data and the scripts of the page's own site that did not come. a picture, a font, a beacon or what another site gives says nothing about its text
-  const missed = new Map(), lacked = (kind, u, status) => { if (/^(?:XHR|Fetch|Script)$/.test(kind)) missed.set(bare(u), status); };
+  // Chrome has no kind for the script of a worker. it is noted where this reader itself does not ask for the address
+  const missed = new Map(), lacked = (kind, u, status) => { if (/^(?:XHR|Fetch|Script)$/.test(kind) || kind === 'Other' && doubled(u)) missed.set(bare(u), status); };
   const refusedBy = (u, status, H = []) => { if (!DENIED.has(+status)) return; const wall = headOf(H, 'cf-mitigated') === 'challenge' || /challenge|captcha/.test(headOf(H, 'x-amzn-waf-action')); live.set(bare(u), +status); if (+status === 429 || +status === 503) { const t = askedToWait(headOf(H, 'retry-after')); if (t) back.set(bare(u), t); } if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
   const nay = u => { const s = live.get(bare(u)) || hush; return s ? { status: s, refused: NAY(s) } : barred(u); };
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
