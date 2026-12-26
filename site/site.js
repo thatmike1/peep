@@ -1,6 +1,7 @@
 // everything that moves on the page. all counts, replies and commands come from benchmark/results.js, and every reply goes in as text
 (() => {
-  const shown = () => document.documentElement.classList.add('ready');
+  // the page shows as a whole. only from the frame after that on does a change take its time, or buttons and labels would come in behind the rest
+  const shown = () => { const c = document.documentElement.classList; c.add('ready'); requestAnimationFrame(() => requestAnimationFrame(() => c.add('live'))); };
   const $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion: reduce)');
   const el = (tag, props = {}, ...inside) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v === undefined || v === null || v === false) continue; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v === true ? '' : v); e.append(...inside.flat().filter(x => x !== null && x !== undefined && x !== false)); return e; };
   const num = n => n.toLocaleString('en-US'), many = (n, one, more = one + 's') => `${num(n)} ${n === 1 ? one : more}`;

@@ -22,6 +22,7 @@
 /* the page shows itself once its examples are in, so nothing jumps. should the script fail, it shows itself anyway */
 .js:not(.ready) main, .js:not(.ready) footer { visibility: hidden; animation: anyway 0s 1.5s forwards; }
 @keyframes anyway { to { visibility: visible; } }
+.js:not(.live) *, .js:not(.live) ::before, .js:not(.live) ::after { transition: none !important; }
 body { margin: 0; background: var(--cream); color: var(--ink); font: 1rem/1.55 var(--plain); overflow-x: clip; }
 h1, h2, h3, h4, p, ul, ol, pre, table { margin: 0; padding: 0; }
 h2, h3, h4, .tag, .button, .asks button, .nav a, .exits b { font-family: var(--voice); font-weight: 700; }
