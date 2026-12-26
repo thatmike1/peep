@@ -372,7 +372,8 @@ function outOfSight(ix, f) {
 }
 function once(doc, question, { more, all, cap, max, asked } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
-  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
+  // the list as it was given stays as it is: others count their lines in it by place
+  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks = [{ kind: 'p', text: doc.desc, path: [], main: true }, ...doc.blocks];
   let ix, found, gross = 0;
   const run = () => {
     ix = index(doc); ix.links = new Set((doc.links || []).filter(l => l.label && l.href).map(l => l.at)); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) > .6;

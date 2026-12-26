@@ -89,7 +89,8 @@ const WHERE = /^\W*(?:and )?(?:where|kde|kam|wo|wohin|où|dónde)(?!\p{L})/iu, u
 const NTH = /(?<!\p{L})(?:last|final|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|poslední\p{L}*|první\p{L}*|druh[áýé]\p{L}*|třetí\p{L}*|\d+\.|letzte\p{L}*|erste\p{L}*|zweite\p{L}*|dernière?|premi[eè]re?)(?!\p{L})/iu;
 const LACKING = /^(?:“[^”]*”: )?(?:it does not name anybody|it does not give a date|it does not say “[^”]*” or “|the line about it gives a day and no place)/;
 // it arranges the blocks of a page anew while it reads, so it is given a page of its own to do that on: the next question finds the page as it was
-const own_ = new WeakMap(), careful = (doc, q, o) => { let d = own_.get(doc); if (!d) own_.set(doc, d = { ...doc }); d.blocks = doc.blocks; return without(() => slowly(d, q, o)); };
+// the line that the page says of itself is among the lines already, or was left out for this question, so it is not put on top again
+const own_ = new WeakMap(), careful = (doc, q, o) => { let d = own_.get(doc); if (!d) own_.set(doc, d = { ...doc, desc: '' }); d.blocks = doc.blocks; return without(() => slowly(d, q, o)); };
 const JOIN = (a, or = 'or') => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ` ${or} ` + a.at(-1);
 const WORDY = /^(?:it (?:does not mention|has .+ but (?:not|no|none)|does not stand in)|not in (?:it|them))/;
 // any page has a figure, a day or a price of something

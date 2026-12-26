@@ -14,8 +14,10 @@ export const dataBlocks = doc => { const out = [];
 
 // some of the blocks of a page, and some more after the ones they stand with. places inside it are renumbered
 export function arrange(blocks, keep, extra = new Map()) {
-  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x;
+  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - first : -1 : x;
   for (const x of extra.get(-1) || []) out.push({ ...x }); blocks.forEach((b, i) => { if (keep(b, i)) { map.set(i, out.length); out.push({ ...b }); } for (const x of extra.get(i) || []) out.push({ ...x }); });
+  // a place is counted from the first block that has one, as whoever reads it does. what stood before that one may be gone here, or there may be more of it
+  const first = Math.max(0, out.findIndex(b => b.home !== undefined));
   for (const b of out) { if (b.home !== undefined) b.home = to(b.home); if (b.parent >= 0) b.parent = to(b.parent); } return out;
 }
 
