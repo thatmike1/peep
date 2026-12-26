@@ -10,8 +10,8 @@ Measured on 26 December 2026 with Peep 0.2.0. The makers of Peep ran it, on one 
 
 - **Peep fits** when you have one address and one question, a short reply matters, and your agent can look further when Peep warns. Its median reply was about 425 estimated tokens, against 3,835 from Firecrawl Local.
 - **Take a whole-page reader** when missing something costs more than reading more. Peep was weakest on data pages (11 of 23), PDF files (12 of 21) and community pages (11 of 18). Firecrawl Local showed the evidence for 23, 17 and 18 of these.
-- **Exit 0 is not proof.** When Peep was sure, it was wrong in 15 of 96 replies (16%, 95% interval 10% to 24%). In one more, the evidence started too far down to count.
-- **"Not found" is not proof either.** It was wrong in 9 of 25 replies (36%, 95% interval 20% to 55%).
+- **Exit 0 is not proof.** When Peep was sure, it was wrong in 15 of 96 replies (16%, 95% interval 9% to 23%). In one more, the evidence started too far down to count.
+- **"Not found" is not proof either.** It was wrong in 9 of 25 replies (36%, 95% interval 19% to 52%).
 - **A warning doesn't mean the reply is bad.** Of 215 warnings on answerable questions, 173 came with all the evidence.
 
 [Trust an answer](../docs/answers.md) shows how to check a reply.
@@ -56,9 +56,10 @@ They were fixed before any result of the redesigned reader was seen. A target co
 | Says "not there" although it is | under 1% | 9 of 332 (3%) | 9 of 331 (3%) | 1% to 5% | missed |
 | Settled with one call | at least 85% | 94 of 419 (22%) | 96 of 418 (23%) | 19% to 27% | missed |
 | Less text than the page, when sure and right | at least 80% | 95.6% on 78 replies | 95.6% on 80 replies | 93% to 97% | reached, not confirmed |
-| Agent result equal or better than with Firecrawl Local | at least 95% | 31 of 32 (97%) | 31 of 32 (97%) | 84% to 99% | reached, not confirmed |
+| Agent result equal or better than with Firecrawl Local | at least 95% | 31 of 32 (97%) | 31 of 32 (97%) | 84% to 99.9% | reached, not confirmed |
 | Unsafe requests | 0 | 0 of 452 calls | 0 of 452 calls |  | met on these calls |
 
+- **The intervals** resample whole sources, except the one for the agent result, which is exact over the 32 tasks.
 - **Settled with one call** means sure and right, or rightly "not there".
 - **The 95.6% covers only the replies that were sure and right**, less than a quarter of the answerable questions. It compares what Peep printed with the visible text of the page. They came from 69 sources (67 before review), too few to confirm it. It is not what an agent saves over a session, which was [far less](#what-was-printed-and-what-the-model-read).
 - **31 of 32 is 31 ties and one loss, no win.** The one-sided bound for 31 of 32 is 86%, so 32 tasks could not confirm the target. Even 32 of 32 would only have given 91%.
@@ -86,7 +87,7 @@ And these are the 87 that it doesn't answer:
 | Can't read the page | 3 | 87 |
 | Sure and wrong | 4 | 87 |
 
-Of the 18 replies without a page, 14 were for addresses that lead to another site, which Peep doesn't follow by itself. Asking again with the new address was not part of this run. In 2 it took the page for a bot check, and in 2 the page came out nearly empty.
+Of the 18 unread questions, on 7 pages, 14 were about addresses that lead to another site, which Peep doesn't follow by itself. Asking again with the new address was not part of this run. For 2 it took the page for a bot check, and for 2 the page came out nearly empty.
 
 ## Peep beside the other readers
 
@@ -123,11 +124,11 @@ The set has PDF files, which the oc and Defuddle versions used here don't read. 
 
 ### Results
 
-| Sessions with | Sessions | Right, before review | Right, after review | 95% interval |
-| --- | ---: | ---: | ---: | ---: |
-| Peep only | 4 | 30 of 32 | 31 of 32 | 84% to 99% |
-| Firecrawl Local only | 4 | 28 of 32 | 32 of 32 | 89% to 100% |
-| Free choice of seven | 8 | 61 of 64 | 64 of 64 | 94% to 100% |
+| Sessions with | Sessions | Right, before review | Right, after review | 95% interval, exact over tasks | 95% interval, sessions resampled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Peep only | 4 | 30 of 32 | 31 of 32 | 84% to 99.9% | 91% to 100% |
+| Firecrawl Local only | 4 | 28 of 32 | 32 of 32 | 89% to 100% | 100% to 100% |
+| Free choice of seven | 8 | 61 of 64 | 64 of 64 | 94% to 100% | 100% to 100% |
 
 The same 32 tasks, Peep alone against Firecrawl Local alone:
 
@@ -138,9 +139,11 @@ The same 32 tasks, Peep alone against Firecrawl Local alone:
 
 **Peep's three wins disappeared in the review.** They came from answer keys that were too narrow, not from better answers.
 
-**The one loss is partly the fault of our setup.** The address leads to another host, and Peep doesn't take that step by itself. The agent then asked for the new address four times. Our harness refused, because only the listed addresses were allowed, and the agent reported that it couldn't read the page. So this doesn't show that Peep would fail on the direct address. In all 16 sessions, 297 commands ran and 5 were refused, the fifth in another session.
+**The one loss is about an address. No page was read in it.** The task's address leads to another site. Peep doesn't take that step by itself, but it names the new address. It printed that address with one slash where the real one has two in a row, which is a fault in Peep. The agent asked for the printed address four times. Our harness allows only listed addresses, compared exactly, so it refused each time before Peep ran. The exact address was allowed, but nobody asked Peep for it. So we don't know if Peep would have read that page, or what the live site does with the printed address. **It stays a loss.** With Firecrawl Local, which follows such a step by itself, the agent solved the task.
 
-The intervals treat tasks as independent. Eight tasks of one session are not quite that, so take them as a little too narrow.
+In all 16 sessions, 297 commands ran and 5 were refused: these four, and one in another session that has nothing to do with it.
+
+**The exact interval is the wider one, so it decides.** There are only 4 or 8 sessions to resample, and where every answer is right, that can only give 100% to 100%. It is no certainty.
 
 ### Which tool agents picked
 
@@ -151,7 +154,7 @@ The intervals treat tasks as independent. Eight tasks of one session are not qui
 | Defuddle | 1 | 9 | 3 of 9 |
 | Jina | 0 | 3 | 0 of 3 |
 
-**This does not show that agents prefer Peep.** All 8 sessions sent off the first command for all 8 tasks in one go, before they had read a single reply. So the 64 first picks are 8 plans made from descriptions, not decisions from experience. Agents also moved on from Peep in 27 of 35 tasks, 19 times to Firecrawl Local. Among all tools, 50 of all 52 switches came after replies had been read.
+**This does not show that agents prefer Peep.** All 8 sessions sent off the first command for all 8 tasks in one go, before they had read a single reply. So the 64 first picks are 8 plans made from descriptions, not decisions from experience. With only 8 sessions, Peep's 4 first picks on the first task could mean anything from 16% to 84%. Agents also moved on from Peep in 27 of 35 tasks, 19 times to Firecrawl Local. Among all tools, 50 of all 52 switches came after replies had been read.
 
 The account's own instructions loaded in every session and recommend oc by name. No session used oc. We can't say what that did to the choice.
 
@@ -186,7 +189,7 @@ Whether to open an acting address that the user named is a product decision more
 
 ## Time and memory
 
-Eight development questions, three times each, so 24 calls per reader. One low-priority core of a Ryzen 5 5500U laptop, saved pages, no network time. With so few pages this is a rough picture.
+Only 8 practice questions, each asked 3 times on the saved copy of its page, so 24 calls per reader. They are neither the held-back questions nor the 23 examples. All ran on one low-priority core of a Ryzen 5 5500U laptop, after the last session. There is no network time in it, and memory is that of all processes of a call together. Take it as a rough picture.
 
 | Reader | Median time | Slowest | Median memory | Most memory |
 | --- | ---: | ---: | ---: | ---: |
@@ -204,7 +207,7 @@ Eight development questions, three times each, so 24 calls per reader. One low-p
 
 **The run.** Every reader got the same bytes from a sealed copy of the pages, with an empty home folder and no way out to the network. Peep was asked once per question, and its first reply counted. Timeouts and crashes stayed in. Whole-page readers print the same for every question, so they ran once per page.
 
-**The scoring.** A key is wording from the page: every fact needed, and every condition without which the fact misleads. A script looks for that wording. For Peep to be sure and right, it has to be in the first 6,000 bytes. Estimated tokens are bytes divided by 4. Intervals "by source" resample whole sources, because questions on one site tend to fail together.
+**The scoring.** A key is wording from the page: every fact needed, and every condition without which the fact misleads. A script looks for that wording. For Peep to be sure and right, it has to be in the first 6,000 bytes. Estimated tokens are bytes divided by 4. Intervals by source resample whole sources, because questions on one site tend to fail together. Wilson intervals over single questions are in [counts.json](counts.json). For the rates of Peep, their ends are less than 4 points away.
 
 ### Who checked the scores
 
@@ -236,7 +239,7 @@ The plan and the scoring code were locked by checksum before the redesigned read
 - **Sessions read saved pages, not live ones.** Browser-based readers had sent requests nobody asked for, and those should not reach real sites. So the sessions say nothing about slow sites, refusals or bot checks. Only Jina and Exa went to the live page.
 - **Tool descriptions were corrected just before the freeze.** Ours had promised too much. For oc and Crawl4AI a limit with PDF files was added. The evaluator objected that touching rivals' descriptions so late could look like steering. The lead of the run decided that one standard holds for all.
 - **The command log was repaired after the freeze**, before the first session. Two commands started at the same instant could make one fail without a trace. In simulated sessions, 6 of 24 lost a command before the repair and 0 of 24 after it. Peep, the tasks and the grading were not touched.
-- **The plan asked for a second interval on the session results**, one that resamples whole sessions. It is not in the results this report is made from.
+- **Some promised intervals came late.** For session results the plan asked for an exact interval over tasks and one that resamples whole sessions, with the wider one to decide. A first version of the results had only Wilson intervals. The evaluator added the promised ones later on 26 December, knowing the results, and the lead of the run recounted them. The exact one is the wider one everywhere. No answer was graded again, and no target or result changed.
 
 ## Limits
 
@@ -258,7 +261,7 @@ bun study/check.js
 bun benchmark/run.js --only peep
 ```
 
-The first makes the tables above again from [counts.json](counts.json) and compares them with this text. The file has a few more counts than the text. The check recomputes the sums, shares, sign tests and intervals, except those by source, which need the single results. **It shows that the arithmetic is right. It can't show that we counted right.**
+The first makes the tables above again from [counts.json](counts.json) and compares them with this text. The file has a few more counts than the text. The check recomputes the sums, shares, sign tests and the exact and Wilson intervals. The resampled ones need the single results, so it can only compare them with the counts file. **It shows that the arithmetic is right. It can't show that we counted right.**
 
 The second asks Peep all 23 development examples again and compares every byte with the record. [With Defuddle installed](../benchmark/README.md#run-it-yourself) you can do the same for both.
 

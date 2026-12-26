@@ -158,10 +158,28 @@
     }
   },
   "contextSaved": {
-    "beforeReview": {"replies": 78, "sources": 67, "printedEstimatedTokens": 23534, "pageEstimatedTokens": 537387, "share": 0.9562, "bySource95": [0.929, 0.972]},
-    "afterReview": {"replies": 80, "sources": 69, "printedEstimatedTokens": 23864, "pageEstimatedTokens": 541799, "share": 0.956, "bySource95": [0.928, 0.972]}
+    "beforeReview": {"replies": 78, "sources": 67, "printedEstimatedTokens": 23534, "pageEstimatedTokens": 537387, "share": 0.9562, "bySource95": [0.9292, 0.9723]},
+    "afterReview": {"replies": 80, "sources": 69, "printedEstimatedTokens": 23864, "pageEstimatedTokens": 541799, "share": 0.956, "bySource95": [0.9284, 0.9718]}
   },
-  "unreadPages": {"leadsToAnotherSite": 14, "takenForBotCheck": 2, "cameOutNearlyEmpty": 2},
+  "rates": {
+    "beforeReview": {
+      "sureAndWrong": {"k": 17, "n": 419, "bySource95": [0.0218, 0.0607], "wilson95": [0.0255, 0.064]},
+      "settledWithOneCall": {"k": 94, "n": 419, "bySource95": [0.1876, 0.2621], "wilson95": [0.187, 0.2667]},
+      "sureAndRight": {"k": 78, "n": 332, "bySource95": [0.1922, 0.2786], "wilson95": [0.1925, 0.2834]},
+      "saidNotThereButItIs": {"k": 9, "n": 332, "bySource95": [0.0093, 0.0478], "wilson95": [0.0143, 0.0507]},
+      "wrongWhenNotThere": {"k": 9, "n": 25, "bySource95": [0.1905, 0.5172], "wilson95": [0.2025, 0.5548]},
+      "wrongWhenSure": {"k": 17, "n": 96, "bySource95": [0.1031, 0.2547], "wilson95": [0.1136, 0.2654]}
+    },
+    "afterReview": {
+      "sureAndWrong": {"k": 15, "n": 418, "bySource95": [0.0191, 0.0552], "wilson95": [0.0219, 0.0584]},
+      "settledWithOneCall": {"k": 96, "n": 418, "bySource95": [0.1934, 0.2683], "wilson95": [0.1919, 0.2723]},
+      "sureAndRight": {"k": 80, "n": 331, "bySource95": [0.1988, 0.2853], "wilson95": [0.1987, 0.2906]},
+      "saidNotThereButItIs": {"k": 9, "n": 331, "bySource95": [0.0093, 0.0482], "wilson95": [0.0144, 0.0509]},
+      "wrongWhenNotThere": {"k": 9, "n": 25, "bySource95": [0.1905, 0.5172], "wilson95": [0.2025, 0.5548]},
+      "wrongWhenSure": {"k": 15, "n": 96, "bySource95": [0.0851, 0.2292], "wilson95": [0.097, 0.2419]}
+    }
+  },
+  "unreadQuestions": {"questions": 18, "pages": 7, "answerable": 15, "unanswerable": 3, "leadsToAnotherSite": 14, "takenForBotCheck": 2, "cameOutNearlyEmpty": 2},
   "evidenceByKindAfterReview": {
     "articles": {"answerable": 94, "peep": 76, "firecrawlLocal": 91},
     "code": {"answerable": 28, "peep": 23, "firecrawlLocal": 28},
@@ -279,6 +297,54 @@
       "switches": 52,
       "switchesAfterReadingReplies": 50,
       "switchesPeepToFirecrawlLocal": 19
+    },
+    "intervals95": {
+      "beforeReview": {
+        "firecrawlLocalOnly": {
+          "k": 28,
+          "n": 32,
+          "sessions": 4,
+          "exactOverTasks": [0.7101, 0.9649],
+          "sessionsResampled": [0.7812, 0.9688],
+          "wilsonOverTasks": [0.7193, 0.9503]
+        },
+        "freeChoice": {
+          "k": 61,
+          "n": 64,
+          "sessions": 8,
+          "exactOverTasks": [0.8691, 0.9902],
+          "sessionsResampled": [0.9062, 0.9844],
+          "wilsonOverTasks": [0.871, 0.9839]
+        },
+        "freeChoiceEqualOrBetterThanFirecrawlLocal": {"k": 64, "n": 64, "sessions": 8, "exactOverTasks": [0.944, 1.0], "sessionsResampled": [1.0, 1.0], "wilsonOverTasks": [0.9434, 1.0]},
+        "peepOnly": {"k": 30, "n": 32, "sessions": 4, "exactOverTasks": [0.7919, 0.9923], "sessionsResampled": [0.875, 1.0], "wilsonOverTasks": [0.7985, 0.9827]},
+        "peepEqualOrBetterThanFirecrawlLocal": {"k": 31, "n": 32, "sessions": 4, "exactOverTasks": [0.8378, 0.9992], "sessionsResampled": [0.9062, 1.0], "wilsonOverTasks": [0.8426, 0.9945]}
+      },
+      "afterReview": {
+        "firecrawlLocalOnly": {"k": 32, "n": 32, "sessions": 4, "exactOverTasks": [0.8911, 1.0], "sessionsResampled": [1.0, 1.0], "wilsonOverTasks": [0.8928, 1.0]},
+        "freeChoice": {"k": 64, "n": 64, "sessions": 8, "exactOverTasks": [0.944, 1.0], "sessionsResampled": [1.0, 1.0], "wilsonOverTasks": [0.9434, 1.0]},
+        "freeChoiceEqualOrBetterThanFirecrawlLocal": {"k": 64, "n": 64, "sessions": 8, "exactOverTasks": [0.944, 1.0], "sessionsResampled": [1.0, 1.0], "wilsonOverTasks": [0.9434, 1.0]},
+        "peepOnly": {"k": 31, "n": 32, "sessions": 4, "exactOverTasks": [0.8378, 0.9992], "sessionsResampled": [0.9062, 1.0], "wilsonOverTasks": [0.8426, 0.9945]},
+        "peepEqualOrBetterThanFirecrawlLocal": {"k": 31, "n": 32, "sessions": 4, "exactOverTasks": [0.8378, 0.9992], "sessionsResampled": [0.9062, 1.0], "wilsonOverTasks": [0.8426, 0.9945]}
+      }
+    },
+    "choiceIntervals95": {
+      "defuddle": {
+        "firstTaskExactOverSessions": [0.0032, 0.5265],
+        "allTasksSessionsResampled": [0.0469, 0.25],
+        "leftForAnotherToolSessionsResampled": [0.0909, 0.8]
+      },
+      "firecrawlLocal": {
+        "firstTaskExactOverSessions": [0.0852, 0.7551],
+        "allTasksSessionsResampled": [0.1719, 0.3594],
+        "leftForAnotherToolSessionsResampled": [0.0588, 0.4]
+      },
+      "jina": {"firstTaskExactOverSessions": [0.0, 0.3694], "allTasksSessionsResampled": [0.0, 0.0938], "leftForAnotherToolSessionsResampled": [0.0, 0.0]},
+      "peep": {
+        "firstTaskExactOverSessions": [0.157, 0.843],
+        "allTasksSessionsResampled": [0.4531, 0.6406],
+        "leftForAnotherToolSessionsResampled": [0.6667, 0.8537]
+      }
     },
     "attemptsToSend": 0
   },
