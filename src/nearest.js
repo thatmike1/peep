@@ -59,9 +59,11 @@ export function signs(ix, q, skip = new Set()) {
     // alien: how many things the question names that the page knows nothing of, where the line has none of the others either
     return !has && unknown && lex > 0 ? null : { s, f: { lex, head: part(x => up.has(x)), rare: both.length ? Math.max(...both.map(k => 1 / often.get(k))) : 0, kind: has ? 1 : 0, only: has ? 1 / fit.length : 0, act: said ? 1 : 0, both: (said || has) && (both.length || lex >= .5) ? 1 : 0, self: has && !dark.length && !both.length && !lex && core.every(t => about.includes(t)) ? 1 : 0, exist: ask.is && (unknown || !both.length && lex < .5) ? 1 : 0, alien: !both.length && !top && lex < .5 ? Math.min(1, Math.max(0, dark.length - 1) / 2) : 0 } }; }).filter(Boolean) };
 }
-// fitted to 713 questions on 123 short pages made up for this, and to 1,114 more that were asked of a page they do not belong to, with a tenth of
-// the pages held out at a time. there it found 54 of 78 lines that had been missed, named another line for 5, and left 668 of 708 real absences
-// alone. "one" is where it begins
+// fitted to 713 questions on 123 short pages made up for this project, and to 1,114 more that were asked of a page they do not belong to. with a
+// tenth of the pages held out at a time it found 54 of 78 lines that had been missed, named another line for 5, and kept still for 668 of 708
+// questions without an answer, most of them asked of the wrong page. that is how the fit was checked and no measure of how it does on new pages:
+// the words in spheres.js were written with many of the same pages in view. on new ones it does far worse (LICENSES.md).
+// "one" is where it begins, and LEAST was set by hand
 export const WEIGHTS = {lex: 2.68, head: 2.89, rare: 2.44, kind: 0.25, only: 1.34, act: 0.49, both: 0.99, self: 1.39, exist: -0.94, alien: -2.10, one: -3.68}, LEAST = .125;
 const score = f => { let z = WEIGHTS.one; for (const k in f) z += WEIGHTS[k] * f[k]; return 1 / (1 + Math.exp(-z)); };
 export function scored(ix, q, skip) { const g = signs(ix, q, skip); return { ...g, rows: g.rows.map(r => ({ s: r.s, f: r.f, p: score(r.f) })).sort((a, b) => b.p - a.p) }; }

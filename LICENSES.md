@@ -19,6 +19,15 @@ Reading needs Bun and the folder `src/`. No npm package is installed, and the MC
 
 Two of the tables, `VERDICT_LOCAL` and `THERE_LOCAL`, were fitted with scores of the optional [MiniLM model](#an-experiment-that-is-off) among their signs. peep reads them only when that model is switched on. The other three were fitted without its scores. The model itself isn't supplied. This describes the file as it is now, and says nothing about older revisions.
 
+**[src/nearest.js](src/nearest.js) holds eleven more fitted numbers, and no text of a page or a question.** They are used only on short pages, before peep says "not found". Ten say how much each sign of a line counts, and one is the starting value. They were fitted locally with a small program of peep, by logistic regression.
+
+- **Pages and questions:** 713 questions on 123 short pages. All of them were made up for this project by the AI agent that worked on peep. None was taken from a website or a published dataset.
+- **Labels:** the same agent wrote down for each question which words the right line has to contain. A line with them counted as right, every other line as wrong. For a question without an answer all lines counted as wrong.
+- **Questions put to the wrong page:** 1,114 more examples were made by asking a page the questions of other pages. All lines counted as wrong there. These pairs were not checked one by one.
+- **The counts in the source comment** (54 of 78 missed lines found, 5 wrong, 668 of 708 left alone) come from checking the fit with a tenth of the pages held out in turn. They don't say how well peep does now. On new pages it does clearly worse.
+
+**[src/spheres.js](src/spheres.js) is a word list:** 214 lines with about 4,500 words and word stems in English, Czech, German, French and Spanish, one line for each everyday topic. The same AI agent wrote it for this project, without copying from or loading a dictionary, a thesaurus, word vectors or a dataset. It wrote part of the list after it had seen some of the made-up pages. The pages, the questions and the fitting program are not needed to run peep. Many of the pages and questions stand in the tests.
+
 ### tldts and the Public Suffix List
 
 **[tldts 7.4.19](https://registry.npmjs.org/tldts/7.4.19)** includes [tldts-core](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/packages/tldts-core/package.json). Copyright © 2017 Thomas Parisot, 2018 Rémi Berson. Keep the [MIT copyright and permission notice](src/vendor/tldts.LICENSE) with [the bundle](src/vendor/tldts.js). The notice matches the [upstream license](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a72c8e30dbaeb24502f7355908830b/LICENSE) byte for byte.
