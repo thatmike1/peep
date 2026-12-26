@@ -263,7 +263,7 @@ function lineOf(S, d, more = '') {
 // a page that is only close is told in a line. its text is printed at the end, when no other page answers
 const far = d => d.exit === 3 && d.answer?.parts?.length > 0 && d.answer.parts.every(p => p.state !== 'answered' && p.missing?.length), missed = d => (d.answer?.parts || []).reduce((a, p) => a + (p.missing?.length || 0), 0), lacksOf = d => [...new Set((d.answer?.parts || []).flatMap(p => p.why || []))].slice(0, 2).join('; ');
 // two pages that both answer and do not say the same: nothing here knows which one holds
-const saidBy = d => (d.answer?.parts || []).flatMap(p => (p.passages || []).flatMap(x => (x.lines || []).filter(l => l.role === 'answer').map(l => l.text || ''))).join('\n');
+const saidBy = d => (d.answer?.parts || []).flatMap(p => (p.passages || []).flatMap(x => (x.lines || []).filter(l => l.role === 'answer' || l.role === 'closest').map(l => l.text || ''))).join('\n');
 function apart(L, question) { for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const why = clash(question, saidBy(L[j]), saidBy(L[i])); if (why) return { why, pages: [L[j], L[i]] }; } return null; }
 
 function close(S, cap, run, stop, began, tell, alone) {

@@ -41,6 +41,17 @@ const NAMES = Object.fromEntries(Object.entries({ date: 'date day month year', m
 
 export const namesKind = (kind, key) => !!NAMES[kind]?.has(key);
 const memo = new WeakMap();
+// a page of raw data is one line without a sentence in it. it falls apart where the data does: every object that is small enough stays whole, the plain values
+// between them go together, and the pieces are the text as it was
+export function records(t, most = 1200) {
+  if (!/^\s*[[{]/.test(t) || !/[\]}]\s*$/.test(t)) return null; const out = [];
+  const cut = (a, z) => {
+    if (z - a <= most) { out.push(t.slice(a, z)); return; } let open = -1, depth = 0, text = false, from = a, plain = -1; const flush = to => { if (plain >= 0 && t.slice(plain, to).trim()) out.push(t.slice(plain, to)); plain = -1; };
+    const piece = to => { if (/[[{]/.test(t.slice(from, to).replace(/"(?:[^"\\]|\\.)*"/g, ''))) { flush(from); if (open >= 0 && (from > a || to < z)) cut(from, to); else out.push(t.slice(from, to)); } else { if (plain < 0) plain = from; if (to - plain > most / 2) flush(to); } from = to; };
+    let i = a; while (i < z && !/[[{]/.test(t[i])) { if (t[i] === '"') { for (i++; i < z && t[i] !== '"'; i++) if (t[i] === '\\') i++; } i++; } if (i >= z) { out.push(t.slice(a, z)); return; } open = i;
+    for (i = open + 1; i < z; i++) { const c = t[i]; if (text) { if (c === '\\') i++; else if (c === '"') text = false; } else if (c === '"') text = true; else if (c === '{' || c === '[') depth++; else if (c === '}' || c === ']') depth--; else if (c === ',' && !depth) piece(i + 1); } piece(z); flush(z); };
+  cut(0, t.length); return out.length > 2 ? out : null;
+}
 export function indexOf(doc) {
   if (memo.has(doc)) return memo.get(doc);
   const B = doc.blocks, S = [], posts = new Map(), bags = new Map(), byBlock = [], refs = new Set(), table = new Map();
@@ -50,7 +61,7 @@ export function indexOf(doc) {
   B.forEach((b, i) => {
     if (b.kind === 'h' && REFS.test(b.text) || refs.has(b.up)) refs.add(i); if (b.table !== undefined && b.head && !table.has(b.table)) table.set(b.table, i);
     if (b.kind === 'button' || b.kind === 'option' || !b.text) return;
-    const list = b.cells || b.kind === 'h' || b.kind === 'pre' || b.text.length < 140 ? [b.text] : sentences(b.text), mine = byBlock[i] = [];
+    const list = b.cells || b.kind === 'h' || b.kind === 'pre' || b.text.length < 140 ? [b.text] : b.text.length > 2000 && records(b.text) || sentences(b.text), mine = byBlock[i] = [];
     list.forEach((text, k) => { const w = wordsOf(text); if (!w.length) return; const n = S.length, at = new Map(); w.forEach((x, j) => { if (!at.has(x)) { at.set(x, j); let p = posts.get(x); if (!p) posts.set(x, p = []); p.push(n); } }); mine.push(n); S.push({ n, i, k, of: list.length, text, size: w.length, at, ref: refs.has(i) || /^\s*[\^↑]/.test(b.text), nav: !!b.edge && !b.aside || b.link > .9 && b.text.length < 120 }); });
   });
   // a page that is read without some of its lines is no smaller page for that

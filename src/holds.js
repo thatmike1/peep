@@ -39,6 +39,7 @@ const ORDER = /^\W*(?:please|add|allow|ask|book|bring|buy|call|choose|click|coll
 export function subjectOf(s) { let t = s.replace(/^[-•*\s]+/, ''), cut = /^\W*(?:if|when|unless|once|while|pokud|když|wenn|si|quand|cuando)\s[^,;]*,\s+/iu.exec(t) || LEAD.exec(t); if (cut && cut[0].length < t.length - 4) t = t.slice(cut[0].length); const v = VERB.exec(t); if (!v || ORDER.test(t) || /^\W*(?:it|they|he|she|we|you|there|i)\s/iu.test(t)) return []; const np = t.slice(0, v.index).replace(/(?<!\p{L})(?:beside|next to|near|behind|opposite|at|in|on|with|without|who|that|which|between|under|over|from|of(?=\s+(?:the|about|up to)(?!\p{L})|\s+[\p{Sc}\d]))\s[^]*$/iu, ' '); let L = words(np);
   // "a £9 cleaning fee applies to every rental": the fee is told of the rental
   if (L.length && FEE.test(L.at(-1))) { const o = /(?<!\p{L})(?:applies|apply|added|charged|payable|due|goes|is|are)\s+(?:\p{L}+\s+)??(?:to|on|for|per|with|by)\s+((?:\p{L}+\s+){0,3}\p{L}+)/iu.exec(t.slice(v.index)); L = o ? words(o[1].split(/(?<!\p{L})(?:on|in|at|during|from|and|if|when)(?!\p{L})/iu)[0]) : [L.at(-1)]; } return L; }
+export const isBound = w => BOUND_.test(w);
 export const isGeneral = w => CLASS.test(w) || BOUND_.test(w) || GENERAL.test(w) || SMALL.test(w);
 // ---- once per page
 const seen = new WeakMap();

@@ -13,7 +13,8 @@ One object for every question and view. This is the first example of the README,
     "question": "How much does a tent cost?", "state": "answered", "missing": [],
     "passages": [{
       "id": "3523r:4", "path": ["Fees and times", "Camping"], "address": "http://127.0.0.1:8321/fees.html#camping",
-      "lines": [{ "id": "3523r:4", "from": "text", "role": "answer", "text": "A tent costs 9 euros per night. A camper van costs 21 euros per night." }]
+      "lines": [{ "id": "3523r:4", "from": "text", "role": "answer", "text": "A tent costs 9 euros per night. A camper van costs 21 euros per night." },
+        { "id": "3523r:6", "from": "text", "role": "qualified", "text": "On holiday weekends every pitch costs 4 euros more per night." }]
     }]
   }]
 }
@@ -28,7 +29,7 @@ One object for every question and view. This is the first example of the README,
 | `usage` | 64 |
 | `mixed`, for several pages that differ | 3 |
 
-**Go by the `state` of a part, not by the `role` of a line.** `answer` marks the closest line, also in a part that isn't answered. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `next_step` names the linked page, the thread or the crawl to try next, if there is one. `peep --help json` and `peep --help evidence` list all fields.
+**Go by the `state` of a part, not by the `role` of a line.** In a part that isn't answered no line has the role `answer`: `closest` marks the likeliest places to look, and proves nothing. `qualified` is a line that changes the answer, like a surcharge or a closure. `context` stands with it and isn't claimed to change it. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `next_step` names the linked page, the thread or the crawl to try next, if there is one. `peep --help json` and `peep --help evidence` list all fields.
 
 The format still has its old name, `web-reader/1`, so that programs that read it go on working.
 

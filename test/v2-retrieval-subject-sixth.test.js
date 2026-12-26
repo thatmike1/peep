@@ -31,7 +31,7 @@ const C=[
 const load = html => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return d; };
 const SURE = 'h1 h3 h4 b1 b3 l2 l3 l5 v2 v5 k1 k2 k3 s2 s3 f3 t1 t3 r1 r4 r5'.split(' ');
 // known to go wrong: a `todo` of the test runner, by name and with the same check. WEB_READER_ALL_CASES=1 asks these like any other
-const KNOWN = { h5: 'the answer is there and is not shown whole', v1: 'the answer is there and is not shown whole', v4: 'the answer is there and is not shown whole' };
+const KNOWN = { v1: 'the answer is there and is not shown whole' };
 const check = c => { const r = answer(load(P[c.p]), c.q); expect([c.q, r.exit === 0, c.must.map(g => g.some(x => x.test(r.text))), r.exit === 0 && c.not.some(x => x.test(r.text))]).toEqual([c.q, SURE.includes(c.id), c.must.map(() => true), false]); };
 for (const page of Object.keys(P)) test(page, () => { for (const c of C.filter(c => c.p === page && !KNOWN[c.id])) check(c); });
 for (const c of C.filter(c => KNOWN[c.id])) (process.env.WEB_READER_ALL_CASES ? test : test.todo)(`${c.p}: ${c.q} [known failure: ${KNOWN[c.id]}]`, () => check(c));

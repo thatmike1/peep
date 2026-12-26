@@ -31,7 +31,7 @@ test('a short page that is given whole is not said to lack a word it has', () =>
 const GLUES = page('Three glues for a cold shed', h('Hoof glue') + p('Warm it for two hours. Holds for 7 years. Safe for boats.') + h('Bone glue') + p('Warm it for one hour. Holds for 12 years. Harmful to boats.') + h('Fish glue') + p('Warm it for half an hour. Holds for 6 years. Harmful to boats and harps.') + h('How cold is cold?') + p('If you can see your breath there at noon, all three will do.'));
 test('a word that is only told of something else is there, and not where it would answer', () => {
   const has = 'it has harps, but not in the statement that would answer', a = ask(GLUES, 'Is the bone glue harmful to harps?'), b = ask(GLUES, 'Is the bone glue harmful to harps and violins?');
-  expect([a.exit, a.units[0].missing, a.units[0].why, last(a)]).toEqual([3, [], [has], `[UNCERTAIN: closest passage, ${has}]`]); expect([b.exit, b.units[0].missing, b.units[0].why, last(b)]).toEqual([3, ['violins'], ['it does not mention violins', has], `[UNCERTAIN: closest passage, it does not mention violins, ${has}]`]);
+  expect([a.exit, a.units[0].missing, a.units[0].why, last(a)]).toEqual([3, [], [has], `[UNCERTAIN: the closest passages, not a sure answer. ${has}]`]); expect([b.exit, b.units[0].missing, b.units[0].why, last(b)]).toEqual([3, ['violins'], ['it does not mention violins', has], `[UNCERTAIN: the closest passages, not a sure answer. not in them: violins. it does not mention violins, ${has}]`]);
   // of the one passage alone it is true
   expect(a.why()[0].taken[0].why).toEqual(['does not mention harps']);
 });

@@ -9,7 +9,7 @@ peep ranks the passages of one page and prints the ones that fit your question. 
 | Exit | Printed | It promises | It doesn't promise |
 | --- | --- | --- | --- |
 | 0 | The passages, sometimes with a `[note: …]` | Every part of the question has a passage with its words and the kind of thing you asked for: a price for a price, a time for a time | That it is about the right thing, still holds, or is complete |
-| 3 | The passages and `[PARTIAL: …]` or `[UNCERTAIN: …]` | These are the closest ones. The last line says what is missing | That they are wrong. Many of them hold the whole answer |
+| 3 | The passages and `[PARTIAL: …]` or `[UNCERTAIN: …]` | These are the closest ones, mostly with the likeliest place first. The last line says what is missing | That they are wrong. Many of them hold the whole answer |
 | 1 | `NOT FOUND`, often with the nearest sections or a linked page to ask | Nothing on the page matched your words | That the page doesn't say it, or that the site doesn't |
 | 2 | `NO PAGE` and the reason | Nothing about your question | |
 | 64 | What was wrong with the call | Nothing was read | |
@@ -33,16 +33,13 @@ Lines in `[square brackets]` are peep's own. Everything else was written by the 
 
 | Asked | Printed | What it left out |
 | --- | --- | --- |
-| Is the museum open on Monday? | "The museum is open every day from 10:00 to 17:00." | Under News: "We are painting the halls and stay shut until 12 May." |
 | Can I bring my dog to the garden? | "Dogs are welcome in the garden." | Under Notes for June: "While the lambs are out, please leave your dog at home." |
-| How much is the ferry for a car? | "A car costs 24 euros." | Under Good to know: "Anything taller than 2 metres pays double." |
 | What does delivery cost? | "Delivery costs 5 euros." | Under Islands: "Parcels to the islands go by boat, and that is 12 euros." |
-| What time does the webinar start? | "The webinar starts at 15:00." | Under Good to know: "We give local time in Lisbon." |
 | Which version added dark mode? | Version 3.2: "Added dark mode to the preview. Off for now." | Version 3.4: "Dark mode works everywhere." |
 
 They have one thing in common: **a line under another heading changes the answer, in words of its own.** Real pages do that all the time.
 
-peep looks for some traps itself, and then ends with exit 3 and the reason: a date that was moved, a sum that everybody pays on top, a longer name such as "Lake+" for "Lake", the opposite case, a share instead of the total, how something began instead of how it is, a deposit. **It goes by wording, so the same trap in other words can pass.**
+peep looks for some traps itself, and then ends with exit 3 and the reason: a date that was moved, a sum that everybody pays on top, a longer name such as "Lake+" for "Lake", the opposite case, such as renting for buying, a value that the page gives for the neighbour of what you asked about, a share instead of the total, how something began instead of how it is, a deposit. Other lines it prints with the answer, which stays sure: a surcharge or a discount, a closure beside the opening hours, other hours on some days, what a price leaves out, the time zone. A yes beside a closure is a doubt. They have to be about the same thing, or about everything on the page. If such a line may as well be meant for something else, the last line says so, and a question about it ("for members") ends with exit 3. Where such a line stands under a heading that doesn't tell what it is meant for, the last line says so: `what stands under “From Mara” may be said of that alone`. **It goes by wording, so the same trap in other words can pass.**
 
 Before you quote something, check four things:
 
@@ -126,7 +123,7 @@ These are characters, not tokens. What a token is depends on the model, so nothi
 
 ## With `--json`
 
-Go by the `state` of each part, not by the role of a line. A line with the role `answer` in a part that isn't `answered` is only the closest one. `path` holds the headings above a passage, and a line from another section has a `path` of its own. What to do next is in `next_step`. [The fields](code.md#what---json-holds).
+Go by the `state` of each part, not by the role of a line. In a part that isn't `answered` the likeliest lines have the role `closest`: a place to look, and no proof. `path` holds the headings above a passage, and a line from another section has a `path` of its own. What to do next is in `next_step`. [The fields](code.md#what---json-holds).
 
 The printed form can say `PARTIAL`, exit 3, where the data is complete, exit 0. Use the exit code of the output you read.
 

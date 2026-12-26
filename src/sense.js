@@ -5,6 +5,7 @@
 import { termsOf, wordsOf, degree, kindOf, gives } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
+import { confined } from './turns.js';
 
 const w = s => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu'), esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BEGAN = w('(?:start|began|begun|set|open|launch|found)\\p{L}* (?:out |off |up )?with|started (?:out|off) (?:as|at)|at first|in the beginning|back then|in those days|initially|originally|once (?:had|was|were|cost)|used to (?:be|have|cost|open|close)|zpočátku|původně|kdysi|tehdy|anfangs|ursprünglich|damals|früher|au début|à l[\'’]origine|autrefois|al principio|originalmente|antes'), NOW = w('now|today|still|since then|currently|nowadays|dnes|nyní|stále|heute|jetzt|noch|aujourd[\'’]hui|encore|hoy|ahora|todavía'), ASKS_PAST = w('was|were|did|had|used to|began|begun|start\\p{L}*|first|original\\p{L}*|former\\p{L}*|previous\\p{L}*|history|before|byl\\p{L}*|původn\\p{L}*|dřív\\p{L}*|začín\\p{L}*|začal\\p{L}*|war|waren|hatte\\p{L}*|früher|anfang\\p{L}*|ursprüng\\p{L}*|était|avait|début|era|tenía|antes');
@@ -41,7 +42,7 @@ export function strained(ix, q, given) {
 // a sum that everybody pays on top, told elsewhere on the page, belongs to every price on it
 const ALL_PAY = /(?<!\p{L})(?:(?:every|each|all)\s+(?:guests?|visitors?|hirers?|customers?|passengers?|riders?|players?|persons?|people|participants?|bookings?|orders?|tenants?|members?)|every(?:body|one)|každý (?:host|návštěvník|zákazník)|všichni|jeder (?:gast|kunde)|alle (?:gäste|kunden)|tous les (?:clients|visiteurs))\s+(?:\p{L}+\s+){0,2}?(?:pays?|(?:is|are) charged|owes?|platí|zahlt|zahlen|paient|paga)(?!\p{L})/iu, MAYBE = w('optional|if you|on request|wish\\p{L}*|want|choose|can|may|unless|instead|deposits?|fines?|lost|late');
 export function forAll(ix, q, given) {
-  if (kindOf(q) !== 'money') return null; const { B } = ix, has = new Set(given), at = B.map((b, i) => i).filter(i => !has.has(i) && B[i].text && !B[i].hidden && !B[i].edge && !B[i].data && !B[i].by && B[i].kind !== 'h' && B[i].text.length < 400 && sentences(B[i].text).some(s => ALL_PAY.test(s) && gives('money', s) && !MAYBE.test(s))); return at.length && at.length < 3 ? new Map(at.map(i => [i, line(B[i])])) : null;
+  if (kindOf(q) !== 'money') return null; const { B } = ix, has = new Set(given), at = B.map((b, i) => i).filter(i => !has.has(i) && B[i].text && !B[i].hidden && !B[i].edge && !B[i].data && !B[i].by && B[i].kind !== 'h' && B[i].text.length < 400 && sentences(B[i].text).some(s => ALL_PAY.test(s) && gives('money', s) && !MAYBE.test(s) && !confined(ix, q, given, i, s))); return at.length && at.length < 3 ? new Map(at.map(i => [i, line(B[i])])) : null;
 }
 // a day, an hour, a place or a price that another line of the page moves: "new date for the summer fair: 16 June"
 const MOVED = /(?<!\p{L})(?:(?:new|changed|revised|corrected) (?:date|time|day|place|venue|price|hours)|(?:moved|postponed|rescheduled|brought forward|(?:put|pushed) (?:back|forward)|changed) (?:from .{1,30} )?(?:to|until|by)|now (?:on|at|from)|přesun\p{L}*|přelož\p{L}*|nov(?:ý|é) (?:termín|datum|čas|místo)|verschoben|verlegt|neue[rsn]? (?:termin|datum|uhrzeit|ort)|report\p{L}{1,3}|nouvelle (?:date|heure)|aplazad\p{L}*|nueva fecha)(?!\p{L})/iu;
