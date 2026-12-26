@@ -50,7 +50,7 @@ In comments and forum threads, use `--thread` before you say who wrote what.
 
 **A doubt can also be about nothing.** Asked "What time is breakfast?", peep printed the dates of the season from [a page that never mentions breakfast](../examples/fees.html), with exit 3. The last line said so: "it does not mention breakfast".
 
-**"Not found" can be wrong.** "The watch is splash-resistant." gave exit 1 for "Is the watch waterproof?". "In the morning there is bread and coffee for everybody, at no charge." gave exit 1 for "Is breakfast included?". Try the page's own words, then say that you found no match, not that there is none.
+**"Not found" can be wrong.** "Please keep it down after ten in the evening." gave exit 1 for "What are the quiet hours?", and "Nobody has to read music." gave exit 1 for a choir's "Do I need experience?". On a short page, peep sometimes shows such a line with a doubt instead: "The watch is splash-resistant." came with exit 3 for "Is the watch waterproof?". Try the page's own words, then say that you found no match, not that there is none. [More of these in the tests](../README.md#tests-and-license).
 
 ## When you aren't sure
 

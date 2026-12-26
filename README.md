@@ -213,7 +213,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** The commits were extracted from two real runs of work in a private workspace, so their IDs are new. Left out are private experiments, local paths and claims that no longer hold, and the wording of some regression tests was changed. No history was made up.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Private experiments, the results of private trials, local paths and claims that no longer hold were taken out. Guides and one comment in the source were reworded, and so were passages and headers of some tests, in their older versions too.
 
 ## Tests and license
 
@@ -222,5 +222,13 @@ bun test test/v2-packaging.test.js test/v2-packaging-docs.test.js
 ```
 
 That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest. The browser tests need Chrome.
+
+**Many questions about short pages are known to go wrong.** A normal run lists them as `todo`, each with its reason, and still passes. This asks them like all the others:
+
+```sh
+WEB_READER_ALL_CASES=1 bun test test/v2-retrieval-short*.test.js test/v2-retrieval-typed.test.js
+```
+
+**It fails on purpose, with exit 1.** Each `(fail)` line is a question that peep gets wrong today: an answer that it doesn't show, something else given as sure, or lines with a doubt where the page has nothing. The last lines have the count. That isn't a measure of accuracy. The pages are invented, and part of this set was used to tune peep.
 
 peep is under the [Apache License 2.0](LICENSE). It carries a copy of tldts (MIT) with the Public Suffix List (MPL 2.0). [What is inside and under which terms](LICENSES.md).
