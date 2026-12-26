@@ -1,5 +1,6 @@
 // what a page states of itself in a field, short forms of a name, and who or which of two was asked for. beside every case stands one in
-// which the same words mean something else. all pages here are made up
+// which the same words mean something else. the pages were written for these tests. the sentence that no competing interests exist is the one an
+// article in PLOS Medicine carries
 import { test, expect } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/reply.js';

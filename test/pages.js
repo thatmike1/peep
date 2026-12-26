@@ -1,6 +1,7 @@
 // small pages written for the test suite. each is built around one way a reader can go wrong. these are regression tests and no independent
 // evaluation: the reader was built with them in sight, and some, questions included, go back to earlier development examples. several borrow
-// the facts or the build of real pages under invented names: the documents of SQLite, Godot, MDN, Java and curl, and the terms of Signal. others
+// the facts or the build of real pages under invented names: the documents of SQLite, Godot, MDN, Java and curl, the terms of Signal, the Czech
+// Wikipedia on Sněžka and the National Museum in Prague. others
 // read like PostgreSQL, Go, Python, nginx, Caddy or Alice in Wonderland. the sentences are meant to be this file's own
 const page = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main>${body}</main></body></html>`;
 const filler = n => Array.from({ length: n }, (_, i) => `<p>Paragraph ${i} talks about gardens, weather and the walk along the river without any figures worth noting.</p>`).join('\n');

@@ -1,5 +1,6 @@
 // answers out of tables: one cell under several columns, a cost that is not money, a caption, and what stands next to a table without
-// belonging to it. all pages here are made up
+// belonging to it. the pages were written for these tests. the table of the Heron is put together from a real one under other names: its figures, some
+// cut short, stand in Table 2 of “Attention Is All You Need” (Vaswani and others, 2017), and its caption says in other words what the one there says
 import { test, expect } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/reply.js';

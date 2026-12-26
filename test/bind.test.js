@@ -1,6 +1,8 @@
 // words that stand in one passage need not belong together. each case is a page with the thing that was asked for and with something
 // that only looks like it: the right people the other way round, another act, another part, another unit, somebody else's words.
-// what is there has to be found, and what is not there must never pass for a full answer. every page here is made up
+// what is there has to be found, and what is not there must never pass for a full answer. the pages were written for this file. not all of
+// their figures are invented: those on the sheet of the Aster Tower read like the ones known of the Empire State Building. that is a resemblance,
+// no page about it was at hand to compare
 import { describe, expect, test } from 'bun:test';
 import { apart, MODES } from './apart.js';
 

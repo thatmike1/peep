@@ -1,6 +1,7 @@
 // the page has the thing, and says something else of it than what was asked: its time instead of its price, its weight instead of how
 // many. or it says it in a way that is easy to lose: under one single name, in numbered paragraphs, in the box of a form, over the
-// section with the table, in a line of a form that a later line only points to. every page here is made up
+// section with the table, in a line of a form that a later line only points to. the pages are made up, but sheet K-7 follows step 3 of the
+// American tax form W-4 line by line, with bees and other amounts in it
 import { describe, expect, test } from 'bun:test';
 import { apart, MODES } from './apart.js';
 import { fromPlain } from '../src/page.js';
