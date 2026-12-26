@@ -11,7 +11,7 @@ import { siteOf, within, pageAt, bare } from './site.js';
 import { SESSION } from './tell.js';
 import { SCAN } from './ocr.js';
 import { UA, LANG, MOST, big, DENIED, NAY, capped, headsOf, remember } from './wire.js';
-import { declines, declined, misled, placeOf } from './safe.js';
+import { declines, declined, misled, whither } from './safe.js';
 export { siteOf };
 export { browser, chrome, stop } from './browser.js';
 const KEEP = 15 * 60e3;
@@ -99,8 +99,8 @@ export function textOf(b, type) {
   try { return new TextDecoder(cs).decode(b); } catch { if (!Bun.which('iconv')) return new TextDecoder('windows-1252').decode(b); const c = Bun.spawnSync(['iconv', '-c', '-f', cs, '-t', 'utf-8'], { stdin: b }); return c.success ? c.stdout.toString() : new TextDecoder().decode(b); }
 }
 // a page that was asked for by its address is one thing, and what it sends the reader on to is another: nobody asked for that
-export const deed = to => `sends the reader on to ${placeOf(to.href)}, an address that may change something, and is not followed there`;
-export const away = (to, from) => `sends the reader on to ${siteOf(to) !== siteOf(from) ? `another site, ${placeOf(to.href)}` : to.protocol === 'http:' && from.startsWith('https:') ? `an unencrypted address, ${placeOf(to.href)}` : `another port, ${to.origin}`}, and is not followed there`;
+export const deed = to => `sends the reader on to ${whither(to.href).text}, an address that may change something, and is not followed there`;
+export const away = (to, from) => { const { text, web } = whither(to.href); return `sends the reader on to ${web ? `${siteOf(to) !== siteOf(from) ? 'another site' : to.protocol === 'http:' && from.startsWith('https:') ? 'an unencrypted address' : 'another port'}, ` : ''}${text}, and is not followed there`; };
 
 // cookie(address): what to send to that address of what the user handed over for it, or null where it may not go
 // step: one request of a walk through a site. a redirect is told and not followed, so that whoever walks can look where it leads first;
@@ -133,12 +133,12 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
   const fail = (error, status = 0, passing) => ({ status, error, body: '', via: 'request', ...(passing ? { passing } : {}) }), late = AbortSignal.timeout(given ?? 10e3), halt = step?.signal || signal, till = halt ? AbortSignal.any([late, halt]) : late, headers = { 'user-agent': UA, accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8', 'accept-language': lang || LANG }, variant = variantOf(headers, ocr);
   // these would let a request skip the gate
   delete process.env.NO_PROXY; delete process.env.no_proxy;
-  const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }), hops = []; let r, at = url, spot = '', anew = false;
+  const g = await gate(url, { resolve, ...(step?.left ? { bytes: step.left } : {}) }), hops = []; let r, at = url, led = url, spot = '', anew = false;
   try {
     for (let hop = 0; ; hop++) {
       // an address that is only led to is looked up before it is asked. a login may open what asked for one, and nothing else
-      const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(`sends the reader on to ${placeOf(at)}, which ${no.refused} in the last 15 minutes, and that is not asked again`, no.status), held: at };
-      const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${placeOf(at)}, which the login file does not cover`, r?.status || 0);
+      const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(`sends the reader on to ${whither(led).text}, which ${no.refused} in the last 15 minutes, and that is not asked again`, no.status), held: at };
+      const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${whither(led).text}, which the login file does not cover`, r?.status || 0);
       const asks = cookie || step || anew ? {} : asksOf(kept, at, variant);
       r = await fetch(at, { headers: own ? { ...headers, cookie: own } : { ...headers, ...asks }, signal: till, redirect: 'manual', proxy: g.address });
       if (g.trouble) return fail(g.trouble);
@@ -148,9 +148,10 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
         anew = true; hop--; continue; }
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location'); if (!to) break;
       r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
-      const next = new URL(to, at); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
-      if (!within(at, next)) return fail(away(next, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(next), r.status);
-      hops.push({ url: at, status: r.status, headers: headsOf(r), body: Buffer.alloc(0) }); at = next.href; if (place) spot = place;
+      // what is not sent of it is still a part of where it leads, and is told as left out
+      const next = new URL(to, at), said = new URL(next); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
+      if (!within(at, next)) return fail(away(said, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(said), r.status);
+      hops.push({ url: at, status: r.status, headers: headsOf(r), body: Buffer.alloc(0) }); at = next.href; led = said.href; if (place) spot = place;
     }
     const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = guarded(r.headers), mark = r.status !== 200 || wall || cookie ? {} : step ? nostore(r.headers) ? { nostore: true } : {} : markOf(r.headers, variant), kind = maybeDocument(type, at, { ocr }) || maybeDocument(type, url, { ocr }), most = step?.most || (kind === 'pdf' ? MOST.pdf : MOST.page);
     // the server said no: that is the answer, whatever kind of file it came with

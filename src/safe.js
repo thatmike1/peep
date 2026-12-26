@@ -2,7 +2,7 @@
 // request goes out for it: a GET to an address that does not say that it does something. a site can still act on such a request, because
 // some do on any address, and nobody can tell that from here. so this is a promise about what is asked, and none about what a site makes of it
 import { acts, mutates, plainly } from './acts.js';
-import { keyed, shown } from './tell.js';
+import { keyed, secretIn, shown } from './tell.js';
 
 const LETTER = /[^\s@/]+@[^\s@/]+\.[^\s@/]+/, NUMBER = /^\d+$/, MARK = /^(?=.*\d)[\da-f-]{8,}$/i, LONG = /^(?=.*\d)(?=.*[a-z])[\w-]{16,}$/i;
 const segments = u => u.pathname.split('/').filter(Boolean).map(s => plainly(s).replace(/;.*$/, ''));
@@ -38,13 +38,31 @@ export const misled = (to, from, login) => declines(to, { login }) || acting(to)
 const MY = '(?:(?:a|an|my|your|the|this|our|new)\\s+){0,2}', SAID = new RegExp(`^(?:(?:please|yes,?|ok,?)\\s+)?(?:place\\s+${MY}order|leave\\s+${MY}(?:group|team|channel|chat|room|club|course|organi[sz]ation|workspace|wait(?:ing )?list|list|event)|(?:unsubscribe|opt[ -]?out|sign me up|count me in)(?:\\s+\\S+){0,5}|reset\\s+${MY}(?:password|passphrase|pin|account|api key|key|token|settings|progress)|(?:enrol|enroll|register|subscribe|sign up)\\s+(?:me|us)(?:\\s+\\S+){0,4}|(?:regenerate|rotate|revoke)\\s+${MY}(?:\\S+\\s+)?(?:key|token|secret|code|link))$`, 'i');
 const AT_ONCE = /^(?:buy|book|order|reserve|rent|hire|enrol|enroll|register|subscribe|join|apply|donate|pay|claim|redeem|renew|upgrade|confirm|send|submit|activate|cancel|delete|remove|unsubscribe|vote|sign up)(?:\s+\S+){0,4}\s+(?:now|today|immediately|instantly|right away|at once)$/i;
 export function leads(url, label = '') { if (acts(url, label) || declines(url)) return true; const s = label.normalize('NFKC').replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s+/g, ' '); return (SAID.test(s) || AT_ONCE.test(s)) && acts(url, 'Delete my account'); }
-export const DECLINED = url => `was not asked for ${placeOf(url)}: by its own words that address may change something, and this reader only reads`;
+export const DECLINED = url => `was not asked for ${whither(url).text}: by its own words that address may change something, and this reader only reads`;
 export const declined = url => ({ status: 0, error: DECLINED(url), body: '', via: 'none', passing: true, declined: 'action' });
 
-// an address to print: where it is, without what was asked there, and without anything in its path that may be somebody's key or name
+// what a part of a path says once nothing in it is encoded any more, however often it was. null: it still is after that. bytes that are no utf-8 are
+// read one by one, so that nothing hides behind a broken one
+function openly(s) { for (let n = 0; n < 6; n++) { const was = s; s = plainly(s); if (s === was) s = s.replace(/%[\da-f]{2}/gi, h => String.fromCharCode(parseInt(h.slice(1), 16))); if (s === was) return s; } return null; }
+// may be somebody's key or name, or holds what nobody can see
+const hides = part => { const s = openly(part); return s === null || /[;\p{C}\u2028\u2029]/u.test(s) || s.split(/[\\/]/).map(x => x.trim()).some(x => LETTER.test(x) || MARK.test(x) && !/^(?:\d{1,11}|\d{4}-\d\d(?:-\d\d)?)$/.test(x) || LONG.test(x) || x.length > 60); };
+// the path as it stands in the address: a slash counts, also a second one beside it and one at the end, and what is encoded stays so. '…' marks
+// what is left out of it
+const pathOf = u => u.pathname.split('/').map(s => { const [own, ...more] = s.split(';'); return hides(own) ? '…' : more.length ? own + ';…' : own; }).join('/');
+// an address to print as a name for what was asked: where it is, without what was asked there. it may lack something, so nobody is told to type it
 export function placeOf(url) {
-  let u; try { u = new URL(url); } catch { return ''; } if (!/^(?:https?|wss?):$/.test(u.protocol)) return ''; const at = segments(u).map(s => LETTER.test(s) || MARK.test(s) && !/^(?:\d{1,11}|\d{4}-\d\d(?:-\d\d)?)$/.test(s) || LONG.test(s) || s.length > 60 ? '…' : s.replace(/[\s\p{C}]+/gu, ' ')).join('/');
-  return shown(`${u.origin.replace(/^ws/, 'http')}/${at}`).slice(0, 200);
+  let u; try { u = new URL(url); } catch { return ''; } if (!/^(?:https?|wss?):$/.test(u.protocol)) return '';
+  const s = shown(u.origin.replace(/^ws/, 'http') + pathOf(u)); return s.length > 200 ? s.slice(0, 199) + '…' : s;
+}
+// an address as it can be typed, in a shell too, with its end in sight where words go on behind it. '' where no quotes do for it
+const typed = s => /^[\w@%+=:,./~-]*[\w@%+=/-]$/.test(s) ? s : !s.includes("'") ? `'${s}'` : /[$!]/.test(s) ? '' : `"${s}"`;
+// where the reader is led and does not go. whoever reads this may type the address, and another one may name another page. so it is the whole one,
+// to the last character, or none at all: then only its host is named, and what is left out. whole says which, and web that it is one of the web
+export function whither(url) {
+  let u; try { u = new URL(url); } catch {} if (!u || !/^https?:$/.test(u.protocol)) return { text: 'an address that is not on the web', whole: false, web: false };
+  const at = u.href, lacks = [[u.username || u.password, 'login'], [u.pathname.includes(';'), 'parameters in the path'], [u.pathname.split(/[/;]/).some(hides), 'part of the path'], [u.search, 'query'], [u.hash, 'fragment']].filter(x => x[0]).map(x => x[1]), text = typed(at);
+  if (!lacks.length && (at.length > 200 || !text || shown(at) !== at || secretIn(at))) lacks.push('part of the path');
+  return lacks.length ? { text: `${u.host.length > 100 ? u.host.slice(0, 99) + '…' : u.host} (not the whole address, left out: ${lacks.join(', ')})`, whole: false, web: true } : { text, whole: true, web: true };
 }
 // requests that only count or report a visit: no text of the page comes back from them
 const COUNTS = /(?:^|[/._-])(?:collect|analytics?|track(?:ing|er)?|telemetry|metrics?|beacon|pixel|rum|vitals|csp|csp-?reports?|heartbeat|impressions?|page-?views?|sentry|envelope|gtm|gtag|cdn-cgi|log|logger|logging|event|ping)(?:[/._-]|$)/i;

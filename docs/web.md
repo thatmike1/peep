@@ -4,7 +4,7 @@ What happens between an address and the text, and what to do when it doesn't com
 
 ## How a page is fetched
 
-peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2 and names the address. **That address can be shortened.** Version 0.2.0 leaves out a slash at the end and what follows a `?` or `#`, and joins repeated slashes in the path. Look up the exact one separately, for example in the `Location` header, and give it in a call of its own only if you trust it.
+peep asks the server with one GET, over HTTPS if you leave out the scheme. It stays within the site: a redirect inside it is followed, one to another site ends with exit 2. **The address it leads to is printed exactly or not at all.** Exactly means to the last slash, and in quotes where a shell needs them. With a query, a `#` part, a login, parameters after a `;`, a part of the path that may be a key or a name, or when it is very long, you get only the host and what was left out. Look up the exact one separately then, for example in the `Location` header. Either way, give it in a call of its own only if you trust it. One gap is left: when a path begins with two slashes, peep asks for it with one, because the `fetch` of Bun 1.5.0 does that. The version measured in the study shortened such an address without saying so: it left out a slash at the end and what follows a `?` or `#`, and joined repeated slashes in the path.
 
 A copy is reused for 15 minutes. `--fresh` asks again. The plain request may take 10 seconds, and `--timeout SECONDS` sets one limit for the whole call, 300 at most.
 

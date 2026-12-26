@@ -21,6 +21,8 @@ There is no telemetry, no update check and no hosted service. **No LLM and no re
 
 **If an agent runs peep, its provider sees what is printed.** That is the agent's doing and not peep's, but it matters for a page from your own network or behind a login.
 
+**An address a site sends peep on to is printed whole or not at all.** With a login, a query, a `#` part, parameters after a `;` or a part of the path that may be a key or a name, or when it is very long, peep prints only the host and says what it left out. Keys are found by how they look, so an unusual one in the path can pass. `--crawl` prints more. It leaves out logins and values with a known name, such as `token`, and keeps the rest.
+
 ## What stays
 
 | | Nothing said | `--project NAME` | `--private` |

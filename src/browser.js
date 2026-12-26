@@ -11,7 +11,7 @@ import { acts } from './acts.js';
 import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
-import { declines, declined, misled, acting, mayHoldText, ledger, placeOf } from './safe.js';
+import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither } from './safe.js';
 import { save, barred, resting, wide, askedToWait, deed, away, groundless } from './get.js';
 
 // no proxy but a dead one and no names for anything Chrome wants for itself: a visit gets its own wall. the switch for calls was renamed, and an
@@ -165,14 +165,14 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // one thing the page wants. it is judged, asked for by the reader and handed in, or it stays here
   async function wanted(p, s) {
     const { request: q, resourceType: kind, requestId } = p, main = kind === 'Document' && p.frameId === target, fail = (errorReason = main ? 'Aborted' : 'BlockedByClient') => say('Fetch.failRequest', { requestId, errorReason }, s), give = (responseCode, responseHeaders = [], body = '') => say('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body }, s);
-    if (off || over) return fail('Aborted'); let to = null; try { to = new URL(q.url); } catch {}
+    if (off || over) return fail('Aborted'); let to = null; try { to = new URL(q.url); } catch {} const lead = () => q.urlFragment ? new URL(q.urlFragment, to) : to;
     // what is in the page already needs no request
     if (to && /^(?:data|blob|about):$/.test(to.protocol)) return say('Fetch.continueRequest', { requestId }, s);
     if (kind === 'Image' && show) return drawn(p, to, fail, give);
-    if (!to || !within(url, to)) { if (to) blocked.add(to.hostname); if (main && to) gone ||= to; return fail(); }
+    if (!to || !within(url, to)) { if (to) blocked.add(to.hostname); if (main && to) gone ||= lead(); return fail(); }
     // what the site said no to is not asked for again, by the page itself, a frame of it or a script. its script is told the same number as before
     const self = main && bare(to.href) === bare(url), waits = replay.length && main && bare(replay[0].url) === bare(to.href), denied = waits ? null : self ? live.has(bare(to.href)) || hush ? nay(to.href) : null : nay(to.href);
-    if (denied && main) { if (!self) { gone ||= to; stay = denied; } return fail('Aborted'); }
+    if (denied && main) { if (!self) { gone ||= lead(); stay = denied; } return fail('Aborted'); }
     if (denied && kind === 'Document') { said.set(p.frameId, denied.status); return fail(); }
     // the browser asks first whether a script may ask at all. a GET it may: its reply still has to say whether the script gets to see it
     const wants = q.method === 'OPTIONS' && Object.entries(q.headers).find(([k]) => /^access-control-request-method$/i.test(k))?.[1];
@@ -186,7 +186,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     // what a page fetches ahead for a later page is no part of this one
     if (Object.entries(q.headers).some(([k, v]) => /^(?:sec-)?purpose$/i.test(k) && /prefetch|prerender/i.test(v))) return fail();
     if (kind === 'Image') pictures++; if (kind === 'Font') fonts++; if (/^(?:Image|Media|Font|Prefetch|Ping|Manifest|CSPViolationReport)$/.test(kind) || kind === 'Other' && /\.(?:ico|png|svg|webmanifest)$/i.test(to.pathname)) return fail();
-    if (main ? misled(to.href, url) : acting(to.href, kind)) { deeds++; if (main) gone ||= to; kept.add('action', to.href, mayHoldText(to.href, kind)); return fail(); }
+    if (main ? misled(to.href, url) : acting(to.href, kind)) { deeds++; if (main) gone ||= lead(); kept.add('action', to.href, mayHoldText(to.href, kind)); return fail(); }
     // a stream that was read to where it paused is over. a page that would begin it anew is told so in the way that ends it
     if (streams.has(to.href)) return give(204);
     const n = (times.get(to.href) || 0) + 1; times.set(to.href, n); if (++count > ALL || n > (kind === 'Document' ? 3 : SAME)) { kept.add('many', to.href, mayHoldText(to.href, kind)); return fail(); }
@@ -222,7 +222,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   if (!await attend(session)) return done(none('this Chrome cannot pause what a page asks for, so nothing is opened in it'));
   if (shot) await say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   // a visit that breaks off gives no page. a no that the site had said by then is kept all the same
-  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${placeOf(gone.href)}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
+  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${whither(gone.href).text}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
   if (off) return quit('was stopped'); if (gone) return quit(led());
   // which wait it was that ran out is said, since each has another cause: the site, the browser, or the page in it
   if (nav.errorText === 'timed out' && !trouble && !g.trouble) return quit('timed out: the page did not come up in the browser in time'); if (trouble === 'timed out') trouble += ': the site did not answer what the browser asked for';
