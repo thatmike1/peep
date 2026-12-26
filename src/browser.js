@@ -122,6 +122,9 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // the data and the scripts of the page's own site that did not come. a picture, a font, a beacon or what another site gives says nothing about its text
   // Chrome has no kind for the script of a worker. it is noted where this reader itself does not ask for the address
   const missed = new Map(), lacked = (kind, u, status) => { if (/^(?:XHR|Fetch|Script)$/.test(kind) || kind === 'Other' && doubled(u)) missed.set(bare(u), status); };
+  // what a picture or a print of the page lacks: a style sheet of the site, or a document in the place of an <object>. the text is the same without
+  // them. a sheet that the site does not have is missing for everybody, and the page looks like that
+  const bald = new Map(), looks = (kind, u, why) => { if (shot && (kind === 'Stylesheet' || kind === 'Document')) bald.set(bare(u), { kind, why: doubled(u) ? 'was not asked for, since its path begins with more than one slash' : why }); };
   const refusedBy = (u, status, H = []) => { if (!DENIED.has(+status)) return; const wall = headOf(H, 'cf-mitigated') === 'challenge' || /challenge|captcha/.test(headOf(H, 'x-amzn-waf-action')); live.set(bare(u), +status); if (+status === 429 || +status === 503) { const t = askedToWait(headOf(H, 'retry-after')); if (t) back.set(bare(u), t); } if ((wide(+status) || wall) && within(url, new URL(u))) hush ||= +status; };
   const nay = u => { const s = live.get(bare(u)) || hush; return s ? { status: s, refused: NAY(s) } : barred(u); };
   // whoever stops the call wants no further request: what is under way ends, and the page is closed
@@ -178,7 +181,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     // the browser asks first whether a script may ask at all. a GET it may: its reply still has to say whether the script gets to see it
     const wants = q.method === 'OPTIONS' && Object.entries(q.headers).find(([k]) => /^access-control-request-method$/i.test(k))?.[1];
     if (wants === 'GET') { const h = n => Object.entries(q.headers).find(([k]) => k.toLowerCase() === n)?.[1]; return give(204, [['access-control-allow-origin', h('origin') || '*'], ['access-control-allow-credentials', 'true'], ['access-control-allow-methods', 'GET'], ['access-control-allow-headers', h('access-control-request-headers') || '']].map(([name, value]) => ({ name, value }))); }
-    if (denied && !/^(?:Image|Media|Font)$/.test(kind)) { if (q.method === 'GET') lacked(kind, to.href, denied.status); return give(denied.status); }
+    if (denied && !/^(?:Image|Media|Font)$/.test(kind)) { if (q.method === 'GET') { lacked(kind, to.href, denied.status); if (kind === 'Stylesheet') looks(kind, to.href, 'answered ' + denied.status); } return give(denied.status); }
     // nothing is sent. a form is one, whatever way it goes, and the page stays as it was
     // the first step of the page is the reader's own. where a step is not taken, the frame keeps what it shows
     if (kind === 'Document' && q.method !== 'GET') { if (main) held = true; kept.add('form', to.href, true); return fail('Aborted'); }
@@ -189,19 +192,19 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (kind === 'Image') pictures++; if (kind === 'Font') fonts++; if (/^(?:Image|Media|Font|Prefetch|Ping|Manifest|CSPViolationReport)$/.test(kind) || kind === 'Other' && /\.(?:ico|png|svg|webmanifest)$/i.test(to.pathname)) return fail();
     if (main ? misled(to.href, url) : acting(to.href, kind)) { deeds++; if (main) gone ||= lead(); kept.add('action', to.href, mayHoldText(to.href, kind)); return fail(); }
     // a page or a frame is not taken from an address that would go out as another one. what a page loads for itself is, as before
-    if (kind === 'Document' && doubled(to.href)) { if (main) gone ||= lead(); return fail(main ? 'Aborted' : 'Failed'); }
+    if (kind === 'Document' && doubled(to.href)) { if (main) gone ||= lead(); else looks(kind, to.href); return fail(main ? 'Aborted' : 'Failed'); }
     // a stream that was read to where it paused is over. a page that would begin it anew is told so in the way that ends it
     if (streams.has(to.href)) return give(204);
     const n = (times.get(to.href) || 0) + 1; times.set(to.href, n); if (++count > ALL || n > (kind === 'Document' ? 3 : SAME)) { kept.add('many', to.href, mayHoldText(to.href, kind)); return fail(); }
     const text = /^(?:XHR|Fetch|Script|Document)$/.test(kind); open++; if (text) asked++;
     try {
       const r = waits ? replay.shift() : await net.get(to.href, q.headers, { document: kind === 'Document' }); if (off || over) return await fail('Aborted');
-      if (r.error) { lacked(kind, to.href, 0); if (main) trouble ||= r.error; return await fail(main ? 'Aborted' : /timed out/.test(r.error) ? 'TimedOut' : 'Failed'); }
+      if (r.error) { lacked(kind, to.href, 0); if (kind === 'Stylesheet') looks(kind, to.href, r.error); if (main) trouble ||= r.error; return await fail(main ? 'Aborted' : /timed out/.test(r.error) ? 'TimedOut' : 'Failed'); }
       let H = r.headers.filter(h => !STRIPPED.test(h.name)); const code = r.status, turned = code >= 300 && code < 400; refusedBy(to.href, code, r.headers); if (r.live) streams.add(to.href); if (kind === 'Document' && !turned) H = [...lettered(H, r.body), BOUND];
       // a site may send the browser on to such an address as well, before there is any document
       if (turned && !web(headOf(r.headers, 'location'), to)) { if (main) trouble ||= 'leads to another program and to no page'; return await fail(main ? 'Aborted' : 'Failed'); }
       if (main && !turned) { begun = true; status = code; partly = !!r.part; blockade = headOf(r.headers, 'cf-mitigated') === 'challenge'; } else if (kind === 'Document' && !turned) said.set(p.frameId, code);
-      if (DENIED.has(code) && !main) no.set(to.href, code); if (code >= 400) lacked(kind, to.href, code); else missed.delete(bare(to.href));
+      if (DENIED.has(code) && !main) no.set(to.href, code); if (code >= 400) lacked(kind, to.href, code); else missed.delete(bare(to.href)); if (kind === 'Stylesheet') { if (DENIED.has(code) || code >= 500) looks(kind, to.href, 'answered ' + code); else bald.delete(bare(to.href)); }
       // a number or a header that Chrome does not take: the reply once more with what matters of it, or the request would hang
       const body = r.body.toString('base64'); let done = await give(code, H, body); if (done.errorText) done = await give(code > 599 ? 403 : code, H.filter(h => /^(?:content-type|location|set-cookie|content-security-policy|access-control-allow-origin)$/i.test(h.name) && /^[\t\x20-\x7e]*$/.test(h.value)), body);
       if (done.errorText) { if (main) trouble ||= done.errorText; await fail(); }
@@ -262,6 +265,10 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   // what a page loads only once it is scrolled to has not come, and one that came may still be no picture
   if (show && !halt()) { for (let k = 0; k < 40 && open > 0 && time(); k++) await Bun.sleep(80); art.late = await ask("[...document.images].filter(i => i.loading === 'lazy' && !i.complete).length") || 0; art.blank = await ask("[...document.images].filter(i => i.complete && !i.naturalWidth && i.currentSrc).length") || 0; }
   const taken = shot && !halt() ? await picture(shot) : null, got = await whole(target); if (!got) return quit(mute === 'timed out' ? 'timed out: the page stood open in the browser and did not hand over its text' : `is open in the browser and could not be read there (${mute || 'nothing came back'})`); if (got.html === null) return done({ status, via: 'browser', ...big(MOST.page) });
+  if (taken?.data && bald.size) {
+    const own = [...bald.values()].some(b => b.kind === 'Document') ? new Set(JSON.parse(await ask("JSON.stringify([...document.querySelectorAll('object,embed')].map(e => e.data || e.src || ''))") || '[]').map(bare)) : new Set(), told = kind => { const L = [...bald].filter(([u, b]) => b.kind === kind && (kind !== 'Document' || own.has(u))); return [L.length, L.slice(0, 3).map(([u, b]) => `${placeOf(u).replace(/^https?:\/\/[^/]*/, '')} ${b.why}`).join(', ')]; }, [sheets, which] = told('Stylesheet'), [parts, what] = told('Document');
+    taken.panel = [taken.panel, sheets ? `${sheets > 1 ? sheets + ' style sheets' : 'a style sheet'} of this page did not come (${which}), so it may look different here and show what the page hides` : '', parts ? `${parts > 1 ? parts + ' documents' : 'a document'} inside this page did not come (${what})` : ''].filter(Boolean).join('. ');
+  }
   if (/^chrome-error:/.test(got.at)) return quit('ended on an error page of the browser, and nothing of the page itself is left to read');
   if (rows.lists?.length) got.html = rows.lists.reduce((h, l) => { const m = new RegExp(`<([\\w-]+)\\b[^>]*\\sdata-reader-rows="${l.id}"[^>]*>`).exec(h); return m ? h.slice(0, m.index + m[0].length) + l.rows.join('') + h.slice(closing(h, m[1], m.index + m[0].length)) : h; }, got.html);
   // what ran into the wall. a script that would go on in the background of the site holds no text of this page, and Chrome's own calls are none of the page's
