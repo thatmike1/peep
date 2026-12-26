@@ -10,7 +10,7 @@ Every page was written for this benchmark. The places, people, shops, programs, 
 
 ## Run it yourself
 
-You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository. This is what each of them needs:
+You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository, and they run the version of Peep that you have there. [The version that was measured](#the-version-that-was-measured) is an older one. This is what each command needs:
 
 | Command | Bun | Node.js | Defuddle |
 | --- | --- | --- | --- |
@@ -43,6 +43,36 @@ bun benchmark/run.js ferry-bicycle
 ```
 
 `bun benchmark/run.js --list` shows all the cases. After the installation, nothing here needs a network: both readers open the same file from `pages/`.
+
+## The version that was measured
+
+Peep's code has changed since the [study](../study/README.md). [Revision `a97ff40`](https://github.com/thatmike1/peep/tree/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5) has the published study, these 23 examples and the reader they were recorded with. To get it without touching your own checkout, start in the folder above that one. This makes a new folder, `peep-study`:
+
+```sh
+git clone https://github.com/thatmike1/peep.git peep-study && cd peep-study && git checkout --detach a97ff402ce7d8a3b39412a21d9ab6f08371f31f5
+```
+
+In the new folder:
+
+```sh
+bun study/check.js
+bun benchmark/run.js --check
+bun benchmark/run.js --only peep
+```
+
+The first two only check what is recorded. The third asks Peep all 23 examples again and should end with "All 23 replies are the same as recorded, byte for byte."
+
+**The study names another revision,** [`2133d74`](https://github.com/thatmike1/peep/tree/2133d74272dfe104730459ae372e1b4852116198). Its reader is the same, and git can show you that:
+
+```sh
+git diff --stat --exit-code 2133d74272dfe104730459ae372e1b4852116198 -- src peep.js read.js api.js mcp.js search.js node.mjs && echo "the same source"
+```
+
+Repeat the examples with `a97ff40` all the same. `2133d74` doesn't have the study yet, and five of its recorded replies are from an older reader, so the third command ends with exit 1 there.
+
+**The same replies don't mean the same source.** A newer version can give all 23 recorded replies and still have other code, and `run.js` doesn't mention it then. In your own checkout, the `git diff` above lists what has changed, your own edits included.
+
+**You can't repeat the study itself, with any revision.** Its 419 held-back questions and 16 agent sessions need saved pages and answer keys that aren't in this repository. That they were asked with this source is our word, and nothing here can prove it. [What you can check](../study/README.md#check-it-yourself) is in the study.
 
 ## Check it byte for byte
 
