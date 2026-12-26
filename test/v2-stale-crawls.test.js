@@ -15,8 +15,8 @@ async function start(h, ...cmd) { log.length = 0; const c = Bun.spawn([process.e
 const peep = (h, ...x) => start(h, ROOT + '/peep.js', ...x), KINDS = { answer: ['--crawl', Q], links: ['--crawl', 'Is there a lighthouse?'], text: ['--crawl', '--text'], map: ['--map', '--depth', '3'] };
 const copy = async (h, at, { final = at, via = 'request', body, own }) => { const r = await start(h, '-e', `import { save } from ${JSON.stringify(ROOT + '/src/get.js')}; save(${JSON.stringify(a + at)}, ${JSON.stringify({ status: 200, type: 'html', via, url: a + final, body, own })});`); if (r.exit) throw Error(r.out); };
 // the walk takes its second page from a copy when there is one. what is done to the copies afterwards is what became of them until the walk goes on
-async function begun(kind, { body, then, first = '/start', at = '/go', pages = '2', v = 1, change } = {}) {
-  const h = `${dir}/h${n++}`, [mode, ...x] = KINDS[kind]; mkdirSync(h, { mode: 0o700 }); if (body) await copy(h, at, { body }); const r = await peep(h, mode, a + first, ...x, '--pages', pages, '--pause', '0'), id = /--resume (\w+)/.exec(r.out)?.[1]; if (!id) throw Error(r.out); const file = `${h}/walks/${id}.json`, s = JSON.parse(readFileSync(file, 'utf8'));
+async function begun(kind, { body, then, first = '/start', at = '/go', pages = '2', runs = 1, v = 1, change } = {}) {
+  const h = `${dir}/h${n++}`, [mode, ...x] = KINDS[kind]; mkdirSync(h, { mode: 0o700 }); if (body) await copy(h, at, { body }); const r = await peep(h, mode, a + first, ...x, '--pages', pages, '--pause', '0'), id = /--resume (\w+)/.exec(r.out)?.[1]; if (!id) throw Error(r.out); for (let i = 1; i < runs; i++) await peep(h, '--resume', id, '--pages', pages); const file = `${h}/walks/${id}.json`, s = JSON.parse(readFileSync(file, 'utf8'));
   if (body) { expect(r.asked).not.toContain(at); if (first !== at) expect(s.done.find(d => d.url === a + at).copy).toBe(true); } s.v = v; if (v === 1) unmark(h, s); change?.(s); writeFileSync(file, JSON.stringify(s), { mode: 0o600 }); if (then) await then(h); return { h, id, file, state: () => [readFileSync(file, 'utf8'), statSync(file).mtimeMs, readdirSync(h + '/walks').length] };
 }
 // that version put no mark on the rules it read, in the walk and in the list of rules that all walks share
@@ -68,6 +68,43 @@ describe('the rules that a walk of the first version went by', () => {
     for (const pages of ['1', '2']) for (const kind of ['answer', 'map']) await ends(`${kind}, ${pages}`, await ruledBy(kind, rules(`Sitemap: ${a}/other.xml`), rules(`Sitemap: ${a}/list.xml`), { pages }), 'it has a sitemap that robots.txt does not name');
     // one that was only noted, since it is at another origin
     await ends('noted', await ruledBy('answer', rules('Sitemap: http://127.0.0.2:9/other.xml'), ''), 'it has a sitemap that robots.txt does not name');
+  });
+  // a list of lists. what it names and was not read has a note of its address and the reason, and nothing there says that it came out of a list
+  const index = (...L) => `<?xml version="1.0"?><sitemapindex>${L.map(x => `<sitemap><loc>${/^http/.test(x) ? x : a + x}</loc></sitemap>`).join('')}</sitemapindex>`, FAR = 'http://127.0.0.2:9/far.xml', TOP = () => `Sitemap: ${a}/top.xml`, lists = (n, at = '/m') => Array.from({ length: n }, (_, i) => `${at}${i}.xml`);
+  function top(...L) { SITE['/top.xml'] = () => index(...L); for (const l of L) if (l.startsWith('/')) SITE[l] ||= () => urls('right'); }
+  const unread = async (w, ...x) => { const r = await peep(w.h, '--resume', w.id, '--json', ...x); expect([r.exit === 2, r.asked[0], r.asked.filter(p => p.endsWith('.xml'))]).toEqual([false, '/robots.txt', []]); return r.out.split('\n').map(l => JSON.parse(l)).find(l => l.type === 'end').sitemaps.unread; };
+  for (const [name, L, n, why] of [['more than there is room for', lists(12), 3, /^is one more than 10/], ['at another origin', ['/m0.xml', FAR], 1, /^is at another origin/], ['more than are written down', lists(70), 50, /^is one more than 10/]]) test(`name one list, and what that names was not all read, ${name}: it goes on, after one run and after more, with the same rules and with one more that is about nothing in it`, async () => {
+    for (const [runs, more] of [[1, []], [1, ['Disallow: /none']], [2, []], [3, ['Disallow: /none']]]) {
+      top(...L); const R = [TOP(), 'Disallow: /closed'], make = () => ruledBy('answer', rules(...R), rules(...R, ...more), { pages: '1', runs }), w = await make(), U = await unread(w); expect([name, runs, more, U.length, U.filter(u => !why.test(u.why))]).toEqual([name, runs, more, n, []]);
+      // after one run it is known that a list named them. after more it is not, and then they are counted and their addresses are not told
+      expect([name, runs, more, U.filter(u => u.url === '[left out]').length]).toEqual([name, runs, more, runs > 1 ? n : 0]);
+      if (runs === 2) { const v = await make(), r = await peep(v.h, '--resume', v.id); expect([name, r.out.includes(n > 1 ? `[${n} sitemaps not read: [left out] ` : '[sitemap not read: [left out] '), /\/m1[01]\.xml|far\.xml/.test(r.out)]).toEqual([name, true, false]); }
+    }
+  });
+  const why = 'it has read a sitemap that robots.txt asks to leave alone', shut = () => rules(TOP(), 'Disallow: /shut/');
+  for (const runs of [1, 2]) test(`close a list that was read: it is not gone on with, since nothing says which address came from there, runs: ${runs}`, async () => {
+    top('/shut/m.xml', '/m0.xml'); for (const kind of runs > 1 ? ['answer', 'map'] : Object.keys(KINDS)) { const w = await ruledBy(kind, rules(TOP()), shut(), { pages: '1', runs }); expect(JSON.parse(w.state()[0]).lists.map(l => [l.url.slice(a.length), l.deep, l.state])).toContainEqual(['/shut/m.xml', 1, 'read']); await ends(`${kind}, ${runs}`, w, why); }
+  });
+  test('close one that only led on, or that they name themselves: the same. one that gave nothing or was not asked for is no reason to stop', async () => {
+    SITE['/shut/led.xml'] = () => ({ to: '/m0.xml' }); top('/shut/led.xml'); await ends('led on', await ruledBy('answer', rules(TOP()), shut(), { pages: '1' }), why);
+    const own = ['Sitemap: /shut/m.xml', TOP()]; await ends('named by them', await ruledBy('answer', rules(...own), rules(...own, 'Disallow: /shut/'), { pages: '1' }), why);
+    for (const [name, L] of [['gave nothing', ['/shut/none.xml', '/m0.xml']], ['not read', [...lists(11), '/shut/m.xml']]]) { SITE['/shut/none.xml'] = () => ''; top(...L); for (const runs of [1, 2]) expect([name, runs, (await unread(await ruledBy('answer', rules(TOP()), shut(), { pages: '1', runs }))).length > 0]).toEqual([name, runs, true]); }
+  });
+  test('were closed to a list for the version before, and it is open: it was left alone for nothing', async () => {
+    top('/m0.xml'); await ends('left alone', await ruledBy('answer', rules(TOP()), rules(TOP()), { pages: '1', runs: 2, change: s => { const l = s.lists.find(l => l.deep); l.state = 'failed'; delete l.count; s.unlisted.push({ url: l.url, why: 'robots.txt asks to leave it' }); } }), 'it has left an address alone that robots.txt allows');
+  });
+  test('were others in an earlier run, and only the last ones are written down: a list of those ends it where it can be told from what a list named, and else its address is not told', async () => {
+    const why = 'it has a sitemap that robots.txt does not name', later = s => { s.robots.sitemaps = s.robots.sitemaps.filter(x => x !== FAR); s.spent.runs = 2; }, was = (...L) => rules(`Sitemap: ${FAR}`, ...L), look = w => JSON.stringify((({ lists, unlisted, queue, done, skips }) => [lists, unlisted, queue.map(q => q.url), done.map(d => d.url), skips])(JSON.parse(w.state()[0]))).replaceAll(a, '');
+    // no list was read, or all that one gave is found again
+    await ends('no list', await ruledBy('answer', was(), '', { pages: '1', change: later }), why); SITE['/top.xml'] = () => urls('right'); await ends('a list of pages', await ruledBy('answer', was(TOP()), rules(TOP()), { pages: '1', change: later }), why); top('/m0.xml'); await ends('a list of lists', await ruledBy('answer', was(TOP()), rules(TOP()), { pages: '1', change: later }), why);
+    // the last rules named it, and those of now don't
+    top('/m0.xml', FAR); for (const runs of [1, 2]) await ends(`named by the last, ${runs}`, await ruledBy('answer', was(TOP()), rules(TOP()), { pages: '1', runs }), why);
+    // the very same is written down where a list named one address twice and the rules the other, and where the list named both
+    top('/m0.xml', '/m0.xml'); const one = await ruledBy('answer', was(TOP()), rules(TOP()), { pages: '1', change: later }); top('/m0.xml', FAR); const two = await ruledBy('answer', rules(TOP()), rules(TOP()), { pages: '1', runs: 1, change: later }); expect(look(one)).toBe(look(two)); expect(look(one)).toContain(FAR);
+    for (const w of [one, two]) { expect((await unread(w, '--pages', '1')).map(u => u.url)).toEqual(['[left out]']); expect(w.state()[0]).not.toContain(FAR); }
+    // where the notes ended before there was no room for another list, nobody knows what is missing
+    top('/m0.xml', ...Array.from({ length: 60 }, (_, i) => `http://127.0.0.2:9/f${i}.xml`)); for (const [runs, more] of [[2, []], [1, ['Disallow: /none']]]) await ends(`many, ${runs}`, await ruledBy('answer', rules(TOP()), rules(TOP(), ...more), { pages: '1', runs }), 'it has met more addresses than it wrote down');
+    const same = await ruledBy('answer', rules(TOP()), rules(TOP()), { pages: '1' }); expect((await unread(same)).length).toBe(50);
   });
   test('were the same: it goes on, with what they left alone and the lists they named', async () => { for (const kind of Object.keys(KINDS)) { const R = rules('Disallow: /fares', `Sitemap: ${a}/list.xml`, 'Sitemap: http://127.0.0.2:9/more.xml'), w = await ruledBy(kind, R, R), r = await peep(w.h, '--resume', w.id); expect([kind, r.asked, r.out.includes('goes on after 2 pages')]).toEqual([kind, ['/robots.txt', '/right'], true]); } });
   test('changed since, and all of it fits them still: it goes on, also after more than one run', async () => { const w = await ruledBy('answer', '', rules('Disallow: /none', `Sitemap: ${a}/list.xml`), { change: s => { s.spent.runs = 3; } }), r = await peep(w.h, '--resume', w.id); expect([r.exit, r.asked[0], r.asked.slice(1).toSorted()]).toEqual([0, '/robots.txt', ['/fares', '/list.xml', '/right']]); });

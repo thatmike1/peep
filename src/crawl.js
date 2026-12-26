@@ -17,7 +17,7 @@ import { READ } from './name.js';
 export { acts } from './acts.js';
 import { stem } from './lex.js';
 
-const ROOM = HOME + '/walks', HOLD = 15 * 60e3, OLD = 7 * 864e5, KNOWN = 5000, LISTS = 10, HOPS = 5, PAGE = 5e6;
+const ROOM = HOME + '/walks', HOLD = 15 * 60e3, OLD = 7 * 864e5, KNOWN = 5000, LISTS = 10, NOTES = 50, HOPS = 5, PAGE = 5e6;
 export const BOUNDS = { pages: { usual: 20, most: 500 }, depth: { crawl: 2, map: 1, most: 10 }, timeout: { usual: 120, most: 3600 }, megabytes: { usual: 20, most: 500 }, pause: { usual: 1, most: 60 }, urls: { usual: 500, most: 5000 } };
 const nf = n => n.toLocaleString('en-US'), many = (n, w) => `${nf(n)} ${n === 1 ? w : /ss$/.test(w) ? w + 'es' : w + 's'}`;
 
@@ -98,16 +98,25 @@ function strayed(S) {
   const d = S.v === V ? null : gave.find(d => (d.copy || d.status === 'sitemap') && !proven(S, d)); return d ? `An older version of peep began it, and ${d.copy ? 'took' : 'may have taken'} ${whither(d.url).text} from a copy on this machine. Whether that copy came from the right page can't be told any more` : '';
 }
 // the rules it kept may be of another file as well: where robots.txt led to such an address, the version before read the one with one slash, and nothing
-// in the walk says so. so they are read again, and then this tells what does not fit them, or ''. one run went by one set of rules, so where the site
+// in the walk says so. so they are read again, and then this tells what does not fit them, as no. one run went by one set of rules, so where the site
 // gives the very same now, all of it is right. otherwise what was read, what was left alone and which lists were named has to fit. no address is told,
-// since it may have come from the wrong file
+// since it may have come from the wrong file. loose: notes of lists nobody read that may go on only without their address
 function unruled(was, robots, origin) {
-  const by = r => JSON.stringify([r?.rules, r?.sitemaps]); if (was.robots && was.spent?.runs === 1 && by(was.robots) === by(robots)) return '';
-  const hidden = u => /\[left out\]/.test(u), may = u => hidden(u) || allowed(robots, u), named = new Set((was.done || []).filter(d => d.status === 'sitemap').map(d => d.url)); for (const m of robots?.sitemaps || []) try { const u = new URL(m, origin); u.hash = ''; named.add(u.href).add(shown(u.href)); } catch {}
-  const lists = was.lists || [], others = (was.unlisted || []).filter(x => !lists.some(l => l.url === x.url || shown(l.url) === x.url));
-  if ((was.done || []).some(d => !allowed(robots, d.url))) return 'it has read a page that robots.txt asks to leave alone';
-  if (Object.entries(was.skips || {}).some(([u, x]) => x.why === 'robots' && may(u)) || others.some(x => /^robots\.txt/.test(x.why) && may(x.url))) return 'it has left an address alone that robots.txt allows';
-  return lists.some(l => !l.deep && !named.has(l.url)) || others.some(x => !named.has(x.url)) ? 'it has a sitemap that robots.txt does not name' : was.over ? 'it has met more addresses than it wrote down' : '';
+  const by = r => JSON.stringify([r?.rules, r?.sitemaps]), once = !!was.robots && was.spent?.runs === 1; if (once && by(was.robots) === by(robots)) return {};
+  const hidden = u => /\[left out\]/.test(u), may = u => hidden(u) || allowed(robots, u), lists = was.lists || [], notes = was.unlisted || [], gave = lists.filter(l => /^(?:read|moved)$/.test(l.state));
+  if ((was.done || []).some(d => !allowed(robots, d.url))) return { no: 'it has read a page that robots.txt asks to leave alone' };
+  // what a list named went in among the rest, and which list it was is not written down, so it cannot be taken out again
+  if (gave.some(l => !allowed(robots, l.url))) return { no: 'it has read a sitemap that robots.txt asks to leave alone' };
+  if (Object.entries(was.skips || {}).some(([u, x]) => x.why === 'robots' && may(u)) || notes.some(x => /^robots\.txt/.test(x.why) && may(x.url))) return { no: 'it has left an address alone that robots.txt allows' };
+  const names = r => new Set((r?.sitemaps || []).flatMap(m => { try { const u = new URL(m, origin); u.hash = ''; return [u.href, shown(u.href)]; } catch { return []; } })), named = names(robots), before = names(was.robots); for (const d of was.done || []) if (d.status === 'sitemap') named.add(d.url);
+  // a list that was not read has a note with its address and the reason, and not who named it: the rules, or another list. the rules of the only run are
+  // here, and what they do not name is out of a list. after more runs they may be the last of several. then a note can be out of a list only where the
+  // lists gave more addresses than are found again, each of which left one trace at most
+  const rest = notes.filter(x => !named.has(x.url) && !lists.some(l => l.url === x.url || shown(l.url) === x.url)), traces = lists.filter(l => l.deep).length + [...was.queue || [], ...was.done || [], ...Object.values(was.skips || {}).filter(x => x.why !== 'action')].filter(x => x.from === 'sitemap').length, given = gave.reduce((n, l) => n + (l.state === 'moved' ? 1 : l.count || 0), 0);
+  if (lists.some(l => !l.deep && !named.has(l.url)) || rest.some(x => before.has(x.url)) || !once && rest.length > given - traces) return { no: 'it has a sitemap that robots.txt does not name' };
+  // only the first NOTES were written down. where there was no room for another list any more, nothing that is missing here would have been read
+  if (was.over || rest.length && notes.length >= NOTES && !notes.some(x => /^is one more than/.test(x.why))) return { no: 'it has met more addresses than it wrote down' };
+  return { loose: once ? [] : rest.map(x => x.url) };
 }
 // ---- the walk. tell(text, data) prints what is finished, signal ends it
 // alone: for code, which cannot go on with it, so nothing of it is kept. pace: what has to be done with a page before the next one is asked for
@@ -151,7 +160,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     for (const m of got?.sitemaps || []) list(m, 0);
   }
   // a sitemap the site names. one that is elsewhere is told and not asked
-  function list(given, deep) { let u; try { u = new URL(given, S.origin); } catch { return; } u.hash = ''; const url = u.href; if (S.lists.some(l => l.url === url) || S.unlisted.some(l => l.url === shown(url))) return; const why = u.origin !== S.origin ? 'is at another origin' : u.username || u.password ? 'carries a password' : !allowed(S.robots, url) ? 'robots.txt asks to leave it' : !/\.(?:xml|txt|gz)$/i.test(u.pathname) && leads(url) ? 'may change something' : deep > 2 ? 'is too deep in lists of lists' : S.lists.length >= LISTS ? `is one more than ${LISTS}` : ''; if (why) { if (S.unlisted.length < 50) S.unlisted.push({ url: shown(url), why }); } else S.lists.push({ url, deep, state: 'waits' }); }
+  function list(given, deep) { let u; try { u = new URL(given, S.origin); } catch { return; } u.hash = ''; const url = u.href; if (S.lists.some(l => l.url === url) || S.unlisted.some(l => l.url === shown(url))) return; const why = u.origin !== S.origin ? 'is at another origin' : u.username || u.password ? 'carries a password' : !allowed(S.robots, url) ? 'robots.txt asks to leave it' : !/\.(?:xml|txt|gz)$/i.test(u.pathname) && leads(url) ? 'may change something' : deep > 2 ? 'is too deep in lists of lists' : S.lists.length >= LISTS ? `is one more than ${LISTS}` : ''; if (why) { if (S.unlisted.length < NOTES) S.unlisted.push({ url: shown(url), why }); } else S.lists.push({ url, deep, state: 'waits' }); }
   function listed(l, page) { const got = page.error || page.status >= 400 ? null : sitemapOf(page.body || ''); if (!got) { l.state = 'failed'; S.unlisted.push({ url: l.url, why: page.error ? page.error : page.status >= 400 ? `answered ${page.status}` : 'is no sitemap' }); return; }
     l.state = 'read'; l.count = got.list.length; if (got.cut) S.unlisted.push({ url: l.url, why: 'breaks off before its end' }); for (const a of got.list) got.index ? list(a, l.deep + 1) : admit(a, { depth: 1, from: 'sitemap', label: '' }); }
 
@@ -182,8 +191,9 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     if (!stop) { keep(); await robots(); }
   }
   const older = !!was; if (was) {
-    await gate(); const no = stop ? '' : unruled(was, S.robots, S.origin); if (stop || no) { if (run.requests) write(fileOf(S.id), { ...was, last: S.last });
+    await gate(); const { no, loose = [] } = stop ? {} : unruled(was, S.robots, S.origin); if (stop || no) { if (run.requests) write(fileOf(S.id), { ...was, last: S.last });
       return noFile(`--resume does not go on with crawl ${S.id}. An older version of peep began it and may have kept the wrong rules for this site, so they are read again first${stop ? `: ${stop.say}. Nothing of this crawl is shown, and it is left as it is. It can go on once robots.txt can be read, and a new one needs that too` : `. They don't fit this crawl: ${no}. ${run.requests ? 'Only robots.txt' : 'Nothing'} was asked for, and nothing of this crawl is shown. It is left as it is. Begin a new one with --crawl or --map and the address it began at`}`); }
+    for (const x of S.unlisted) if (loose.includes(x.url)) { x.url = '[left out]'; x.why += ', as an older version of peep noted without saying what named it'; }
     was = null; S.v = V;
   }
   tell(`[${S.mode} ${alone ? '' : S.id + ' '}of ${S.origin}: ${scopeOf(S, cap)}${again ? `; goes on after ${many(S.done.length, 'page')}` : ''}]`, { type: 'start', format: FORMAT, id: S.id, mode: S.mode, url: S.url, ...(S.question ? { question: S.question } : S.view ? { view: S.view } : {}), scope: { origin: S.origin, include: S.include, exclude: S.exclude, depth: S.depth }, limits: { ...cap, pause: S.pause, ...(S.mode === 'map' ? { urls: S.urls } : {}) }, ...(again ? { resumed: true, done_before: S.done.length } : {}) });
@@ -278,6 +288,6 @@ function close(S, cap, run, stop, began, tell, alone) {
   const data = { type: 'end', format: FORMAT, status, exit, id: S.id, mode: S.mode, url: S.url, ...(S.question ? { question: S.question } : S.view ? { view: S.view } : {}), whole, notes, gaps, ended: stop ? stop.why : 'done', counts, scope: { origin: S.origin, include: S.include, exclude: S.exclude, depth: S.depth }, limits: { ...cap, pause: Math.max(S.pause, S.robots?.delay || 0), ...(map ? { urls: S.urls } : {}) }, robots: { state: S.robots?.state || 'not read', http: S.robots?.status ?? null, rules: S.robots?.rules.length || 0, delay: S.robots?.delay || 0 }, sitemaps: { read: S.lists.filter(l => l.state === 'read').map(l => ({ url: l.url, addresses: l.count })), unread: S.unlisted }, requests: run.requests, requests_in_all: S.spent.requests, bytes: run.bytes, seconds: took, pages: S.done.map(d => ({ url: d.url, status: d.status, exit: d.exit })), failed: failed.map(d => ({ url: d.url, status: d.status, why: d.note || '' })), left_out: reasons, ...(urls ? { urls } : {}), resume: on ? S.id : null };
   const text = [...near.map(d => lineOf(S, d, ', the closest')), urls ? urls.map(u => `${u.url}${u.label ? '  ' + u.label : ''}`).join('\n') + (urls.length ? '\n' : '') : '', S.question && exit === 1 ? `NOT FOUND: none of the ${many(got.length, 'page')} in the scope answers it` : S.question && exit === 3 && !hits.length && !partly.length ? `PARTIAL: none of the ${many(got.length, 'page')} that were read answers it, and not everything was read` : exit === 2 ? `NO PAGE: ${stop?.say || failed[0]?.note || 'nothing could be read'}` : '', ...notes.map(n => exit === 0 ? `[${n}]` : `[UNCERTAIN: ${n}]`),
     `[${urls ? many(urls.length, 'address') + '; ' : ''}${many(S.done.length, 'page')}${sum ? ': ' + sum : ''}; ${many(run.requests, 'request')}, ${(run.bytes / 1e6).toFixed(2)} MB, ${took} s]`, `[robots.txt ${rob}${S.lists.some(l => l.state === 'read') ? `; ${many(S.lists.filter(l => l.state === 'read').length, 'sitemap')} read` : ''}]`,
-    more ? `[${more}]` : '', stop && exit !== 2 ? `[ended: ${stop.say}]` : '', ...reasons.filter(x => x.unread).map(x => `[left out, ${x.why}: ${nf(x.count)}, like ${x.examples.slice(0, 3).join(' ')}]`), reasons.some(x => !x.unread) ? `[left out on purpose: ${reasons.filter(x => !x.unread).map(x => `${nf(x.count)} ${x.why}`).join('; ')}]` : '', S.over ? `[left out, not looked at any more: ${nf(S.over)}]` : '', ...failed.slice(0, 10).map(d => `[not read: ${d.url} ${d.note || d.status}]`), failed.length > 10 ? `[not read: ${failed.length - 10} more]` : '', ...S.unlisted.slice(0, 5).map(l => `[sitemap not read: ${l.url} ${l.why}]`), dim.length && !failed.length ? `[${many(dim.length, 'page')} may say more once a script runs. Read one alone for that]` : '', on ? `[go on: ${READ} --resume ${S.id}]` : ''].filter(Boolean).join('\n');
+    more ? `[${more}]` : '', stop && exit !== 2 ? `[ended: ${stop.say}]` : '', ...reasons.filter(x => x.unread).map(x => `[left out, ${x.why}: ${nf(x.count)}, like ${x.examples.slice(0, 3).join(' ')}]`), reasons.some(x => !x.unread) ? `[left out on purpose: ${reasons.filter(x => !x.unread).map(x => `${nf(x.count)} ${x.why}`).join('; ')}]` : '', S.over ? `[left out, not looked at any more: ${nf(S.over)}]` : '', ...failed.slice(0, 10).map(d => `[not read: ${d.url} ${d.note || d.status}]`), failed.length > 10 ? `[not read: ${failed.length - 10} more]` : '', ...Object.entries(Object.groupBy(S.unlisted, l => `${l.url} ${l.why}`)).slice(0, 5).map(([l, all]) => `[${all.length > 1 ? many(all.length, 'sitemap') : 'sitemap'} not read: ${l}]`), dim.length && !failed.length ? `[${many(dim.length, 'page')} may say more once a script runs. Read one alone for that]` : '', on ? `[go on: ${READ} --resume ${S.id}]` : ''].filter(Boolean).join('\n');
   tell(clean(text), data); return { exit, status, data, text: '', told: true };
 }
