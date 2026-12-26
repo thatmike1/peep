@@ -1,9 +1,9 @@
 // what the npm package says of itself, and what the reader calls itself inside one. nothing is packed, installed or fetched here: that is
 // test/npm-package.mjs. a package is known by its place, so a copy in a folder of that name is one
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { dirname, join } from 'path';
+import { dirname, join, relative } from 'path';
 setDefaultTimeout(30e3);
 const ROOT = join(import.meta.dir, '..'), META = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')); let dir;
 // in a folder of commands as npm makes it, in npx's own folder, and in a project
@@ -26,6 +26,11 @@ describe('what it says of itself', () => {
   test('what it names is there, and nothing of the tests, the site or the measurements goes with it', () => {
     for (const f of [...META.files.map(f => f.replace(/^!/, '')), ...Object.values(META.bin), './LICENSE', './README.md', ...Object.values(META.exports['.'])]) expect([f, existsSync(join(ROOT, f))]).toEqual([f, true]); expect(META.files.filter(f => /^(?:test|site|study|benchmark|design-v2\/?$|\*|\.\/?$)/.test(f))).toEqual([]);
     for (const f of new Set(Object.values(META.bin))) expect([f, statSync(join(ROOT, f)).mode & 0o111, readFileSync(join(ROOT, f), 'utf8').split('\n')[0]]).toEqual([f, 0o111, '#!/usr/bin/env node']);
+  });
+  test('no guide in it leads to a file that stayed behind, and the version they name is this one', () => {
+    const IN = ['package.json', 'LICENSE', 'README.md', ...META.files], inside = f => !IN.includes('!' + f) && IN.some(i => i === f || i.endsWith('/') && f.startsWith(i)), all = IN.flatMap(f => f.endsWith('.md') ? [f] : /^(?:docs|licenses)\/$/.test(f) ? readdirSync(join(ROOT, f)).map(n => f + n) : []), bad = []; expect(all.length).toBeGreaterThan(15);
+    for (const f of all) { const t = readFileSync(join(ROOT, f), 'utf8'); if (!f.startsWith('licenses/')) for (const m of t.matchAll(/\]\(([^)\s]+)\)|\b(?:src|srcset|href)="([^"]+)"/g)) { const to = m[1] ?? m[2]; if (!/^(?:https?:|#)/.test(to) && !inside(relative('.', join(dirname(f), to.split('#')[0])))) bad.push(`${f}: ${to}`); } for (const [w, v] of t.matchAll(/peep-reader-([\d.]+)\.tgz|this is (\d+\.\d+\.\d+)\b/g)) if (!w.includes(META.version)) bad.push(`${f}: ${w}`); }
+    expect(bad).toEqual([]); expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain(`peep-reader-${META.version}.tgz`);
   });
   test('the Bun of a project around it is not taken for its own', async () => {
     const own = join(dir, PLACES.project, 'peep-reader'), at = join(dir, PLACES.project, '@oven/bun-linux-x64'), { runtime } = await import(own + '/npm/runtime.mjs?none'); expect(() => runtime()).toThrow(/^Bun 1\.5\.0 belongs to peep-reader and is not here \(/);

@@ -52,7 +52,7 @@ This arrangement treats the compiled list as executable form under MPL §§3.1�
 
 ## In the standalone program
 
-[pack.js](pack.js) puts the reader and Bun into one executable, so there **Bun is supplied and not separate**. `peep licenses` prints [NOTICE.md](NOTICE.md) with the texts, and `peep licenses --suffix-list` prints the source of the suffix list.
+[pack.js](https://github.com/thatmike1/peep/blob/main/pack.js) puts the reader and Bun into one executable, so there **Bun is supplied and not separate**. `peep licenses` prints [NOTICE.md](NOTICE.md) with the texts, and `peep licenses --suffix-list` prints the source of the suffix list.
 
 [licenses/bun-1.5.0.md](licenses/bun-1.5.0.md) is the license file of exactly that Bun:
 
@@ -88,7 +88,7 @@ None of these is supplied here.
 
 `WEB_READER_RERANKER` can name a folder with the model [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) (Apache-2.0). peep doesn't supply, fetch or recommend it. It was trained on MS MARCO, whose terms speak of non-commercial research. Read them before you use or pass on the model.
 
-[src/setup.js](src/setup.js) is left from an earlier version. It fetches a word table that answers no longer use, so don't run it.
+[src/setup.js](https://github.com/thatmike1/peep/blob/main/src/setup.js) is left from an earlier version. It fetches a word table that answers no longer use, so don't run it.
 
 ## Services and pages
 

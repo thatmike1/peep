@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/wordmark-dark.svg">
-    <img src="site/wordmark.svg" alt="peep" width="260">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/thatmike1/peep/main/site/wordmark-dark.svg">
+    <img src="https://raw.githubusercontent.com/thatmike1/peep/main/site/wordmark.svg" alt="peep" width="260">
   </picture>
 </h1>
 
@@ -21,7 +21,7 @@ It is a command first. The same reader is also [an MCP server](MCP.md), [a skill
 
 peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli. [How it came about](#where-it-comes-from).
 
-> **Early, and only for Linux on x86_64 so far.** `npm install -g peep-reader` gives you the command `peep`. Other systems haven't been tried, and npm refuses there. [What it needs, and what to do if you already have another `peep`](#get-it).
+> **Early, and only for Linux on x86_64 so far.** The npm package is `peep-reader`, and it gives you the command `peep`. Other systems haven't been tried, and npm refuses there. [How to get it, and what to do if you already have another `peep`](#get-it).
 
 ## Get it
 
@@ -41,6 +41,19 @@ npx -y peep-reader https://www.iana.org/help/example-domains "Are example domain
 
 peep then prints itself as `npx -y peep-reader`, so what it tells you to type next works too. Each such call starts about half a second later, because npm first asks its registry for the newest version. Your address and your question don't go there. The install wouldn't replace the other `peep` either: npm stops with `EEXIST`. The npm package that is called just `peep` is somebody else's.
 
+**If npm answers `E404`, the package isn't there yet.** This shows the newest version on npm and the repository it names, which should be this one:
+
+```sh
+npm view peep-reader version repository.url
+```
+
+Until then, make the same package from the source and install that. npm still fetches Bun:
+
+```sh
+git clone https://github.com/thatmike1/peep.git && cd peep
+npm pack && npm install -g ./peep-reader-0.2.1.tgz
+```
+
 You can also [run it from a clone](#the-first-five-minutes), or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 
 ## How well it works
@@ -59,7 +72,7 @@ Not well enough to use it without a fallback. We asked peep 0.2.0 about saved pu
 
 **Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
 
-We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. peep has changed since, and so has what you get from npm, although that is called 0.2.0 too: [get the version that was measured](benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](study/README.md#credit-for-crawl4ai).
+We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts, the misses and the limits. peep has changed since, and this is 0.2.1. [Get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 
@@ -200,9 +213,9 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 
 ## See for yourself how it does
 
-**[A page that lays peep's replies over the pages they came from, and replays the 16 recorded agent sessions of the study](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
+**[A page that lays peep's replies over the pages they came from, and replays the 16 recorded agent sessions of the study](https://peep.thatmike1.dev/).** The same page is in the source: open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it.
 
-**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those, or its agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
+**[The same questions, asked of peep and of a reader that prints whole pages](https://github.com/thatmike1/peep/blob/main/benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those, or its agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
 
 ```sh
 bun benchmark/run.js --list
@@ -256,7 +269,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, with [redacted records of its 16 agent sessions](study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, with [redacted records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 **Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 

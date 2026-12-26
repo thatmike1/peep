@@ -21,7 +21,7 @@ The entry names two full paths, the one of Node and the one of the command:
 { "mcpServers": { "peep": { "command": "npx", "args": ["-y", "peep-reader", "mcp"] } } }
 ```
 
-[What the package needs](README.md#get-it).
+[What the package needs](README.md#get-it). If npm answers `E404`, it isn't there yet. [Make it from the source](README.md#get-it) then, and use the entry with the two full paths.
 
 ## From a checkout
 
@@ -203,8 +203,8 @@ All on 25 December 2026, the checkout with full paths on 26 December, on Linux, 
 
 | Client | With | Result |
 | --- | --- | --- |
-| A test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](test/v2-packaging-built.test.js) |
-| A test client that finds no program in its `PATH` | A checkout in a folder with spaces and quotes in its name, by the entry it prints | Start, list of tools, and the refusal of an address on the same machine. It is part of [the packaging tests](test/v2-packaging.test.js) |
+| A test client | The standalone program, in a folder tree without Bun and Node | Start, list of tools, questions, refusals, `recall` and `cite` over the protocol. It is part of [the packaging tests](https://github.com/thatmike1/peep/blob/main/test/v2-packaging-built.test.js) |
+| A test client that finds no program in its `PATH` | A checkout in a folder with spaces and quotes in its name, by the entry it prints | Start, list of tools, and the refusal of an address on the same machine. It is part of [the packaging tests](https://github.com/thatmike1/peep/blob/main/test/v2-packaging.test.js) |
 | Claude Code 2.1.355, new and empty profile | The standalone program | `claude mcp add` and `claude mcp list`, which starts the server and reported it connected. No model was asked, so whether one picks the tools well is not shown here |
 | Codex 0.179.0, new and empty profile | The standalone program | `codex mcp add` wrote the entry. Codex doesn’t start a server for that, so nothing more is shown |
 | [MCP Inspector 2.20.0](https://github.com/modelcontextprotocol/inspector) and [MCPorter 0.18.0](https://github.com/steipete/mcporter) | An earlier version in a checkout, with Bun | Tools, questions, links, several pages and broken setups. Not repeated with the standalone program |

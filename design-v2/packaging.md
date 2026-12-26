@@ -11,6 +11,8 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 | Update | `npm install -g peep-reader@latest` |
 | Remove | `npm uninstall -g peep-reader`. Kept pages and projects stay, and `peep --check` says where they are |
 
+**If npm answers `E404`,** the package isn't published yet. [Make it from the source](../README.md#get-it) then.
+
 **It runs on Linux on x86_64 with glibc, and on nothing else yet.** npm refuses other systems with `EBADPLATFORM`. It needs Node 22 or newer, and was tried with 22, 24 and 26. The package has 1 MB. Bun, which npm fetches beside it, has 81 MB to download and 159 MB on disk. `WEB_READER_BUN=/full/path/to/bun` names another Bun, and only 1.5.0 was tried.
 
 **When there is another `peep`:**
@@ -28,6 +30,15 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 ```sh
 node test/npm-package.mjs
 ```
+
+**Pack it again.** The same commit gives the same archive, to the byte. That was tried with npm 10 and 11 on Node 22, 24 and 26. It takes the committed files with the usual rights: npm keeps it when only you may read a file, and then the archive is another one. This leaves the archive in the folder where you type it, and prints its `integrity`:
+
+```sh
+out=$PWD dir=$(mktemp -d)
+(umask 022 && git archive HEAD | tar -x -C "$dir" && cd "$dir" && npm pack --json --pack-destination "$out")
+```
+
+`npm view peep-reader@VERSION dist.integrity` prints what npm has for a version.
 
 Everything from here on is about the one file.
 
@@ -200,7 +211,7 @@ So a caller with a budget sets `--max`, leaves room for what comes on top, and m
 bun pack.js --to FOLDER
 ```
 
-It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](../test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `NOTICES.txt`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
+It takes the committed files of `HEAD`, never what lies about in the folder. `--commit REVISION` takes another one, and `--test` then runs [the tests of the finished program](https://github.com/thatmike1/peep/blob/main/test/v2-packaging-built.test.js). FOLDER gets `peep`, `node.mjs`, `NOTICES.txt`, `SHA256SUMS`, and `build.json` with the commit and the exact Bun.
 
 **The same commit and the same Bun give the same bytes.** Two builds in different folders, with different homes and temporary folders, had the same digest. The path of whoever built it is not in the file. Another version of Bun gives other bytes, and the recipe says so.
 

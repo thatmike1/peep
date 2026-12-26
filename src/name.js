@@ -4,7 +4,7 @@
 import { accessSync, constants, readFileSync, statSync } from 'fs';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'path';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 // written in by pack.js: { commit, day }. there is none in a checkout, and that is how the two are told apart
 export const BUILT = typeof PEEP_BUILD === 'undefined' ? null : PEEP_BUILD;
 // the npm package is known by its place: npm, pnpm and Bun put it into node_modules under its own name. ONE is said of both, where it is one command

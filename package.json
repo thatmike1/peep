@@ -1,6 +1,6 @@
 {
   "name": "peep-reader",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The web reader for AI agents: one address, one question, and the few lines that fit, word for word",
   "keywords": ["web", "reader", "ai-agents", "llm", "mcp", "mcp-server", "cli", "extraction"],
   "homepage": "https://peep.thatmike1.dev/",

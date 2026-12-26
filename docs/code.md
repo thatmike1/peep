@@ -34,7 +34,7 @@ The format still has its old name, `web-reader/1`, so that programs that read it
 
 ## Bun
 
-After `npm install peep-reader` in your project, import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
+After `npm install peep-reader` in your project ([if npm has it](../README.md#get-it)), import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
 
 ```js
 import { read, readAll, stream, crawl, map, recall, cite } from './api.js';

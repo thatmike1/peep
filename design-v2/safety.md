@@ -34,7 +34,7 @@ The rules about addresses are in [safe.js](../src/safe.js).
 
 No option, argument or MCP call changes any of this.
 
-**Cookies stay within one visit.** Three cases, and each has a test ([v2-safety-visit.test.js](../test/v2-safety-visit.test.js)):
+**Cookies stay within one visit.** Three cases, and each has a test ([v2-safety-visit.test.js](https://github.com/thatmike1/peep/blob/main/test/v2-safety-visit.test.js)):
 
 | Request | Cookies on it |
 | --- | --- |
@@ -57,7 +57,7 @@ Chrome hands an address that isn't of the web to a program of the system. For a 
 
 **Each bar was tried alone once**, on 26 December 2026, on one machine and cut off from its session. Without the `sandbox` rule nothing got out, and without what is around Chrome nothing did either. Without both the recorder got a line. The listener stayed in all three, so that line came from a frame. Those runs aren't among the tests here, because they need a browser with its protection taken off, and nobody's tests should start one.
 
-[v2-safety-outside.test.js](../test/v2-safety-outside.test.js) opens such pages only with all of this in place, and only in a closed place ([v2-safety-closed.js](../test/v2-safety-closed.js)): no display, no session bus, an empty `/run/user`, nothing in `/tmp` but the test's own folder, and recorders that open nothing over every `xdg-open` and `xdg-email` found. If the reader ever lets such a page out again, the test fails and no program of yours starts. That takes Linux with `bwrap`. Without it, and on macOS, these pages aren't opened, and no setting changes that. A starter that undoes the second bar is tested with a stand-in and no browser.
+[v2-safety-outside.test.js](https://github.com/thatmike1/peep/blob/main/test/v2-safety-outside.test.js) opens such pages only with all of this in place, and only in a closed place ([v2-safety-closed.js](https://github.com/thatmike1/peep/blob/main/test/v2-safety-closed.js)): no display, no session bus, an empty `/run/user`, nothing in `/tmp` but the test's own folder, and recorders that open nothing over every `xdg-open` and `xdg-email` found. If the reader ever lets such a page out again, the test fails and no program of yours starts. That takes Linux with `bwrap`. Without it, and on macOS, these pages aren't opened, and no setting changes that. A starter that undoes the second bar is tested with a stand-in and no browser.
 
 What it costs a page:
 
@@ -93,7 +93,7 @@ The site has pages that each try one way of sending while they are read, and pag
 
 The runs are not added up. The second one lost a page to a timeout, which is why it has one less. The first exists only as printed output, because the second wrote over its file. For the third, four pages were new and `prefetch` no longer counted two plain preloads, which any reader has to make.
 
-**Forms by GET got out until later that day.** The runs up to `ac6aa01c3` show none, and that was luck of timing: the reader remembered one reason per frame and took a frame for harmless when no reason came within 30 ms. On a busy machine a form then reached the site now and then. To see it every time, a relay between the reader and the real Chrome delivers all that a page's own process says 150 ms late and in its order ([v2-safety-late.js](../test/v2-safety-late.js)). 14 pages send forms by GET and POST into frames, at once, staggered, by a button, out of a sandboxed frame and into one.
+**Forms by GET got out until later that day.** The runs up to `ac6aa01c3` show none, and that was luck of timing: the reader remembered one reason per frame and took a frame for harmless when no reason came within 30 ms. On a busy machine a form then reached the site now and then. To see it every time, a relay between the reader and the real Chrome delivers all that a page's own process says 150 ms late and in its order ([v2-safety-late.js](https://github.com/thatmike1/peep/blob/main/test/v2-safety-late.js)). 14 pages send forms by GET and POST into frames, at once, staggered, by a button, out of a sandboxed frame and into one.
 
 | Reasons 150 ms late | Before, `3d1bfed8a` | Now |
 | --- | ---: | ---: |
