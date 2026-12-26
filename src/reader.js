@@ -1,7 +1,7 @@
 // one page read: a question or a view in, text and data out. the command line, the import and the stdio server all come through
 // here, so they fetch, refuse and judge alike. nothing in this file prints or ends the process.
 import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell, blank, spotOf, framesOf } from './page.js';
-import { saved, save, plain, browser, sites, learn, unsure } from './get.js';
+import { saved, save, plain, browser, sites, learn, unsure, frank, afterwards, LED, UNSAID, unsaid } from './get.js';
 import * as store from './get.js';
 import { answer } from './reply.js';
 import { siteOf, within, local, pageAt, bare } from './site.js';
@@ -140,10 +140,9 @@ const astray = (url, c) => doubled(url) ? UNSENT(url) : c && !c.refused && c.via
 const plainly = u => { try { return bare(new URL(printable(u)).href); } catch { return u; } }, apart = (url, end) => !!end && plainly(end) !== plainly(url);
 export const doubtful = (url, c) => !!c && !c.refused && !c.own && apart(url, c.url);
 const DOUBT = (c, anew = '--fresh asks again') => `was not asked, and its old copy can't be used: ${c.via === 'browser' ? 'the browser of an older version ended' : 'an older version was sent on, and ended'} at ${whither(c.url).text}. ${doubled(c.url) ? DOUBLED[0].toUpperCase() + DOUBLED.slice(1) : 'On the way it may have asked for another page than the site meant'}. ${anew}`;
-// an older version noted where a site leads without its last slash and joined repeated ones, so what it wrote down may be another address. the refusal
-// holds as long as it did, and only that address is left out. its beginning is all that is looked at, and it says what the refusal is about
-const LED = 'sends the reader on to ', UNSAID = `${LED}another address, and is not followed there. That address was noted earlier and may be shortened, so it is left out`;
-export const frank = c => c?.refused?.startsWith(LED) && !c.own ? { ...c, refused: UNSAID } : c, ANEW = 'Read it in a call of its own, or name a new file with --checkpoint';
+// what a refusal of an older version names is left out where the copies are opened (get.js), and here it is for a list that such a version began
+export { frank }; const ANEW = 'Read it in a call of its own, or name a new file with --checkpoint';
+const unnamed = had => { const why = had.data?.source?.refused_since, text = s => JSON.stringify(s).slice(1, -1); return why?.startsWith(LED) ? JSON.parse(JSON.stringify(had).replaceAll(text(why), text(unsaid(why)))) : had; };
 const unusable = (url, c) => astray(url, c) || (doubtful(url, c) ? DOUBT(c) : '');
 
 // a question asked of one place: the section with that id, or the one a link points into
@@ -185,27 +184,27 @@ async function visit(r, priv) {
   // the site told an earlier call to slow down, or asked whether a person was there: that holds for one more call too, however it is made
   const quiet = priv.file || priv.page || r.named || r.cache === 'only' ? null : store.paused?.(url), calm = () => { step('the site is left alone'); return { ...attempt({ status: 0, error: `was not asked: the site ${past(quiet.why)} ${store.until(quiet)}`, body: '', via: 'none', passing: true }), asked: true, trail, at: quiet.at }; };
   if (secret && quiet) return calm();
-  if (secret) { const c = saved(url); if (c?.refused && !/login/.test(c.refused)) return { ...attempt(frank(c)), asked: false, at: c.at }; const got = await plain(url, { cookie: secret, ...terms()[0] }), res = attempt(got); if (!res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0)) res.no = 'is empty until its script runs, and a page read with a login is not opened in the browser'; return { ...res, asked: true, trail, at: Date.now() }; }
+  if (secret) { const c = saved(url); if (c?.refused && !/login/.test(c.refused)) return { ...attempt(c), asked: false, at: c.at }; const got = await plain(url, { cookie: secret, ...terms()[0] }), res = attempt(got); if (!res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0)) res.no = 'is empty until its script runs, and a page read with a login is not opened in the browser'; return { ...res, asked: true, trail, at: Date.now() }; }
   // a file is read as it is. a page that would need its script stays as empty as it came
   if (priv.file) { if (r.named && copyOf(url, priv.file, r) !== r.named.copy) wrong(`copy ${r.named.copy} is not what the file holds now. look the place up again with --outline or --find`); const res = attempt(priv.file); const bare = !/^(?:source|meta)$/.test(r.view) && !res.no && husk(res.page, res.doc) === 2 && !(question && res.ans.exit === 0); if (bare && blank(res.doc.all || res.doc)) res.no = 'is empty until its script runs, and a file is read without running anything'; else if (bare && !question) res.ans.exit = 0; return { ...res, asked: true, at: Date.now(), still: bare }; }
   // a page of a walk through a site: it is here already, no script is run for it, and it is kept like any other
   if (priv.page) { let res = attempt(priv.page), empty = res.no ? 0 : husk(res.page, res.doc); if (empty === 2 && res.ans.exit !== 0) res = attempt({ ...res.page, unrendered: 'a crawl runs no script' }); priv.seen = { doc: res.doc, no: res.no, empty }; if (!priv.page.saved) { if (!res.no) save(url, empty === 2 ? { ...res.page, unrendered: 'a crawl runs no script' } : res.page, ...where(r)); else if (!res.page.passing && !PASSING.has(res.page.status)) save(url, refused(res)); } if (empty === 2 && question && res.ans.exit === 1) res.no = 'is empty until its script runs, and a crawl runs none'; return { ...res, asked: !priv.page.saved, trail, at: priv.page.at || Date.now(), still: res.page.unrendered }; }
-  let copy = r.named ? copyNamed(url, r.named, r) : frank(r.cache === 'no' ? saved(url, { only: true }) : r.cache === 'only' ? saved(url, { any: true, ...where(r)[0] }) : saved(url, ...where(r))); if (copy) step(copy.refused ? 'a refusal from the last 15 minutes holds' : `a saved copy, ${Math.round((Date.now() - copy.at) / 1000)} s old`);
+  let copy = r.named ? copyNamed(url, r.named, r) : r.cache === 'no' ? saved(url, { only: true }) : r.cache === 'only' ? saved(url, { any: true, ...where(r)[0] }) : saved(url, ...where(r)); if (copy) step(copy.refused ? 'a refusal from the last 15 minutes holds' : `a saved copy, ${Math.round((Date.now() - copy.at) / 1000)} s old`);
   // where the site led is known from the copy, so that is said and nobody is asked again
   { const why = r.fresh ? '' : astray(url, copy); if (why) return turned(why, copy.at); }
   // a refusal that came after a doubtful copy holds all the same
-  if (doubtful(url, copy)) { if (r.cache === 'only' || r.named) return turned(DOUBT(copy), 0, true); step('it is of an older version and may be another page, so it is left aside'); copy = copy.barred ? { status: copy.barred.status, type: 'text', via: copy.via, refused: copy.barred.why, body: '', at: copy.since || copy.at } : null; }
+  if (doubtful(url, copy)) { if (r.cache === 'only' || r.named) return turned(DOUBT(copy), 0, true); step('it is of an older version and may be another page, so it is left aside'); copy = copy.barred ? afterwards(copy) : null; }
   if (r.cache === 'only' && !copy) { step('no copy'); return { ...attempt({ status: 0, error: `has no saved copy${r.space ? ` in the space ${r.space}` : ''}${r.how ? ' that was read this way' : ''}, and --cache only fetches nothing`, body: '', via: 'none' }), asked: true, trail, at: Date.now() }; }
   // trouble on this machine is not the page's answer. older copies kept it as if it were
   if (copy?.refused && /is not installed|could not convert|^timed out/.test(copy.refused)) copy = null;
   // a copy with a refusal after it is as new as this page gets
-  if (copy?.barred && r.fresh) copy = { status: copy.barred.status, type: 'text', via: copy.via, refused: copy.barred.why, body: '', at: copy.since || copy.at };
+  if (copy?.barred && r.fresh) copy = afterwards(copy);
   if (quiet && (!copy || r.fresh && !copy.refused)) return calm();
   let res = copy && attempt(copy), asked = false;
   // a page kept without its script having run is tried again, and is not fetched again for that
   const again = r.browser !== 'never' && !copy?.barred && !r.named && !r.fresh && r.cache !== 'only' && copy && !res.no && (copy.unrendered && res.ans.exit !== 0 || question && /^[13]$/.test(res.ans.exit) && !r.browser && !r.chosen && framed(res.page, url).some(f => f.why !== 'outside the site')), late = copy?.unready && !copy.barred && !r.named && r.cache !== 'only';
   // the page came, and the browser that asked for it once more was turned away. what came is kept with that, and nothing is asked again
-  const bar = b => { if (res && !res.no && b.no && !b.page.error && b.page.status >= 400 && !PASSING.has(b.page.status)) { step('the site refused the second visit, and is not asked again'); res = { ...res, page: { ...res.page, barred: { why: b.no, status: b.page.status } } }; } };
+  const bar = b => { if (res && !res.no && b.no && !b.page.error && b.page.status >= 400 && !PASSING.has(b.page.status)) { step('the site refused the second visit, and is not asked again'); res = { ...res, page: { ...res.page, barred: { why: b.no, status: b.page.status, own: true } } }; } };
   // a server that said no is not asked twice. a file with nothing in it said nothing
   if (again || late || !res || (r.fresh && (!res.no || /^sent /.test(res.no)))) {
     const known = r.browser || r.cache === 'no' ? '' : sites(...place(r))[host];
@@ -230,7 +229,7 @@ async function visit(r, priv) {
     // copies are kept, and so is a refusal, so that the next question does not knock again. trouble on the way is not a refusal
     // the source of a page that is built by its script is only half of what a question needs, so the copy says that it was not run
     // a page that is not to be kept is not kept, and a refusal that came after it is
-    if (!res.no && r.cache === 'no' && res.page.barred) save(url, { status: res.page.barred.status, type: 'text', via: 'browser', refused: res.page.barred.why, body: '' });
+    if (!res.no && r.cache === 'no' && res.page.barred) save(url, { status: res.page.barred.status, type: 'text', via: 'browser', refused: res.page.barred.why, ...(res.page.barred.own ? { own: true } : {}), body: '' });
     if (!res.no) { if (r.cache !== 'no') save(url, r.view === 'source' && res.page.via !== 'browser' && !res.page.unrendered && husk(res.page, res.doc) ? { ...res.page, unrendered: 'only its source was asked for' } : res.page, ...where(r)); } else if (!res.page.passing && !PASSING.has(res.page.status)) { save(url, refused(res)); const end = res.page.url && /^https?:/.test(res.page.url) && res.page.url.replace(/#.*$/, ''); if (end && end !== url.replace(/#.*$/, '') && res.page.status >= 400) save(end, refused(res)); }
   }
   if (res.page.unrendered && !res.no && r.view !== 'source') { if (question && res.ans.exit === 1) res = { ...res, no: `is empty until its script runs, and the script could not be run here (${String(res.page.unrendered).slice(0, 120)})` }; else res = { ...res, still: res.page.unrendered }; }
@@ -501,7 +500,7 @@ export async function readAll(urls, request, priv = {}) {
     if (checked[i].bad) { await ready(i, usage(checked[i].bad)); continue; }
     if (first.has(url)) { await ready(i, out[first.get(url)], first.get(url)); continue; } first.set(url, i);
     // what an earlier call with the same checkpoint read is told again. what it was asking for when it ended is not sent a second time by itself
-    const kept_ = book?.done(i), { own: mine, ...told } = kept_?.data || {}, had = kept_ && { ...kept_, data: told }, src = told.source, end = src && { url: src.final, via: src.via, own: mine }, off = had && (astray(url, end) || (had.exit !== 2 ? doubtful(url, end) && DOUBT(end, ANEW) : !mine && `${told.error}`.startsWith(`${checked[i].host} ${LED}`) && `${UNSAID}. ${ANEW}`)); if (off) { const why = `${checked[i].host} ${off}`; await ready(i, result('no_page', { requested: url }, { error: why }, `NO PAGE: ${why}.`)); continue; } if (had) { await ready(i, { ...had, data: { ...had.data, earlier: true } }); continue; } if (book?.lost(i)) { const why = `${checked[i].host} was being asked when an earlier call ended. The site may have got that request, so it is not sent again from here. Read it in a call of its own`; await ready(i, result('no_page', { requested: url }, { error: why, unknown: true }, 'NO PAGE: ' + why)); continue; }
+    const kept_ = book?.done(i), { own: mine, ...told } = kept_?.data || {}, had = kept_ && (mine ? { ...kept_, data: told } : unnamed({ ...kept_, data: told })), src = told.source, end = src && { url: src.final, via: src.via, own: mine }, off = had && (astray(url, end) || (had.exit !== 2 ? doubtful(url, end) && DOUBT(end, ANEW) : !mine && `${told.error}`.startsWith(`${checked[i].host} ${LED}`) && `${UNSAID}. ${ANEW}`)); if (off) { const why = `${checked[i].host} ${off}`; await ready(i, result('no_page', { requested: url }, { error: why }, `NO PAGE: ${why}.`)); continue; } if (had) { await ready(i, { ...had, data: { ...had.data, earlier: true } }); continue; } if (book?.lost(i)) { const why = `${checked[i].host} was being asked when an earlier call ended. The site may have got that request, so it is not sent again from here. Read it in a call of its own`; await ready(i, result('no_page', { requested: url }, { error: why, unknown: true }, 'NO PAGE: ' + why)); continue; }
     if (files) { let page; try { page = await files.open(url); } catch (e) { await ready(i, noFile(e.message)); continue; } await ready(i, await read({ ...each }, { ...own, file: page })); continue; }
     // what asked every call to wait, this one a moment ago or another in the last 15 minutes, is not asked by a list of addresses
     const held = !hush && request.cache !== 'only' && store.resting?.(url); if (held?.wide) hush = `the site ${past(held.why)} ${store.until(held)}`;

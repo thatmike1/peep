@@ -35,10 +35,21 @@ export const learn = (host, how, { space } = {}) => { const s = sites({ space })
 // a page that was reached through an address with a key in it, by a redirect of the site or by a script. it is read, and nothing of it is kept:
 // the address stands in the head of a copy. what is only the number of a page ("page_token") is no key
 export const led = p => { if (!p?.url && !p?.place) return false; let u; try { u = new URL(p.url); } catch {} return !!u && (!!(u.username || u.password) || SESSION.test(u.pathname + u.search + u.hash)) || !!p.place && SESSION.test('#' + p.place); };
+// an older version noted where a site leads without its last slash and joined repeated ones, so what it wrote down may be another address. the refusal
+// holds as long as it did, and only that address is left out. what has to do with a login or a bot check still says so, since others go by that word. who
+// wrote it stands beside it (own): in a refusal for that, and in one that is kept with a page for that one, since the page may be older or newer. every
+// copy comes by here, whoever asks for it and in whatever way
+export const LED = 'sends the reader on to ', UNSAID = `${LED}another address, and is not followed there. That address was noted earlier and may be shortened, so it is left out`;
+export const unsaid = why => { const about = ['login', 'bot check'].filter(x => why.includes(x)).join(' and a '); return about ? `${UNSAID}. It has to do with a ${about}` : UNSAID; };
+export const frank = c => { if (c?.refused?.startsWith(LED) && !c.own) c = { ...c, refused: unsaid(c.refused) }; return c?.barred?.why?.startsWith(LED) && !c.barred.own ? { ...c, barred: { ...c.barred, why: unsaid(c.barred.why) } } : c; };
+// where a site leads to an address that is not asked again. what that one said may be such a refusal itself, and then its own sentence ends before this one
+export const heldBack = (to, no) => `${LED}${whither(to).text}, which ${no.refused.startsWith(UNSAID) ? `sends the reader on to another address. That one was noted earlier and may be shortened, so it is left out${no.refused.slice(UNSAID.length)}. It gave no page` : no.refused} in the last 15 minutes, and that is not asked again`;
+// the refusal that came after a page, alone
+export const afterwards = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, ...(c.barred.own ? { own: true } : {}), body: '', saved: true });
 // a passage id belongs to one copy: whoever names it gets that copy, however old it is (any)
-const opened = (f, any) => { const l = LOST.get(f); if (l) { if (Date.now() - l.at <= KEEP) return { ...l.no, at: l.at, body: '', saved: true }; LOST.delete(f); } if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); let c; try { c = { at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }; } catch { return null; } return led(c) ? purge(f, c) : c; };
+const opened = (f, any) => { const l = LOST.get(f); if (l) { if (Date.now() - l.at <= KEEP) return frank({ ...l.no, at: l.at, body: '', saved: true }); LOST.delete(f); } if (!existsSync(f)) return null; const at = statSync(f).mtimeMs; if (!any && Date.now() - at > KEEP) return null; const raw = readFileSync(f, 'utf8'), i = raw.indexOf('\n'); let c; try { c = frank({ at: Math.round(at), ...JSON.parse(raw.slice(0, i)), body: raw.slice(i + 1), saved: true }); } catch { return null; } return led(c) ? purge(f, c) : c; };
 // one that an older reader kept goes when it is met. a refusal in it stays, for as long as it had
-const purge = (f, c) => { const no = c.refused ? { status: c.status, type: 'text', via: c.via, refused: c.refused, ...(c.again ? { again: c.again } : {}) } : c.barred ? { status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why } : null; if (!no) { rmSync(f, { force: true }); return null; } const at = c.refused ? c.at : c.since || c.at; writeFileSync(f, JSON.stringify(no) + '\n', { mode: 0o600 }); utimesSync(f, at / 1000, at / 1000); return Date.now() - at > KEEP ? null : { at, ...no, body: '', saved: true }; };
+const purge = (f, c) => { const no = c.refused ? { status: c.status, type: 'text', via: c.via, refused: c.refused, ...(c.own ? { own: true } : {}), ...(c.again ? { again: c.again } : {}) } : c.barred ? { status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, ...(c.barred.own ? { own: true } : {}) } : null; if (!no) { rmSync(f, { force: true }); return null; } const at = c.refused ? c.at : c.since || c.at; writeFileSync(f, JSON.stringify(no) + '\n', { mode: 0o600 }); utimesSync(f, at / 1000, at / 1000); return Date.now() - at > KEEP ? null : { at, ...no, body: '', saved: true }; };
 const listed = d => existsSync(d) ? readdirSync(d) : [];
 // every copy of one address in a space, however it was asked for
 const copies = (url, space) => { const names = [url, pageAt(url)].map(u => key(u, { space }).split('/').at(-1)), d = room(space) + '/pages/'; return listed(d).filter(f => names.includes(f.split('-')[0])).map(f => d + f); };
@@ -48,9 +59,9 @@ const mine = (url, o, any) => opened(key(url, o), any) || (pageAt(url) !== url &
 // refusal: whoever asks for the words on its pictures gets them
 export function saved(url, { any, space, how, is, only } = {}) {
   if (is) { for (const f of copies(url, space)) { const c = opened(f, true); if (c && !c.refused && is(c)) return c; } return null; }
-  const open = c => !!c?.refused?.startsWith(SCAN) && (only || /(?:^|\n)ocr=/.test(how || '')), at = [...new Set([url, bare(url)])].map(u => opened(key(u))).map(c => open(c) ? null : c), no = space || how || only || at.length > 1 ? at.find(c => c?.refused) || at.find(c => c?.barred) : null; if (no?.refused) { const own = only ? null : mine(url, { space, how }, any); return own?.barred ? own : no; } if (only) return no?.barred ? turned(no) : null;
+  const open = c => !!c?.refused?.startsWith(SCAN) && (only || /(?:^|\n)ocr=/.test(how || '')), at = [...new Set([url, bare(url)])].map(u => opened(key(u))).map(c => open(c) ? null : c), no = space || how || only || at.length > 1 ? at.find(c => c?.refused) || at.find(c => c?.barred) : null; if (no?.refused) { const own = only ? null : mine(url, { space, how }, any); return own?.barred ? own : no; } if (only) return no?.barred ? afterwards(no) : null;
   // a page that came once and was refused after that: what came is still read, and nothing is asked again
-  const own = mine(url, { space, how }, any); return no?.barred ? own ? { ...own, barred: no.barred } : turned(no) : own;
+  const own = mine(url, { space, how }, any); return no?.barred ? own ? { ...own, barred: no.barred } : afterwards(no) : own;
 }
 // a site that said "slow down", "not now" or "are you a robot" said it to every call that would go on by itself, not about one page.
 // a walk that met any refusal rests as well. both stand here for 15 minutes, by origin
@@ -75,22 +86,21 @@ export function rests(url, why, status, by = 'read', again = 0) { const o = new 
   const t = `${RESTS}.${process.pid}.tmp`; try { mkdirSync(HOME + '/walks', { recursive: true, mode: 0o700 }); writeFileSync(t, JSON.stringify({ ...all, [o]: now }), { mode: 0o600 }); renameSync(t, RESTS); delete UNKEPT[o]; } catch { UNKEPT[o] = now; } }
 // what this very address said no to a few minutes ago holds for whoever is led there as well: by a redirect, a page or a picture
 export const barred = u => { let c; try { c = saved(bare(u), { only: true }); } catch {} return c?.refused && c.status >= 400 ? c : null; };
-const turned = c => ({ at: c.since || c.at, status: c.barred.status, type: 'text', via: c.via, refused: c.barred.why, body: '', saved: true });
 // where a page came and the browser, asking for it once more, was turned away, the page stays readable and the refusal is kept with it.
 // it is kept under the plain address as well, where every space and every way of asking looks first
 export function save(url, p, o = {}) {
-  const aside = o.space || o.how, here = mine(url), good = here && !here.refused, bar = (why, status, via) => put(url, good ? { ...here, barred: { why, status }, since: Date.now() } : { status, type: 'text', via, refused: why, body: '' });
+  const aside = o.space || o.how, here = mine(url), good = here && !here.refused, bar = (why, status, via, own) => put(url, good ? { ...here, barred: { why, status, ...(own ? { own } : {}) }, since: Date.now() } : { status, type: 'text', via, refused: why, ...(own ? { own } : {}), body: '' });
   { const no = p.refused || p.barred?.why, status = p.refused ? p.status : p.barred?.status; if (no && wide(status, no) && /^https?:/.test(url)) rests(url, no, status, 'read', p.again); }
-  if (led(p)) { const { url: _, place: _2, ...rest } = p; if (p.refused) p = rest; else return p.barred ? save(url, { status: p.barred.status, type: 'text', via: 'browser', refused: p.barred.why, body: '' }) : undefined; }
-  if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via) : put(url, p);
-  if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser'); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
+  if (led(p)) { const { url: _, place: _2, ...rest } = p; if (p.refused) p = rest; else return p.barred ? save(url, { status: p.barred.status, type: 'text', via: 'browser', refused: p.barred.why, ...(p.barred.own ? { own: true } : {}), body: '' }) : undefined; }
+  if (p.refused && url.includes('#')) save(bare(url), p, o); if (p.refused) return p.via === 'browser' && good ? bar(p.refused, p.status, p.via, p.own) : put(url, p);
+  if (p.barred && aside) bar(p.barred.why, p.barred.status, 'browser', p.barred.own); if (p.barred) p = { ...p, since: Date.now() }; else if (!aside && here?.barred) p = { ...p, barred: here.barred, since: here.since }; put(url, p, o);
 }
-function put(url, p, o = {}) { const { body, saved: _, ...head } = p, no = p.refused ? head : p.barred ? { status: p.barred.status, type: 'text', via: p.via, refused: p.barred.why } : null; const f = key(p.via === 'browser' || p.refused ? url : pageAt(url), p.refused ? {} : o), t = `${f}.${process.pid}.${odd()}`;
+function put(url, p, o = {}) { const { body, saved: _, ...head } = p, no = p.refused ? head : p.barred ? { status: p.barred.status, type: 'text', via: p.via, refused: p.barred.why, ...(p.barred.own ? { own: true } : {}) } : null; const f = key(p.via === 'browser' || p.refused ? url : pageAt(url), p.refused ? {} : o), t = `${f}.${process.pid}.${odd()}`;
   try { rooted(); writeFileSync(t, JSON.stringify(head) + '\n' + body, { mode: 0o600 }); renameSync(t, f); LOST.delete(f); } catch (e) { try { rmSync(t, { force: true }); } catch {} if (!no) throw e; LOST.set(f, { at: Date.now(), no }); } }
 // the copies of one address, or all of a space. a refusal that still holds stays, or this would be a way around it
 export function clear(url, { space } = {}) {
   const d = room(space) + '/pages/', all = url ? copies(url, space) : listed(d).map(f => d + f); let gone = 0, kept = 0;
-  for (const f of all) { const c = opened(f); if (c?.refused) { kept++; continue; } if (c?.barred) { const { body, saved: _, at, ...h } = turned(c); writeFileSync(f, JSON.stringify(h) + '\n', { mode: 0o600 }); kept++; continue; } rmSync(f, { force: true }); gone++; } if (!url) rmSync(SITES(space), { force: true }); return { gone, kept };
+  for (const f of all) { const c = opened(f); if (c?.refused) { kept++; continue; } if (c?.barred) { const { body, saved: _, at, ...h } = afterwards(c); writeFileSync(f, JSON.stringify(h) + '\n', { mode: 0o600 }); kept++; continue; } rmSync(f, { force: true }); gone++; } if (!url) rmSync(SITES(space), { force: true }); return { gone, kept };
 }
 
 // older czech sites still send windows-1250
@@ -138,7 +148,7 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
   try {
     for (let hop = 0; ; hop++) {
       // an address that is only led to is looked up before it is asked. a login may open what asked for one, and nothing else
-      const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(`sends the reader on to ${whither(led).text}, which ${no.refused} in the last 15 minutes, and that is not asked again`, no.status), held: at };
+      const no = hop ? barred(at) : null; if (no && !(cookie && /login/.test(no.refused))) return { ...fail(heldBack(led, no), no.status), held: at };
       const own = cookie ? cookie(at) : ''; if (own === null) return fail(`sends the reader on to ${whither(led).text}, which the login file does not cover`, r?.status || 0);
       const asks = cookie || step || anew ? {} : asksOf(kept, at, variant);
       r = await fetch(at, { headers: own ? { ...headers, cookie: own } : { ...headers, ...asks }, signal: till, redirect: 'manual', proxy: g.address });

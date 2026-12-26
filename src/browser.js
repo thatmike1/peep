@@ -11,8 +11,8 @@ import { acts } from './acts.js';
 import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
-import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither, doubled, unfit, unsent } from './safe.js';
-import { save, barred, resting, wide, askedToWait, deed, away, unsure, groundless } from './get.js';
+import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, doubled, unfit, unsent } from './safe.js';
+import { save, barred, resting, wide, askedToWait, deed, away, unsure, groundless, heldBack } from './get.js';
 
 // no proxy but a dead one and no names for anything Chrome wants for itself: a visit gets its own wall. the switch for calls was renamed, and an
 // unknown one is passed over without a word, so both stand here. hiding a local address behind a made-up name would announce that name in the
@@ -228,7 +228,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   if (!await attend(session)) return done(none('this Chrome cannot pause what a page asks for, so nothing is opened in it'));
   if (shot) await say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   // a visit that breaks off gives no page. a no that the site had said by then is kept all the same
-  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${whither(gone.href).text}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : !within(url, gone) ? away(gone, url) : misled(bare(gone.href), url) ? deed(gone) : unsure(gone);
+  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? heldBack(gone.href, stay) : !within(url, gone) ? away(gone, url) : misled(bare(gone.href), url) ? deed(gone) : unsure(gone);
   if (off) return quit('was stopped'); if (gone) return quit(led());
   // which wait it was that ran out is said, since each has another cause: the site, the browser, or the page in it
   if (nav.errorText === 'timed out' && !trouble && !g.trouble) return quit('timed out: the page did not come up in the browser in time'); if (trouble === 'timed out') trouble += ': the site did not answer what the browser asked for';
