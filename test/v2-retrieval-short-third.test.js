@@ -46,11 +46,12 @@ const C=[
  ['menu','menu2','What is for lunch today?'],['menu','menu2','How do I book a table?'],['menu','menu2','How much is a bottle of wine?'],['menu','menu2','Can we celebrate a birthday there?'],['way','menu2','Where is the restaurant?',[/Via Corta 12/]],['reph','menu2','Until when can I order food?',[/22:30/]],
  ['list','band','Which albums have they released?',[/Fog Hymns/,/Tidal/]],['list','band','Who is in the band?',[/Ada Finch/,/Lin Sato/]],['reph','band','Who sings?',[/Lin Sato/]],['reph','band','When do they play in York?',[/14 March/]],['none','band','How much are the tickets?'],['reph','band','What kind of music do they make?',[/slow songs/]],
 ];
-// what is known to go wrong, by its number: the answer is there and is not shown, or something else is given as sure
+// what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
+// WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
 const MISSED = new Set([5, 10, 19, 26, 28, 34, 38, 39, 40, 54, 91, 94, 95, 98, 99, 100, 101, 102, 106, 107, 119, 120]), WRONG = new Set([]);
 // given as sure, and said not to be there
 const SURE = new Set([3, 16, 31, 43, 44, 46, 58, 71, 81, 82, 84, 85, 89, 92]), ABSENT = new Set([7, 15, 22, 30, 42, 48, 49, 53, 57, 60, 63, 69, 76, 90, 97, 104, 111, 114, 115, 122]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };
-C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1; if (MISSED.has(n) || WRONG.has(n)) return; test(`${kind}: ${q} (${page})`, () => { const r = ask(P[page], q), t = r.text;
+C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1, bad = MISSED.has(n) ? 'the answer is there and is not shown' : WRONG.has(n) ? 'something else is given as sure' : ''; (bad && !process.env.WEB_READER_ALL_CASES ? test.todo : test)(`${kind}: ${q} (${page})${bad && ` [known failure: ${bad}]`}`, () => { const r = ask(P[page], q), t = r.text;
   if (/menu|xref|none/.test(kind)) { expect(r.exit, t).not.toBe(0); if (ABSENT.has(n)) expect(r.exit, t).toBe(1); return; }
   expect(r.exit, t).not.toBe(1); if (SURE.has(n)) expect(r.exit, t).toBe(0); for (const g of must) expect([].concat(g).some(x => x.test(t)), t).toBe(true); for (const x of not) expect(t).not.toMatch(x); }); });

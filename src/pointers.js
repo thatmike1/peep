@@ -24,11 +24,23 @@ const label = b => seen(b) && !b.cells && b.kind !== 'pre' && b.kind !== 'dd' &&
 // the entries of the page's own list of names, in its text and not in its menus
 export const named = ix => ix.B.map((b, i) => i).filter(i => ix.B[i].kind === 'li' && !ix.B[i].edge && label(ix.B[i]));
 // words that only say that there is a text about it: "Size guide", "Returns policy"
-const NAMES_TEXT = new Set('guide guides page pages overview info information detail details help faq faqs article section chapter policy policies center centre menu more instructions tips basics introduction informace přehled návod stránka übersicht infos informationen hinweise seite anleitung aperçu informations conseils información resumen ayuda'.split(' ').flatMap(x => [x, stem(x)]));
+const NAMES_TEXT = new Set('contents content toc topics index navigation links obsah inhalt sommaire índice contenido guide guides page pages overview info information detail details help faq faqs article section chapter policy policies center centre menu more instructions tips basics introduction informace přehled návod stránka übersicht infos informationen hinweise seite anleitung aperçu informations conseils información resumen ayuda'.split(' ').flatMap(x => [x, stem(x)]));
 // the words of a line that the question does not have, in any form that is known
 function news(ix, q, text) {
   const T = termsOf(ix, q), asked = new Set(wordsOf(q)); return [...new Set(wordsOf(text))].filter(x => !HOLDS.has(x) && !NAMES_TEXT.has(x) && !asked.has(x) && !T.some(t => (t.forms.get(x) || 0) >= .55 || sameFamily(t.key, x) >= .5));
 }
+// a line without a word that the question lacks can still be the answer by its order: "pip install quietqueue" for "which pip command installs
+// quietqueue". what is typed starts with the tool, and what was asked to be done comes after it, where a title says that first ("install
+// quietqueue") or last ("quietqueue install"). asked what the line itself does, it is an echo
+const COMMAND = '(?:commands?|příkaz\\p{L}*|befehl\\p{L}*|commandes?|comandos?)', TO = '(?:(?:to|that|which|do|does|can|will|would|should|must|i|we|you|use|used|is|for|run|type|enter|k|na|pro|kterým|se|zum|um|zu|pour|de|para)\\s+)*';
+const BY_COMMAND = new RegExp(`^\\W*(?:(?:and|so)\\s+)?(?:with |using )?(?:what|which|show me|give me|jak\\p{L}*|kter\\p{L}*|welche\\p{L}*|was|quel\\p{L}*|qué|cuál)(?:\\s+(?:is|are|je|ist|est|es))?(?:\\s+(?:the|der|la|el))?\\s+(?:[\\p{L}\\p{N}._-]+\\s+){0,2}?${COMMAND}\\s+${TO}([\\p{L}-]+)`, 'iu'), HOW_DO = /^\W*(?:(?:and|so)\s+)?how\s+(?:do|does|can|could|should|would|to)\s+(?:(?:i|we|you|one|somebody|someone)\s+)?([\p{L}-]+)/iu, THROUGH = /(?<!\p{L})(?:with|using|via|through|from|in|by)\s+([\p{L}\p{N}._-]+)/giu;
+const SMALL = /^\s*(?:[$>#%]\s+)?([a-z][\w.-]*(?:\s+[\w@/.:=~+-]+)+)\s*$/;
+function typed(q, text) {
+  const line = SMALL.exec(text)?.[1].split(/\s+/), by = BY_COMMAND.exec(q), verb = (by || HOW_DO.exec(q))?.[1].toLowerCase(); if (!line || !verb || line.some(x => HOLDS.has(x.toLowerCase()) || NAMES_TEXT.has(x.toLowerCase()))) return false;
+  const at = line.findIndex(x => stem(x.toLowerCase()) === stem(verb)); return at > 0 && (!!by || at < line.length - 1 || [...q.matchAll(THROUGH)].some(m => m[1].toLowerCase() === line[0].toLowerCase()));
+}
+// "which wire is live, red or blue?": the line that has one of the two and not the other settles it
+const EITHER = /([\p{L}\p{N}-]+)\s+(?:or|nebo|oder|ou|o)\s+(?:(?:the|a|an|der|die|das|le|la|el)\s+)?([\p{L}\p{N}-]+)/iu, picks = (q, own) => { const m = EITHER.exec(q); return !!m && m.slice(1).filter(x => own.has(x.toLowerCase()) || own.has(stem(x.toLowerCase()))).length === 1; };
 // "see the administrator guide", "is described in chapter 7": where it is told, and not what
 const DOC = `(?:${TEXT}|faq|appendi\\p{L}+|annex|figure|leaflets?|brochures?|wiki|specification|rfc|page \\d+|p\\. ?\\d+|below|above|here|kapitol\\p{L}*|příloh\\p{L}*|níže|zde|kapitel|anhang|unten|hier|chapitre|annexe|ci-dessous|ici|capítulo|anexo|abajo|aquí)`;
 const REFERS = [
@@ -56,15 +68,16 @@ export function pointing(ix, q, given) {
   for (const i of L.length ? L : H) {
     const b = B[i], names = row(ix, i), best = names.length ? names.reduce((a, t) => shares(ix, q, t) > shares(ix, q, a) ? t : a) : b.text, how = b.kind === 'h' ? (B[i + 1] && B[i + 1].kind !== 'h' && !B[i + 1].edge ? '' : 'label') : pointer(ix, q, i); if (!how || where) return null;
     if (how === 'reference') { at.push(i); continue; }
-    if (kind && gives(kind, b.text)) return null; const T = termsOf(ix, q).filter(t => !t.kind), own = new Set(wordsOf(best)), over = new Set(wordsOf([...b.path.slice(-1), b.label || ''].join('\n'))), has = (t, bag) => degree(t, x => bag.has(x)) >= .55;
+    if (kind && gives(kind, b.text) || !(b.link > .8) && typed(q, b.text)) return null; const T = termsOf(ix, q).filter(t => !t.kind), own = new Set(wordsOf(best)), over = new Set(wordsOf([...b.path.slice(-1), b.label || ''].join('\n'))), has = (t, bag) => degree(t, x => bag.has(x)) >= .55;
+    if (!(b.link > .8) && !TELLS.test(q) && picks(q, own)) return null;
     if (EXISTS.test(q) && T.length && T.every(t => has(t, own) || has(t, over))) return null; if (CAN.test(q) && T.some(t => has(t, over) && !has(t, own)) && T.every(t => has(t, own) || has(t, over))) return null;
     // a name that tells something new settles which one it is, and no more than that. what is no link and says something may be the answer
     // "Chief executive" under the heading "Amara Nwosu" is told by the two together
-    if (b.link <= .8 && !TELLS.test(q) && b.path.length > 1 && news(ix, q, b.path.at(-1)).length) return null;
+    if (b.link <= .8 && !TELLS.test(q) && b.path.length > 1 && (!kind || gives(kind, b.path.at(-1))) && news(ix, q, b.path.at(-1)).length) return null;
     const fresh = news(ix, q, best); if (fresh.length && !(b.link > .8 && TELLS.test(q)) && !POLAR.test(q)) return null; if (fresh.length && b.link <= .8) return null; if (!(b.link > .8) && POLAR.test(q)) return null; if (/\S@\S|\+?\d[\d ()-]{6,}/.test(b.text)) return null; at.push(i);
   }
   const i = at[0], names = row(ix, i), t = (names.length ? names.reduce((a, x) => shares(ix, q, x) > shares(ix, q, a) ? x : a) : B[i].text).replace(/\s+/g, ' ').trim(), name = t.length > 60 ? t.slice(0, 57).trimEnd() + ' …' : t;
-  return { at, why: pointer(ix, q, i) === 'reference' ? 'it only says where that is told' : B[i].link > .8 ? `“${name}” is only the name of a link here` : `“${name}” is only a name here, with nothing told under it` };
+  return { at, why: pointer(ix, q, i) === 'reference' ? 'it only says where that is told' : B[i].link > .8 ? `“${name}” is only the name of a link here` : `“${name}” only repeats what was asked, and nothing is told under it` };
 }
 
 // "what commands are there": the part of that name with all its entries, and not the first of them. told by the name of the part it is the

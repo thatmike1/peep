@@ -38,11 +38,12 @@ const C=[
  ['reph','zahr','Kdy máte otevřeno?',[/od dubna do října/]],['reph','zahr','Kolik stojí vstup?',[/80 Kč/]],['reph','zahr','Dá se tam něco sníst?',[/Občerstvení/]],['reph','zahr','Můžu fotografovat?',[/Fotit/]],['none','zahr','Můžu přijít se psem?'],['reph','zahr','Platí pětileté dítě?',[/děti do šesti let/]],['none','zahr','Kde se dá zaparkovat?'],
  ['reph','markt','Wann ist der Markt geöffnet?',[/sieben bis eins/]],['reph','markt','Kann ich mit Karte zahlen?',[/bar/]],['reph','markt','Was kann man dort kaufen?',[/Gemüse/]],['reph','markt','Was kostet ein Standplatz?',[/15 Euro/]],['none','markt','Gibt es Toiletten?'],['reph','markt','Wo findet er statt?',[/Kirchplatz/]],
 ];
-// what is known to go wrong, by its number: the answer is there and is not shown, or something else is given as sure
+// what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
+// WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
 const MISSED = new Set([4, 5, 18, 36, 46, 47, 48, 54, 98]), WRONG = new Set([55]);
 // given as sure, and said not to be there
 const SURE = new Set([2, 12, 28, 30, 44, 51, 62, 67, 70, 72, 76, 77, 81, 84, 89, 90]), ABSENT = new Set([6, 7, 14, 16, 24, 25, 34, 40, 57, 58, 64, 65, 66, 68, 69, 71, 87, 88, 93, 95, 100]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };
-C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1; if (MISSED.has(n) || WRONG.has(n)) return; test(`${kind}: ${q} (${page})`, () => { const r = ask(P[page], q), t = r.text;
+C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1, bad = MISSED.has(n) ? 'the answer is there and is not shown' : WRONG.has(n) ? 'something else is given as sure' : ''; (bad && !process.env.WEB_READER_ALL_CASES ? test.todo : test)(`${kind}: ${q} (${page})${bad && ` [known failure: ${bad}]`}`, () => { const r = ask(P[page], q), t = r.text;
   if (/menu|xref|none/.test(kind)) { expect(r.exit, t).not.toBe(0); if (ABSENT.has(n)) expect(r.exit, t).toBe(1); return; }
   expect(r.exit, t).not.toBe(1); if (SURE.has(n)) expect(r.exit, t).toBe(0); for (const g of must) expect([].concat(g).some(x => x.test(t)), t).toBe(true); for (const x of not) expect(t).not.toMatch(x); }); });

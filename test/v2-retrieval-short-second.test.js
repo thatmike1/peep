@@ -46,11 +46,12 @@ const C=[
  ['way','faq','Can I take my car?',[/two metres/]],['way','faq','Is there food on board?',[/sandwiches/]],['reph','faq','What if the weather is bad?',[/stay in the harbour/]],['none','faq','How long is the crossing?'],
  ['list','pack','What license is it under?',[/MIT/]],['menu','pack','How do I contribute?'],['menu','pack','How fast is it?'],['reph','pack','What does it depend on?',[/no dependencies/]],['way','pack','Where is the API reference?',[/API reference/]],
 ].filter(c=>c[2]!=='How big is the deposit?');
-// what is known to go wrong, by its number: the answer is there and is not shown, or something else is given as sure
+// what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
+// WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
 const MISSED = new Set([64, 85, 96, 98, 100, 105]), WRONG = new Set([]);
 // given as sure, and said not to be there
 const SURE = new Set([5, 11, 12, 28, 30, 32, 33, 34, 41, 48, 61, 69, 70, 71, 81, 99, 101, 103, 104, 107]), ABSENT = new Set([6, 7, 19, 25, 39, 47, 49, 55, 62, 73, 76, 79, 80, 84, 86, 89, 91, 95, 102, 106, 109]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };
-C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1; if (MISSED.has(n) || WRONG.has(n)) return; test(`${kind}: ${q} (${page})`, () => { const r = ask(P[page], q), t = r.text;
+C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1, bad = MISSED.has(n) ? 'the answer is there and is not shown' : WRONG.has(n) ? 'something else is given as sure' : ''; (bad && !process.env.WEB_READER_ALL_CASES ? test.todo : test)(`${kind}: ${q} (${page})${bad && ` [known failure: ${bad}]`}`, () => { const r = ask(P[page], q), t = r.text;
   if (/menu|xref|none/.test(kind)) { expect(r.exit, t).not.toBe(0); if (ABSENT.has(n)) expect(r.exit, t).toBe(1); return; }
   expect(r.exit, t).not.toBe(1); if (SURE.has(n)) expect(r.exit, t).toBe(0); for (const g of must) expect([].concat(g).some(x => x.test(t)), t).toBe(true); for (const x of not) expect(t).not.toMatch(x); }); });
