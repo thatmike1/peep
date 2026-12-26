@@ -39,7 +39,7 @@ Not well enough to use it without a fallback. We asked peep 0.2.0 about saved pu
 
 **Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
 
-We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/tree/main/study) has all the counts, the misses and the limits. In a checkout it is `study/README.md`.
+We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again.
 
 ## The first five minutes
 
@@ -180,7 +180,7 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 
 **[A page that lays peep's replies over the pages they came from](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
 
-**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those. Every reply lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
+**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those, or its agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
 
 ```sh
 bun benchmark/run.js --list
@@ -234,7 +234,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, including reviewed summaries of its agent sessions, and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, with [redacted records of its 16 agent sessions](study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 **Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 

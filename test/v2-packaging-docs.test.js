@@ -64,7 +64,7 @@ describe('what the guides name', () => {
   // as GitHub makes it of a heading
   const slug = h => h.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'), bare = s => s.replace(/^```[^]*?^```$/gm, ''), places = f => new Set([...bare(text(f)).matchAll(/^#{1,6} (.+)$/gm)].map(m => slug(m[1])));
   test('every link leads to a file and a heading that go with them', () => {
-    const MAY = /^(?:(?:README|SKILL|MCP|LICENSES|NOTICE)\.md|LICENSE|(?:docs|examples|src|test|licenses|site|benchmark)(?:\/|$)|design-v2\/(?:packaging|safety|extraction|history)\.md|(?:peep|pack|read|search|mcp|api)\.js|node\.mjs)/, bad = [];
+    const MAY = /^(?:(?:README|SKILL|MCP|LICENSES|NOTICE)\.md|LICENSE|(?:docs|examples|src|test|licenses|site|benchmark)(?:\/|$)|design-v2\/(?:packaging|safety|extraction|history)\.md|(?:peep|pack|read|search|mcp|api)\.js|node\.mjs|study\/(?:README|replays)\.md$)/, bad = [];
     for (const f of GUIDES) for (const [, to] of bare(text(f)).replace(/`[^`\n]*`/g, '').matchAll(/\]\(([^)\s]+)\)/g)) { if (/^https?:/.test(to)) continue; const [path, place] = to.split('#'), file = path ? relative(ROOT, join(ROOT, dirname(f), path)) : f; if (!MAY.test(file) || !existsSync(join(ROOT, file)) || place && !places(file).has(place)) bad.push(`${f}: ${to}`); }
     // the picture at the top of the README, light and dark
     const drawn = [...text('README.md').matchAll(/\b(?:src|srcset|href)="([^"]+)"/g)].map(m => m[1]); expect(drawn).toEqual(['site/wordmark-dark.svg', 'site/wordmark.svg']); for (const f of drawn) if (!existsSync(join(ROOT, f))) bad.push(`README.md: ${f}`);

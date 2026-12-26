@@ -20,11 +20,11 @@ Measured on 26 December 2026 with Peep 0.2.0. The makers of Peep ran it, on one 
 
 They answer different questions, and their numbers must not be mixed.
 
-| Set | What it can show | What it can't | Can you rerun it? |
+| Set | What it can show | What it can't | What you can check |
 | --- | --- | --- | --- |
-| [23 development examples](../benchmark/README.md) on invented pages | How Peep and Defuddle behave, reply by reply | Quality on pages Peep hasn't met. They could be seen while it was tuned | Yes, all of it |
-| 419 held-back questions on 159 saved public pages | How often one call shows the evidence, and how often Peep is wrong when sure | The live web, logins, refusals | No, only the arithmetic |
-| 16 agent sessions on 32 tasks | Whether one model gets its tasks done | Preference, other models, small differences | No, only the arithmetic |
+| [23 development examples](../benchmark/README.md) on invented pages | How Peep and Defuddle behave, reply by reply | Quality on pages Peep hasn't met. They could be seen while it was tuned | Everything. You can run it again |
+| 419 held-back questions on 159 saved public pages | How often one call shows the evidence, and how often Peep is wrong when sure | The live web, logins, refusals | Only the arithmetic, from [counts.json](counts.json) |
+| 16 agent sessions on 32 tasks | Whether one model gets its tasks done | Preference, other models, small differences | You can [read every session](replays.md) and count again from [its data](replays.json). You can't run them again |
 
 In the [development examples](../benchmark/RESULTS.md), Peep printed all of the evidence for 11 of the 20 answerable questions, Defuddle for 19. In 6 of its 12 sure replies, Peep left something out. Nothing below includes these examples.
 
@@ -120,7 +120,23 @@ The set has PDF files, which the oc and Defuddle versions used here don't read. 
 
 ## The agent sessions
 
-16 fresh sessions of Claude Opus 5.6 at medium effort, with 8 tasks each. The 32 tasks came from the held-back questions, 24 with an answer on the page and 8 without. Each task was done once with Peep alone, once with Firecrawl Local alone and twice with a free choice of seven tools. The tools had neutral command names, descriptions of the same form and a rotating order.
+16 fresh sessions of Claude Opus 5.6 at medium effort, with 8 tasks each. The 32 tasks came from the held-back questions, 24 with an answer on the page and 8 without. Each task was done once with Peep alone, once with Firecrawl Local alone and twice with a free choice of seven tools. The tools had neutral command names, descriptions of the same form and a rotating order. Four practice sessions had tried out the procedure before. They count in none of the numbers here.
+
+**You can read all 16.** [replays.md](replays.md) has all 302 reader commands, the 128 answers handed in, 8 per session, and every grade, the lost task included. [replays.json](replays.json) has the same as data, with sizes and times. Of the commands, 297 ran and 5 were refused by our harness. Four things to know before you read them:
+
+- **Many texts are shortened or missing.** The pages belong to others, so only a few words of each are shown, and no reply of Jina or Exa. `[excerpt omitted]` marks every place where words were taken out for publication.
+- **Our harness had cut replies before that, and didn't always mark it.** It had shortened 236 of the 302 replies for its record. Of these, 85 are shown in part, and 69 of the 85 lack its mark, `[...]`. There the cut can stand behind an `[excerpt omitted]`. 8 replies end early with nothing at the end to show it. `reply_is_cut` in the data tells for each reply. Sizes and `reply_sha256` are those of the whole one.
+- **A reply is what the reader printed, not always what the model saw.** Three replies of Firecrawl Local went through a short Python filter of the agent first, so the model got less than the file shows and measures. The file names the three. How often agents cut replies with other shell tools was not counted.
+- **"Quote found in command" is an automatic comparison, and no grade.** It asks if one full reply has every nonempty line of the handed-in quote, word for word. Case and most punctuation don't matter. Of the 128 answers, 100 have such a reply. "Quote found in command none" stands at the other 28: 23 came without a quote, and 5 had one that failed the comparison.
+
+We looked up these 5 in the full replies, which are private:
+
+- **Session 10 task 5 and session 16 task 2:** every line is there, but spread over several commands.
+- **Session 5 task 8:** Firecrawl Local had printed one word without two of its letters.
+- **Session 15 task 8:** two words have no space between them in the replies of two commands, and none on the saved page either.
+- **Session 9 task 1:** this quote is no exact copy. Firecrawl Local had garbled the text, a number had lost digits, and the agent put a remark of its own into the quote. The time that the task asked for is in all four replies.
+
+The grade compares the answer with the page. **"Right" doesn't say that the quote is exact.** The plan spoke of a right answer with a supporting quote, but no exact quote was required for a grade. All 5 were graded right, session 9 task 1 only by the reviewer. If you ask for an exact quote, you may count that one differently. No grade was changed, and we don't know why an agent quoted as it did.
 
 ### Results
 
@@ -139,9 +155,9 @@ The same 32 tasks, Peep alone against Firecrawl Local alone:
 
 **Peep's three wins disappeared in the review.** They came from answer keys that were too narrow, not from better answers.
 
-**The one loss is about an address. No page was read in it.** The task's address leads to another site. Peep doesn't take that step by itself, but it names the new address. It printed that address with one slash where the real one has two in a row, which is a fault in Peep. The agent asked for the printed address four times. Our harness allows only listed addresses, compared exactly, so it refused each time before Peep ran. The exact address was allowed, but nobody asked Peep for it. So we don't know if Peep would have read that page, or what the live site does with the printed address. **It stays a loss.** With Firecrawl Local, which follows such a step by itself, the agent solved the task.
+**The one loss is about an address. No page was read in it.** The task's address leads to another site. Peep doesn't take that step by itself, but it names the new address. It printed that address with one slash where the real one has two in a row, which is a fault in Peep. The agent asked for the printed address four times. Our harness allows only listed addresses, compared exactly, so it refused each time before Peep ran. The exact address was allowed, but nobody asked Peep for it. So we don't know if Peep would have read that page, or what the live site does with the printed address. **It stays a loss.** With Firecrawl Local, which follows such a step by itself, the agent solved the task. [The refused commands](replays.md#refused-commands-outside-the-list-of-pages) are in the replay.
 
-In all 16 sessions, 297 commands ran and 5 were refused: these four, and one in another session that has nothing to do with it.
+The fifth refused command was in another session and has nothing to do with it.
 
 **The exact interval is the wider one, so it decides.** There are only 4 or 8 sessions to resample, and where every answer is right, that can only give 100% to 100%. It is no certainty.
 
@@ -154,21 +170,23 @@ In all 16 sessions, 297 commands ran and 5 were refused: these four, and one in 
 | Defuddle | 1 | 9 | 3 of 9 |
 | Jina | 0 | 3 | 0 of 3 |
 
-**This does not show that agents prefer Peep.** All 8 sessions sent off the first command for all 8 tasks in one go, before they had read a single reply. So the 64 first picks are 8 plans made from descriptions, not decisions from experience. With only 8 sessions, Peep's 4 first picks on the first task could mean anything from 16% to 84%. Agents also moved on from Peep in 27 of 35 tasks, 19 times to Firecrawl Local. Among all tools, 50 of all 52 switches came after replies had been read.
+**This does not show that agents prefer Peep.** All 8 sessions sent off the first command for all 8 tasks in one go, before they had read a single reply. So the 64 first picks are 8 plans made from descriptions, not decisions from experience. With only 8 sessions, Peep's 4 first picks on the first task could mean anything from 16% to 84%. Agents also moved on from Peep in 27 of 35 tasks, 19 times to Firecrawl Local. Among all tools, 50 of all 52 switches came after the first batch of replies had been read.
 
-The account's own instructions loaded in every session and recommend oc by name. No session used oc. We can't say what that did to the choice.
+**Few came back.** Of the 27 tasks that began with Peep and went on to another tool, agents came back to Peep in 2, and in 1 Peep was the last reader used. We counted this later from the order of the commands in the [replays](replays.json). It wasn't a test set in advance, and it doesn't tell why.
+
+**The choice may be biased by instructions.** Before the 16 sessions we started one extra session in the same way, without any page, and asked what had reached it. It reported no project notes, no Git, and nothing about a reader being built or measured. But it named oc among the programs that its general instructions recommend. `context` in the data comes from that session. `empty` there only means its working folder, and the answer about oc isn't in the data. We assume the same instructions in the 16 sessions, which ran under the same account, but we didn't record or inspect them there. None of the 16 used oc, and we can't say what the instructions did to the choice.
 
 ### What was printed and what the model read
 
 | Median per session | Peep only | Firecrawl Local only | Free choice |
 | --- | ---: | ---: | ---: |
-| Commands | 32 | 10.5 | 17.5 |
+| Commands, refused ones included | 32 | 10.5 | 17.5 |
 | Bytes printed by them | 49,257 | 452,702 | 416,475 |
 | Largest context, tokens | 63,320 | 67,581 | 65,081 |
 | Of that, there at the first reply | 41,372 | 41,370 | 41,372 |
 | Seconds | 41 | 34 | 52 |
 
-**Firecrawl Local printed about 9 times as many bytes, but the largest context with Peep was only 6% lower.** Most of the printed text never reached the model. How it was cut was not examined. Peep also needed about three times as many commands. So don't turn 95.6%, or 9 times, into a promise about your agent's context or bill.
+**Firecrawl Local printed about 9 times as many bytes, but the largest context with Peep was only 6% lower.** Most of the printed text never reached the model. Three replies went through a [Python filter](#the-agent-sessions) first. How the others were cut was not examined. Peep also needed about three times as many commands. So don't turn 95.6%, or 9 times, into a promise about your agent's context or bill.
 
 ## Requests that change something
 
@@ -221,7 +239,7 @@ A fresh Claude Opus 5.6 session went through 951 outputs without tool names. It 
 ### Known faults, and what they change
 
 - **One key is wrong and still counts.** It says that the page doesn't have the answer, and the page does. This came out after the tool names were known, so the rules kept it in.
-- **Two held-back questions stand almost word for word in Peep's source**, without their keys. A check for copies found them after the freeze.
+- **Two held-back questions stand almost word for word in Peep's source**, without their keys. A check for copies found them after the freeze. It also found a run of text from one more page, in a practice file that is only in our private copy.
 
 Neither moves the result. After review:
 
@@ -231,6 +249,7 @@ Neither moves the result. After review:
 | The question with the wrong key | 80 of 331 (24%) | 15 of 417 (4%) | 254 of 331 (77%) | 321 of 331 (97%) |
 | The two questions found in the source | 79 of 330 (24%) | 15 of 416 (4%) | 253 of 330 (77%) | 320 of 330 (97%) |
 | Every question on a page found in the source | 79 of 328 (24%) | 15 of 413 (4%) | 252 of 328 (77%) | 318 of 328 (97%) |
+| The same, and every question on the page found in the private copy | 78 of 326 (24%) | 15 of 411 (4%) | 250 of 326 (77%) | 316 of 326 (97%) |
 
 ### Changes to the plan
 
@@ -240,6 +259,14 @@ The plan and the scoring code were locked by checksum before the redesigned read
 - **Tool descriptions were corrected just before the freeze.** Ours had promised too much. For oc and Crawl4AI a limit with PDF files was added. The evaluator objected that touching rivals' descriptions so late could look like steering. The lead of the run decided that one standard holds for all.
 - **The command log was repaired after the freeze**, before the first session. Two commands started at the same instant could make one fail without a trace. In simulated sessions, 6 of 24 lost a command before the repair and 0 of 24 after it. Peep, the tasks and the grading were not touched.
 - **Some promised intervals came late.** For session results the plan asked for an exact interval over tasks and one that resamples whole sessions, with the wider one to decide. A first version of the results had only Wilson intervals. The evaluator added the promised ones later on 26 December, knowing the results, and the lead of the run recounted them. The exact one is the wider one everywhere. No answer was graded again, and no target or result changed.
+
+### Questions that are used up
+
+**The replays release 32 of the 419 held-back questions, and 101 are retired with them.** Whoever reads the 32 also knows their pages. So we retire every question about the same 32 sources, which are 101 questions on 33 pages. The 69 that aren't shown are not in the replays. The other 318 are about other sources, and we haven't released them.
+
+**7 of those 318 are used up all the same.** Both questions that stand almost word for word in Peep's source are among them. We leave out all 5 questions about their 2 sources, and 2 more about the source of the text in our practice file. That makes 108 questions on 35 sources that must not carry a future claim about sources Peep hasn't met. The remaining 311 need a fresh review before they do, and we don't promise that all of them pass.
+
+This came after the measurement. It changes no score and no denominator above.
 
 ## Limits
 
@@ -261,8 +288,20 @@ bun study/check.js
 bun benchmark/run.js --only peep
 ```
 
-The first makes the tables above again from [counts.json](counts.json) and compares them with this text. The file has a few more counts than the text. The check recomputes the sums, shares, sign tests and the exact and Wilson intervals. The resampled ones need the single results, so it can only compare them with the counts file. **It shows that the arithmetic is right. It can't show that we counted right.**
+The first works without the private records. It does this:
+
+- **Recounts the sessions** from [replays.json](replays.json): grades before and after review, commands, refusals, first picks, returns, switches, medians, and the intervals over tasks and sessions.
+- **Compares the two replay files.** Every session in replays.md has to follow from replays.json, character by character, apart from two spaces at the end of one line. Both have to have the checksums in [counts.json](counts.json).
+- **Works out the arithmetic** of the 419 questions from counts.json: sums, shares, sign tests, and the exact and Wilson intervals.
+- **Goes through every number written in digits** in this text and at the beginning of replays.md. Each has to stand in a sentence that the check makes from the data, or in a short list of facts that the data doesn't have, such as versions and dates. It says how many of each there are in this text.
+
+**What it can't notice**, also when all checks pass:
+
+- a false statement without a number, or with most numbers written as words
+- a wrong count that stands in counts.json and here alike. The intervals by source and some values in counts.json, mostly from before the review, are in no calculation at all
+- an answer or a reply changed in both replay files, once somebody has made the checksums again
+- a wrong grade, a wrong redaction, or a difference between the replays and our sealed records
 
 The second asks Peep all 23 development examples again and compares every byte with the record. [With Defuddle installed](../benchmark/README.md#run-it-yourself) you can do the same for both.
 
-**You can't repeat the 419 questions or the sessions from here.** The questions, keys, saved pages, replies and rulings aren't in this repository, because the questions are still held back. The checksums of the plan are not a public registration either. For those parts you have our word, the counts, and the misses above.
+**You can't run the 419 questions or the 16 sessions again from here.** The saved pages, the answer keys and the reviewer's working files aren't in this repository, and neither are the questions, apart from the 32 in the replays and the two near copies [named above](#known-faults-and-what-they-change). For the 419 you can check the arithmetic and no single result. For the sessions you can read what was asked, typed, answered and graded, with the gaps described [above](#the-agent-sessions). In the replay data, the digests of texts and replies were made with a private salt, so you can't test a guess with them. `originals_sha256` and `trace_sha256` have no salt, but they belong to private files. Only the checksum of the data itself, in `about_this_file`, is one that you can test, and the check does. The checksums of the plan are not a public registration either. Where you can't check, you have to rely on us.

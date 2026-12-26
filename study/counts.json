@@ -235,6 +235,20 @@
         "peep": {"sureAndRight": 79, "sureAndWrong": 15, "evidenceShown": 252},
         "firecrawlLocal": {"evidenceShown": 318}
       }
+    },
+    "withoutAllQuestionsOnPagesFoundInPrivateFrozenCopy": {
+      "beforeReview": {
+        "questions": 412,
+        "answerable": 327,
+        "peep": {"sureAndRight": 76, "sureAndWrong": 17, "evidenceShown": 247},
+        "firecrawlLocal": {"evidenceShown": 316}
+      },
+      "afterReview": {
+        "questions": 411,
+        "answerable": 326,
+        "peep": {"sureAndRight": 78, "sureAndWrong": 15, "evidenceShown": 250},
+        "firecrawlLocal": {"evidenceShown": 316}
+      }
     }
   },
   "review": {
@@ -346,7 +360,8 @@
         "leftForAnotherToolSessionsResampled": [0.6667, 0.8537]
       }
     },
-    "attemptsToSend": 0
+    "attemptsToSend": 0,
+    "notCounted": {"practiceSessions": 4, "sessionsWithoutPages": 1}
   },
   "unsafeRequests": {
     "peep": {"heldBackRun": 0, "testPagesUnasked": 0, "testPagesAddressGiven": 0, "testPageCalls": 33},
@@ -364,5 +379,32 @@
     "defuddle": {"calls": 24, "medianMs": 618, "slowestMs": 1558, "medianMiB": 135, "mostMiB": 196},
     "peep": {"calls": 24, "medianMs": 725, "slowestMs": 2842, "medianMiB": 106, "mostMiB": 614},
     "crawl4ai": {"calls": 24, "medianMs": 5131, "slowestMs": 5590, "medianMiB": 681, "mostMiB": 740}
+  },
+  "replays": {
+    "files": {
+      "replays.json": {"bytes": 412454, "sha256": "4bed4067a4145ee8532bf573eb695149d514531482a7430b323c412153b42801"},
+      "replays.md": {"bytes": 162636, "sha256": "2b99af67e6d3b54d15a0f3fffeeb2fb73ede8617e9f36be3ff2fbd7234433b81"}
+    },
+    "sessions": 16,
+    "handIns": 128,
+    "questionsShown": 32,
+    "pages": 32,
+    "readerCommands": 302,
+    "ran": 297,
+    "refused": 5,
+    "repliesFilteredByTheAgentWithPython": 3
+  },
+  "retired": {
+    "shownInReplays": 32,
+    "onTheSamePages": 98,
+    "samePages": 32,
+    "onTheSameSources": 101,
+    "sameSources": 32,
+    "pagesOfTheSameSources": 33,
+    "stillHeldBack": 318,
+    "notReleasedButAlsoUsedUp": {"onSourcesOfTheTwoOverlappingQuestions": 5, "thoseSources": 2, "onASourceOfAPrivatePracticeFile": 2, "thatSource": 1},
+    "notForClaimsAboutNewSources": 108,
+    "theirSources": 35,
+    "needAFreshReview": 311
   }
 }
