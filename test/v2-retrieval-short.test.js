@@ -39,7 +39,7 @@ const C=[
  ['reph','markt','Wann ist der Markt geöffnet?',[/sieben bis eins/]],['reph','markt','Kann ich mit Karte zahlen?',[/bar/]],['reph','markt','Was kann man dort kaufen?',[/Gemüse/]],['reph','markt','Was kostet ein Standplatz?',[/15 Euro/]],['none','markt','Gibt es Toiletten?'],['reph','markt','Wo findet er statt?',[/Kirchplatz/]],
 ];
 // what is known to go wrong, by its number: the answer is there and is not shown, or something else is given as sure
-const MISSED = new Set([4, 5, 18, 36, 46, 47, 48, 54, 98, 101]), WRONG = new Set([55]);
+const MISSED = new Set([4, 5, 18, 36, 46, 47, 48, 54, 98]), WRONG = new Set([55]);
 // given as sure, and said not to be there
 const SURE = new Set([2, 12, 28, 30, 44, 51, 62, 67, 70, 72, 76, 77, 81, 84, 89, 90]), ABSENT = new Set([6, 7, 14, 16, 24, 25, 34, 40, 57, 58, 64, 65, 66, 68, 69, 71, 87, 88, 93, 95, 100]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };

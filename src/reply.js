@@ -21,7 +21,8 @@ import { eaten, measured, mustSay, notOf, required, stillThere, unmeasured } fro
 import { whys } from './why.js';
 import { laterWords } from './thread.js';
 import { forAll, moved, strained } from './sense.js';
-import { named as named_parts, pointer, pointing } from './pointers.js';
+import { named as named_parts, listing, pointer, pointing } from './pointers.js';
+import { spheresOf } from './spheres.js';
 import { nearest } from './nearest.js';
 import { around, aside, crossing, ofAnother, strays, subject, tileOf, uncoded } from './subject.js';
 import { furniture, outcome, saidBy } from './speaker.js';
@@ -364,6 +365,11 @@ function bound(doc, question, o) {
   return whose_ ? again.exit === 1 ? tell(again, true) : tell(again) : again;
 }
 // a short page that has nothing in the words of the question. where the reader has a reason to say that it is not there, that stands
+const listed = (doc, question, r, o) => {
+  if (r.units?.length !== 1 || r.units[0].plans || wants(question, doc)) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), x = listing(ix, question, t => spheresOf(t, ix.doc.tongue || 'en')); if (!x || r.exit !== 1 && !x.sure) return r;
+  const has = new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => l.id)); if (r.exit !== 1 && x.at.every(i => has.has(ix.B[i].id))) return r; if (r.exit === 0 && !x.at.some(i => has.has(ix.B[i].id)) && !x.items.some(i => has.has(ix.B[i].id))) return r;
+  return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: x.at, lines: new Map(x.items.map(i => [i, line(ix.B[i])])), sure: x.sure, doubt: `this is what stands under “${short(x.name)}”` }) }] });
+};
 const PLAINLY = /^NOT FOUND on [^\n]*\.(?: No mention of: [^\n]*\.| No passage matches the question\.)(?=\n|$)/;
 function otherwise(doc, question, r, o) {
   if (r.exit !== 1 || r.units?.length !== 1 || r.units[0].why?.some(w => !/^it does not mention /.test(w)) || !PLAINLY.test(r.text)) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()); if (ix.N >= FEW || ix.B.some(b => b.by) || coded(question).some(w => !ix.B.some(b => b.text.toLowerCase().includes(w.toLowerCase())))) return r;
@@ -396,7 +402,7 @@ function settled(doc, question, { scope, lost, ...o } = {}) {
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true }); question = usage(question) || spelled(question) || question; question = asWritten(doc, question);
   if (!scope) doc = own(doc, question);
   if (lost) return unsure(reply(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
-  if (!scope) return otherwise(doc, question, named_(doc, question, led(doc, question, bound(doc, question, o), o), o), o);
+  if (!scope) return otherwise(doc, question, listed(doc, question, named_(doc, question, led(doc, question, bound(doc, question, o), o), o), o), o);
   // the careful reader knows what the headings above a place say of it, so it is asked about the place and not about a page made of it
   const inside = new Set(scope), heard = x => careful(doc, question, { scope, ...x }), first = heard({}); if (first.exit === 0 || first.scope === 'page' && first.exit === 3) return o.max ? heard(o) : first;
   const here = reply({ ...doc, desc: '', data: [], media: (doc.media || []).filter(m => inside.has(m.at)), blocks: arrange(doc.page, (b, i) => inside.has(i)) }, question, o, first.scope === 'section' ? heard : null); if (here.exit !== 1) return { ...here, scope: 'section' };

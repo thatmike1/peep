@@ -27,7 +27,7 @@ adult* grown-?up* accompan* supervis* unaccompanied alone on-(?:my|his|her|their
 group* party-of school-class* skupin* gruppe* groupe* grupo*
 smok* cigarette* cigar* vape vaping tobacco kouř* cigaret* rauch* zigarette* fume* fumer fuma* cigarrillo*
 fire fires bonfire* campfire* barbecue* bbq grill* firewood wood logs burn* stove* candle* matches oheň ohn[iě]* ohništ* táborák* gril* dřev* dříví spálit pálit svíč* feuer* lagerfeuer grillen holz kamin* kerze* feu feux bois bougie* fuego* hoguera* barbacoa* leña vela*
-swim* swam bath* pool pools lido pond lake sea beach* lifeguard* armband* dip koup* plav* bazén* rybník* jezer* schwimm* baden bad de:see teich strand nage* nager baign* piscine* fr:lac plage* nadar baña* piscina* lago playa*
+swim* swam bath* pool pools lido pond lake sea beach* lifeguard* armband* dip koup* plav* bazén* rybník* jezer* schwimm* baden bad de:see teich strand nage* nager baign* piscine* fr:lac fr:plage* nadar baña* piscina* lago playa*
 photo* camera* picture* film* video* drone* selfie* foto* fotit fotk* natáč* dron* kamera* fotografier* bild bilder drohne* filmer photograph* appareil* cámara* grabar
 music* sing* song* concert* instrument* notes choir* band audition* rehears* practise* practice* perform* hudb* zpív* zpěv* písn* koncert* cs:noty sbor* zkouš* musik* lied lieder konzert* noten chor probe* proben musique chant* chanson* répét* música cant* canción* concierto* ensay*
 noise* nois* loud quiet* silen* hluk* hlučn* ticho tich[ýéá] klid* noční-klid lärm* de:laut leise ruhe* ruhig* bruit* calme silence ruid* silencio tranquil*
@@ -56,14 +56,14 @@ damag* broke* break* repair* mend* fix* faulty defect* restore* rozbi* poškoz* 
 lost lose loses losing stolen theft misplace* forg[oe]t* left-behind lost-property replacement* ztra[tc]* ztrát* ukrad* zapomn* náhradn* verlor* verlier* gestohlen vergess* de:fund* ersatz* fr:perd* fr:vol[ée]* oubli* perdid* robad* olvid* perdí
 key keys door doors gate gates door-code* access-code* unlock* let-in klíč* brán[aouy]* dveř* schlüssel* de:tor tür türen clé* clef* porte* portail llave* puerta* verja*
 check-?in check-?out arriv* reception* late-arrival leave-the-room vacate příjezd* odjezd* přij(?:et|edu|íždí)* recepc* ubytovat anreise* abreise* rezeption* ankunft* arrivée* départ* réception llegada* salida* recepción
-contact* get-in-touch reach-you call-you write-to call ring rings telephone phone-number* email e-mail address-for ask-at ask-for kontakt* napiš* zavol* volat volejte telefon* e-?mail* schreib* anruf* rufen melden fr:appel* écri* téléphon* joindre llam* escrib* teléfono correo
+contact* get-in-touch reach-you call-you write-to call en:ring en:rings telephone phone-number* email e-mail address-for ask-at ask-for kontakt* napiš* zavol* volat volejte telefon* e-?mail* schreib* anruf* rufen melden fr:appel* écri* téléphon* joindre llam* escrib* teléfono correo
 address* where-are-you where-is-it located location* find-you find-us street* road square lane directions situated adres[aeou]* ulic* náměst* sídl* adresse* straße* platz de:lage fr:rue fr:place adresse dirección calle plaza ubica*
 help* support* staff assist* question* advice counter pomoc* pomůž* porad* obsluh* hilfe hilf* helfen beratung aide* assistance conseil* personnel ayud* asistencia
 ill sick* illness* treat treats treated treatment* clinic* surgery vet vets veterinar* doctor* pain* ache* tooth* toothache hurt* injur* emergenc* ambulance* first-aid hospital* nurse* medic* medicine* weekend-duty nemoc* bolest* bolí* lékař* doktor* zubař* úraz* pohotovost* zraněn* krank* arzt ärzt* schmerz* notfall* notdienst* verletz* erste-hilfe malad* médecin* douleur* fr:mal urgence* bless* enferm* médic* dolor* urgencia* herid*
 allerg* gluten nut nuts lactose intoleran* vegan* vegetarian* ingredient* alergen* alergi* lepek* bezlepk* ořech* zutat* nüsse allergi* ingrédient* noix alérg* alerg* ingrediente*
 weather rain* storm* snow* wind* wet sun sunny bad-weather počas* déšť dešt* prš* bouřk* sníh sněh* vítr wetter* regen* regnet sturm schnee* météo pluie* pleut orage* neige* tiempo-malo lluvia* llueve tormenta* nieve*
 warm* hot heat* cold* temperature* degrees celsius cool* tepl* vyhř* topen* stup(?:eň|ně|ňů) studen* heiz* beheizt kalt* temperatur* de:grad chaud* chauff* froid* température* degrés calient* calef* frí[oa]* temperatura* grados
-big large small size sizes area square-met(?:er|re)s? m² spacious room-for fits holds seats capacit* velik* rozměr* rozloh* metr(?:ů|y)-čtver* kapacit* míst(?:a|o)-pro groß* größe* fläche* quadratmeter plätze taille* surface* superficie* mètres-carrés fr:places grande* tamaño* superficie plazas
+big large small size sizes area square-met(?:er|re)s? m² spacious room-for fits holds seats capacit* velik* rozměr* rozloh* metr(?:ů|y)-čtver* kapacit* míst(?:a|o)-pro groß* größe* fläche* quadratmeter plätze fr:taille* surface* superficie* mètres-carrés fr:places grande* tamaño* superficie plazas
 tall high height* higher highest vysok* výšk* hoch höhe* haut* hauteur* alt[oa] altura*
 wide width breadth širok* šířk* breit* breite largeur* large anch[oa] anchura
 deep depth* shallow hlubok* hloubk* tief* tiefe profond* hond[oa] profundidad*
@@ -99,7 +99,7 @@ licen[cs]e* licens* copyright* open-?source* source-code commercial-use gpl apac
 password* passcode* account* log-?in* log-in sign-in credential* api-key* token* authenticat* authoriz* hesl* účet účt* přihlášen* passwort* konto* anmeldedaten zugangsdaten mot-de-passe compte* connexion contraseña* cuenta*
 share* sharing send-to-friends collaborat* publish* sdíl* teilen freigeb* partag* compart*
 rubbish trash garbage waste litter bins bin recycl* dustbin* odpad* popelnic* tříd[ií]* müll* abfall* mülltonne* déchet* poubelle* tri basura* recicl* contenedor*
-garden* plant* plot plots allotment* grow* compost* shed sheds hut huts greenhouse* zahrad* pěst* záhon* kůln* chat[aek]* garten* pflanz* beet* laube* schuppen* jardin* potager* cabane* abri* jardín* huert[oa]* caseta*
+garden* plant* plot plots allotment* grow* compost* shed sheds hut huts greenhouse* zahrad* pěst* záhon* kůln* chat[aek]* garten* pflanz* de:beet* laube* schuppen* jardin* potager* cabane* abri* jardín* huert[oa]* caseta*
 cook* oven* fridge* freezer* microwave* utensil* self-cater* vař* troub[aeuy]* lednic* mikrovln* koch* ofen kühlschrank mikrowelle* cuisin* fr:four frigo* réfrigérateur micro-ondes horno nevera cocin* microondas
 seat* sit sits sitting chair* bench* sedadl* sedačk* židl* lavic* sitz* stuhl stühle siège* chaise* asiento* silla* es:banco*
 balcon* terrace* view views yard patio* outdoor-space balkon* balkón* teras* výhled* terrasse* aussicht* vue balcón* terraza* vista*
@@ -114,7 +114,107 @@ limit* maximum at-most no-more-than up-to quota* too-many rate-limit* nejvýš* 
 error* fail* failed failure* wrong bug* not-working does-?n['’]?t-work crash* trouble* problem* chyb* nefung* selh* problém* fehler* fehlgeschlagen funktioniert-nicht störung* erreur* échou* problème* panne* fall[ao]* problema*
 radio station* show shows programme* program* episode* podcast* broadcast* listen* tune frequenc* fm mhz series airs on-air poslouch* pořad* vysíl* frekvenc* sendung* hören programm* frequenz* émission* écout* fréquence* programa* emisión escuch* frecuencia*
 news newsletter* announcement* update* changelog* release* what['’]?s-new novink* aktualit* změn* neuigkeit* neuerung* änderung* nouveauté* actualité* novedad* noticia*
-job jobs work-with-us career* vacanc* hiring employ* salary wage* prác[ei]* zaměstn* kariér* nábor* volná-míst* arbeit* stelle stellen beruf* gehalt* emploi* travail* recrut* salaire* trabaj* empleo* sueldo*`;
+job jobs work-with-us career* vacanc* hiring employ* salary wage* prác[ei]* zaměstn* kariér* nábor* volná-míst* arbeit* stelle stellen beruf* gehalt* emploi* travail* recrut* salaire* trabaj* empleo* sueldo*
+night* evening* midnight morning* afternoon* noon dawn dusk dark overnight daytime late-at-night noc* večer* ráno ranní dopoledne odpoledne půlnoc* poledn* nacht* abend* mitternacht morgen* vormittag* nachmittag* nuit soir* matin* minuit midi noche* tarde mañana medianoche mediodía
+weekend* saturday* sunday* weekday* bank-holiday* public-holiday* holiday* christmas easter new-year* víkend* sobot* neděl* svát* vánoc* velikono* wochenende* samstag* sonntag* feiertag* weihnacht* ostern jours?-férié* dimanche* samedi* noël pâques festiv* domingo* sábado* navidad
+receipt* invoice* bill* proof-of-purchase statement* účtenk* faktur* účet doklad-o-koupi rechnung* quittung* beleg* kassenbon facture* reçu* ticket-de-caisse factura* recibo*
+sun sunny sunlight shade shady shadow light bright dark indoors window* full-sun slunc* slunn* stín* polostín* světl* sonn* schatten* halbschatten de:hell* soleil ombr* mi-ombre lumi* es:sol sombra* luz
+fruit* apple* pear* berr(?:y|ies) harvest* ripe* ripen* crop* pick yield* ovoc* jablk* úrod* sklízet sklizeň zral* obst apfel äpfel ernte* reif* beere* fruit* pomme* récolt* mûr* fruta* manzana* cosech* madur*
+flower* bloom* blossom* pollinat* bee bees petal* bud buds seed* sow* kvě[tns]* kvet* opyl* včel* semen* blüh* blüte* bestäub* biene* samen fleur* flor* polin* abeill* flor[ae]* abeja* semilla*
+soil earth compost fertili[sz]* manure peat drainage water-it watering prun* cut-back půd* hnoj* zalév* prořez* stříh* erde* dünge* gieß* schneid* fr:taille* engrais arros* terre abono* rieg* podar* es:suelo
+grow* tall size-when-grown spread height-of metres-high slow-growing roste vyrost* wachs* wächst hoch pouss* crec*
+headphone* earphone* earbud* audio-guide* speaker* sound volume listen* sluchát* zvuk* reproduktor* kopfhörer* lautsprecher* audioguide* fr:ton écouteur* fr:casque* haut-parleur* auricular* altavo* sonido
+album* record records single singles track tracks en:ep lp vinyl cd cds released-by discograph* desk[auy] nahráv* singl* platte* aufnahme* disque* enregistr* disco*
+band singer* sings vocal* voice* drum* guitar* bass piano* organ* violin* musician* player* kapel* zpěvá* kytar* bicí housl* klavír* sänger* stimme* schlagzeug* gitarre* geige* chanteu* voix batterie guitar* violon* cantante* voz batería*
+break* drop* dropp* smash* damag* spill* accident* knock* rozbi[tj]* upust* nehod* kaputt zerbrech* zerbroch* unfall* cass* accident* tomb* romp* accidente*
+steal* stole* stolen thief theft burglar* robber* break-in lock lock-up krád* ukrad* zloděj* dieb* gestohlen einbruch* vol voleur* cambriol* es:rob[oa]* ladr[oó]n*
+poor afford* expensive hardship* low-income struggl* find-it-hard financial-help support-fund bursar* grant grants subsid* nemůže?-dovolit chud* příspěv* dotac* leisten zuschuss* sozial* förder* beihilf* aide-financière bourse* subvention* ayuda-económica beca* subvenci*
+moving move moved relocat* new-address change-of-address removal* van stěhov* přestěhov* odstěhov* umzug* umzieh* umgezogen* déménag* mudanz*
+water-meter meter* reading consumption cubic electricity-bill gas-bill supplier odečet odečt* měřič* spotřeb* zähler* verbrauch* ablesen compteur* consommation contador* consumo
+instal?ments? monthly-payment* spread-the-cost split* pay-later parts-of splátk* de:rate de:raten ratenzahlung* échelonn* mensualité* plazos cuotas
+debt* loan* mortgage* interest-rate* borrow-money credit-score půjčk* hypoték* úrok* dluh* kredit* darlehen* zins* schuld* prêt* crédit* intérêt* dette* préstamo* hipoteca* interés deuda*
+savings account* deposit-money withdraw* cash-machine* atm atms transfer-money iban swift spořic* účt* bankomat* výběr* sparkonto* geldautomat* abheben überweis* épargne* distributeur* retrait* ahorro* cajero*
+smell* odd strange funny taste* tastes discolou?r* cloudy brown-water odou?r* zápach* zapách* páchn* divn* chuť* riech* geruch* geschmack* seltsam odeur* goût* bizarre* olor* sabor* rar[oa]
+outage* down running-normally up-and-running operational status incident* maintenance-window interruption* výpad* porouch* odstávk* ausfall* störung* wartung* panne* interruption* maintenance* caída* interrupci* mantenimiento
+colleague* invite* team-member* coworker* co-worker* user-account* teammates seat* permission* role* admin* koleg* pozv* kolleg* einlad* mitarbeit* collègue* invit* coleg* compañer* invit*
+exclude* ignore* leave-out leaving-out skip* filter* except* omit* vynech* ignor* vyjm* ausschließ* auslass* überspring* exclu* ignor* omettre exclu[iy]* omit*
+sync* in-sync mirror* up-to-date keeps?-\\w+-folders synchroniz* stejn* synchronis* abgleich* synchronis* sincroniz*
+upgrade* downgrade* change-(?:my|your)-plan switch-plan* tariff* tarif* přej[ií]t-na wechsel* changer-d['’]offre forfait* cambiar-de-plan
+delete* remove* close-(?:my|your)-account deactivat* erase* unsubscribe* smaz* odstran* zruš*-účet lösch* entfern* supprim* effac* désabonn* elimin* borr* darse-de-baja
+two-step two-factor 2fa mfa one-time-code* authenticator dvoufáz* dvoufaktor* zwei-faktor* double-authentification dos-pasos
+edge-cases? tip* advice hint* recommend* suggest* best-time avoid* tip tipy doporuč* cs:rad[ay] tipp* empfehl* empfohlen conseil* recommand* consejo* recom*
+queue* wait* waiting-list busy crowd* quiet-times peak* line-up de:front* ček[aá]* fronta frontě plno wart* warteliste schlange voll attend* file-d['’]attente affluence bondé espera* cola llen[oa]
+spare* extra-one second-one backup-one duplicate* reserve náhradn* druh[ýá] ersatz* zweit* de-rechange double repuesto* otro
+crowded maximum-number at-most-\\w+ how-many-people spaces places tables seats capacity small-groups people-per míst* osob kapacit* plätze leute personen teilnehmer* höchstens places personnes plazas personas
+quick* fast how-fast minutes-only soon* speed-up urgent* express* priority same-day rychl* spěch* expres* naléhav* eilig* schnell* dringend* rapide* urgent* rápid* urgente*
+guest* visitor* friend* stay-over staying host hosts návštěv* host[éůay]* kamarád* přítel* besuch* gast gäste freund* invité* fr:ami fr:amis visiteur* invitad* amig* visita*
+quiet-hours rest rests from-\\w+-at-night no-noise drill* vacuum* neighbour* neighbor* soused* nachbar* bohr* ruhezeit* voisin* perceu* vecin* taladr*
+caretaker* janitor* concierge* superintendent property-manager správc* domovník* hausmeister* gardien* portero* conserje*
+basement* cellar* attic* loft storage-room hall hallway corridor sklep* půd[aěy] kolárn* keller* dachboden flur fr:cave fr:cour grenier couloir sótano* trastero* desván
+neighbourhood area nearby close-to surroundings around-here okolí poblíž nedaleko nähe umgebung* quartier près-d* environs cerca barrio alrededores
+view-from visit* en:tour en:tours guided-tour* sightsee* exhibition* exhibit* museum* gallery galleries výstav* prohlíd* muze* galeri* besichtig* führung* ausstellung* exposition* visite* musée* exposici* visita* museo*
+climb* steps top-of tower* lighthouse* summit vylézt výstup* věž* maják* aufstieg* turm türme leuchtturm* mont(?:er|ée) en:tour phare* subi[rd]* torre* faro*
+wind* windy storm-warning en:gale* rough-sea* waves vítr větr* vln* wind* sturm* wellen fr:vent* vague* viento* oleaj*
+law* legal* illegal* permit* licence-needed police regulation* forbidden-by zákon* povolen* polici* úřad* gesetz* genehmig* polizei* erlaubnis* behörde* fr:loi* permis* police* es:ley* permiso* policía
+vote* voting election* council* mayor* parliament* referend* volb* hlas* starost* cs:rad[ny]* wahl* abstimm* bürgermeister* gemeinderat vot* élection* maire* conseil* vot[oa]* elecci* alcald* ayuntamiento
+marry marri* divorc* birth-certificate* register-office civil-ceremony svatb* oddav* rodn[ýé]-list* matrik* heirat* trauung* standesamt* geburtsurkunde* mariage* fr:mari* état-civil casar* matrimonio* registro-civil
+pregnan* midwi* newborn* maternity birth breastfeed* nursing-room těhot* porod* kojen* kojit schwanger* hebamme* stillen geburt* enceinte* grossesse* sage-femme* allait* embaraz* part[oe]* lactancia
+vaccinat* jab jabs inject* vaccine* immuni* flu očkov* vakcín* impf* spritze* vaccin* piqûre* vacun* inyecci*
+prescription* pharmac* chemist* tablet* medication* dosage side-effect* recept* lékárn* lék[uyů]* rezept* apotheke* tablette* medikament* ordonnance* pharmacie* comprimé* médicament* receta* farmacia* pastilla* medicament*
+diet* calor* sugar* salt* healthy nutrition* protein* fat-content cukr* sůl soli zdrav* kalor* zucker* salz* gesund* nährwert* sucre* fr:sel fr:sain* calorie* azúcar* sal saludable*
+recipe* bake* baking oven-at dough flour yeast knead* ingredients serves portion* recept* péct peč[ete]* mouk* těst* droždí backen* gebacken teig mehl hefe portion* recette* cuire four-à farine* pâte* levure receta* horne* harina es:masa levadura
+frozen freez* defrost* keep-for shelf-life best-before store-in fridge-for zmraz* zamraz* mrazá* trvanliv* vydrží haltbar* einfrieren* gefrier* congel* conserv* se-garde caduc* congel* conserv*
+clean* dirt* stain* spotless dust* wipe* detergent* tidy mop* uklí[zd]* úklid* čist* špin* skvrn* putz* reinig* sauber* schmutz* de:fleck* nettoy* propre* fr:sale* tache* limpi* suci* mancha*
+waterproof water-resistant rainproof ip6\\d splash* submers* vodotěsn* voděodoln* nepromok* wasserdicht* wasserfest* étanche* imperméab* impermeab* resistente-al-agua
+instruction* how-it-works manual* user-guide step-by-step návod* postup* pokyn* anleitung* bedienung* mode-d['’]emploi instrucci*
+warranty-claim returns-policy faulty-item complaint* complain* dissatisf* unhappy reklam* stížnost* nespokoj* beschwer* reklam* unzufrieden* réclam* plaint* mécontent* reclam* queja*
+colour-choice* finish* version-in available-in comes-in sizes-from proveden* k-dostání-v ausführung* erhältlich-in disponible-en
+second-hand used refurbished pre-owned z-druhé-ruky použit* repasovan* bazar* gebraucht* generalüberholt d['’]occasion reconditionn* segunda-mano usad[oa]* reacondicionad*
+made-in origin* comes-from local-produce regional-product vyroben*-v původ* pochází* hergestellt-in herkunft* stammt-aus fabriqué-en origine* provien* hecho-en origen* procede*
+environment* eco* sustainab* carbon organic recyclable packaging-free animal-testing cruelty-free tested-on životní-prostředí ekolog* udržiteln* bio umwelt* nachhaltig* ökolog* tierversuch* environnement* écolog* durable* testé*-sur-les-animaux medio-ambiente ecológic* sostenib*
+certificate* certif* diploma* qualification* degree degrees exam exams test-at-the-end osvědčen* certifik* diplom* zkoušk* zertifikat* abschluss* prüfung* zeugnis* certificat* diplôme* examen* certificado* título*
+homework* practise-at-home between-lessons material-to-study domácí-úkol* hausaufgabe* devoirs deberes
+trip* excursion* outing* journey* return-on come-back back-on leave-on výlet* zájezd* odjížd* návrat* ausflug* fahrt* abfahrt* rückkehr* voyage* sortie* départ* excursi* viaje* vuelta
+pack packing what-to-bring bring* take-with-you raincoat* torch* sleeping-bag* sbalit vzít-s-sebou s-sebou přines* einpack* mitbring* mitnehm* emport* apporter à-prévoir llevar* traer* equipaje-necesario
+ski skis skiing snowboard* slope* piste* lift-pass* lyž* sjezdov* vlek* skipas* skifahr* piste* skilift* remontée* esquí* pistas
+football* match* game games team teams player* score* goal* league* fotbal* zápas* utkán* hráč* gól* skóre* fußball* de:spiel* mannschaft* tor-schütz* de:tabelle football* match* équipe* joueur* but-marqu* fútbol* partido* equipo* jugador* gol*
+gym fitness exercise* workout* yoga pilates weights-room posilovn* cvič* kruhov* fitness* sportstudio* turnen übung* salle-de-sport muscu* exercice* gimnasio* ejercicio*
+run running-race race races marathon* start-line finish-line distance* km-race běh* závod* maraton* lauf* läuf* rennen strecke* fr:cours[ei]* marathon* arrivée* carrera* maratón* correr
+fish fishing angl* rod permit-to-fish aquarium* tank ryb[aouy]* rybář* rybol* akvári* fisch* angel* aquarium* poisson* pêche* aquarium* pescad* pesca* pecera acuario*
+hunt* insects? tick ticks mosquito* wasp* snake* bear-warning hmyz* klíšt* komár* vos[aouy]* hadi mücke* zecke* wespe* schlange* moustique* tique* guêpe* serpent* mosquito* garrapata* avispa*
+hair haircut* cut cuts beard* shave* barber* colouring perm vlas* střih* stříhán* vous[yů]* holič* kadeřn* haar* friseur* bart* frisur* cheveu* coiff* fr:coupe* barbe* es:pelo corte* barba* peluquer*
+massage* spa skin* beauty nail nails facial makeup masáž* pleť* neht* kosmeti* massage* haut-pflege nägel kosmetik* massage* peau ongle* beauté masaje* piel uñas belleza
+furniture sofa* wardrobe* piano* heavy-items carry-up stairs-carry nábyt* pohovk* skří[nň]* klavír* möbel* sofa* schrank* klavier* meuble* canapé* armoire* piano* mueble* sofá* armario*
+tool tools hammer* drill* saw ladder* screw* nářadí vrtačk* kladiv* pil[auy] žebřík* werkzeug* hammer bohrmaschine* säge* leiter* outil* marteau* perceuse* fr:scie échelle* herramient* martillo* taladro* sierra escalera-de-mano
+tap taps pipe* leak* drain* plumb* flush* blocked boiler* kohout* potrub* prosak* teč[eo]* ucpan* instalat* bojler* kotel* wasserhahn* rohr* leck* undicht* abfluss* klempner* robinet* tuyau* fuite* fr:bouché* plombier* grifo* tuber* es:fuga* fontaner*
+light-bulb* lamp* switch* fuse* wiring led leds lamp[auy]* žárovk* vypínač* pojistk* lampe* glühbirne* schalter* sicherung* leucht* ampoule* interrupteur* fusible* lampe* bombilla* interruptor* lámpara*
+printer* print* scan* copier* photocop* paper-size ink toner tisk[an]* tiskárn* kopír* sken* druck* kopier* scann* imprim* photocopie* scanner* impresora* imprimir fotocop* escáner*
+meeting-room* conference-room* office offices desk-space phone-booth* booth quiet-room kancelář* zasedac* büro* besprechungsraum* bureau* salle-de-réunion oficina* sala-de-reuniones
+file files folder* directory directories document-folder path paths soubor* složk* adresář* datei* ordner* verzeichnis* fichier* dossier* répertoire* archivo* carpeta* directorio*
+config* setting* option* parameter* environment-variable* yaml toml json-file nastaven* konfigur* volb[ay]* einstellung* konfigur* réglage* paramètre* configur* es:ajuste* configuraci*
+deploy* server* hosting cloud container* kubernetes docker production nasad* server* kontejner* bereitstell* déploi* serveur* despleg* servidor*
+database* table-schema query queries sql index-on migration* postgres* mysql sqlite databáz* dotaz* datenbank* abfrage* base-de-données requête* base-de-datos consulta*
+api endpoint* request* response* webhook* call-the header* payload* status-code* rozhran* požadav* schnittstelle* anfrage* antwort* interface requête* réponse* solicitud* respuesta*
+version* compat* support(?:s|ed)-version* works-with requires-at-least minimum-version kompatib* verz[eií]* versionen compatib* versión*
+test-suite unit-test* coverage assert* mock* ci pipeline* github-actions build-server continuous testov* pipeline* tests-unitaires pruebas-unitarias
+search* find-by look-up sort* order-by hled[aá]* vyhled* řazen* such* sortier* recherch* trier busc* orden*
+import* export* convert* csv transfer-data migrate* převod* převést importov* umwandeln* übertrag* convert* transf[eé]r* convertir pasar-datos
+notification* alert* reminder* notify* email-alerts upozorn* připom* benachrichtig* erinner* en:notif* rappel* fr:avis* recordatorio* notific*
+language-settings translat*-interface locale* date-format timezone* časov*-pásm* zeitzone* fuseau* zona-horaria
+history founded* founding origin-of since-when established began began-in how-old-is založen* vznik* histori* gegründet* gründung* geschicht* fondé* fondation* histoire* fundad* fundaci* historia*
+population* inhabitant* people-live residents obyvatel* einwohner* bewohner* habitant* habitantes
+king* queen* emperor* en:war en:wars battle* soldier* treaty král[eo]* válk* bitv* voják* könig* krieg* schlacht* soldat* fr:roi reine* guerre* bataille* es:rey reina guerra* batalla*
+planet* star stars moon orbit* telescope* space-mission* astronaut* planet[aouy]* hvězd* měsíc-obíh* vesmír* stern* mond umlaufbahn* weltraum planète* étoile* lune orbite* espace-mission planeta* estrella* luna órbita*
+species habitat* wild wildlife nest* feather* mammal* bird* druh[yů]* pták* hnízd* zvěř* vogel vögel nest* säugetier* oiseau* fr:nid fr:nids espèce* mammifère* es:ave es:aves nido* especie* mamífero*
+temperature-setting oven-temp thermostat* degrees-for termostat* thermostat* termostato*
+strike* union* wages working-hours overtime pay-rise stávk* odbor* mzd[aouy]* streik* gewerkschaft* lohn* löhne überstund* grève* syndicat* salaire* huelga* sindicato* salario*
+interview* cv résumé* applicant* vacancy job-offer trial-day pohovor* životopis* uchazeč* vorstellungsgespräch* lebenslauf bewerber* entretien* candidature* entrevista* currículum*
+volunteer-hours charit* donat* fundrais* proceeds charit* sbírk* dárc* wohltätig* spend* œuvre* caritatif* donateur* benéfic* donaci*
+flat flats apartment* house houses room rooms bedroom* square-metres storey* floor* byt byty bytu dům dom[uy] pokoj* patr[aoe]* wohnung* haus häuser zimmer de:stock etage* appartement* maison* chambre* étage* piso* casa casas habitaci* planta-baja
+heating* radiator* central-heating heat-pump* insulation fireplace* topen* radiátor* zatepl* krb* heizung* heizkörper* dämmung* wärmepumpe* chauffage* radiateur* isolation cheminée* calefacci* radiador* aislamiento chimenea*
+fence* gate* hedge* boundary garden-gate plot-line plot* plot[uy] zaun* zäune hecke* clôture* fr:haie* valla* cerca-de seto*
+road-works closed-road* detour* diversion* traffic-jam* bridge-closed objížďk* uzavírk* dopravn*-omezen* umleitung* sperrung* baustelle* stau déviation* travaux fr:bouchon* desvío* obras atasco*
+petrol fuel* diesel refuel* charging-station* mileage consumption-per benzin* naft[auy]* palivo* tank* tanken* kraftstoff* verbrauch* essence carburant* consommation* gasolina* combustible* repostar`;
 // a word that means something else in another language has that of its own in front, "de:kind" is a child and no kind
 const esc = s => s.replace(/-(?!\?)/g, '[ -]').replace(/(?<![)\]}\\*])\*/g, '\\p{L}*').replace(/([)\]])\*/g, '$1\\p{L}*'), TAG = /^([a-z]{2}):/, form = W => `(?:${W.map(esc).join('|')})`;
 const built = new Map(), build = lang => { let r = built.get(lang); if (!r) built.set(lang, r = LINES.split('\n').map(l => { const W = l.split(' ').filter(x => !TAG.test(x) || x.startsWith(lang + ':')).map(x => x.replace(TAG, '')), two = W.filter(x => /[^(?]-/.test(x)), one = W.filter(x => !two.includes(x)), re = L => L.length ? new RegExp(`(?<![\\p{L}\\p{N}])${form(L)}(?![\\p{L}\\p{N}])`, 'giu') : null; return { two: re(two), one: re(one) }; })); return r; };

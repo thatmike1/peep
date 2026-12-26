@@ -23,9 +23,11 @@ const ENTRY = /^\W*(?:(?:if|when|how|what|why|where|who|which|wenn|falls|wie|was
 const label = b => seen(b) && !b.cells && b.kind !== 'pre' && b.kind !== 'dd' && b.text.length < 90 && b.text.split(/\s+/).length < 10 && (b.link > .9 && !/[.!;]\s*$/.test(b.text) || b.text.split(/\s+/).length < 7 && (!STATES.test(b.text) || ENTRY.test(b.text)) || b.kind === 'li' && ENTRY.test(b.text));
 // the entries of the page's own list of names, in its text and not in its menus
 export const named = ix => ix.B.map((b, i) => i).filter(i => ix.B[i].kind === 'li' && !ix.B[i].edge && label(ix.B[i]));
+// words that only say that there is a text about it: "Size guide", "Returns policy"
+const NAMES_TEXT = new Set('guide guides page pages overview info information detail details help faq faqs article section chapter policy policies center centre menu more instructions tips basics introduction informace přehled návod stránka übersicht infos informationen hinweise seite anleitung aperçu informations conseils información resumen ayuda'.split(' ').flatMap(x => [x, stem(x)]));
 // the words of a line that the question does not have, in any form that is known
 function news(ix, q, text) {
-  const T = termsOf(ix, q), asked = new Set(wordsOf(q)); return [...new Set(wordsOf(text))].filter(x => !HOLDS.has(x) && !asked.has(x) && !T.some(t => (t.forms.get(x) || 0) >= .55 || sameFamily(t.key, x) >= .5));
+  const T = termsOf(ix, q), asked = new Set(wordsOf(q)); return [...new Set(wordsOf(text))].filter(x => !HOLDS.has(x) && !NAMES_TEXT.has(x) && !asked.has(x) && !T.some(t => (t.forms.get(x) || 0) >= .55 || sameFamily(t.key, x) >= .5));
 }
 // "see the administrator guide", "is described in chapter 7": where it is told, and not what
 const DOC = `(?:${TEXT}|faq|appendi\\p{L}+|annex|figure|leaflets?|brochures?|wiki|specification|rfc|page \\d+|p\\. ?\\d+|below|above|here|kapitol\\p{L}*|příloh\\p{L}*|níže|zde|kapitel|anhang|unten|hier|chapitre|annexe|ci-dessous|ici|capítulo|anexo|abajo|aquí)`;
@@ -63,4 +65,13 @@ export function pointing(ix, q, given) {
   }
   const i = at[0], names = row(ix, i), t = (names.length ? names.reduce((a, x) => shares(ix, q, x) > shares(ix, q, a) ? x : a) : B[i].text).replace(/\s+/g, ' ').trim(), name = t.length > 60 ? t.slice(0, 57).trimEnd() + ' …' : t;
   return { at, why: pointer(ix, q, i) === 'reference' ? 'it only says where that is told' : B[i].link > .8 ? `“${name}” is only the name of a link here` : `“${name}” is only a name here, with nothing told under it` };
+}
+
+// "what commands are there": the part of that name with all its entries, and not the first of them. told by the name of the part it is the
+// answer, where the name is only of the same sphere ("shows" under "Programmes") it is offered as one
+const LISTS = /^\W*(?:and |so )?(?:what|which|list|name|show me|tell me)(?: all)?(?: of)?(?: the| your| their| its| our)? ((?:[\p{L}\p{N}-]+ ){0,2}[\p{L}\p{N}-]+s)(?=\W*$| (?:are|do|does|did|have|has|had|can|could|may|will|is)(?!\p{L}))(.*)$/iu, NO_LIST = /^(?:happens|does|is|was|times?|hours|days|kinds|sorts|types)$/i, LIGHT = /^(?:have|offer\p{L}*|sell\p{L}*|make|made|do|bake|accept\p{L}*|take|support\p{L}*|provide\p{L}*|exist|available|use|used|choose|get|got|there|released?|run|runs|include\p{L}*|serve\p{L}*|contain\p{L}*|cover\p{L}*|know\p{L}*|write|wrote|written|publish\p{L}*|give|you|they|it|we|i|all|are|can|does|the|your|their)$/iu;
+export function listing(ix, q, spheres) {
+  const m = LISTS.exec(q.trim()); if (!m || NO_LIST.test(m[1].split(' ').at(-1))) return null; const { B } = ix, words = m[1].split(' '), name = words.length > 1 && /^(?:methods|options|ways|choices|possibilities|items|things|models|varieties|alternatives|details)$/i.test(words.at(-1)) ? words.at(-2) : words.at(-1), T = termsOf(ix, q), t = T.find(t => t.word.toLowerCase() === name.toLowerCase()); if (!t) return null; const rest = T.filter(x => x !== t && !words.includes(x.word) && !x.kind && !LIGHT.test(x.word)), all = spheres(name), L = [];
+  B.forEach((b, i) => { if (b.kind !== 'h' || b.level < 2 || b.edge || !seen(b)) return; const items = []; let j = i + 1; for (; j < B.length && B[j].kind !== 'h'; j++) if (!B[j].edge && seen(B[j])) items.push(j); const at = items.filter(j => B[j].kind === 'li' || B[j].kind === 'dt' || B[j].cells && !B[j].head); if (at.length < 2) return; const W = new Set(wordsOf(b.text)), own = degree(t, x => W.has(x)), here = spheres(b.text); L.push({ i, items, at, own, near: own >= .55 || [...all.keys()].some(k => here.has(k)), rest: rest.every(x => degree(x, y => W.has(y)) >= .55) }); });
+  const top = L.filter(x => x.near).sort((a, b) => b.own - a.own); if (!top.length || top.length > 1 && top[1].own >= top[0].own) return null; const x = top[0], size = x.items.reduce((n, j) => n + B[j].text.length, 0); if (size > 1500) return null; return { at: x.at, head: x.i, items: x.items, sure: x.own >= .7 && x.rest, name: B[x.i].text };
 }
