@@ -4,6 +4,7 @@
 // them worse on two others
 import { termsOf, wordsOf, kindOf, gives, degree, namesKind } from './seek.js';
 import { otherEntry } from './owner.js';
+import { isLight } from './doubts.js';
 import { sentences } from './lex.js';
 import { elsewhere, passed } from './turns.js';
 const AT = { block: .6, label: .8, last: .7, path: .5, lead: .8, head: .6, before: .3, after: .2 }, PLACES = ['label', 'last', 'path', 'lead', 'head', 'before', 'after'], NONE = new Set();
@@ -65,6 +66,15 @@ export function sameThing(ix, question, given, most = 4) {
   if (top < .5 * all && !(mine.length && mine.length === T.filter(t => !/^\p{Ll}/u.test(t.word) || t.n > 1).length)) return [];
   const out = []; for (const x of ix.S) { const b = B[x.i]; if (given.includes(x.i) || b.kind === 'h' || b.kind === 'pre' || b.head || b.edge || b.hidden || b.by || x.nav || x.ref && (mine.length < 2 || /^\s*[\^↑[]/.test(b.text)) || x.text.length > 400 || out.some(y => y.i === x.i) || !gives(kind, x.text) || !passed(question) && passed(x.text) || nums(x.text).every(n => told.has(n))) continue; const c = has(x.i, x.text); if (mine.every(t => c.includes(t)) && !otherEntry(ix, question, given, x.i) && !(kind === 'money' && !BACK.test(question) && sentences(x.text).flatMap(s => s.split(/[,;|]\s/)).filter(s => gives(kind, s)).every(s => BACK.test(s)))) { const under = elsewhere(ix, question, given, x.i, x.text); out.push({ i: x.i, s: x.text, how: 'also', its: !under, ...(under ? { under } : {}) }); } }
   return out.length > most ? [] : out;
+}
+// "how do i use threshold rules": the page tells what they give, and in another place it has one at work. one such example, a piece of code with the line right beside it that
+// names the very thing. what the line does not name itself has to stand in the headings over it, and the answer has to name the thing as well
+const HOWTO = /^\W*(?:how (?:do|does|can|could|should|would|to)|jak|wie|comment|cómo)(?!\p{L})/iu;
+export function atWork(ix, question, given) {
+  const { B } = ix; if (!HOWTO.test(question) || kindOf(question) || given.some(i => B[i]?.kind === 'pre')) return []; const T = termsOf(ix, question).filter(t => !t.kind && !isLight(t.word)), has = (t, text) => { const w = bagOf(text); return degree(t, x => w.has(x)) >= .7; }, told = given.map(i => B[i]?.text || '').join('\n'), open = b => b?.text && !b.hidden && !b.edge && !b.data && !b.by;
+  for (let i = 0; i < B.length; i++) if (open(B[i]) && B[i].kind === 'pre' && B[i].text.length < 400) for (const j of [i + 1, i - 1]) {
+    const b = B[j]; if (!open(b) || !/^(?:p|li|dd)$/.test(b.kind) || b.under !== B[i].under || b.text.length > 500 || given.includes(j)) continue; const heads = (b.path || []).join('\n'), own = T.filter(t => !has(t, heads)); if (own.length && own.every(t => has(t, b.text) && has(t, told)) && T.filter(t => has(t, b.text)).length > 1) return [i, j].sort((x, y) => x - y).map(k => ({ i: k, s: B[k].text, how: 'also', its: false })); }
+  return [];
 }
 // a special case has a heading of its own, inside the part that has the plain one: "an extra 440 a year", and right above it what everybody pays. the lines of that
 // outer part that give what was asked for, where they are few
