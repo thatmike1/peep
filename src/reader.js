@@ -344,7 +344,7 @@ export async function read(request, priv = {}) {
       if (login || unkept || r.got || priv.page || page.barred || sinceRead(question)) return null;
       if (page.type === 'html' && !doc.json && !doc.count && !r.at.section && !r.max && !r.more && !r.why && B.filter(b => b.by).length > 2 && threadOf(page.body || '').list.length > 2) return { do: 'thread', view: 'thread' };
       if (priv.file || r.cache === 'only' || !/^https?:/.test(final) || store.resting?.(final)) return null;
-      const here = [final, printable(url), ...(via ? [via.page] : [])], lacks = miss ? null : ans.units.flatMap(u => [...(u.missing || []), ...(u.state === 'none' ? [u.part] : [])]), printed = new Set(ans.units.flatMap(u => u.passages.flatMap(p => p.lines.map(l => l.id)))), byId = !secret && !doc.count && !via;
+      const here = [final, printable(url), ...(via ? [via.page] : [])], lacks = miss ? null : ans.units.flatMap(u => [...(u.sought || u.missing || []), ...(u.state === 'none' ? [u.part] : [])]), printed = new Set(ans.units.flatMap(u => u.passages.flatMap(p => p.lines.map(l => l.id)))), byId = !secret && !doc.count && !via;
       const found = linksWorth({ question, title: doc.title || '', L, B, here, missing: lacks, printed, most: priv.cap ? 1 : 2, open: l => !store.barred?.(l.address) && !store.resting?.(l.address) });
       if (found.length) return { do: byId ? 'follow' : 'read', links: found.map(({ n, ...l }) => ({ ...(byId ? { link: id('L' + n) } : {}), ...l })) };
       // a page that says little and leads on: its site may be walked, as far as is said here. a walk keeps copies and runs no script

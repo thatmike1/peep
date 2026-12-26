@@ -323,6 +323,8 @@ function owing(doc, question, r) {
 // say what the reader that made them saw, and the steps before go by that. a part is held against its own passages and the headings over them: a
 // word that stands beside another part is missing here all the same. a part without a passage says "no mention", which no line of the reply may
 // belie. somebody else's price does not, so there only words count
+// the list as it was goes along as "sought", for the choice of a link and for nothing that is printed or given out: goggles that are only named here
+// are no longer missing, and the page about them is still the one to open
 const CLOSE = 'it is close to the question and may not settle it', NOT = 'it does not mention ', BUT = ', but not in the statement that would answer', KIND_OF = new Map(Object.entries(KIND_NAME).map(([k, n]) => [n, k]));
 // a word is there in any form that is that word. what is no word of the question is there where the lines give it ("a price"), or is let stand
 function reads(T, q, text, only) {
@@ -351,7 +353,7 @@ function squared(doc, question, r) {
     // a word that was found in other words, and whose line was cut away again, is missing after all
     const has = reads(T, question, text, none), had = u.missing || [], missing = (asked || had).filter(w => !has(w, had.includes(w) ? .9 : .55)), { out: why, pairs } = reworded(u.why || [], has, none), bare = had.length > 0 && !missing.length && !why.length && !none && !u.cut; if (bare) why.push(CLOSE);
     if (had.length) for (const [x, or, z] of none ? [[' (no ', '', ')'], [', no mention of ', 'or', '']] : [['. not in them: ', 'or', ''], ['. not in it: ', 'or', '']]) { const list = L => x + (or ? JOIN(L) : L.join(', ')) + z; pairs.push([list(had), missing.length ? list(missing) : bare ? `. ${CLOSE}` : '']); }
-    tell(u.part, pairs); return { ...u, missing, why };
+    tell(u.part, pairs); return { ...u, missing, why, sought: had };
   });
   // --why says it of one passage, so there it is held against that one
   const said = (x, u) => { const p = u?.passages.find(p => p.at === x.at); if (!p) return x; const has = reads(T, question, given([p])), why = x.why.flatMap(y => { if (!y.startsWith(NOT.slice(3))) return [y]; const gone = y.slice(NOT.length - 3).split(', ').filter(w => !has(w)); return gone.length ? [NOT.slice(3) + gone.join(', ')] : []; }); return { ...x, why: why.length || !x.why.length ? why : ['does not answer all of the question'] }; };

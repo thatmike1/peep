@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/reply.js';
 import { read } from '../src/reader.js';
+import { read as readAt } from '../api.js';
 
 const p = (...t) => t.map(x => `<p>${x}</p>`).join(''), h = t => `<h2>${t}</h2>`, ul = (...t) => `<ul>${t.map(x => `<li>${x}</li>`).join('')}</ul>`, page = (t, body) => `<!doctype html><html lang="en"><head><title>${t}</title></head><body><main><h1>${t}</h1>${body}</main></body></html>`;
 const ask = (html, q, o) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q, o); };
@@ -59,4 +60,23 @@ test('no word that is called missing stands in the lines of its part, however mu
   const Q = [[GLUES, ['Is the bone glue harmful to harps?', 'Which glue is harmful to violins and harps?', 'Does the hoof glue smell and how long does fish glue hold?', 'Who warms the bone glue at noon?']], [NOTES, ['Which version removed thimble.tail?', 'Is thimble.last faster in 3.2.0?', 'When was thimble.open added and what goes in 4.0?']], ...TRADES.map(w => [news(w), [`Which series of ${w[0]} dropped ${w[2]} ${w[5]}?`, `Who mended the seams of ${w[2]} ${w[5]} and when are rolls converted?`]])]; let held = 0;
   for (const [html, L] of Q) for (const q of L) for (const o of [{}, { max: 100 }, { max: 180 }, { more: true }]) { const r = ask(html, q, o); for (const u of r.units.filter(u => u.state === 'partial')) { const given = new Set(low(lines(u))); for (const w of u.missing) if (low(q).includes(w.toLowerCase())) { held++; expect([q, o, w, low(w).every(x => given.has(x))]).toEqual([q, o, w, false]); } } }
   expect(held).toBeGreaterThan(10);
+});
+
+// a word that is only named here is no longer missing, and the page about it is still the one to open. the choice goes by the list as it was before it was
+// held against the lines, and that list is told to nobody
+describe('a link to look at next', () => {
+  const FARM = (label, w = ['Hill', 'orchard', 'ladder']) => page(`${w[0]} house`, h('Gate') + p('The gate opens at 8. A lost card costs 9 euros.') + h(w[1][0].toUpperCase() + w[1].slice(1)) + p(`The ${w[1]} is shut in March. Aprons are lent for 3 euros.`) + ul('Dogs wait outside.', `${w[2][0].toUpperCase() + w[2].slice(1)}s are sold at the counter.`) + h('More') + `<ul><li><a href="/there">${label}</a></li><li><a href="/bus">Bus</a></li></ul>`);
+  const pages = new Map(), serve = async f => { const s = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: q => { const x = pages.get(new URL(q.url).pathname); asked.push(new URL(q.url).pathname); return x ? new Response(x, { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response('', { status: 404 }); } }), asked = []; try { return await f(`http://127.0.0.1:${s.port}`, asked); } finally { s.stop(true); } };
+  const look = (html, question, more = {}) => serve(async (at, asked) => { pages.set('/p', html); const r = await readAt(at + '/p', { question, cache: 'no', browser: 'never', ...more }); expect(asked.filter(x => x !== '/robots.txt')).toEqual(['/p']); return r; }), names = r => (r.next_step?.links || []).map(l => l.label);
+  test('is offered for a word that is only named in passing, by the title that says more than the word too', async () => {
+    for (const w of [['Hill', 'orchard', 'ladder'], ['Brack', 'vantle', 'sorrip']]) for (const label of [`${w[2][0].toUpperCase() + w[2].slice(1)}s`, `Rental ${w[2]}s`, `${w[2][0].toUpperCase() + w[2].slice(1)} storage`]) {
+      const r = await look(FARM(label, w), `Does the ${w[1]} lend ${w[2]}s?`); expect([label, r.exit, names(r)]).toEqual([label, 3, [label]]); expect(r.text).toContain(`it has ${w[2]}s, but not in the statement that would answer`); expect(r.text).not.toContain('does not mention'); expect(r.parts[0].missing).toEqual([]); }
+    for (const label of ['Lost cards', 'Lost property']) { const r = await look(FARM(label), 'What does a lost gate apron cost?'); expect([label, r.exit, names(r)]).toEqual([label, 3, [label]]); expect(r.text).toContain('it has lost'); }
+  });
+  test('is offered for what is really missing as before, and not for what nobody asked', async () => {
+    const q = 'Does the orchard lend ladders and gloves?', a = await look(FARM('Rental gloves'), q), b = await look(FARM('Rental boats'), q); expect([a.exit, a.parts[0].missing, names(a)]).toEqual([3, ['gloves'], ['Rental gloves']]); expect(a.text).toContain('it does not mention gloves'); expect([b.exit, names(b)]).toEqual([3, []]);
+  });
+  test('and the list it was chosen by is in no reply', async () => {
+    for (const more of [{}, { max: 100 }, { more: true }, { why: true }]) { const r = await look(FARM('Rental ladders'), 'Does the orchard lend ladders?', more), keys = new Set(); JSON.stringify(r, (k, v) => { keys.add(k); return v; }); expect(keys.has('sought')).toBe(false); expect(keys.has('missing')).toBe(true); if (!more.max) expect(names(r)).toEqual(['Rental ladders']); }
+  });
 });
