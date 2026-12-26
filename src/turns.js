@@ -224,11 +224,8 @@ export function unbased(ix, q, given) {
 }
 // "how many per minute", and no line there counts by the minute, or by anything
 const RATE = /(?<!\p{L})(?:per|each|every|za|pro|par|por)\s+(second|minute|hour|day|week|month|year|sekundu|minutu|hodinu|den|týden|měsíc|rok|sekunde|minute|stunde|tag|woche|monat|jahr|seconde|heure|jour|semaine|mois|an|segundo|minuto|hora|día|semana|mes|año)(?!\p{L})/iu;
-const BY_TIME = /(?:(?<!\p{L})(?:per|each|every|an?|the|za|na|pro|par|por|la|le|der|die)\s+|\/\s*)(?:s(?:ec(?:ond)?)?|min(?:ute)?|h(?:r|our)?|d(?:ay)?|night|w(?:ee)?k|mo(?:nth)?|y(?:ea)?r|hodin\p{L}*|den|noc|týden|měsíc|rok|stunde|tag|nacht|woche|monat|jahr|heure|jour|nuit|semaine|mois|an|hora|día|noche|semana|mes|año)(?!\p{L})|(?<!\p{L})(?:hourly|daily|nightly|weekly|monthly|yearly|annual\p{L}*)(?!\p{L})/iu;
 export function unrated(ix, q, given) {
   const m = RATE.exec(q); if (!m || !/^\W*(?:how (?:many|much|often|fast)|what|kolik|wie ?viele?|combien|cuánt\p{L}*)/iu.test(q)) return ''; const { B } = ix, text = given.flatMap(i => [B[i].text, B[i].label || '', ...(B[i].path || []), ...(B[i].cells && ix.table.has(B[i].table) ? [B[ix.table.get(B[i].table)].text] : [])]).join('\n'), W = new Set(wordsOf(text)), own = wordsOf(m[1]);
-  // a course that has one price, by whatever: that the page does not say the word is told beside it. a price by the hour is none by the week
-  if (kindOf(q) === 'money' && !BY_TIME.test(text)) return '';
   const short = { s: 's|sec|qps|rps', m: /^mi/i.test(m[1]) ? 'min|rpm' : 'mo|months?|monthly|měsíčně|monatlich', h: 'h|hr|hourly|hodinově|kmh|mph', d: 'd|daily|nightly|denně|täglich', w: 'wk|weekly|týdně', y: 'yr|yearly|annual\\p{L}*|ročně|jährlich' }[m[1][0].toLowerCase()] || '';
   return own.some(w => W.has(w)) || short && new RegExp(`(?<!\\p{L})(?:${short})(?!\\p{L})`, 'iu').test(text) || termsOf(ix, m[1]).some(t => degree(t, x => W.has(x)) >= .7) ? '' : `it gives nothing per ${m[1].toLowerCase()}`;
 }
