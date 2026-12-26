@@ -40,7 +40,8 @@ describe('an address with two slashes at the start of its path', () => {
 
 describe('an address that led to such a one', () => {
   test('its old copy says where the site led, and none of what it holds', async () => { const { h, ids } = await home(); for (const x of WAYS(ids['/go'])) { const r = await peep(h, a + '/go', ...x, ...N); expect([x, r.exit, r.asked]).toEqual([x, 2, []]); expect(r.out).toContain(`sends the reader on to ${a}//en/, and is not followed there: ${WHY}`); expect(r.out).not.toMatch(WRONG); } const f = await peep(h, a + '/go', Q, '--fresh', ...N); expect([f.exit, f.asked]).toEqual([2, ['/go']]); expect(f.out).not.toMatch(WRONG); });
-  test('a walk that meets it goes on without it', async () => { const { h } = await home({ how: '' }), r = await peep(h, '--crawl', a + '/start', Q, '--pause', '1', ...N); expect(r.asked).toEqual(['/robots.txt', '/start']); expect(r.out).toContain(`sends the reader on to ${a}//en/`); expect(r.out).not.toMatch(WRONG); });
+  // it may ask that page anew, as a walk does with a page of which there is no copy
+  test('a walk that meets it goes on without it', async () => { const { h } = await home({ how: '' }), r = await peep(h, '--crawl', a + '/start', Q, '--pause', '1', ...N); expect(r.asked.slice(0, 2)).toEqual(['/robots.txt', '/start']); expect(['', '/go']).toContain(r.asked.slice(2).join(' ')); expect(r.out).toContain(`${a}//en/`); expect(r.out).toContain('more than one slash'); expect(r.out).not.toMatch(WRONG); });
 });
 
 describe('a copy of the browser whose last address is such a one', () => {
