@@ -21,7 +21,7 @@ Two of the tables, `VERDICT_LOCAL` and `THERE_LOCAL`, were fitted with scores of
 
 **[src/nearest.js](src/nearest.js) holds eleven more fitted numbers, and no text of a page or a question.** They are used only on short pages, before peep says "not found". Ten say how much each sign of a line counts, and one is the starting value. They were fitted locally with a small program of peep, by logistic regression.
 
-- **Pages and questions:** 713 questions on 123 short pages. All of them were made up for this project by the AI agent that worked on peep. None was taken from a website or a published dataset.
+- **Pages and questions:** 713 questions on 123 short pages. All of them were made up for this project by the AI agent that wrote this part of peep. In one set, two pages and seven questions follow a made-up test site that another AI agent had written for peep, partly word for word. None was taken from a website or a published dataset.
 - **Labels:** the same agent wrote down for each question which words the right line has to contain. A line with them counted as right, every other line as wrong. For a question without an answer all lines counted as wrong.
 - **Questions put to the wrong page:** 1,114 more examples were made by asking a page the questions of other pages. All lines counted as wrong there. These pairs were not checked one by one.
 - **The counts in the source comment** (54 of 78 missed lines found, 5 wrong, 668 of 708 left alone) come from checking the fit with a tenth of the pages held out in turn. They don't say how well peep does now. On new pages it does clearly worse.

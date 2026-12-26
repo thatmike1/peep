@@ -1,4 +1,4 @@
-// short pages, fifth set, written after the engine was frozen, and never tuned on
+// short pages, fifth set, written after the engine was frozen. nothing was fitted to it or changed for it
 // every page is made up. kinds of question: menu and xref, the page only names the place where it is told, so a sure answer is wrong. list and
 // way, a name or a direction is the answer. reph, the answer stands there in other words. none, it does not stand there, and nothing else will do
 import { expect, test } from 'bun:test';

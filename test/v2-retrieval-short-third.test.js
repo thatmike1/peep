@@ -1,4 +1,6 @@
-// a third set of short pages, written after the first build and before any run on it: a rented desk, removals, a school trip, an apple tree, house rules
+// a third set of short pages, written after the first build and before any run on it: a rented desk, removals, a school trip, an apple
+// tree, house rules. unseen on that first run only. after it the set was used: rules and word lists were extended with it, and the numbers in
+// src/nearest.js that ship were fitted to it too, so what passes here now is no result on new pages
 // every page is made up. kinds of question: menu and xref, the page only names the place where it is told, so a sure answer is wrong. list and
 // way, a name or a direction is the answer. reph, the answer stands there in other words. none, it does not stand there
 import { expect, test } from 'bun:test';

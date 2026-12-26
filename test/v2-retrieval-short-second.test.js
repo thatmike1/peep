@@ -1,4 +1,6 @@
-// a second set of short pages, written before the rules for them were built and asked for the first time afterwards
+// a second set of short pages, written before the rules for them were built and asked for the first time afterwards. the word lists were written
+// in the same hour. after that first run it was seen: rules were mended on it, and the numbers in src/nearest.js were fitted to it as well. the
+// clinic and the campsite, and seven questions, follow a test site that another worker on peep had made
 // every page is made up. kinds of question: menu and xref, the page only names the place where it is told, so a sure answer is wrong. list and
 // way, a name or a direction is the answer. reph, the answer stands there in other words. none, it does not stand there
 import { expect, test } from 'bun:test';

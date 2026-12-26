@@ -1,4 +1,5 @@
-// short pages asked in everyday words, and pages that are little more than a list of links
+// short pages asked in everyday words, and pages that are little more than a list of links. the working set of these files: rules, word lists and
+// the numbers in src/nearest.js were all made with these pages in view, so passing here says nothing of new pages
 // every page is made up. kinds of question: menu and xref, the page only names the place where it is told, so a sure answer is wrong. list and
 // way, a name or a direction is the answer. reph, the answer stands there in other words. none, it does not stand there
 import { expect, test } from 'bun:test';
