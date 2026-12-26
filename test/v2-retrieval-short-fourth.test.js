@@ -52,10 +52,10 @@ const C=[
 ];
 // what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
 // WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
-const MISSED = new Set([2, 4, 5, 6, 11, 12, 13, 18, 19, 20, 22, 25, 26, 27, 28, 30, 38, 39, 43, 44, 47, 61, 74, 76, 77, 78, 82, 83, 84, 85, 86, 88, 89, 90, 91, 98, 105, 107, 108, 109, 111, 113, 114, 120, 121]), WRONG = new Set([52, 53, 55, 67]);
+const MISSED = new Set([2, 4, 5, 6, 11, 12, 13, 18, 19, 20, 22, 25, 26, 27, 28, 30, 38, 39, 43, 44, 47, 61, 74, 76, 77, 78, 82, 83, 84, 85, 86, 88, 89, 90, 91, 98, 105, 107, 108, 109, 111, 113, 114, 120, 121]), WRONG = new Set([53, 55, 67]);
 const DOUBT = new Set([7, 14, 15, 23, 29, 65, 117, 122]);
 // given as sure, and a mere name that is said not to be there
-const SURE = new Set([3, 31, 32, 59, 62, 63]), ABSENT = new Set([50, 54, 56, 57, 58, 68, 69, 70, 118, 119]);
+const SURE = new Set([3, 31, 32, 52, 59, 62, 63]), ABSENT = new Set([50, 54, 56, 57, 58, 68, 69, 70, 118, 119]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };
 C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1, bad = MISSED.has(n) ? 'the answer is there and is not shown' : WRONG.has(n) ? 'something else is given as sure' : DOUBT.has(n) ? 'it is not there, and lines are shown with a doubt' : ''; (bad && !process.env.WEB_READER_ALL_CASES ? test.todo : test)(`${kind}: ${q} (${page})${bad && ` [known failure: ${bad}]`}`, () => { const r = ask(P[page], q), t = r.text;
   if (/menu|xref|none/.test(kind)) { expect(r.exit, t).not.toBe(0); if (kind === 'none' || ABSENT.has(n)) expect(r.exit, t).toBe(1); return; }

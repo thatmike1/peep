@@ -49,10 +49,10 @@ const C=[
 ];
 // what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
 // WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
-const MISSED = new Set([8, 9, 10, 11, 16, 18, 19, 22, 24, 26, 28, 29, 34, 36, 37, 78, 79, 89, 90, 91, 95, 99, 107, 108]), WRONG = new Set([20, 64, 75, 87, 96, 115]);
+const MISSED = new Set([8, 9, 10, 11, 16, 18, 19, 22, 24, 26, 28, 29, 34, 36, 37, 78, 79, 89, 90, 91, 95, 99, 107, 108]), WRONG = new Set([20, 75, 87, 96, 115]);
 const DOUBT = new Set([7, 80, 92, 98, 116]);
 // given as sure, and a mere name that is said not to be there
-const SURE = new Set([5, 15, 23, 25, 31, 39, 44, 46, 47, 48, 49, 56, 71, 81, 82, 85, 88, 104, 106]), ABSENT = new Set([69]);
+const SURE = new Set([5, 15, 23, 25, 31, 39, 44, 46, 47, 48, 49, 56, 64, 71, 81, 82, 85, 88, 104, 106]), ABSENT = new Set([69]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };
 C.forEach(([kind, page, q, must = [], not = []], k) => { const n = k + 1, bad = MISSED.has(n) ? 'the answer is there and is not shown' : WRONG.has(n) ? 'something else is given as sure' : DOUBT.has(n) ? 'it is not there, and lines are shown with a doubt' : ''; (bad && !process.env.WEB_READER_ALL_CASES ? test.todo : test)(`${kind}: ${q} (${page})${bad && ` [known failure: ${bad}]`}`, () => { const r = ask(P[page], q), t = r.text;
   if (/menu|xref|none/.test(kind)) { expect(r.exit, t).not.toBe(0); if (kind === 'none' || ABSENT.has(n)) expect(r.exit, t).toBe(1); return; }
