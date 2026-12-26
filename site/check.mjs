@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // checks this page. "bun site/check.mjs" from anywhere, or with Node 22 or later, and with Chrome or Chromium. nothing to install, no server,
-// no network, and about a minute or two
+// no network, and about two or three minutes
 //   --files         only what can be told from the files, without a browser
 //   --only wide,odd some parts: wide, short, tall, half, large, phone, small are sizes, odd is copying, other records, the keyboard, what a screen
-//                   reader gets and a web address, run is every command that the page shows, run in the checkout. run needs Bun and no browser
+//                   reader gets and a web address, study is every session of the study, run is every command that the page shows, run in the checkout. run needs Bun and no browser
 //   --shots FOLDER  also saves pictures there
 import { spawn, spawnSync } from 'node:child_process'; import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url'; import { files as study_files, study } from './check-study.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), root = dirname(here), args = process.argv.slice(2), after = f => { const i = args.indexOf(f); return i < 0 ? null : args[i + 1]; };
 const read = f => readFileSync(join(here, f), 'utf8'); let bad = 0, good = 0;
@@ -36,6 +36,8 @@ ok(/164 MB/.test(html) === /164 MB/.test(guides) && /Bun 1\.5\.0/.test(guides) &
 const drawn = [...read('wordmark.svg').matchAll(/ d="([^"]+)"/g)].map(m => m[1]); ok(drawn.length === 2 && drawn.every(d => html.includes(`d="${d}"`)), 'the wordmark in the page is wordmark.svg');
 // the picture with the openings says the same as the record, for every case
 for (const c of B.cases) { const bits = globalThis.PEEP_COVER.cover(c).blocks.flatMap(b => b.bits); for (const e of c.expected) { const mine = bits.filter(b => b.need === e.id); ok(mine.length && (c.peep.evidence.missing.includes(e.id) ? mine.some(b => !b.shown) : mine.every(b => b.shown)), `${c.id}: the cover shows “${e.what}” as the record has it`); } ok(existsSync(join(root, c.page.path)), `${c.page.path} is there`); }
+
+study_files(ok);
 
 // ---- the browser, over a pipe and with a profile that is thrown away
 async function browser() {
@@ -71,7 +73,7 @@ const KEY = (c, k) => { const o = c[k].evidence, all = c.expected.length; return
 const OWN = (c, k) => k === 'peep' ? `peep’s estimate: Exit ${c.peep.exit}, ${{ sure: 'it fits', unsure: 'not sure', 'not found': 'not found' }[c.peep.claim]}` : 'Defuddle’s estimate: It gives none';
 const LABEL = `q => [...document.querySelector(q).children].map(d => d.children[0].textContent + ': ' + d.children[1].textContent)`;
 const T = (id, prop = 'textContent') => `() => document.getElementById('${id}').${prop}`, said = o => [o.stdout, o.stderr].filter(Boolean).join(o.stdout && !o.stdout.endsWith('\n') ? '\n' : '');
-const FITS = `() => { const w = document.documentElement.clientWidth, out = []; if (document.documentElement.scrollWidth > w) out.push('the page is ' + document.documentElement.scrollWidth + ' wide'); for (const e of document.querySelectorAll('main *, footer *')) { const r = e.getBoundingClientRect(); if (r.width && r.right > w + 1 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('#asks, svg, .sr')) out.push(e.tagName + '.' + e.className + ' ' + Math.round(r.right)); } return out.slice(0, 5).join('; '); }`;
+const FITS = `() => { const w = document.documentElement.clientWidth, out = []; if (document.documentElement.scrollWidth > w) out.push('the page is ' + document.documentElement.scrollWidth + ' wide'); for (const e of document.querySelectorAll('main *, footer *')) { const r = e.getBoundingClientRect(); if (r.width && r.right > w + 1 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('#asks, #ways, #cards, svg, .sr')) out.push(e.tagName + '.' + e.className + ' ' + Math.round(r.right)); } return out.slice(0, 5).join('; '); }`;
 
 async function size(b, name) {
   const [width, height] = SIZES[name], touch = width < 500, p = await b.page(HOME, { width, height, touch }), N = B.cases.length; await rest(500);
@@ -109,7 +111,7 @@ async function size(b, name) {
   await q.run(`id => { location.hash = id; }`, long.id); await rest(700); const cut = await q.run(`() => [...document.querySelectorAll('.long')].map(e => e.clientHeight)`), i = await q.run(`() => [...document.querySelectorAll('.long')].findIndex(e => e.classList.contains('over'))`); ok(i >= 0, `${name}: a long reply is folded`); await q.press(['.more', i]); await rest(600); ok(await q.run(`i => { const e = document.querySelectorAll('.long')[i]; return e.clientHeight >= e.firstChild.offsetHeight; }`, i), `${name}: a long reply unfolds to its end`, cut); await q.shot(`${name}-6-long`, true);
   await q.run(`() => document.querySelector('.tile[aria-current=true]').focus()`); const was = await q.run(T('question')); await q.key('ArrowDown', 40); ok(await q.run(T('question')) !== was && await q.run(`() => document.activeElement.getAttribute('aria-current') === 'true'`), `${name}: arrow keys go through the cases`);
   // links inside the page, and the way back
-  for (const id of ['reply', 'examples', 'install', 'credit']) { await q.run(`id => document.querySelector('.nav a[href="#' + id + '"]').click()`, id); await rest(30); ok(await q.run(`id => Math.abs(document.getElementById(id).getBoundingClientRect().top) < 3 || scrollY + innerHeight >= document.documentElement.scrollHeight - 2`, id), `${name}: #${id} is reached`); }
+  for (const id of ['reply', 'examples', 'study', 'install', 'credit']) { await q.run(`id => document.querySelector('.nav a[href="#' + id + '"]').click()`, id); await rest(30); ok(await q.run(`id => Math.abs(document.getElementById(id).getBoundingClientRect().top) < 3 || scrollY + innerHeight >= document.documentElement.scrollHeight - 2`, id), `${name}: #${id} is reached`); }
   if (touch) ok(!(await q.run(`() => [...document.querySelectorAll('button, .button, .nav a, footer p a')].filter(e => { const r = e.getBoundingClientRect(); return r.width && getComputedStyle(e).visibility !== 'hidden' && r.height < 43.5; }).map(e => e.textContent + ' ' + e.getBoundingClientRect().height).join()`)), 'phone: every control is large enough for a thumb', await q.run(`() => [...document.querySelectorAll('button, .button, .nav a')].filter(e => e.getBoundingClientRect().height < 43.5).map(e => e.className + e.textContent).slice(0, 6).join()`));
   for (const x of [p, q]) { ok(!x.errors.length, `${name}: no errors`, x.errors.join('\n')); ok(x.asked.every(a => a.startsWith('file:')), `${name}: nothing is asked from anywhere else`, x.asked.filter(a => !a.startsWith('file:'))); await x.close(); }
 }
@@ -155,7 +157,7 @@ async function odd(b) {
   ok(stops.every(s => s.seen), 'every stop of the Tab key can be seen', JSON.stringify(stops.filter(s => !s.seen))); ok(stops.some(s => /copy/.test(s.what)) && stops.some(s => /Lift/.test(s.what)), 'Tab reaches the command and the cover'); await k.close();
 }
 
-const PARTS = [...Object.keys(SIZES), 'odd', 'run'], only = after('--only')?.split(',') || PARTS;
+const PARTS = [...Object.keys(SIZES), 'odd', 'study', 'run'], only = after('--only')?.split(',') || PARTS;
 if (only.some(n => !PARTS.includes(n))) { console.log('--only takes ' + PARTS.join(', ')); process.exit(64); }
-if (!args.includes('--files')) { const b = only.some(n => n !== 'run') && await browser(); try { for (const name of only) { const from = Date.now(), had = bad; await (name === 'run' ? run() : name === 'odd' ? odd(b) : size(b, name)); console.log(`${name}: ${bad === had ? 'fine' : `${bad - had} wrong`}, ${((Date.now() - from) / 1000).toFixed(0)} s`); } } finally { if (b) await b.close(); } }
+if (!args.includes('--files')) { const b = only.some(n => n !== 'run') && await browser(); try { for (const name of only) { const from = Date.now(), had = bad; await (name === 'run' ? run() : name === 'odd' ? odd(b) : name === 'study' ? study(b, ok, { HOME, SIZES, rest, FITS }) : size(b, name)); console.log(`${name}: ${bad === had ? 'fine' : `${bad - had} wrong`}, ${((Date.now() - from) / 1000).toFixed(0)} s`); } } finally { if (b) await b.close(); } }
 console.log(bad ? `${bad} of ${good + bad} checks failed` : `all ${good} checks passed`); process.exit(bad ? 1 : 0);

@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.className = 'js'</script>
-<noscript><style>.told, .key, .sums, .case, .again, .then, #next-code { display: none !important; }</style></noscript>
+<noscript><style>.told, .key, .sums, .case, .again, .then, #next-code, .duel, .once, .turn, .paths, .way, .wall, .run, .marks-key, #loss-link { display: none !important; }</style></noscript>
 </head>
 <body>
 <a class="skip" href="#examples">Skip to the examples</a>
@@ -21,8 +21,9 @@
 <main>
 <section class="hero" id="top" aria-label="peep">
   <nav class="nav" aria-label="This page">
-    <a href="#reply">Exit codes</a>
+    <a class="near" href="#reply">Exit codes</a>
     <a href="#examples">Examples</a>
+    <a href="#study">Study</a>
     <a href="#install">Install</a>
     <a href="#credit">Credit</a>
     <a href="https://github.com/thatmike1/peep">GitHub</a>
@@ -125,6 +126,61 @@ peep URL --text<span class="note">                  # the main part</span></code
     <div><h3>What this doesn’t show</h3><ul id="scope"></ul></div>
     <div><h3>How it was scored</h3><ul id="rule"></ul></div>
   </div>
+</section>
+
+<section class="study" id="study" aria-labelledby="study-h">
+  <div class="head">
+    <div>
+      <h2 id="study-h">The agent got there either way, except once</h2>
+      <p class="big">Claude Opus 5.6 saw eight questions about saved web pages in each of 16 fresh sessions, and 32 different questions across them. peep printed far less than a whole-page reader and had to be asked more often.</p>
+      <p><a id="loss-link" href="#walk">Start with the one it lost</a>, or read any of the others below, call by call.</p>
+    </div>
+    <div class="duel" id="duel"></div>
+    <div class="once" id="once"><h3>Asked once, peep misses more</h3></div>
+  </div>
+
+  <div class="turn" id="turn">
+    <div class="turn-head">
+      <h3 id="turn-h" tabindex="-1">Your turn: which command would you send first?</h3>
+      <p id="turn-ask"></p>
+    </div>
+    <ol class="cards" id="cards"></ol>
+    <div class="turn-told" id="turn-told"></div>
+  </div>
+
+  <div class="walk" id="walk">
+    <div class="walk-head">
+      <h3 id="walk-h">Read what the agent did</h3>
+      <p class="marks-key"><span><i class="t dot"></i>a command to peep</span> <span><i class="t leaf"></i>Firecrawl Local</span> <span><i class="t leaf other"></i>another reader</span> <span><i class="t no"></i>refused by the test kit</span> <span><i class="corner"></i>grade changed by the review</span></p>
+    </div>
+    <div class="asks paths" id="ways" role="radiogroup" aria-labelledby="walk-h"></div>
+    <p class="way" id="way"></p>
+    <div class="wall" id="wall" role="group" aria-label="All answers, by question and session"></div>
+    <article class="run" id="run">
+      <header>
+        <p class="kind" id="run-kind"></p>
+        <div id="run-next"></div>
+        <h3 id="run-question" tabindex="-1" lang=""></h3>
+        <p class="address" id="run-page"></p>
+      </header>
+      <dl class="verdict" id="run-verdict"></dl>
+      <div class="same" id="run-same" role="group" aria-label="The same question in its four sessions"></div>
+      <div class="ours" id="run-ours" hidden></div>
+      <div class="run-body">
+        <ol class="calls" id="calls" aria-label="The commands, in order"></ol>
+        <div class="result" id="result"></div>
+      </div>
+      <div class="session" id="session"></div>
+      <p class="fine">Pages belong to others, so at most 25 words of each are shown. <span class="gone-words">[words removed]</span> stands where some were taken out before this was published. <span class="gone-lines">[lines skipped]</span> stands where the test kit had shortened a long reply, though it didn’t always leave a mark. The bar over a reply is its size beside the longest one. Answers are what an agent wrote in a test. They are no source for a fact. <a id="run-text" href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">This session as plain text</a></p>
+    </article>
+    <noscript><p class="big">Going through the sessions needs JavaScript. <a href="../study/replays.md">All 16 as plain text</a> and <a href="../study/README.md">the study</a> don’t.</p></noscript>
+  </div>
+  <div class="compared" id="compared">
+    <h3>Credit for the comparison</h3>
+    <p>Crawl4AI was one of the readers that the agents could choose. peep neither contains nor uses it. Its license asks for this sentence:</p>
+    <p id="crawl4ai">This product includes software developed by UncleCode (<a href="https://x.com/unclecode">https://x.com/unclecode</a>) as part of the Crawl4AI project (<a href="https://github.com/unclecode/crawl4ai">https://github.com/unclecode/crawl4ai</a>).</p>
+  </div>
+  <p class="gone" id="study-gone" hidden>The sessions didn’t load. They are in <code>site/replays.js</code>. <a href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">Read them on GitHub</a>.</p>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-h">
@@ -250,7 +306,9 @@ URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
 <p class="sr" id="say" role="status"></p>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="../benchmark/results.js"></script>
+<script src="replays.js"></script>
 <script src="cover.js"></script>
+<script src="study.js"></script>
 <script src="site.js"></script>
 </body>
 </html>

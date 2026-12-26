@@ -29,8 +29,27 @@
   const lookAt = e => { if (!e) return; const r = e.getBoundingClientRect(); look(r.left + r.width / 2, r.top + r.height / 2); };
   if (matchMedia('(pointer: fine)').matches) { let due = 0; addEventListener('pointermove', e => { if (due || scrollY > innerHeight) return; due = requestAnimationFrame(() => { due = 0; look(e.clientX, e.clientY); }); }, { passive: true }); }
 
+  // what a listener hears after something changed. one place, so that nothing is said twice
+  const say = text => { $('say').textContent = ''; requestAnimationFrame(() => { $('say').textContent = text; }); };
+
+  // ---- addresses inside the page that open something: a case of the examples, or an answer of the study. each part says which ones are its own
+  const routes = [], wanted = () => decodeURIComponent(location.hash.slice(1)), way_to = id => routes.find(r => r.has(id));
+  addEventListener('hashchange', () => way_to(wanted())?.go(wanted(), { move: true }));
+  document.addEventListener('click', e => { const a = e.target.closest?.('a[href^="#"]'), id = a?.getAttribute('href').slice(1), r = id && way_to(id); if (!r) return; e.preventDefault(); history.pushState(null, '', '#' + id); r.go(id, { move: true }); r.start().focus({ preventScroll: true }); });
+  const arrive = () => { const r = way_to(wanted()); if (r) { r.go(wanted(), { address: false }); requestAnimationFrame(() => r.box.scrollIntoView({ block: 'start' })); } shown(); };
+
+  // ---- a hint beside what is pointed at or has the focus. it repeats what stands elsewhere too, so a finger misses nothing
+  const hint = el('div', { class: 'hint', 'aria-hidden': 'true' }); document.body.append(hint); let on_it = null, soon, last_hint = 0;
+  const unpoint = () => { clearTimeout(soon); on_it = null; hint.classList.remove('on'); last_hint = performance.now(); };
+  const point = (e, wait) => { clearTimeout(soon); if (e === on_it) return; if (!e) { soon = setTimeout(unpoint, 60); return; }
+    soon = setTimeout(() => { on_it = e; hint.textContent = e.dataset.hint; const r = e.getBoundingClientRect(), w = hint.offsetWidth, h = hint.offsetHeight, above = r.top > h + 14; hint.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; hint.style.top = (above ? r.top - h - 8 : r.bottom + 8) + 'px'; hint.classList.add('on'); }, wait && !on_it && performance.now() - last_hint > 300 ? 200 : 0); };
+  document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !hint.contains(e.target)) point(e.target.closest?.('[data-hint]') ?? null, true); else if (hint.contains(e.target)) clearTimeout(soon); });
+  document.addEventListener('focusin', e => point(e.target.matches(':focus-visible[data-hint]') ? e.target : null)); addEventListener('scroll', () => { if (on_it) unpoint(); }, { passive: true }); document.addEventListener('keydown', e => { if (e.key === 'Escape') unpoint(); });
+
+  globalThis.PEEP_SESSIONS?.({ $, el, num, many, say, arrows, flags, still, routes });
+
   const B = globalThis.PEEP_BENCHMARK;
-  if (!B || B.schema !== 1) { $('try').hidden = true; $('gone').hidden = false; for (const id of ['index', 'case', 'sums']) $(id).hidden = true; document.querySelector('.again').hidden = true; return shown(); }
+  if (!B || B.schema !== 1) { $('try').hidden = true; $('gone').hidden = false; for (const id of ['index', 'case', 'sums']) $(id).hidden = true; document.querySelector('.again').hidden = true; return arrive(); }
   const NAME = { peep: 'peep', defuddle: 'Defuddle' }, ESTIMATE = { sure: 'it fits', unsure: 'not sure', 'not found': 'not found', 'no page': 'no page', usage: 'a wrong call' };
   const covers = new Map(), coverOf = c => covers.get(c.id) || covers.set(c.id, PEEP_COVER.cover(c)).get(c.id);
   const lower = s => s.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase());
@@ -56,8 +75,6 @@
     return [el('div', { class: 'own' + (hidden ? ' hidden' : '') }, el('dt', {}, own[0]), el('dd', {}, own[1])), el('div', { class: 'by-key ' + k.kind }, el('dt', {}, 'Answer key' + (k.count && ', ' + k.count)), el('dd', {}, k.word))];
   }
   const aloud = parts => parts.map(p => [...p.children].map(x => x.textContent).join(': ')).join('. ') + '. ';
-  // what a listener hears after something changed. one place, so that nothing is said twice
-  const say = text => { $('say').textContent = ''; requestAnimationFrame(() => { $('say').textContent = text; }); };
   const left_out = c => c.expected.filter(e => c.peep.evidence.missing.includes(e.id)).map(e => lower(e.what)).join('; ');
   const whole = c => `bun peep.js --file ${c.page.path} --text`;
 
@@ -93,10 +110,10 @@
   addEventListener('resize', reach);
   arrows($('asks'), () => asks.map(a => a.b), b => b.click());
 
-  // arrow keys inside one group, the same everywhere
-  function arrows(box, all, then) {
+  // arrow keys inside one group, the same everywhere. in a grid, up and down go by whole rows
+  function arrows(box, all, then, across = 1) {
     box.addEventListener('keydown', e => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return; const list = all(), at = list.indexOf(document.activeElement), to = { ArrowRight: at + 1, ArrowDown: at + 1, ArrowLeft: at - 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[e.key];
+      if (e.ctrlKey || e.metaKey || e.altKey) return; const list = all(), at = list.indexOf(document.activeElement), to = { ArrowRight: at + 1, ArrowDown: at + across, ArrowLeft: at - 1, ArrowUp: at - across, Home: 0, End: list.length - 1 }[e.key];
       if (to === undefined || at < 0) return; e.preventDefault(); const b = list[(to + list.length) % list.length]; b.focus(); then(b);
     });
   }
@@ -209,10 +226,6 @@
     el('p', { class: 'fine' }, `Recorded with peep ${B.readers.peep.version}, Bun ${B.recorded.bun} and Node ${B.recorded.node} on ${B.recorded.system}. `, el('a', { href: 'https://github.com/thatmike1/peep/tree/HEAD/benchmark' }, 'Pages, replies and runner')));
   $('scope').append(...B.scope.map(s => el('li', {}, s))); $('rule').append(...B.rule.map(s => el('li', {}, s)));
 
-  // ---- where the address points
-  const known_ids = new Set(B.cases.map(c => c.id)), asks_for = () => decodeURIComponent(location.hash.slice(1));
-  addEventListener('hashchange', () => { if (known_ids.has(asks_for())) choose(asks_for(), { move: true }); });
-  document.addEventListener('click', e => { const a = e.target.closest?.('a[href^="#"]'), id = a?.getAttribute('href').slice(1); if (!known_ids.has(id)) return; e.preventDefault(); history.pushState(null, '', '#' + id); choose(id, { move: true }); $('question').focus({ preventScroll: true }); });
-  ask(three[0].id, true); const wanted = asks_for(); choose(known_ids.has(wanted) ? wanted : three[0].id, { address: false, move: false }); if (known_ids.has(wanted)) requestAnimationFrame(() => $('case').scrollIntoView({ block: 'start' }));
-  measure(); shown();
+  const ids = new Set(B.cases.map(c => c.id)); routes.push({ has: id => ids.has(id), go: choose, start: () => $('question'), box: $('case') });
+  ask(three[0].id, true); choose(three[0].id, { address: false }); measure(); arrive();
 })();

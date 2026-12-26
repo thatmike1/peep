@@ -178,7 +178,7 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 
 ## See for yourself how it does
 
-**[A page that lays peep's replies over the pages they came from](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
+**[A page that lays peep's replies over the pages they came from, and replays the 16 recorded agent sessions of the study](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
 
 **[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those, or its agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
 
