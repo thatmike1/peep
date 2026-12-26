@@ -41,6 +41,10 @@ function askedOf(ix, q) {
 export function foreign(ix, q, i) {
   const { B } = ix, things = askedOf(ix, q); if (!things.length || things.length > 3) return false; const of = namesOf(ix).filter(x => !x.matter && (x.i === i || B[x.i].kind === 'h' && x.i < i && (B[i].path || []).includes(B[x.i].text))); return of.length > 0 && of.some(x => things.some(t => t.set === x.set)) && !of.some(x => things.some(t => within(t.words, x.words))) && !things.some(t => within(t.words, every([B[i].text, B[i].label || '', ...(B[i].path || []).slice(1)].join('\n'))));
 }
+// the neighbour that line i names itself, where the line stands in its entry and not in that of the thing asked about, or ''
+export function neighbour(ix, q, i) {
+  if (!foreign(ix, q, i)) return ''; const { B } = ix, asked = keys(q), said = every(B[i].text), x = namesOf(ix).find(x => !x.matter && B[x.i].kind === 'h' && x.i < i && (B[i].path || []).includes(B[x.i].text) && within(x.words, said) && !within(x.words, asked)); return x ? x.text : '';
+}
 // the entry that line i belongs to is another one than those of lines `given`, in the same row of things, and the question does not name it
 export function otherEntry(ix, q, given, i) {
   const { B } = ix, N = namesOf(ix), asked = keys(q), of = j => N.filter(x => !x.matter && (x.i === j || B[x.i].kind === 'h' && (B[j].path || []).includes(B[x.i].text) && x.i < j)), mine = given.flatMap(of);

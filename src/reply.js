@@ -3,6 +3,8 @@
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
+import { days, months } from './agree.js';
+import { beside, defaultOf, lostWith, ofOthers, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
 import { answer as slowly } from './answer.js';
 import { without } from './words.js';
@@ -187,13 +189,14 @@ function inOrder(doc, text) {
 // lines that were found by what they are and not by a search, as a part of the answer. what limits or prices them is brought along
 // a sum that is charged for every one of something else on the page
 const theirs = (ix, q, given, i) => kindOf(q) === 'money' && !ix.B[i].cells && sentences(ix.B[i].text).every(s => gives('money', s) && confined(ix, q, given, i, s));
+// `near`: where it is not sure, the lines it stands on are the closest there are, and the data says so of them
 function made(ix, text, r) {
   const { B } = ix, lines = new Map(r.lines), bound = new Map(); let spare = 900; const own = r.at.slice(0, 8).flatMap(i => B[i].kind === 'h' || B[i].kind === 'dt' ? [...lines.keys()].filter(j => j > i && B[j].kind !== 'h' && PRICE.test(B[j].text)).slice(0, 2) : [i]); for (const i of own) for (const { at, how } of belongings(B, i)) { if (lines.has(at) || B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || !/^(?:corrected|denied|footnote|unit|qualified)$/.test(how) || B[at].text.length > spare || theirs(ix, text, r.at, at)) continue; spare -= B[at].text.length; lines.set(at, line(B[at])); bound.set(at, how); }
-  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n') } };
+  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n'), ...(r.near && !r.sure ? { heard: new Map(r.at.map(i => [i, 'answer'])) } : {}) } };
 }
 // where the page answers by its form: the line of a scale that the asker's own figure falls on, or the prices of all it sells side by side
 const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|tarifs?|precios)(?: (?:and|&) \p{L}+)?\W*$/iu;
-function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = saidBy(ix, text) || outcome(ix, text) || between(ix, text) || partFor(ix, text) || required(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || [measured, stillThere, eaten].map(f => f(ix, text)).find(x => x && (known ? !x.weak && x.sure : x.sure || ix.N < FEW)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
+function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = defaultOf(ix, text) || saidBy(ix, text) || outcome(ix, text) || between(ix, text) || partFor(ix, text) || required(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || [measured, stillThere, eaten].map(f => f(ix, text)).find(x => x && (known ? !x.weak && x.sure : x.sure || ix.N < FEW)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
 // lines around a passage, inside its section, for the one who asked to read on
 function widen(B, g) { let left = 3400; for (const r of g.used.slice(0, 3)) { let a = r.i, z = r.i; for (let go = true; go && left > 0;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].kind !== 'h' && B[j].under === B[r.i].under && together(B[j], B[r.i]) && B[j].text.length < left) { left -= B[j].text.length; g.lines.set(j, line(B[j])); if (j > z) z = j; else a = j; go = true; } } } }
 // an answer in so many characters and no more: whole lines, the statement first, then what belongs to it. what had to go is said
@@ -387,13 +390,43 @@ function squared(doc, question, r) {
   const said = (x, u) => { const p = u?.passages.find(p => p.at === x.at); if (!p) return x; const has = reads(T, question, given([p])), why = x.why.flatMap(y => { if (!y.startsWith(NOT.slice(3))) return [y]; const gone = y.slice(NOT.length - 3).split(', ').filter(w => !has(w)); return gone.length ? [NOT.slice(3) + gone.join(', ')] : []; }); return { ...x, why: why.length || !x.why.length ? why : ['does not answer all of the question'] }; };
   return { ...r, text: head + note, units, ...(r.why ? { why: () => r.why().map((w, k) => ({ ...w, taken: w.taken.map(x => said(x, r.units[k])) })) } : {}) };
 }
+// lines that are said of a neighbour are no answer. where others remain, those are, unless the neighbour's line was the only one with a condition of the question: "in winter",
+// or the day that was asked about. then it stays beside them, for whether the rest holds then has to be left open
+const onADay = q => days(q).size > 0 || months(q).size > 0 || /\d{4}-\d\d/.test(q);
+const saidOf = bad => `what stands under ${JOIN([...new Set(bad.map(x => `“${short(x.whose)}”`))], 'and')} is not said of what was asked`;
+const linesIn = u => u.passages.flatMap(p => p.lines).filter(l => l.role !== 'heading');
+function withoutOthers(doc, question, r, o, ix, at) {
+  const L = linesIn(r.units[0]).filter(l => at.has(l.id)), given = L.filter(l => l.role === 'answer').map(l => at.get(l.id)), bad = ofOthers(ix, question, given); if (!bad.length) return r;
+  const good = given.filter(i => !bad.some(x => x.i === i)), why = saidOf(bad); if (!good.length) return unsure(r, why);
+  const lost = lostWith(ix, question, bad.map(x => x.i), good), day = onADay(question), open = day || lost.length > 0, lines = new Map(L.filter(l => open || !bad.some(x => x.i === at.get(l.id))).map(l => [at.get(l.id), l.text]));
+  const doubt = `${why}, and ${day ? 'whether the rest holds on that day was not settled' : `the rest does not mention ${JOIN(lost, 'or')}`}`; return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: good, lines, near: true, sure: !open, doubt }) }] });
+}
+// a sure answer has what was asked for and whose it is in one statement (asked.js). where another line has them, that one is the answer and what stood in its place
+// goes. where none has, the reply is kept and is not sure
+function rightful(doc, question, r, o) {
+  if (r.exit !== 0 || !r.units?.length || o?.scope || o?.lost || r.units.some(u => u.plans || u.position || wants(u.part, doc))) return r;
+  const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), { B } = ix, at = new Map(B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), many = r.units.length > 1, given = u => linesIn(u).filter(l => l.role === 'answer' && at.has(l.id)).map(l => at.get(l.id));
+  const found = r.units.map(u => {
+    const L = linesIn(u); if (u.state !== 'full' || !L.length || L.some(l => !at.has(l.id))) return null; const x = unheld(ix, many ? u.part : question, given(u), L.map(l => at.get(l.id))); if (x || !many) return x;
+    // "and is it open then": what is asked about stands in the other part, so whose line it is goes by the whole question
+    const bad = ofOthers(ix, question, given(u)); return bad.length ? { why: saidOf(bad) } : null;
+  });
+  if (!found.some(Boolean)) return many ? r : withoutOthers(doc, question, r, o, ix, at); if (many || !found[0].at?.length) return partly(r, found.map(f => f && (f.why || 'another line of the page fits it better')));
+  const [x] = found, lost = x.sure ? lostWith(ix, question, given(r.units[0]).filter(i => !x.at.includes(i)), x.at) : []; if (lost.length) return unsure(r, `no line has “${lost.join(' ')}” together with the rest`);
+  // what stood beside the old lines stays where it is of the same part of the page, and a row has its head
+  const under = new Set(x.at.map(i => B[i].under)), kept = linesIn(r.units[0]).filter(l => l.role !== 'answer').map(l => at.get(l.id)).filter(i => under.has(B[i].under)), heads = x.at.map(i => B[i].cells ? ix.table.get(B[i].table) : undefined).filter(h => h !== undefined && h !== false);
+  const lines = x.lines || new Map([...new Set([...heads, ...x.at, ...kept])].sort((a, b) => a - b).map(i => [i, line(B[i])])), out = compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: x.at, lines, near: true, sure: x.sure, doubt: x.why }) }] });
+  return x.sought ? { ...out, units: out.units.map(u => ({ ...u, sought: x.sought })) } : out;
+}
 // a sure answer is given with the lines that change it, and a question that names such a change is answered by the ordinary line and that one
 // together (turns.js). the ordinary line has to be a sure answer to the question without the change, and the other one has to name the very
 // condition that was asked about, so neither is taken for more than it says
-const surely = (doc, question, o) => { const r = settled(doc, question, o), why = r.exit === 0 && r.units?.length ? owing(doc, question, r) : ''; return why ? unsure(r, why) : r; };
+const surely = (doc, question, o) => { const r = rightful(doc, question, settled(doc, question, o), o), why = r.exit === 0 && r.units?.length ? owing(doc, question, r) : ''; return why ? unsure(r, why) : r; };
 // "from when can i check in on christmas eve": the page says from when, and nothing of that evening. "not found" would hide the first. it is given
 // with what it does not say, and it is never sure
 function unknown(doc, question, r, o) {
+  // "is it open on 29 december": the page has the hours, and that day in no line about it
+  const on = onADay(question) && POLAR.test(question) && OPEN.test(question) && parted(question).find(x => onADay(x.cond) && !onADay(x.rest)); if (on) { const base = surely(doc, on.rest, o); if (base.exit === 0 && base.units.length === 1) return unsure(withTurns(doc, on.rest, base, o), `whether that holds ${on.cond.trim()} was not settled`); }
   const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), gone = termsOf(ix, question).filter(t => !t.kind && !t.n).map(t => t.word); if (!gone.length) return r;
   for (const { rest, cond } of parted(question).reverse()) { const T = termsOf(ix, cond).filter(t => !t.kind), W = T.map(t => t.word); if (!kindOf(rest) || !timely(cond) || !T.length || T.some(t => t.n) || !gone.every(w => W.includes(w))) continue; const base = surely(doc, rest, o); if (base.exit === 0 && base.units.length === 1) return unsure(withTurns(doc, rest, base, o), `the page says nothing of “${cond.replace(/^\S+\s+(?:(?:the|an?)\s+)?/i, '')}”`); } return r;
 }
@@ -448,7 +481,7 @@ function pointed(doc, question, r, o = {}) {
   const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), many = r.units.length > 1, whole = u => u.passages.flatMap(p => p.lines), lines = u => whole(u).filter(l => at.has(l.id));
   // what the page says of itself in its head has no place among its lines. it goes where there are lines
   if (r.units.some(u => whole(u).some(l => l.quoted || l.id !== undefined && !at.has(l.id)) || whole(u).length && !lines(u).length)) return r; const found = r.units.map(u => second(ix, many ? u.part : question, SHORT * 2).filter(x => !foreign(ix, question, x.i) && !distant(ix, many ? u.part : question, x)).slice(0, SHORT));
-  if (r.exit === 0) return { ...r, units: r.units.map((u, k) => { const it = lines(u).find(l => at.get(l.id) === found[k][0]?.i); return !it || it.role === 'qualified' ? u : { ...u, passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l === it ? { ...l, role: 'answer' } : l) })) }; }) };
+  if (r.exit === 0) return { ...r, units: r.units.map((u, k) => { const it = lines(u).find(l => at.get(l.id) === found[k][0]?.i); return !it || it.role === 'qualified' || !beside(ix, many ? u.part : question, lines(u).filter(l => l.role === 'answer').map(l => at.get(l.id)), at.get(it.id)) ? u : { ...u, passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l === it ? { ...l, role: 'answer' } : l) })) }; }) };
   // a doubt that is about more than words, "5 kg fits two of these lines", chose its lines for that reason, and so did a reply of parts that found some of them. there
   // the likeliest line is marked and nothing else is touched
   const mark = () => ({ ...r, units: r.units.map((u, k) => { const L = lines(u); if (u.state !== 'partial' || L.some(l => l.role === 'answer')) return u; const it = found[k].map(x => L.find(l => at.get(l.id) === x.i && l.role !== 'heading')).find(Boolean) || L.find(l => l.role === 'other'); return !it ? u : { ...u, passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l === it ? { ...l, role: 'answer' } : l) })) }; }) });
@@ -578,6 +611,7 @@ function added(doc, question, r, o, ix) {
   const [u] = r.units, at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), L = u.passages.flatMap(p => p.lines).filter(l => at.has(l.id)); if (!L.length || L.length !== u.passages.flatMap(p => p.lines).length) return r; const given = L.map(l => at.get(l.id)), skip = new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])]), rule = f => { const y = f(ix, question); return y && !given.some(k => y.at.includes(k)) && !y.at.some(k => skip.has(k)) ? { ...y, why: y.doubt } : null; }, x = earlier(ix, question, given) || rule(offDate) || rule(agesOf) || u.missing?.length && lacking(ix, question, u.missing, given, skip) || nearer(ix, question, given, skip); if (!x || x.at.some(ofAnother(ix, doc, question))) return r;
   const lines = new Map([...L.map(l => [at.get(l.id), l.text]), ...x.lines].sort((a, b) => a[0] - b[0])), own = L.filter(l => l.role === 'answer').map(l => at.get(l.id)); return compose(doc, question, { ...o, cut: [{ part: { ...made(ix, question, { at: [...new Set([...own, ...x.at])].sort((a, b) => a - b), lines, sure: false, gaps: (u.missing || []).filter(w => w !== x.word), doubt: [...u.why.filter(w => !/^it (?:does not mention|has )/.test(w)), x.why || `“${x.word}” stands in another place than the rest`].join('; ') }), asked: u.missing } }] });
 }
+const OPEN = /(?<!\p{L})(?:open|closed|shut|otevřen\p{L}*|zavřen\p{L}*|geöffnet|geschlossen|offen|ouvert\p{L}*|fermé\p{L}*|abiert\p{L}*|cerrad\p{L}*)(?!\p{L})/iu;
 const POLAR = /^\W*(?:is|are|was|were|do|does|did|can|could|may|must|should|will|would|has|have|je|jsou|byl\p{L}*|má|mají|mohu|můžu|může|lze|dá se|umí|ist|sind|hat|haben|kann|darf|est-ce|peut-on|a-t-|es|está|tiene|hay|puede)(?!\p{L})/iu;
 function settled(doc, question, { scope, lost, ...o } = {}) {
   // the careful reader puts what the page says of itself in one line at its top. here that is done before any line is counted by its place
