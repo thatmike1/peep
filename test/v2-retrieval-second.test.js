@@ -14,6 +14,10 @@ const HARBOUR = page('Seal harbour', h('History') + p(...FILL) + h('Boats') + p(
 describe('an unsure reply', () => {
   const r = answer(HARBOUR, 'What does mooring a small boat overnight cost?', {});
   test('marks the lines that come closest', () => { expect(r.exit).toBe(3); expect(lines(r).filter(l => l.role === 'closest').map(l => l.text)).toContain('Mooring a small boat overnight is paid at the kiosk.'); expect(lines(r).filter(l => l.role === 'answer')).toEqual([]); });
+  test('says that a sentence was clipped, alone and beside another doubt', () => {
+    const d = page('Pier club', p(`For ${'members of the old sailing club and '.repeat(100)}the mooring limit is exactly 12 boats per pier.`)), sure = answer(d, 'What is the mooring limit?', {}), other = answer(d, 'What is the mooring limit for kayaks?', {});
+    for (const r of [sure, other]) { expect(r.exit).toBe(3); expect(r.text).toContain('exactly 12 boats per pier.'); expect(r.text).toContain('PARTIAL: the sentence is longer than what is shown'); expect(lines(r).some(l => l.cut)).toBe(true); } expect(sure.text).not.toContain('UNCERTAIN'); expect(other.text).toContain('it does not mention kayaks');
+  });
   test('starts with the likeliest place', () => { expect(r.text.indexOf('paid at the kiosk')).toBeGreaterThan(-1); expect(r.text.indexOf('paid at the kiosk')).toBeLessThan(r.text.indexOf('Visitors sometimes ask')); });
 });
 
