@@ -29,9 +29,11 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 
 - A request that is already on its way arrives.
 - An ordinary stop signal, such as the `SIGTERM` of a supervisor, that reaches only the command and not the reader is passed on after 0.3 seconds. One more page can be asked for in that time. The wait is there because Ctrl-C reaches both, and a second signal would cost you the last lines.
-- `npx` is one more program in front, and it may have been ended before the command could look. npm tells the command that `npx` started it. If `npx` isn't above it then, or can't be seen there, the command says so, ends with exit 2 and starts nothing. After that it looks 40 times a second, so a page can still be asked for in that 40th of a second, or a little later on a busy machine.
+- `npx` or `npm exec` is one more program in front, and npm tells the command that it was started by it. The command then looks for it 40 times a second, and ends when it has ended. So a page can still be asked for in that 40th of a second, or a little later on a busy machine.
+- It may have been ended before the command could look for the first time. If you called peep itself by `npx`, the command then says so, ends with exit 2 and starts nothing. It does the same where `/proc` can't be read.
+- With its option `-c`, `npx` runs a line of your own, and peep doesn't guess what such a line means. It ends with `npx` if it finds it, and goes on if it doesn't. So these go on: a call whose `npx` was ended before the command looked, one with more than two programs between, and one in a session of its own, as `setsid` makes it. A call that you send to the background there with `&` may go on or be ended with `npx`. The same holds for a program that `npx` started and that calls peep later. Install the package if a call has to outlive them.
 - To find `npx` it reads the short name, the parent and the session of up to three programs above it, which Linux shows to everybody. It never reads their environment or the words they were called with.
-- That is for `npx` and `npm exec`, with a shell between or without. A line of your own that sends the call to the background with `&` goes on without them. `npm run`, `pnpm dlx` and other programs that start packages aren't looked after.
+- `npm run`, `pnpm dlx` and other programs that start packages aren't looked after.
 - A client of the MCP server that is ended outright ends the calls it had open, within the same 40th of a second. A client that only closes the input still gets its answers.
 - The shared browser stays for the next call, as always. It closes itself after 10 idle minutes.
 
