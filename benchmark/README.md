@@ -1,25 +1,38 @@
 # Peep next to a whole-page reader
 
-23 questions on 21 pages. For each one you get the complete reply of Peep and the complete reply of [Defuddle](https://github.com/kepano/defuddle), and a line that says if the words needed for the answer are in it. **[See the results](RESULTS.md)**, the misses included.
+23 questions on 22 pages. For each one you get the complete reply of Peep and the complete reply of [Defuddle](https://github.com/kepano/defuddle), and a line that says if the words needed for the answer are in it. **[See the results](RESULTS.md)**, the misses included.
 
 The two do different jobs. Defuddle takes the main part out of a page and prints all of it. Peep gets a question and prints a few passages. So the thing to look at is what you gain and what you risk by reading less: a smaller reply is worth nothing if the exception to the fee isn't in it.
 
 Every page was written for this benchmark. The places, people, shops, programs, prices and figures are invented.
 
+**This is a demonstration that you can repeat, not a blind test of quality.** The makers of Peep wrote the pages and questions, and fixed them before either reader was run on them. After the first run they were there to be seen while Peep was developed further. So take the results as examples of how the two behave, not as an estimate of how Peep does on pages it hasn't met.
+
 ## Run it yourself
 
-You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository. Peep alone, with nothing else to install:
+You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository. This is what each of them needs:
+
+| Command | Bun | Node.js | Defuddle |
+| --- | --- | --- | --- |
+| `bun benchmark/run.js --only peep` | yes | no | no |
+| `bun benchmark/run.js --check` and `--list` | yes | no | no |
+| `bun test ./benchmark` | yes | yes | no |
+| `bun benchmark/run.js`, `--only defuddle` and `--record` | yes | yes | yes |
+
+Peep alone, with nothing but Bun:
 
 ```sh
 bun benchmark/run.js --only peep
 ```
 
-For both, you also need Node.js 18 or later and npm. This puts Defuddle into a folder next to the repository, where the runner looks for it:
+For both, you also need Node.js 18 or later, which is what the packages ask for, and npm. Defuddle's recorded replies came out the same with Node.js 22, 24 and 26. This puts Defuddle into a folder next to the repository, where the runner looks for it:
 
 ```sh
-npm install --prefix ../peep-benchmark-tools defuddle@0.19.13 linkedom@0.18.15 turndown@7.2.5 temml@0.13.5
+npm install --prefix ../peep-benchmark-tools --ignore-scripts --before 2026-12-26 defuddle@0.19.13 linkedom@0.18.15 turndown@7.2.5 temml@0.13.5
 bun benchmark/run.js
 ```
+
+Nothing is installed globally. `--ignore-scripts` runs no code from the packages during the installation, and none of them needs it. `--before` keeps the packages that these four depend on at the versions of that day, so that a later release can't change a reply.
 
 If you have that version somewhere else, name it with `--defuddle PATH` or in `DEFUDDLE`. The one in your `PATH` works too.
 
@@ -49,7 +62,9 @@ bun benchmark/run.js --check
 bun test ./benchmark
 ```
 
-The first runs no reader. It works out all the marks and totals again from the recorded replies. The second also damages copies of the record in different ways and makes sure that this gets noticed.
+The first runs no reader. It works out all the marks and totals again from the recorded replies. The second also damages copies of the record in different ways and makes sure that this gets noticed. It needs Node.js, because one test checks what the runner says about a wrong version of Defuddle. Without Node.js, that one test fails and says so. Defuddle itself isn't needed for it.
+
+The strongest check is a fresh copy of the repository, a fresh installation as above, and then `bun benchmark/run.js`: it runs both readers on all 23 cases and compares all 46 replies.
 
 ## The rule
 
