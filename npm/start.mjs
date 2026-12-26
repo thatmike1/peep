@@ -4,24 +4,23 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { constants } from 'node:os';
-import { isAbsolute } from 'node:path';
+import { basename, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SHUT, runtime } from './runtime.mjs';
 
 const stop = why => { console.error(`FAILED: ${why}`); process.exit(2); }, own = f => fileURLToPath(new URL(f, import.meta.url)), named = process.env.WEB_READER_BUN; let bun, soon;
 if (named && !isAbsolute(named)) stop('WEB_READER_BUN names a Bun by its full path'); try { bun = named || runtime(); } catch (e) { stop(e.message); }
 // npx is one more program in front of this, with a shell between them or without. it passes signals on, but ended outright it leaves this behind, and a
-// crawl would go on for nobody. npm writes into the environment of what npx starts that npx did it and what for, and only this and what it starts itself
-// has these names there. an & in it is a call that goes to the background on purpose
-const read = (pid, f) => { try { return readFileSync(`/proc/${pid}/${f}`, 'latin1'); } catch { return ''; } }, stat = pid => { const s = read(pid, 'stat'), f = s.slice(s.lastIndexOf(')') + 2).split(' '); return { up: +f[1], session: +f[3] }; };
-const byNpx = note => /(?:^|\0)npm_lifecycle_event=npx\0/.test(note) && /(?:^|\0)npm_lifecycle_script=["']?(?:[^\s\0]*\/)?peep(?:-reader)?(?![\w-])[^&\0]*\0/.test(note), isNpx = words => /^npm (?:exec|x)\b|\/npx(?:-cli\.js)?\0/.test(words);
-// it may have been ended before this could look, and then the system has put another program in its place. that one is known by this: it is the first of all,
-// or in another session than the one it stands above, which is in the session of who started it unless it began its own, or it has no such note, or it is
-// at its end itself. where nothing can be seen this just goes on
-const above = () => { for (let low = process.pid, n = 0; n < 99; n++) { const { up, session } = stat(low); if (!(up > 0)) { if (low === process.pid) return null; low = process.pid; continue; }
-  const words = read(up, 'cmdline'), note = read(up, 'environ'), over = stat(up).session; if (isNpx(words)) return { low, up }; if (low === session) return null; if (up === 1) return 'gone';
-  if (Number.isNaN(over)) { if (stat(low).up === up) return null; continue; } if (!words || over !== session || note && !byNpx(note)) return 'gone'; low = up; } return null; };
-const npx = byNpx(read(process.pid, 'environ')) ? above() : null; if (npx === 'gone') stop('npx was ended, so nothing was started');
+// crawl would go on for nobody. npm says in this one's own environment that npx started it, and as what: that is the name alone, or the line that was
+// written after npx -c. there an & outside of quotes sends the call to the background on purpose, and an & inside is part of an address
+const env = process.env, line = env.npm_lifecycle_event === 'npx' ? env.npm_lifecycle_script || '' : '', as = /^["']?(?:[^\s"']*\/)?(peep(?:-reader)?)["']?(?=\s|$)/.exec(line)?.[1];
+const byNpx = as === basename(process.argv[1]) && !/(?<![&>|])&(?![&>])/.test(line.replace(/'[^']*'|"(?:\\.|[^"\\])*"|\\./gs, ''));
+// all that is read of a program above is its short name, its parent and its session. npx stands right above, or behind a shell and at most one more, as
+// where node is a program that looks for the right node. whoever is started is in the same session, unless it begins its own. where it's another one, the
+// system has put a program there in the place of one that has ended
+const stat = pid => { try { const [, name, up, session] = /^\d+ \((.*)\) \S (\d+) \d+ (\d+) /s.exec(readFileSync(`/proc/${pid}/stat`, 'latin1')); return { name, up: +up, session: +session }; } catch { return {}; } };
+const above = (low = process.pid, most = 3) => { const { up, session } = stat(low), is = up ? stat(up) : {}; if (!most || !is.name || is.session !== session && low !== session) return null; return /^npm (?:exec|x)\b/.test(is.name) ? { low, up } : above(up, most - 1); };
+const npx = byNpx ? above() : null; if (byNpx && !npx) stop("npx started this and has ended, or can't be seen in /proc. So nothing was started. Call it again, or install the package and call it without npx");
 // argv0 is the name it was called by, and name.js prints that. Bun keeps the first -- for itself, so it gets one. the copies it makes of translated
 // source files would lie in the home folder and save a few milliseconds. tied.mjs ends it when this is ended outright
 const child = spawn(bun, [...SHUT, '--preload', own('tied.mjs'), own('../peep.js'), '--', ...process.argv.slice(2)], { argv0: process.argv[1], stdio: 'inherit', env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...process.env, PEEP_STARTED_BY: String(process.pid) } });

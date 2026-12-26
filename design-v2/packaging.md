@@ -29,8 +29,9 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 
 - A request that is already on its way arrives.
 - An ordinary stop signal, such as the `SIGTERM` of a supervisor, that reaches only the command and not the reader is passed on after 0.3 seconds. One more page can be asked for in that time. The wait is there because Ctrl-C reaches both, and a second signal would cost you the last lines.
-- `npx` is one more program in front. When it was ended outright before the command could look, the command sees that the program above it now isn't the one that started it. Then it says so, ends with exit 2 and starts nothing. After that it looks 40 times a second, so a page can still be asked for in that 40th of a second.
-- That is for `npx` and `npm exec`, with a shell between or without. A call that you send to the background yourself, with an `&` in the line that `npx` runs or with `setsid`, goes on without them, and so does one where `/proc` can't be read. `npm run`, `pnpm dlx` and other programs that start packages aren't looked after.
+- `npx` is one more program in front, and it may have been ended before the command could look. npm tells the command that `npx` started it. If `npx` isn't above it then, or can't be seen there, the command says so, ends with exit 2 and starts nothing. After that it looks 40 times a second, so a page can still be asked for in that 40th of a second, or a little later on a busy machine.
+- To find `npx` it reads the short name, the parent and the session of up to three programs above it, which Linux shows to everybody. It never reads their environment or the words they were called with.
+- That is for `npx` and `npm exec`, with a shell between or without. A line of your own that sends the call to the background with `&` goes on without them. `npm run`, `pnpm dlx` and other programs that start packages aren't looked after.
 - A client of the MCP server that is ended outright ends the calls it had open, within the same 40th of a second. A client that only closes the input still gets its answers.
 - The shared browser stays for the next call, as always. It closes itself after 10 idle minutes.
 
