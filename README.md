@@ -1,4 +1,9 @@
-# peep
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/wordmark-dark.svg">
+    <img src="site/wordmark.svg" alt="peep" width="260">
+  </picture>
+</h1>
 
 **The web reader for AI agents.**
 
@@ -6,25 +11,30 @@
 peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
 ```
 
-One address, one question. peep prints the passages of that page that answer it, word for word, and an exit code that says how far to trust them. The page is fetched from your machine, and your question about it never leaves it.
+One address, one question. peep prints the passages of that page that answer it, word for word, and an exit code that says how far to trust them. When the answer isn't there, it says so, and names the linked page to ask next if one fits.
 
-It needs no account, no API key and no LLM, and it calls no remote model. Small learned weights inside peep rank the passages on your machine, with no model to download. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
+The page is fetched from your machine, and your question about it never leaves it. peep needs no account, no API key and no LLM, and it calls no remote model. Small learned weights that come with it rank the passages on your machine. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
 
 It is a command first. The same reader is also [an MCP server](MCP.md), [a skill for agents](SKILL.md) and [an import for Bun and Node](docs/code.md).
 
-> **Early and source only.** There is no package and no download of a finished program. You build it from this repository, on Linux with an x86_64 processor. Other systems haven't been tried.
+> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried.
 
-## Try it
+## The first five minutes
 
-You need git and [Bun](https://bun.sh/docs/installation). Everything here was checked with Bun 1.5.0. There is nothing else to install.
+You need git and [Bun](https://bun.sh/docs/installation). Everything here was checked with Bun 1.5.0. There is nothing else to install, and none of these steps needs a network after the clone.
 
 ```sh
 git clone https://github.com/thatmike1/peep.git
 cd peep
+```
+
+### 1. Ask a page
+
+```sh
 bun peep.js --file examples/fees.html "How much does a tent cost?"
 ```
 
-That asks an [invented page](examples/fees.html) in this repository, so it needs no network and prints exactly this, with exit 0:
+The [page](examples/fees.html) is invented. This is all it prints, with exit 0:
 
 ```
 Fees and times | Lake camp
@@ -32,14 +42,16 @@ Fees and times | Lake camp
 A tent costs 9 euros per night. A camper van costs 21 euros per night.
 ```
 
-**That is right, and it isn't all.** Look at the section around it before you rely on it:
+### 2. Look around the answer
+
+**That was right, and it wasn't all.** Find the place, then open its section:
 
 ```sh
 bun peep.js --file examples/fees.html --find "tent"
 bun peep.js --file examples/fees.html --section 2twef:4
 ```
 
-The first prints every place that says "tent", each with its ID. The second opens the whole section, and there is a surcharge that the answer left out:
+`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, and there is a surcharge that the answer left out:
 
 ```
 Camping
@@ -51,7 +63,36 @@ Dogs sleep for free in every tent.
 On holiday weekends every pitch costs 4 euros more per night.
 ```
 
-## Install it as one command
+### 3. Go on when the answer isn't there
+
+Serve the example pages to your own machine, and leave that running:
+
+```sh
+bun examples/serve.js
+```
+
+In a second terminal, ask a page that doesn't have the answer. It ends with exit 1:
+
+```
+$ bun peep.js http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?"
+NOT FOUND on "Tarn handbook". No mention of: status, 41.
+Sections: Tarn · Start
+[to look yourself: linked here, not read yet: “Exit statuses” (/tarn-statuses.html), add --follow yab13:L1 to this call; or --text (211 characters), --find "words"]
+```
+
+The last line says what to do. The same call with that at its end opens the linked page, and this time it is exit 0:
+
+```
+$ bun peep.js http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?" --follow yab13:L1
+Exit statuses | Tarn handbook
+Status | Meaning
+41 | A file changed while it was being copied. Run the same command again.
+URL: http://127.0.0.1:8321/tarn-statuses.html
+```
+
+**The hint is a place to look, not an answer.** peep knows the name of that link and hasn't read the page. [When it gives one, and when it doesn't](docs/next-read.md).
+
+### 4. Install it as one command
 
 ```sh
 bun pack.js --to ../peep-build && ../peep-build/peep install
@@ -68,8 +109,8 @@ The first half puts the reader and Bun into one file of about 164 MB, from what 
 | Exit | It means | What to do |
 | --- | --- | --- |
 | 0 | Words and kind of answer fit | Check the heading, the exact name and the year, then quote it |
-| 3 | Only part of it, or only close | The last line names the gap. Close it, or report it |
-| 1 | Not found | Try the page's own words. It doesn't prove that the page lacks it |
+| 3 | Only part of it, or only close | The last line says why. Open what stands around it, or report the gap |
+| 1 | Not found | Ask the linked page if one is named, or try the page's own words |
 | 2 | No page: refused, login, bot check, unreachable | Give the reason and stop |
 | 64 | The call was wrong, or the address carries a secret | Read the message |
 
@@ -84,22 +125,23 @@ Canoe | 8 | 30
 [UNCERTAIN: closest passage, it does not mention cost, a price; around it: --section 2twef:9]
 ```
 
-**Exit 0 can be wrong.** It is the reader's own judgment. It can miss a notice elsewhere on the page or take a neighbour for the thing you asked about. [Ten such misses, and how to catch them](docs/answers.md).
+**Exit 0 can be wrong.** It is the reader's own judgment. What it misses most easily is a line under another heading that changes the answer in words of its own: a closure, an exception, a surcharge. [Such misses, and how to catch them](docs/answers.md#known-misses).
 
 **Not sure?** In this order:
 
 1. `--section ID` with the ID from the last line, to see what stands around it.
 2. `--find "exact words"` for every place that says it.
-3. `--text` for the whole main part.
-4. `--browser always` if the page fills itself in late.
-5. Say what is missing. That is an answer too.
+3. `--follow ID` if the last line names a linked page.
+4. `--text` for the whole main part, which is the quickest on a short page.
+5. `--browser always` if the page fills itself in late.
+6. Say what is missing. That is an answer too.
 
 ## Give it to an agent
 
 | Way | How |
 | --- | --- |
 | Command line | It only has to know the command. `peep --help` fits on one screen, `peep --help topics` lists the rest |
-| Skill | `peep skill` prints [the guide for agents](SKILL.md), under 7 KB. Save it where your agent looks for skills |
+| Skill | `peep skill` prints [the guide for agents](SKILL.md), under 8 KB. Save it where your agent looks for skills |
 | MCP | `peep mcp --help` prints the entry for your client, with the path on your machine. [More](MCP.md) |
 | Code | `import { read } from './api.js'` in Bun, `./node.mjs` in Node. [More](docs/code.md) |
 
@@ -111,6 +153,20 @@ peep recall "sauna open" --project camp
 peep cite ID --project camp
 peep changes URL --project camp      # asks the site now, and shows what is new
 ```
+
+## See for yourself how it does
+
+**[A page that lays peep's replies over the pages they came from](site/index.html).** Open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it. On GitHub you see its source instead.
+
+**[The same questions, asked of peep and of a reader that prints whole pages](benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. Every reply lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
+
+```sh
+bun benchmark/run.js --list
+bun benchmark/run.js --only peep ferry-bicycle
+bun benchmark/run.js --only peep
+```
+
+It is a small set by the makers of peep. It shows how the two differ, and says nothing about the web as a whole.
 
 ## What it reads
 
@@ -138,6 +194,7 @@ What stays on your machine: a copy of the page, reused for 15 minutes, and a pro
 | Guide | What it is for |
 | --- | --- |
 | [Trust an answer](docs/answers.md) | Exit codes, known misses, doubts, how much is printed |
+| [When the answer is on another page](docs/next-read.md) | The hint after a miss, from the command line, code and MCP |
 | [Read the page itself](docs/reading.md) | Views, links, rows, JSON, several pages, one site, saving |
 | [Formats](docs/formats.md) | What is read of each kind of file, OCR, what isn't read |
 | [Get the page](docs/web.md) | Browser, waiting, refusals, addresses, logins, search |
@@ -153,6 +210,8 @@ How it works inside: [safe reads](design-v2/safety.md), [extraction and page ada
 I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it for months. While I was preparing some research, DuckDuckGo answered with a CAPTCHA, and that led to a comparison of readers. It recommended keeping oc. peep grew out of wanting the same economy on harder pages.
 
 peep is a separate program. If oc does what you need, use oc.
+
+**About the history of this repository.** The commits were extracted from two real runs of work in a private workspace, so their IDs are new. Left out are private experiments, local paths and claims that no longer hold, and the wording of some regression tests was changed. No history was made up.
 
 ## Tests and license
 

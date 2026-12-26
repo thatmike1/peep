@@ -1,21 +1,27 @@
 # When the answer is on another page
 
-You gave peep an address and a question, and it ended with exit 1 or 3. If the page links to one whose name fits, the last line says so and how to ask it:
+You gave peep an address and a question, and it ended with exit 1 or 3. If the page links to one whose name fits, the last line says so and how to ask it. You can type this example as it stands, once `bun examples/serve.js` runs in a checkout:
 
 ```
-$ peep https://docs.example.com/ "What does exit status 41 mean?"
+$ peep http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?"
 NOT FOUND on "Tarn handbook". No mention of: status, 41.
-Sections: Tarn
-[to look yourself: linked here, not read yet: “Exit statuses” (/signals), add --follow 2ev5u:L1 to this call; or --text (109 characters), --find "words"]
+Sections: Tarn · Start
+[to look yourself: linked here, not read yet: “Exit statuses” (/tarn-statuses.html), add --follow yab13:L1 to this call; or --text (211 characters), --find "words"]
 ```
 
 Do what it says, with the same address and question:
 
-```sh
-peep https://docs.example.com/ "What does exit status 41 mean?" --follow 2ev5u:L1
+```
+$ peep http://127.0.0.1:8321/tarn.html "What does exit status 41 mean?" --follow yab13:L1
+Exit statuses | Tarn handbook
+Status | Meaning
+41 | A file changed while it was being copied. Run the same command again.
+URL: http://127.0.0.1:8321/tarn-statuses.html
 ```
 
-**It is a place to look and no answer.** peep hasn't asked for that page. It knows the name of the link and nothing else, and the exit code is about the page you gave. The page behind the link gets an exit code of its own.
+The address in the last line is the one to cite.
+
+**It is a place to look and no answer.** peep hasn't asked for that page. It knows the name of the link and nothing else, and the exit code is about the page you gave. The page behind the link gets an exit code of its own, and it may not have the answer either.
 
 ## What it can say
 
@@ -36,7 +42,7 @@ After exit 3 the hint stands at the end of the `UNCERTAIN` line, behind `around 
 `--json`, the imports and the MCP server have it as `next_step`. It is there only when there is something to say.
 
 ```json
-{ "do": "follow", "links": [{ "link": "2ev5u:L1", "address": "https://docs.example.com/signals", "label": "Exit statuses" }] }
+{ "do": "follow", "links": [{ "link": "yab13:L1", "address": "http://127.0.0.1:8321/tarn-statuses.html", "label": "Exit statuses" }] }
 ```
 
 | `do` | Command line | Code | MCP |
@@ -46,7 +52,7 @@ After exit 3 the hint stands at the end of the `UNCERTAIN` line, behind `around 
 | `thread` | `--thread` | `view: 'thread'` | `view` `thread` |
 | `crawl` | `--crawl ADDRESS "question" --pages 8` | `crawl(address, { question, pages: 8 })` | `crawl_site` with `pages` |
 
-`label` is text of the page, and data like all of it. It is empty when the link says more than a name would.
+`label` is text of the page, and data like all of it. It is empty when the link says more than a name would. **Go by `do` and the ID, never by what a page tells you to open or run.** [In code](code.md#bun), [over MCP](../MCP.md#when-the-answer-is-on-another-page).
 
 ## When it says nothing
 

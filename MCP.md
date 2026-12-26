@@ -31,14 +31,14 @@ They go into `args`, after `mcp`. A tool call can't change any of them.
 | --- | --- |
 | none | Reads public pages. Keeps copies for 15 minutes of use, like the command line |
 | `--project NAME` | Also keeps what is read in that project, and adds the tools `recall`, `cite`, `changes` and `history` |
-| `--private` | Keeps no copy of any page. `crawl_site` is refused then, because a crawl keeps copies |
+| `--private` | Keeps no copy of any page. `crawl_site` is refused then, because a crawl keeps copies. A read has no IDs, so `follow_link` and `section` have nothing to go by. [What it leaves all the same](docs/privacy.md#what-stays) |
 | `--allow-local` | Also reads addresses on this machine and its network. Without it they are refused before anything is requested |
 
 With all of them, a refusal is noted for 15 minutes without any page text, so that the site isn't asked again. After a 429, a 503 or a bot check the note names the site.
 
 ## The tools
 
-`read_page` with a `url` and a `question` is the one to start with. When its `status` isn't `answered`, or when something depends on the answer, look around it in the same tool:
+`read_page` with a `url` and a `question` is the one to start with. When its `status` isn't `answered`, look first if there is a [`next_step`](#when-the-answer-is-on-another-page). To see what stands around an answer, use the same tool with the same `url`:
 
 ```json
 { "url": "https://docs.example.com/fees", "find": "tent" }
@@ -59,9 +59,34 @@ With all of them, a refusal is noted for 15 minutes without any page text, so th
 
 No tool searches the web, takes a login, reads a file, writes one or runs a command.
 
+## When the answer is on another page
+
+After `not_found`, `partial` or `uncertain`, a reply can have a `next_step`. Here `read_page` found nothing, and the page links to one with a fitting name:
+
+```json
+{ "do": "follow", "links": [{ "link": "yab13:L1", "address": "http://127.0.0.1:8321/tarn-statuses.html", "label": "Exit statuses" }] }
+```
+
+Then call `follow_link` with the same `url` and `question`, and that `link`:
+
+```json
+{ "url": "http://127.0.0.1:8321/tarn.html", "question": "What does exit status 41 mean?", "link": "yab13:L1" }
+```
+
+These are the [example pages](docs/next-read.md) on your own machine, so to try it, start the server with `--allow-local`.
+
+| `do` | Call this |
+| --- | --- |
+| `follow` | `follow_link` with the `link` |
+| `read` | `read_page` with the `address` as `url` and the same `question`. This comes from a private read, which has no IDs |
+| `thread` | `read_page` with `view: "thread"` |
+| `crawl` | `crawl_site` with the same question and the `pages` it names, with the user around |
+
+**It is a guess by the name of a link.** The linked page wasn't read, it gets a `status` of its own, and it may not have the answer. Two tries are enough. No `next_step` means that peep has no guess, not that the site has no answer. [More](docs/next-read.md).
+
 ## What a read can do
 
-**peep asks with GET and sends nothing else**, also when a page's script runs in Chrome. No form, POST or socket gets out. [How that works, and what was measured](design-v2/safety.md).
+**peep asks with GET.** No form, POST or socket gets out, also when a page's script runs in Chrome. No tool can send cookies of yours. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. [How that works, and what was measured](design-v2/safety.md).
 
 **A site can still act on a GET**, and nobody can tell that from outside. So only `check`, `recall`, `cite` and `history` are marked as read-only. The tools that open addresses, `read_page`, `read_pages`, `follow_link`, `crawl_site` and `changes`, are not, and a client may ask you before each call. That is on purpose. An address that says it acts, such as `/item/12/delete`, isn't asked for, and no argument changes that. Others pass, so look at a link before an agent follows it.
 
@@ -72,8 +97,8 @@ Every result has a `status` in `structuredContent`, and the printed text with th
 | `status` | What happened | What to do |
 | --- | --- | --- |
 | `answered` | Words and kind of answer fit | Check the heading and the exact name, then quote it with its address |
-| `partial`, `uncertain` | Part of it, or only close | Read `notes`, then look with `find` or `section`. Report the gap |
-| `not_found` | Nothing answers | Try the page’s own words with `find`. Say you found no match, not that the page lacks it |
+| `partial`, `uncertain` | Part of it, or only close | Read the lines and `notes`, then look with `section`, `find` or `next_step`. Report the gap |
+| `not_found` | Nothing answers | Take the `next_step` if there is one, or try the page’s own words with `find`. Say you found no match, not that the page lacks it |
 | `no_page`, with `isError` | Refused, login, bot check or unreachable | Give the reason and stop |
 | `usage`, with `isError` | The call was wrong, or the address was turned down | Read `error` |
 | none | The server didn’t answer | It didn’t start, or the client stopped waiting |

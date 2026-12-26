@@ -28,7 +28,7 @@ One object for every question and view. This is the first example of the README,
 | `usage` | 64 |
 | `mixed`, for several pages that differ | 3 |
 
-**Go by the `state` of a part, not by the `role` of a line.** `answer` marks the closest line, also in a part that isn't answered. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `peep --help json` and `peep --help evidence` list all fields.
+**Go by the `state` of a part, not by the `role` of a line.** `answer` marks the closest line, also in a part that isn't answered. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `next_step` names the linked page, the thread or the crawl to try next, if there is one. `peep --help json` and `peep --help evidence` list all fields.
 
 The format still has its old name, `web-reader/1`, so that programs that read it go on working.
 
@@ -48,6 +48,17 @@ await read('https://example.com/fees', { question: 'What does a tent cost?', pro
 
 for await (const p of stream(['https://a.example/x', 'https://b.example/y'], 'What does it cost?')) console.log(p.n, p.status);
 ```
+
+**After a miss or a doubt**, look at `next_step`. This asks the linked page that peep names, once:
+
+```js
+const page = 'http://127.0.0.1:8321/tarn.html', question = 'What does exit status 41 mean?';
+let r = await read(page, question);
+if (r.status !== 'answered' && r.next_step?.do === 'follow') r = await read(page, { question, follow: r.next_step.links[0].link });
+console.log(r.status, r.source.final);
+```
+
+With the pages of `bun examples/serve.js` it prints `answered http://127.0.0.1:8321/tarn-statuses.html`. The second answer is about another page, so cite `source.final`. [All that `next_step` can be](next-read.md#from-code-and-mcp).
 
 With a project, the question "What changed since my last visit?" gives the object of `changes`: `view: 'changes'`, `changed`, `added`, `removed` and `changed_since_last_read`, with an empty `parts`. Asked about one thing ("Did the rent change since last time?"), it also has `about`: the `subject`, `changed` (`true`, `false`, or `null` when it can't be told), `fits` with the references of the changes that have its words, and `now` with the lines that have them and did not change.
 
