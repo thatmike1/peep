@@ -21,7 +21,27 @@ It is a command first. The same reader is also [an MCP server](MCP.md), [a skill
 
 peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli. [How it came about](#where-it-comes-from).
 
-> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried. The call above needs the installed command. [The first steps](#the-first-five-minutes) work straight from a clone.
+> **Early, and only for Linux on x86_64 so far.** `npm install -g peep-reader` gives you the command `peep`. Other systems haven't been tried, and npm refuses there. [What it needs, and what to do if you already have another `peep`](#get-it).
+
+## Get it
+
+With Node 22 or newer, on Linux with an x86_64 processor and glibc:
+
+```sh
+npm install -g peep-reader
+```
+
+That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
+
+**If you already have another `peep`,** or want nothing in your `PATH`, this leaves everything as it is:
+
+```sh
+npx -y peep-reader https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
+```
+
+peep then prints itself as `npx -y peep-reader`, so what it tells you to type next works too. Each such call starts about half a second later, because npm first asks its registry for the newest version. Your address and your question don't go there. The install wouldn't replace the other `peep` either: npm stops with `EEXIST`. The npm package that is called just `peep` is somebody else's.
+
+You can also [run it from a clone](#the-first-five-minutes), or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 
 ## How well it works
 
@@ -39,11 +59,11 @@ Not well enough to use it without a fallback. We asked peep 0.2.0 about saved pu
 
 **Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
 
-We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. peep has changed since: [get the version that was measured](benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](study/README.md#credit-for-crawl4ai).
+We made peep and ran this ourselves. [The study](study/README.md) has all the counts, the misses and the limits. peep has changed since, and so has what you get from npm, although that is called 0.2.0 too: [get the version that was measured](benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 
-You need git and [Bun](https://bun.sh/docs/installation). Everything here was checked with Bun 1.5.0. There is nothing else to install, and none of these steps needs a network after the clone.
+This is peep from its source. You need git and [Bun](https://bun.sh/docs/installation). Everything here was checked with Bun 1.5.0. There is nothing else to install, and none of these steps needs a network after the clone.
 
 ```sh
 git clone https://github.com/thatmike1/peep.git
@@ -114,7 +134,9 @@ URL: http://127.0.0.1:8321/tarn-statuses.html
 
 **The hint is a place to look, not an answer.** peep knows the name of that link and hasn't read the page. [When it gives one, and when it doesn't](docs/next-read.md).
 
-### 4. Install it as one command
+### 4. Build it as one file
+
+[npm](#get-it) gives you the command with less work. This is the way without npm:
 
 ```sh
 bun pack.js --to ../peep-build && ../peep-build/peep install
@@ -164,8 +186,8 @@ Canoe | 8 | 30
 | --- | --- |
 | Command line | It only has to know the command. `peep --help` fits on one screen, `peep --help topics` lists the rest |
 | Skill | `peep skill` prints [the guide for agents](SKILL.md), under 8 KB. Save it where your agent looks for skills |
-| MCP | `bun mcp.js --help` prints the entry for your client, with the full paths on your machine. The built program has `peep mcp --help`. [More](MCP.md) |
-| Code | `import { read } from './api.js'` in Bun, `./node.mjs` in Node. [More](docs/code.md) |
+| MCP | `peep mcp --help` prints the entry for your client, with the full paths on your machine. In a clone, `bun mcp.js --help` does. [More](MCP.md) |
+| Code | `import { read } from 'peep-reader'` in Node or Bun. In a clone, `./node.mjs` or `./api.js`. [More](docs/code.md) |
 
 To quote something later, let peep keep it in a project. `recall` finds the words again and `cite` opens one passage with its source and date, both without asking the site:
 
@@ -224,7 +246,7 @@ What stays on your machine: a copy of the page, reused for 15 minutes, and a pro
 | [What leaves and what stays](docs/privacy.md) | Copies, projects, `--private`, refusals |
 | [From code](docs/code.md) | `--json`, Bun, Node |
 | [MCP](MCP.md), [skill](SKILL.md) | For clients and agents |
-| [The program](design-v2/packaging.md) | Build, install, update, remove |
+| [npm package and program](design-v2/packaging.md) | Install, build, update, remove |
 
 How it works inside: [safe reads](design-v2/safety.md), [extraction and page adapters](design-v2/extraction.md), [project history](design-v2/history.md).
 

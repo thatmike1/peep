@@ -1,0 +1,24 @@
+{
+  "name": "peep-reader",
+  "version": "0.2.0",
+  "description": "The web reader for AI agents: one address, one question, and the few lines that fit, word for word",
+  "keywords": ["web", "reader", "ai-agents", "llm", "mcp", "mcp-server", "cli", "extraction"],
+  "homepage": "https://peep.thatmike1.dev/",
+  "repository": { "type": "git", "url": "git+https://github.com/thatmike1/peep.git" },
+  "bugs": "https://github.com/thatmike1/peep/issues",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "peep": "npm/start.mjs", "peep-reader": "npm/start.mjs" },
+  "exports": { ".": { "bun": "./api.js", "default": "./node.mjs" }, "./package.json": "./package.json" },
+  "files": [
+    "peep.js", "read.js", "search.js", "mcp.js", "api.js", "node.mjs", "npm/", "src/", "!src/setup.js",
+    "SKILL.md", "MCP.md", "LICENSES.md", "NOTICE.md", "licenses/", "docs/", "examples/",
+    "design-v2/packaging.md", "design-v2/safety.md", "design-v2/extraction.md", "design-v2/history.md"
+  ],
+  "dependencies": { "@oven/bun-linux-x64": "1.5.0" },
+  "engines": { "node": ">=22" },
+  "os": ["linux"],
+  "cpu": ["x64"],
+  "libc": ["glibc"],
+  "preferUnplugged": true
+}

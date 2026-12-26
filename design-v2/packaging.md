@@ -1,10 +1,39 @@
-# One program
+# The npm package, and one program
 
-`peep` is one executable file. It needs no Bun, no Node, no account, no key and no download on the machine it runs on. This note says how it is made, put in place and taken away, what it can't do, and what was tried.
+There are two ways to have `peep` as a command. [The npm package `peep-reader`](#from-npm) is the short one. It needs Node, and npm fetches Bun with it. The other is one executable file that you build from the source. It needs no Bun, no Node, no account, no key and no download on the machine it runs on. The rest of this note is about that file: how it is made, put in place and taken away, what it can't do, and what was tried.
+
+## From npm
+
+| | |
+| --- | --- |
+| Install | `npm install -g peep-reader`. Where npm's folder belongs to root, use a folder of your own: `npm install -g --prefix ~/.npm-global peep-reader`, with `~/.npm-global/bin` in your `PATH` |
+| Run it without installing a command | `npx -y peep-reader URL "question"` |
+| Update | `npm install -g peep-reader@latest` |
+| Remove | `npm uninstall -g peep-reader`. Kept pages and projects stay, and `peep --check` says where they are |
+
+**It runs on Linux on x86_64 with glibc, and on nothing else yet.** npm refuses other systems with `EBADPLATFORM`. It needs Node 22 or newer, and was tried with 22, 24 and 26. The package has 1 MB. Bun, which npm fetches beside it, has 81 MB to download and 159 MB on disk. `WEB_READER_BUN=/full/path/to/bun` names another Bun, and only 1.5.0 was tried.
+
+**When there is another `peep`:**
+
+- In the same folder, npm stops with `EEXIST` and changes nothing. `npx -y peep-reader` works beside it, and so does another `--prefix`.
+- Earlier in the `PATH`, it stays the one you get as `peep`. This one then goes by `peep-reader`, and prints itself by that name.
+- **Don't put another program in the place of npm's own link.** `npm uninstall` takes away what stands under the names `peep` and `peep-reader` in its folder, whoever put it there. Uninstall first.
+
+**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, `npx -y peep-reader` if it came by `npx` or belongs to a project, and otherwise the full path.
+
+**How it works inside.** [The command](../npm/start.mjs) is a short Node program. It starts the Bun that npm put beside it, with the words as they were typed, and passes on signals and the exit code. It never takes a `bun` from the `PATH`. Bun reads `.env`, `bunfig.toml` and `tsconfig.json` of the folder it is called in, and the last two can put other code in the place of peep's. So it is started with those of the folder shut out. The reader itself is the source as it is here, not a build of it.
+
+**Check it.** This packs the package, installs it into folders of its own under `TMPDIR` with an empty home, uses it as a command, a server and an import, removes it, and looks whether another `peep` is as it was. It needs a network and takes under a minute:
+
+```sh
+node test/npm-package.mjs
+```
+
+Everything from here on is about the one file.
 
 ## The limits first
 
-- **You build it yourself.** There is no download, no package and no signature. [Why not yet](#before-anybody-else-gets-it).
+- **You build it yourself.** There is no download of it and no signature. [Why not yet](#before-anybody-else-gets-it).
 - **Linux on x86_64 with glibc only.** Not macOS, not Windows, not ARM, not Alpine.
 - **No new processor is needed.** It answered a question on an emulated one from 2008 without AVX, slowly.
 - **164 MB**, because Bun is inside. An installed update keeps the version before, so that is twice as much.
@@ -136,7 +165,7 @@ NO PAGE: copies and refusals are kept in /home/you/.cache/web-reader, and nothin
 | `--ocr` | `tesseract`, and `pdftoppm` for PDF pages | Says that it isn't installed |
 | Odd character sets | `iconv` | Read as Western European |
 | Import from code in Node | [node.mjs](../node.mjs) beside the program. It starts the program for each call, so it needs no Bun | |
-| Import from code in Bun | Only a checkout, `api.js` | |
+| Import from code in Bun | Only a checkout, `api.js`, or the npm package | |
 
 `peep --check` looks for all of these and tells them apart from the Bun inside.
 

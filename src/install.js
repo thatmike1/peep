@@ -8,7 +8,7 @@
 import { accessSync, chmodSync, closeSync, constants, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, symlinkSync, unlinkSync, writeFileSync, writeSync } from 'fs';
 import { homedir } from 'os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'path';
-import { BUILT, NAMED, onPath, quoted, renamed, same, VERSION } from './name.js';
+import { BUILT, NAMED, PACKED, onPath, quoted, renamed, same, VERSION } from './name.js';
 import { optionIn } from './tell.js';
 
 const dataHome = () => isAbsolute(process.env.XDG_DATA_HOME || '') ? process.env.XDG_DATA_HOME : join(homedir(), '.local/share');
@@ -102,6 +102,7 @@ export async function run(what) {
     if (args.some(a => /^(?:--help|-h)$/.test(a))) { const { TOPICS } = await import('./help.js'), { told } = await import('./name.js'); return await put(answer(0, told(TOPICS.install), { help: told(TOPICS.install) })); }
     for (let i = 0; i < args.length; i++) { const [k, v] = args[i].split(/=([^]*)/); if (!HELP[what].includes(k)) throw new No(64, `${/^-/.test(k) ? optionIn(args[i]) : `${what} takes no words`}. It has ${HELP[what].join(', ')}`); if (/^--(?:name|to)$/.test(k)) { o[k.slice(2)] = v ?? args[++i]; if (!o[k.slice(2)] || v === undefined && o[k.slice(2)].startsWith('--')) throw new No(64, `${k} needs a value`); } else if (v !== undefined) throw new No(64, `${k} takes no value`); else o[k.slice(2)] = true; }
     if (what === 'skill' || what === 'licenses') { const T = await import('./texts.js'), text = what === 'skill' ? renamed(T.SKILL) : o['suffix-list'] ? T.SUFFIXES : T.LICENSES; return await put(answer(0, text.trimEnd(), { text })); }
+    if (PACKED) throw new No(64, 'npm put this in place, and npm updates it and takes it away: npm uninstall -g peep-reader, or without -g in a project');
     if (!BUILT) throw new No(64, 'this is a checkout and not the standalone program. bun pack.js --to FOLDER makes one, and FOLDER/peep install puts it in place');
     if (what === 'uninstall') return await put(await uninstall({ dry: o['dry-run'], close: async () => { if (!existsSync(join(process.env.WEB_READER_HOME || join(homedir(), '.cache/web-reader'), 'chrome.pid'))) return false; const { stop } = await import('./browser.js'); return stop(); } }));
     if (o.back) { if (o.name || o.to || o['dry-run']) throw new No(64, '--back goes alone'); return await put(await back()); }

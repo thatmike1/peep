@@ -10,6 +10,7 @@ import { within, bare } from './site.js';
 import { acts } from './acts.js';
 import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
+import { FLAGS } from './name.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
 import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, doubled, unfit, unsent } from './safe.js';
 import { save, barred, resting, wide, askedToWait, deed, away, unsure, groundless, heldBack } from './get.js';
@@ -67,7 +68,7 @@ async function launch(most) {
     const old = keeperPid(); while (!(ep = await endpoint(old ? Math.min(2000, by - Date.now()) : 500)) && old && ours() && alive(old) && Date.now() < by - most / 3) await Bun.sleep(50);
     if (ep) return { ep }; if (old) await put_down(old); if (Date.now() >= by) return { error: SLOW };
     writeFileSync(BEAT, ''); rmSync(PORT, { force: true }); writeFileSync(KIND, kind(), { mode: 0o600 });
-    const keeper = Bun.spawn([process.execPath, import.meta.dir + '/keeper.js', ...SWITCHES, PROFILE], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
+    const keeper = Bun.spawn([process.execPath, ...FLAGS, import.meta.dir + '/keeper.js', ...SWITCHES, PROFILE], { stdio: ['ignore', 'ignore', 'ignore'], detached: true, env: { ...process.env, WEB_READER_BIN: bin, WEB_READER_UA: UA, PULSE_SINK: 'agent_silence' } }); keeper.unref();
     while (Date.now() < by && !ep && keeper.exitCode === null) { await Bun.sleep(25); if (existsSync(PORT)) ep = await endpoint(); }
     if (ep) return { ep };
     // one that did not come up in time is not left behind

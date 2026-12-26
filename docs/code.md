@@ -34,7 +34,7 @@ The format still has its old name, `web-reader/1`, so that programs that read it
 
 ## Bun
 
-In a checkout, without anything to install:
+After `npm install peep-reader` in your project, import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
 
 ```js
 import { read, readAll, stream, crawl, map, recall, cite } from './api.js';
@@ -68,10 +68,10 @@ The last argument is about the call: `{ signal, onPage }`. An aborted signal sto
 
 ## Node
 
-[node.mjs](../node.mjs) offers the same calls to Node 18 or newer. It starts a program for each call: `peep` if that lies beside it, or Bun in a checkout. It opens no port and installs nothing.
+[node.mjs](../node.mjs) offers the same calls to Node. It starts a program for each call, opens no port and installs nothing. After `npm install peep-reader` in your project it is what `'peep-reader'` imports, and it starts the Bun that npm fetched with it, never another one from your `PATH`. The package needs Node 22 or newer. The file alone works from Node 18 on, and starts `peep` if that lies beside it, or Bun in a checkout.
 
 ```js
-import { read, ReaderError } from './node.mjs';
+import { read, ReaderError } from 'peep-reader';   // './node.mjs' in a checkout
 
 try {
   const r = await read('https://example.com', 'What is this domain for?', { signal: AbortSignal.timeout(20000) });

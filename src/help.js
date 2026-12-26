@@ -1,5 +1,6 @@
 // what --help prints. the first screen has to do for a reader who sees nothing else, so it fits 80 by 24. {read}, {search} and {mcp} are the
-// commands as they are called here, and {+} or {-} begins a line for the standalone program or for a checkout alone (told() in name.js)
+// commands as they are called here, {+} or {-} begins a line for one command or for a checkout alone, and {n} or {o} one for the npm package or for all
+// but that. what comes after {npm} is what the package says in place of the rest (told() in name.js)
 export const HELP = `{read} <address> "<question>"      prints the words there that answer it
 
   {read} https://sqlite.org/limits.html "How many tables can one join use?"
@@ -117,12 +118,15 @@ of them goes on like this, the first 5 read as each is ready:
 
   {search} --in links.md "join" --max 5 --json > found.json
   jq -r '.results[].url' found.json | {read} --list - "question" --stream`,
-  node: `The same reader from code in Node 18 or newer. node.mjs is one file and starts
-the reader for each call: Bun with the folder it lies in, or the program peep
-beside it. WEB_READER_PEEP or { peep } names that program somewhere else.
+  node: `{n}The same reader from code in Node. Each call starts the reader in the Bun that
+{n}came with this package.
+{o}The same reader from code in Node 18 or newer. node.mjs is one file and starts
+{o}the reader for each call: Bun with the folder it lies in, or the program peep
+{o}beside it. WEB_READER_PEEP or { peep } names that program somewhere else.
 
   import { read, readAll, stream, crawl, map, crawlPages, check, ReaderError }
-    from '/path/to/node.mjs';
+{n}    from 'peep-reader';
+{o}    from '/path/to/node.mjs';
   const r = await read('https://example.com', 'What is this domain for?');
   await read(page, { view: 'outline' }, { signal: AbortSignal.timeout(20000) });
   for await (const p of stream([one, two], 'What does it cost?'))
@@ -467,11 +471,13 @@ the end. A cancelled call asks for nothing more and answers nothing.
 It opens no port and has no way to use a login, run a command or read a file.
 Addresses on this machine and its network are refused unless you start it with
 --allow-local. {read} --check shows what this one can read.`,
-  import: `The same reader from code that runs in Bun, in a checkout of the source.
-{+}The standalone program holds none: use --json, --help node or --help mcp.
+  import: `{n}The same reader from code that runs in Bun. In Node: --help node.
+{o}The same reader from code that runs in Bun, in a checkout of the source.
+{o}{+}The standalone program holds none: use --json, --help node or --help mcp.
 
   import { read, readAll, stream, crawl, map, crawlPages, check }
-    from './api.js';
+{n}    from 'peep-reader';
+{o}    from './api.js';
   await read('https://example.com', 'What is this domain for?');
   await read('https://example.com', { view: 'outline' });
   await read(page, { follow: 'k3f9z:L5', question: 'What does it cost?' });
@@ -479,7 +485,8 @@ Addresses on this machine and its network are refused unless you start it with
   await read(page, { question: 'What does it cost?', lang: 'cs', timeout: 10 });
   for await (const p of stream([page1, page2], 'What does it cost?')) use(p);
   await read(page, { question: 'What does it cost?', project: 'camping' });
-    then recall, cite, changes, history, forget: --help history and api.js
+{n}    then recall, cite, changes, history, forget: --help history
+{o}    then recall, cite, changes, history, forget: --help history and api.js
   await crawl(site, { question: 'What does it cost?', pages: 10 },
     { signal, onPage: p => save(p) });      map(site) only lists it
 
@@ -661,5 +668,19 @@ It changes no shell file, no setting of an agent and no MCP setup.
 
 Exit 0  the name starts this program    3  installed, the last line says how to
      1  nothing to undo                    call it
-     2  it failed                       64 nothing was done`,
+     2  it failed                       64 nothing was done
+{npm}
+npm put this in its place, and npm updates it and takes it away:
+
+  npm uninstall -g peep-reader          without -g in a project
+
+It has two names, peep and peep-reader. When a program of somebody else has one
+of them in that folder, npm stops with EEXIST and changes nothing. Leave that
+program alone and add --prefix with another folder to the npm command.
+
+Kept pages and projects stay when it goes. {read} --check says where they are.
+It changes no shell file, no setting of an agent and no MCP setup.
+
+  {read} skill           the guide for agents, to read or to save yourself
+  {read} licenses        of what is inside`,
 };

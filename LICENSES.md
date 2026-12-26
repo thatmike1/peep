@@ -7,13 +7,14 @@ Checked on 25 December 2026. This is an inventory, not legal advice.
 | You get | It holds | Read |
 | --- | --- | --- |
 | The source | peep, tldts and the Public Suffix List | [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), [the texts in src/vendor](src/vendor) |
+| The npm package `peep-reader` | The same, and no Bun. npm fetches that as a package of its own, from its makers | `peep licenses`, or the same files in the package |
 | A program you build | The same, and Bun 1.5.0 | `peep licenses`, or `NOTICES.txt` beside the program |
 
 `LICENSE` is the [text of apache.org](https://www.apache.org/licenses/LICENSE-2.0.txt) byte for byte, SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`. A test holds it to that.
 
 ## In the source
 
-Reading needs Bun and the folder `src/`. No npm package is installed, and the MCP server uses no SDK. The readers for feeds, captions, Office files, EPUB, comments and selectors, and the ranking, are peep's own code.
+Reading needs Bun and the folder `src/`. A checkout installs no npm package, and the MCP server uses no SDK. The readers for feeds, captions, Office files, EPUB, comments and selectors, and the ranking, are peep's own code.
 
 **[src/learned.js](src/learned.js) holds 219 numbers in five tables, and no text of a page or a question.** They say how much each sign of a passage counts. A training program of peep fitted them locally. By its own count it was given 582 questions with known answers on 103 saved web pages. It also took 103 headings of saved pages that are questions themselves, with the text under the heading as the answer. The headings went into `WEIGHTS` only, and not every question went into every table. The saved pages belong to whoever wrote them. Only the numbers are supplied here, without the pages, the questions, the answers or the training program.
 
@@ -44,6 +45,10 @@ The [upstream build](https://raw.githubusercontent.com/remusao/tldts/4ecabd1690a
 All 10,857 decoded entries in the bundle, including alternate encodings, matched this list revision. A separate offline check resolved a sample name for each of the list’s 10,398 rules through the bundle and found no mismatch.
 
 This arrangement treats the compiled list as executable form under MPL §§3.1–3.4. That is a reading of the license, not legal advice. Keep both files and the tldts notice with any copy of peep. When tldts is updated, replace the list with the revision compiled into the new bundle and update this section. See [Mozilla’s guidance, Q8–Q10](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+
+## In the npm package
+
+`peep-reader` holds the files of this source that reading needs, unchanged, with the license texts above. **Bun isn't in it.** It is named as a dependency, [`@oven/bun-linux-x64`](https://www.npmjs.com/package/@oven/bun-linux-x64) 1.5.0, and npm gets it from the registry, where its makers published it under MIT. So nobody gets a Bun from peep. The `bin/bun` in that package is byte for byte the runtime [below](#in-the-standalone-program), with the same SHA-256. Neither package runs a script when it is installed.
 
 ## In the standalone program
 

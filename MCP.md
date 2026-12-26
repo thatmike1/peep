@@ -2,6 +2,27 @@
 
 peep is its own MCP server. It talks over standard input and output and opens no port. A client starts it by an entry in its settings. peep prints that entry with the paths of your machine, and sets up nothing itself.
 
+## From npm
+
+```sh
+npm install -g peep-reader
+peep mcp --help
+```
+
+The entry names two full paths, the one of Node and the one of the command:
+
+```json
+{ "mcpServers": { "peep": { "command": "/usr/bin/node", "args": ["/home/you/.npm-global/bin/peep", "mcp"] } } }
+```
+
+**Without installing a command,** this entry does the same. It needs a client that finds `npx`. A desktop app often doesn't, and then the full paths above are the way:
+
+```json
+{ "mcpServers": { "peep": { "command": "npx", "args": ["-y", "peep-reader", "mcp"] } } }
+```
+
+[What the package needs](README.md#get-it).
+
 ## From a checkout
 
 ```sh
@@ -32,10 +53,12 @@ If peep was installed as `peep-reader`, the printed path says so.
 
 ## Clients with a command for it
 
-| Client | From a checkout | With the program |
-| --- | --- | --- |
-| Claude Code | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
-| Codex | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Client | With npx | From a checkout | With the program |
+| --- | --- | --- | --- |
+| Claude Code | `claude mcp add peep -- npx -y peep-reader mcp` | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Codex | `codex mcp add peep -- npx -y peep-reader mcp` | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
+
+With the command installed from npm, put the two paths that `peep mcp --help` prints and `mcp` after the `--`.
 
 In a shell, a path with a space in it needs quotes. **An agent should ask before it runs one of these**, because it changes the person's settings.
 

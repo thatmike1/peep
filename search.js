@@ -5,7 +5,7 @@ import { web, within, service, forgetSearches, USUAL, TOP } from './src/search.j
 import { usage, fault } from './src/reader.js';
 import { textFrom } from './src/list.js';
 import { optionIn } from './src/tell.js';
-import { BUILT, SEARCH, astray, told } from './src/name.js';
+import { ONE, SEARCH, astray, told } from './src/name.js';
 
 const to = service(), HELP = `{search} "<words>"   asks ${to.host} for addresses
 The words go to ${to.name} as you type them, and to nobody else.
@@ -34,7 +34,7 @@ and that service rests for 15 minutes. No other is asked.
 Exit 0 results, 1 none, 2 no answer, 3 more fit than were printed, 64 usage`;
 const args = process.argv.slice(2), words = [], o = {}; let json = false, source = null, bad = '', help = !args.length, clear = false, literal = false;
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (literal) { words.push(a); continue; } if (a === '--') { literal = true; continue; } if (/^(?:--help|-h)$/.test(a)) help = true; else if (a === '--json') json = true; else if (a === '--fresh') o.fresh = true; else if (a === '--private') o.private = true; else if (a === '--clear') clear = true;
-  else { const v = /^--(max|in)(?:=([^]*))?$/.exec(a); if (v) { const x = v[2] ?? args[++i]; if (!x || v[2] === undefined && /^--?[a-z]/i.test(x)) { bad ||= `--${v[1]} needs a value`; continue; } if (v[1] === 'in') { if (source !== null) bad ||= 'one --in at a time'; source = x; } else if (!/^\d+$/.test(x)) bad ||= '--max needs a number'; else o.max = +x; } else if (/^--?[a-z][\w-]*(?:=\S*)?$/i.test(a)) bad ||= `${optionIn(a)}. Words that begin with a dash go after the other words, or after --${BUILT ? '' : ' twice'}: ${SEARCH} --${BUILT ? '' : ' --'} ${/^--?[a-z][a-z-]{0,24}$/i.test(a) ? a : '--word'}`; else words.push(a); } }
+  else { const v = /^--(max|in)(?:=([^]*))?$/.exec(a); if (v) { const x = v[2] ?? args[++i]; if (!x || v[2] === undefined && /^--?[a-z]/i.test(x)) { bad ||= `--${v[1]} needs a value`; continue; } if (v[1] === 'in') { if (source !== null) bad ||= 'one --in at a time'; source = x; } else if (!/^\d+$/.test(x)) bad ||= '--max needs a number'; else o.max = +x; } else if (/^--?[a-z][\w-]*(?:=\S*)?$/i.test(a)) bad ||= `${optionIn(a)}. Words that begin with a dash go after the other words, or after --${ONE ? '' : ' twice'}: ${SEARCH} --${ONE ? '' : ' --'} ${/^--?[a-z][a-z-]{0,24}$/i.test(a) ? a : '--word'}`; else words.push(a); } }
 const end = new AbortController(); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { if (end.signal.aborted) process.exit(130); end.abort(); });
 const show = async r => { await Bun.write(Bun.stdout, (json ? JSON.stringify(r.data) : r.text) + '\n'); process.exit(r.exit); };
 if (help) { const no = astray(); if (no) console.error(no); await Bun.write(Bun.stdout, told(HELP, { short: true }) + '\n'); process.exit(args.length ? 0 : 64); }

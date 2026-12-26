@@ -9,7 +9,7 @@ peep "https://www.iana.org/help/example-domains" "Are example domains available 
 
 An address, then one question in the language of the page. Keep names, versions and units as the page writes them. Read the exit code and **the last line**: after a doubt or a miss it says why, and what to call next. A pipe hides the exit code.
 
-**Is it here?** `peep --version` prints `peep`, a version and a commit. Anything else is another program of that name, and this one is probably called `peep-reader`. In a checkout of its source, `bun peep.js` does the same, and what it prints says `bun read.js`. `peep --check` lists what this machine lacks. Without Chrome, `pdftotext` or `tesseract` the rest still works, and a page that needs one says so.
+**Is it here?** `peep --version` prints `peep`, a version, and a commit or "from npm". Anything else is another program of that name, and this one is probably called `peep-reader`. If there is neither, `npx -y peep-reader` in its place runs it on Linux without installing a command. Ask the user first, because npm downloads 81 MB. In a checkout of its source, `bun peep.js` does the same, and what it prints says `bun read.js`. `peep --check` lists what this machine lacks. Without Chrome, `pdftotext` or `tesseract` the rest still works, and a page that needs one says so.
 
 ## Decide before each call
 
