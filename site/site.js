@@ -93,7 +93,7 @@
     if (asked === id) return; asked = id; lift(false);
     for (const a of asks) { const on = a.c.id === id; a.b.setAttribute('aria-checked', on); a.b.tabIndex = on ? 0 : -1; a.s.inert = !on; a.s.classList.toggle('on', on); a.s.classList.toggle('fresh', on && !first); }
     const a = asks.find(a => a.c.id === id), c = a.c, asked_at = c.rerun.peep.indexOf('"'), lost = left_out(c), label = verdict(c, 'peep');
-    $('verdict').replaceChildren(...label);
+    $('verdict').replaceChildren(...label); $('verdict').parentNode.classList.toggle('fresh', !first);
     $('told').replaceChildren(el('span', {}, lost ? [el('strong', {}, 'Left out: '), lost + '. ', el('a', { href: '#next' }, 'How to get the\u00a0rest'), '. '] : c.absent ? 'The page doesn’t say it, so there is nothing to find. ' : c.smaller ? `${num(c.peep.bytes)} bytes printed. The whole main text is ${num(c.defuddle.bytes)}. ` : '', el('a', { href: '#' + id }, 'See both\u00a0replies')));
     $('hero-code').querySelector('code').replaceChildren(...flags(c.rerun.peep.slice(0, asked_at)), el('span', { class: 'asked' }, c.rerun.peep.slice(asked_at)));
     $('next').textContent = lost ? 'Get what it left out. This prints the whole main part:' : c.absent ? 'Look for yourself. This prints the whole main part:' : 'Before you rely on it, read around it. This prints the whole main part:';

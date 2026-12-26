@@ -227,7 +227,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums lining-num
 .proof q { display: block; font-family: var(--book); font-size: .92rem; color: var(--soft); quotes: "\201c" "\201d"; }
 .proof td { font-weight: 700; }
 .proof .no { color: var(--miss); }
-.ready .told > p > span, .ready .verdict div > *, .ready .guess > *, .open .pane h4 { animation: come .35s ease-out; }
+.told.fresh > p > span, .told.fresh .verdict div > *, .ready article .verdict div > *, .ready .guess > *, .open .pane h4 { animation: come .35s ease-out; }
 .size { margin-top: .8rem; }
 .rerun, .run-all { display: grid; gap: .7rem; align-content: start; min-width: 0; }
 .rerun h4 { font-size: 1.16rem; }
