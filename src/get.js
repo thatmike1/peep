@@ -36,11 +36,13 @@ export const learn = (host, how, { space } = {}) => { const s = sites({ space })
 // the address stands in the head of a copy. what is only the number of a page ("page_token") is no key
 export const led = p => { if (!p?.url && !p?.place) return false; let u; try { u = new URL(p.url); } catch {} return !!u && (!!(u.username || u.password) || SESSION.test(u.pathname + u.search + u.hash)) || !!p.place && SESSION.test('#' + p.place); };
 // an older version noted where a site leads without its last slash and joined repeated ones, so what it wrote down may be another address. the refusal
-// holds as long as it did, and only that address is left out. what has to do with a login or a bot check still says so, since others go by that word. who
-// wrote it stands beside it (own): in a refusal for that, and in one that is kept with a page for that one, since the page may be older or newer. every
-// copy comes by here, whoever asks for it and in whatever way
+// holds as long as it did, and only that address is left out. what asks for a login or shows a bot check still says so, since others go by that. it is
+// read at the very end of the sentence, where no address stands: that version wrote addresses decoded, and a path may hold the same words. who wrote it
+// stands beside it (own): in a refusal for that, and in one that is kept with a page for that one, since the page may be older or newer. every copy
+// comes by here, whoever asks for it and in whatever way
 export const LED = 'sends the reader on to ', UNSAID = `${LED}another address, and is not followed there. That address was noted earlier and may be shortened, so it is left out`;
-export const unsaid = why => { const about = ['login', 'bot check'].filter(x => why.includes(x)).join(' and a '); return about ? `${UNSAID}. It has to do with a ${about}` : UNSAID; };
+const WHY = '(asks for a login|shows a bot check)', ENDS = new RegExp(`, which ${WHY}(?: \\(\\d+\\))?(?: in the last 15 minutes, and that is not asked again)+$`), TOLD = new RegExp(`^${UNSAID}\\. It ${WHY}$`);
+export const unsaid = why => { const about = (ENDS.exec(why) || TOLD.exec(why))?.[1]; return about ? `${UNSAID}. It ${about}` : UNSAID; };
 export const frank = c => { if (c?.refused?.startsWith(LED) && !c.own) c = { ...c, refused: unsaid(c.refused) }; return c?.barred?.why?.startsWith(LED) && !c.barred.own ? { ...c, barred: { ...c.barred, why: unsaid(c.barred.why) } } : c; };
 // where a site leads to an address that is not asked again. what that one said may be such a refusal itself, and then its own sentence ends before this one
 export const heldBack = (to, no) => `${LED}${whither(to).text}, which ${no.refused.startsWith(UNSAID) ? `sends the reader on to another address. That one was noted earlier and may be shortened, so it is left out${no.refused.slice(UNSAID.length)}. It gave no page` : no.refused} in the last 15 minutes, and that is not asked again`;
