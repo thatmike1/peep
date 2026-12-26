@@ -20,7 +20,7 @@ function namesOf(ix) {
 }
 // the parts of a question that each ask for a value: "how long does it take, and what does it cost"
 const ASKS = /^(?:how|what|when|which|kolik|jak|co|kdy|jak[áýé]|wie|was|wann|welche[rs]?|combien|quel(?:le)?s?|quand|cu[áa]nt\p{L}*|qu[ée]|cu[áa]ndo)(?!\p{L})/iu;
-function asks(q) {
+export function asks(q) {
   const cut = [...q.matchAll(/,\s+(?:\p{L}{1,3}\s+)?|\s+(?:and|und|et|y|e|a|i)\s+/giu)].find(m => COUNTED.has(kindOf(q.slice(0, m.index))) && ASKS.test(q.slice(m.index + m[0].length))); if (!cut) return [q]; return [q.slice(0, cut.index), ...asks(q.slice(cut.index + cut[0].length))];
 }
 const lower = t => t.replace(/^\p{Lu}(?=\p{Ll})/u, c => c.toLowerCase()), missing = t => `it could not be matched to “${lower(t)}”`;
@@ -49,14 +49,14 @@ export function otherEntry(ix, q, given, i) {
 }
 // a part of a question is about the things that it names itself. "its warranty" is about the thing that another part names as well, and so is a part without a name
 const LEANS = /(?<!\p{L})(?:it|its|they|them|their|jeho|její|jejich|seine?|ihre?|son|sa|ses|leurs?|sus?)(?!\p{L})/iu;
-const named_ = (p, L) => { const own = keys(p), its = L.filter(x => within(x.words, own)); return its.length && !LEANS.test(p) ? its : L; };
+const named_ = (p, L, N) => { const own = keys(p), its = L.filter(x => within(x.words, own)); if (LEANS.test(p)) return L; if (its.length || !N) return its.length ? its : L; const else_ = N.filter(x => !x.matter && x.words.size > 1 && within(x.words, own)); return else_.length ? else_ : L; };
 // "every kettle has a warranty of 4 years" is said of each of them, unless it is every one of a neighbour
 const ofEach = (N, x, s, i) => { const of = ANY_OF.exec(s)?.slice(1).filter(Boolean).flatMap(own); return !!of?.length && !N.some(y => y.i !== i && y.set === x.set && [...y.words].some(w => !x.words.has(w) && of.includes(w))); };
-// what speaks against the values in lines `given`, which stand among the lines that are `shown`, in words, or ''
-export function notTheirs(ix, q, given, shown = given) {
+// what speaks against the values in lines `given`, which stand among the lines that are `shown`, in words, or ''. with `only` for that one part of the question
+export function notTheirs(ix, q, given, shown = given, only = -1) {
   const { B } = ix, P = asks(q); if (!COUNTED.has(kindOf(P[0])) || !given.length) return ''; const N = namesOf(ix), all_ = askedOf(ix, q); if (all_.length > 3) return '';
   const over = i => [B[i].label || '', ...(B[i].path || []).slice(1), B[i].cells ? B[i].cells[0] || '' : ''].join('\n'), said = (i, kind) => (B[i].cells ? [B[i].text] : sentences(B[i].text)).filter(s => (kind ? gives(kind, s) : /\d/.test(s)) || B[i].cells && /\d/.test(s)).map(s => every(`${LABEL.exec(B[i].text)?.[1] || ''}\n${over(i)}\n${s}`));
-  for (const p of P) { const things = named_(p, all_); const kind = COUNTED.has(kindOf(p)) ? kindOf(p) : '', real = L => L.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head), lines = real(shown), S = lines.flatMap(i => said(i, kind)); const sums = real(given); if (/^(?:duration|length|weight|bytes)$/.test(kind) && sums.length && P.length < 2 && sums.every(i => gives('money', B[i].text) && !['date', 'duration', 'length', 'weight', 'bytes'].some(k => gives(k, B[i].text)))) return things.length ? missing(things[0].text) : 'it gives a sum of money for it, and not what was asked'; if (!S.length) continue;
+  for (const [n, p] of P.entries()) { if (only >= 0 && n !== only) continue; const things = named_(p, all_, P.length > 1 && N); const kind = COUNTED.has(kindOf(p)) ? kindOf(p) : '', real = L => L.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head), lines = real(shown), S = lines.flatMap(i => said(i, kind)); const sums = real(given); if (/^(?:duration|length|weight|bytes)$/.test(kind) && sums.length && P.length < 2 && sums.every(i => gives('money', B[i].text) && !['date', 'duration', 'length', 'weight', 'bytes'].some(k => gives(k, B[i].text)))) return things.length ? missing(things[0].text) : 'it gives a sum of money for it, and not what was asked'; if (!S.length) continue;
     if (!things.length) { const first = real(given), theirs = first.flatMap(i => N.filter(x => !x.matter && (x.i === i || B[x.i].kind === 'h' && B[i].under === x.i) && N.some(y => y !== x && y.set === x.set))); if (theirs.length && first.every(i => theirs.some(x => (x.i === i || B[i].under === x.i) && beside(ix, q, x.text)))) return `it stands there for “${lower(theirs[0].text)}”, and could not be matched to what was asked`; continue; }
     for (const x of things) if (!S.some(w => within(x.words, w)) && !lines.some(i => !B[i].cells && sentences(B[i].text).some(s => gives(kind || 'number', s) && ofEach(N, x, s, i))) && lines.filter(i => said(i, kind).length).every(i => N.some(y => y.set === x.set && (y.i === i || B[y.i].kind === 'h' && B[i].under === y.i)))) return missing(x.text);
     // the "long" of "how long" is the question and no measure

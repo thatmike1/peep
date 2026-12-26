@@ -7,7 +7,7 @@ import { index, weigh, shortlist, matcher, find, isKind } from './rank.js';
 import { gather, describe, content, sections, kindName, headUnit, priced } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
-import { arrange, pictures, dataBlocks } from './layers.js';
+import { absent, arrange, pictures, dataBlocks } from './layers.js';
 import { contest } from './contest.js';
 import { entries, placed, asksWhere, spans, spanName } from './relate.js';
 import { belongings, MOCK, STALE, subject, leans } from './unit.js';
@@ -474,7 +474,7 @@ function write(doc, ix, found, more, all, room, max) {
   const why = () => whys(ix.B, found, doc.page || ix.B), { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
   const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}${e.state === 'full' ? '' : ` | open: ${[...(e.gaps || []), ...(e.doubts || [])].join('; ').slice(0, 160)}`}`) })) };
   if (!hits.length) {
-    const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
+    const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))].filter(absent(doc));
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
     return { found: false, why, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on ${title ? `"${title}"` : 'a page without a title'}.${gone.length && !found.some(f => f.says) ? ' No mention of: ' + gone.join(', ') + '.' : found.some(f => f.says) ? '' : ' No passage matches the question.'}${found.some(f => f.says) ? ' ' + found.filter(f => f.says).map(f => f.says).join('; ') + '.' : ''}${found.some(f => f.part.foreign) ? '\n[the page is in ' + ({ cs: 'Czech', en: 'English' }[ix.lang] || TONGUES[ix.lang]?.name || 'another language') + ', the question is not: ask in the page\'s language to be sure]' : unread(found.map(f => f.part.text).join(' ')) ? '\n[the question is in a language that this reader does not know. it only looked for the words themselves]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }

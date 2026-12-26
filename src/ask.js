@@ -286,8 +286,12 @@ function each(q) {
 
 const FLUFF = /^(?:main|key|major|big|biggest|real|practical|essential|basic|core|fundamental|important|exact|hlavní|zásadní)$/i;
 const mainly = ts => ts.filter(t => (t.name || t.id) && !t.soft);
+// "how much is it, when does it open, and where is it": the comma in a row of questions parts them as the "and" at its end does. a row begins with a question, so
+// "when it rains, when does it open" is none
+const ASKING = String.raw`(?:(?:at|in|for|from|to|until|by|since) )?(?:(?:what|who|when|where|why|which|whose|how) (?:is|are|was|were|do|does|did|can|could|may|must|should|will|would|has|have|had)|how (?:much|many|long|old|far|often|big|large|tall|high|wide|deep|heavy|late|early|soon|fast))(?!\p{L})`, ROW = new RegExp(`^\\W*${ASKING}.*(?:,?\\s+and|[;?])\\s+(?:also\\s+)?${ASKING}`, 'iu'), COMMA = new RegExp(`,\\s+(?=${ASKING})`, 'giu');
+export const inRow = q => ROW.test(q) ? q.replace(COMMA, ' and ') : q;
 export function parseQuestion(question) {
-  tongue = tongueOf(question); question = plainly(question);
+  tongue = tongueOf(question); question = inRow(plainly(question));
   // "looking at the prerequisites, how old ...": where to look is said first, as a sentence of its own. a figure or a name in it is a condition
   const lead = /^\s*((?:looking|going|judging|reading|checking|according|based|referring|turning)\s+(?:(?:at|by|from|to|on|through|over|up|in)\s+)*(?:the|its|their|this|that|these|those)\s+[^,.?\d]{2,60}),\s+(?=\p{L})/iu.exec(question), told_ = lead && !/\s\p{Lu}/u.test(lead[1]) ? (question = question.slice(lead[0].length), lead[1].replace(/^\S+(?:\s+(?:at|by|from|to|on|through|over|up|in))*\s+/i, '')) : '';
   // who gets their money back has a refund

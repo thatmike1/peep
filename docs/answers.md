@@ -21,6 +21,8 @@ peep ranks the passages of one page and prints the ones that fit your question. 
 NOT FOUND on "Visiting", in the part that was read. No mention of: students.
 ```
 
+**A question can have several parts.** peep looks for each of them. If one has no answer or is in doubt, the reply ends with exit 3 and the last line names that part. The others keep their answer, and `--json` gives a state for each part.
+
 A view without a question, such as `--text`, ends with 0 when it is whole and with 3 when it was cut or part of the page is missing.
 
 **A pipe hides the exit code.** Behind `| head` the shell reports the last command, so a miss looks like success. Use `set -o pipefail`, or `--out FILE`. Exit 1 and 3 are results to read, not crashes.

@@ -21,6 +21,12 @@ export function arrange(blocks, keep, extra = new Map()) {
   for (const b of out) { if (b.home !== undefined) b.home = to(b.home); if (b.parent >= 0) b.parent = to(b.parent); } return out;
 }
 
+// a word that stands in a line which was left out for a question is mentioned on the page all the same
+const allWords = new WeakMap(), stems = t => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(stem);
+export function absent(doc) {
+  const P = doc.page; if (!P?.length || doc.blocks.filter(b => b.id !== undefined).length >= P.length) return () => true; let bag = allWords.get(P); if (!bag) allWords.set(P, bag = new Set(P.filter(b => b.text && !b.hidden).flatMap(b => stems(b.text)))); return w => { const W = stems(w); return !W.length || !W.every(x => bag.has(x)); };
+}
+
 // what pictures are said to show, each with the text it stands with. a page that says it only there still says it
 export function pictures(doc, blocks) {
   const out = new Map(), shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), said = new Set(blocks.map(b => b.text.toLowerCase()));
