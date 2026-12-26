@@ -1,13 +1,13 @@
 // one page read: a question or a view in, text and data out. the command line, the import and the stdio server all come through
 // here, so they fetch, refuse and judge alike. nothing in this file prints or ends the process.
 import { fromHtml, fromScripts, fromPlain, refusal, wantsLogin, shell, blank, spotOf, framesOf } from './page.js';
-import { saved, save, plain, browser, sites, learn } from './get.js';
+import { saved, save, plain, browser, sites, learn, unsure } from './get.js';
 import * as store from './get.js';
 import { answer } from './reply.js';
 import { siteOf, within, local, pageAt, bare } from './site.js';
 import { SESSION, shown as printable, named, optionIn, secretIn, plainError } from './tell.js';
 import { stem } from './lex.js';
-import { leads } from './safe.js';
+import { leads, doubled, UNSENT } from './safe.js';
 import { made as isOffice } from './office.js';
 import { jsonOf, pageOf, pathOf, pick, fields, step, compact, plainOf, exact, isPlain } from './json.js';
 import { select, selector } from './select.js';
@@ -131,6 +131,11 @@ function parse(p, url) { const data = p.type === 'pdf' || isOffice(p.type) ? nul
 // the copy an id was printed from, and no other
 function copyNamed(url, id, r) { const o = { any: true, ...(r?.space ? { space: r.space } : {}) }, c = saved(url, { ...o, is: c => copyOf(url, c, r) === id.copy }) || saved(url, o); if (!c || c.refused || copyOf(url, c, r) !== id.copy) wrong(`copy ${id.copy} of this page is not here any more${c && !c.refused ? ', a newer one took its place, or it was printed with another --keep or --remove' : ''}. look the place up again with --outline, --find or --links`); return c; }
 
+// the first public version asked for a path that begins with two slashes with one of them, and kept what came under the address as it was given.
+// that may be another page, so such a copy is not read, however old it is and whoever asks. it stays where it is until --clear. what
+// the browser kept is left alone when only its last address looks so: a script may write any address into the bar
+const astray = (url, c) => doubled(url) ? UNSENT(url) : c && !c.refused && c.via === 'request' && doubled(c.url) ? unsure(new URL(c.url)) : '';
+
 // a question asked of one place: the section with that id, or the one a link points into
 function aim(doc, r, page) {
   // a redirect may name a place of its own, and then that one counts
@@ -163,6 +168,8 @@ async function visit(r, priv) {
   // what the server sent in this very visit. the browser takes it from there instead of asking for the page again. it is known by being the same object, so it is never copied and never comes from an earlier call
   let first = null;
   const fetchIt = async () => { if (stopped()) return stopped(); if (spent()) { step('no time left for a request'); return over(); } const p = first = await plain(url, ...(r.ocr || priv.kept ? [{ ...terms()[0], ...(r.ocr ? { ocr: true } : {}), ...(priv.kept ? { kept: priv.kept } : {}) }] : terms())); step(p.confirmed ? 'plain request: the site says that nothing has changed' : p.error ? `plain request: ${p.error}` : `plain request: ${p.status}, ${p.type}, ${kb(p)}`); return p; }, showIt = async () => { if (stopped()) return stopped(); if (spent()) { step('no time left for the browser'); return over(); } const p = await browser(url, ...(first ? [{ ...sight()[0], first }] : sight())); step(p.error ? `browser: ${p.error}` : `browser: ${p.status}, ${kb(p)}${p.unready ? ', ' + p.unready : ''}${p.scrolled ? `, ${p.scrolled} screens down` : ''}`); return p; };
+  // before any copy, any id and any request
+  const turned = (why, at) => { step('it is not asked for, and no copy of it is used'); return { ...attempt({ status: 0, error: why, body: '', via: 'none', passing: true }), asked: !at, trail, at: at || Date.now() }; }; if (!priv.file) { const why = astray(url, priv.page); if (why) return turned(why); }
   // the feed that was asked for by its own address is here already
   if (r.got) return { ...attempt(r.got.page), asked: r.got.asked, trail: r.got.trail || trail, at: r.got.at };
   // the site told an earlier call to slow down, or asked whether a person was there: that holds for one more call too, however it is made
@@ -174,6 +181,8 @@ async function visit(r, priv) {
   // a page of a walk through a site: it is here already, no script is run for it, and it is kept like any other
   if (priv.page) { let res = attempt(priv.page), empty = res.no ? 0 : husk(res.page, res.doc); if (empty === 2 && res.ans.exit !== 0) res = attempt({ ...res.page, unrendered: 'a crawl runs no script' }); priv.seen = { doc: res.doc, no: res.no, empty }; if (!priv.page.saved) { if (!res.no) save(url, empty === 2 ? { ...res.page, unrendered: 'a crawl runs no script' } : res.page, ...where(r)); else if (!res.page.passing && !PASSING.has(res.page.status)) save(url, refused(res)); } if (empty === 2 && question && res.ans.exit === 1) res.no = 'is empty until its script runs, and a crawl runs none'; return { ...res, asked: !priv.page.saved, trail, at: priv.page.at || Date.now(), still: res.page.unrendered }; }
   let copy = r.named ? copyNamed(url, r.named, r) : r.cache === 'no' ? saved(url, { only: true }) : r.cache === 'only' ? saved(url, { any: true, ...where(r)[0] }) : saved(url, ...where(r)); if (copy) step(copy.refused ? 'a refusal from the last 15 minutes holds' : `a saved copy, ${Math.round((Date.now() - copy.at) / 1000)} s old`);
+  // where the site led is known from the copy, so that is said and nobody is asked again
+  { const why = r.fresh ? '' : astray(url, copy); if (why) return turned(why, copy.at); }
   if (r.cache === 'only' && !copy) { step('no copy'); return { ...attempt({ status: 0, error: `has no saved copy${r.space ? ` in the space ${r.space}` : ''}${r.how ? ' that was read this way' : ''}, and --cache only fetches nothing`, body: '', via: 'none' }), asked: true, trail, at: Date.now() }; }
   // trouble on this machine is not the page's answer. older copies kept it as if it were
   if (copy?.refused && /is not installed|could not convert|^timed out/.test(copy.refused)) copy = null;
@@ -239,6 +248,8 @@ export async function read(request, priv = {}) {
     // a page read with its pictures is a copy of its own. nobody who did not ask for them gets that one
     if (priv.pictures && !/pictures=/.test(r.how || '')) r = { ...r, how: [r.how, 'pictures=on'].filter(Boolean).join('\n') };
     if (priv.publicOnly && local(r.url)) wrong('that is an address on this machine or its network, which this server was not started for');
+    // nor is a link opened that stands on such a page
+    if (r.follow && astray(r.url, doubled(r.url) ? null : copyNamed(r.url, r.at.follow, { space: r.space }))) r = { ...r, follow: undefined, named: r.at.follow, at: {} };
     if (r.follow) {
       const l = follow(r), step = { link: l.from, label: l.label, page: r.url }, next = { ...r, follow: undefined, at: {}, named: null };
       // a link within the page opens that place of the same copy
@@ -476,7 +487,7 @@ export async function readAll(urls, request, priv = {}) {
     if (checked[i].bad) { await ready(i, usage(checked[i].bad)); continue; }
     if (first.has(url)) { await ready(i, out[first.get(url)], first.get(url)); continue; } first.set(url, i);
     // what an earlier call with the same checkpoint read is told again. what it was asking for when it ended is not sent a second time by itself
-    const had = book?.done(i); if (had) { await ready(i, { ...had, data: { ...had.data, earlier: true } }); continue; } if (book?.lost(i)) { const why = `${checked[i].host} was being asked when an earlier call ended. The site may have got that request, so it is not sent again from here. Read it in a call of its own`; await ready(i, result('no_page', { requested: url }, { error: why, unknown: true }, 'NO PAGE: ' + why)); continue; }
+    const had = book?.done(i), src = had?.data?.source, off = had && astray(url, src && { url: src.final, via: src.via }); if (off) { const why = `${checked[i].host} ${off}`; await ready(i, result('no_page', { requested: url }, { error: why }, `NO PAGE: ${why}.`)); continue; } if (had) { await ready(i, { ...had, data: { ...had.data, earlier: true } }); continue; } if (book?.lost(i)) { const why = `${checked[i].host} was being asked when an earlier call ended. The site may have got that request, so it is not sent again from here. Read it in a call of its own`; await ready(i, result('no_page', { requested: url }, { error: why, unknown: true }, 'NO PAGE: ' + why)); continue; }
     if (files) { let page; try { page = await files.open(url); } catch (e) { await ready(i, noFile(e.message)); continue; } await ready(i, await read({ ...each }, { ...own, file: page })); continue; }
     // what asked every call to wait, this one a moment ago or another in the last 15 minutes, is not asked by a list of addresses
     const held = !hush && request.cache !== 'only' && store.resting?.(url); if (held?.wide) hush = `the site ${past(held.why)} ${store.until(held)}`;

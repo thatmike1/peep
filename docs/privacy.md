@@ -89,3 +89,15 @@ Of the last five, only `changes` asks a site. ["What changed since my last visit
 **If the history can't be opened**, because the file is damaged or belongs to another user, a page is still read and answered, with a line that nothing was kept. `changes`, `recall` and whatever needs a kept copy, like `--cache only` or `--section`, end with exit 2 and `NO HISTORY`. No site is asked then, and no copy from elsewhere is used.
 
 For one page without a project, `peep URL --changes` keeps two dated snapshots and prints the lines that came and went.
+
+## If you used the first public version
+
+[Revision `a97ff40`](https://github.com/thatmike1/peep/tree/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5) asked for `https://example.com//en/` as `https://example.com/en/` and didn't say so. It did the same when a site redirected to such an address, and for scripts and data that a page in Chrome loaded from one. So an answer could come from the wrong page. Only slashes at the start of the path were affected. `/en//` was sent as it stands.
+
+Now a read refuses such an address and gives no old copy of it, not with `--cache only` or an ID either. The same goes for an old copy of a page that redirected to one. Nothing is deleted for that, and the site isn't asked. **Two kinds of old copies can't be told from good ones:** a page in Chrome that loaded its data from such an address, and one that Chrome was led to. If you read a page like that:
+
+- **Restart a running MCP server.** It uses the old code until then. A restart removes no copies.
+- **Read the page again with `--fresh`**, or `fresh` in MCP. Its old copy is reused for 15 minutes, and with `--cache only` or an ID for as long as it is there. `peep --clear URL` removes it, but not a project's copy.
+- **A project keeps the old text** as an earlier version, also after `--fresh`, and `recall` can find it. That goes for the refused addresses too. `peep forget URL --project NAME` removes that page with all its versions and leaves the others.
+
+An answer that you or an agent already took from an old session isn't corrected by any of this. Ask again if it matters.

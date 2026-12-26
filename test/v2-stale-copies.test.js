@@ -1,0 +1,81 @@
+// what the first public version left behind. it asked for an address whose path begins with two slashes with one of them, and kept the page that came
+// under the address as it was given, or under the one that led there. such a copy may be another page, so nobody gets it. everything else that is
+// kept is used as ever, nobody is asked in its place, and what a project holds stays as a record. the copies are written here as that version did it
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'fs';
+import net from 'net';
+import { tmpdir } from 'os';
+setDefaultTimeout(60e3);
+const ROOT = import.meta.dir + '/..', Q = 'When does the last ferry leave?', WHY = 'its path begins with more than one slash, and this reader would ask for it with one, which may be another page', WRONG = /23:15|Wrong pier/, N = ['--browser', 'never'], P = ['--project', 'ferry'];
+const page = (t, link = 'Right') => `<!doctype html><title>Ferry</title><main><h1>Ferry</h1><h2>Times</h2><p>The last ferry leaves at ${t}.</p><p><a href="/pier">${link} pier</a></p></main>`;
+let dir, S, a, n = 0; const log = [], SITE = { '/go': () => ['302', ''], '//en/': () => ['200', page('21:40')], '/en/': () => ['200', page('23:15', 'Wrong')], '/start': () => ['200', `<!doctype html><title>Pier</title><p>Harbour.</p><a href="/go">Last ferry</a>`] };
+beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-sc-'); S = net.createServer(c => { c.on('error', () => {}); c.once('data', d => { const p = d.toString('latin1').split(' ')[1]; log.push(p); const [code, b] = SITE[p]?.() || ['404', '']; c.end(`HTTP/1.1 ${code} x\r\n${code === '302' ? `location: ${a}//en/\r\n` : ''}content-type: text/html\r\ncontent-length: ${Buffer.byteLength(b)}\r\nconnection: close\r\n\r\n${b}`); }); }); await new Promise(ok => S.listen(0, '127.0.0.1', ok)); a = `http://127.0.0.1:${S.address().port}`; });
+afterAll(() => { S.close(); rmSync(dir, { recursive: true, force: true }); });
+
+async function start(cmd, h, input) { log.length = 0; const c = Bun.spawn(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', WEB_READER_CHROME: '/nowhere', PULSE_SINK: 'agent_silence', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0' }, stdin: input === undefined ? 'ignore' : new TextEncoder().encode(input), stdout: 'pipe', stderr: 'pipe' }), [o, e] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: (o + e).trim(), asked: [...log] }; }
+const peep = (h, ...args) => start([process.execPath, ROOT + '/peep.js', ...args], h);
+// one home with copies as the first version wrote them. each one is [address, last address, time, how it came, how it was asked for]
+const COPIES = () => [['//en/', '//en/', '23:15'], ['/go', '//en/', '23:15'], ['/en//', '/en//', '21:40'], ['/a//b', '/a//b', '21:40'], ['/%2F%2Fen/', '/%2F%2Fen/', '21:40'], ['/bar', '//bar/', '21:40', 'browser']];
+async function home({ project, how = 'browser=never' } = {}) {
+  const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); const L = COPIES().map(([u, z, t, via = 'request']) => ({ url: a + u, page: { status: 200, type: 'html', via, url: a + z, body: page(t, t === '23:15' ? 'Wrong' : 'Right') } })), code = `import { save } from ${JSON.stringify(ROOT + '/src/get.js')}; import { copyOf } from ${JSON.stringify(ROOT + '/src/reader.js')}; import { keep, spaceOf, using } from ${JSON.stringify(ROOT + '/src/history/store.js')};
+    const out = {}, space = ${!!project} && spaceOf('ferry', true); for (const { url, page } of ${JSON.stringify(L)}) { save(url, page, { how: ${JSON.stringify(how)} }); const copy = out[new URL(url).pathname] = copyOf(url, page); if (space) { save(url, page, { how: ${JSON.stringify(how)}, space }); const text = page.body.match(/The last[^<]*/)[0]; using('ferry', { write: true }, h => keep(h, { requested: url, final: page.url, how: 'browser=never', at: Date.now(), whole: true, why: '', title: 'Ferry', type: 'html', via: page.via, http: 200, language: null, copy, passages: [{ at: 0, kind: 'heading', path: [], head: '', text: 'Ferry', extra: {} }, { at: 2, kind: 'p', path: ['Ferry'], head: '', text, extra: {} }], links: [] })); } } console.log(JSON.stringify(out));`;
+  const r = await start([process.execPath, '-e', code], h); let ids; try { ids = JSON.parse(r.out); } catch { throw Error(r.out); } return { h, ids };
+}
+const copies = h => readdirSync(h, { recursive: true }).filter(f => /(?:^|\/)pages\/[^/]+$/.test(f)).sort().map(f => [f, readFileSync(`${h}/${f}`, 'utf8'), statSync(`${h}/${f}`).mtimeMs]), WAYS = id => [[Q], ['--text'], ['--text', '--json'], ['--links'], ['--outline'], ['--source'], [Q, '--cache', 'only'], ['--text', '--cache', 'only'], ['--section', id + ':1'], [Q, '--section', id + ':1'], ['--text', '--from', id + ':1'], ['--follow', id + ':L0'], [Q, '--follow', id + ':L0'], ['--changes', '--cache', 'only'], ['--feed'], ['What changed since my last visit?']];
+
+describe('an address with two slashes at the start of its path', () => {
+  test('its old copy is given to nobody, whatever is asked, and the site is not asked either', async () => {
+    const { h, ids } = await home(), was = copies(h); expect(was.length).toBe(6); for (const x of WAYS(ids['//en/'])) { const r = await peep(h, a + '//en/', ...x, ...N); expect([x, r.exit, r.asked]).toEqual([x, 2, []]); expect(r.out).toContain(WHY); expect(r.out).not.toMatch(WRONG); expect(r.out).not.toContain('a few minutes ago'); }
+    // the same copies under an address of the usual kind are given, so it is the address that is turned down
+    for (const x of [[Q], ['--text', '--cache', 'only'], ['--section', ids['/en//'] + ':1'], [Q, '--section', ids['/en//'] + ':1']]) { const r = await peep(h, a + '/en//', ...x, ...N); expect([x, r.exit, r.asked, r.out.includes('21:40')]).toEqual([x, 0, [], true]); } expect(copies(h)).toEqual(was);
+  });
+  test('however it is written, and however old the copy is', async () => { const { h } = await home(); for (const f of copies(h)) utimesSync(`${h}/${f[0]}`, Date.now() / 1e3 - 3e4, Date.now() / 1e3 - 3e4); for (const u of ['//en/', '//en/#times', '/.//en/', '/\\en/']) { const r = await peep(h, a + u, '--text', '--cache', 'only', ...N); expect([u, r.exit, r.asked]).toEqual([u, 2, []]); expect(r.out).toContain(WHY); } });
+  test('after --fresh the old copy does not come back, and --clear with the address removes that one alone', async () => {
+    const { h } = await home(); for (const x of [['--fresh'], []]) { const r = await peep(h, a + '//en/', Q, ...x, ...N); expect([x, r.exit, r.asked]).toEqual([x, 2, []]); expect(r.out).not.toMatch(WRONG); } const c = await peep(h, '--clear', a + '//en/'); expect([c.exit, c.asked, copies(h).length, copies(h).some(f => f[1].includes('23:15') && !f[1].includes('/go'))]).toEqual([0, [], 5, true]);
+    const r = await peep(h, a + '/en//', Q, ...N); expect([r.exit, r.asked]).toEqual([0, []]);
+  });
+});
+
+describe('an address that led to such a one', () => {
+  test('its old copy says where the site led, and none of what it holds', async () => { const { h, ids } = await home(); for (const x of WAYS(ids['/go'])) { const r = await peep(h, a + '/go', ...x, ...N); expect([x, r.exit, r.asked]).toEqual([x, 2, []]); expect(r.out).toContain(`sends the reader on to ${a}//en/, and is not followed there: ${WHY}`); expect(r.out).not.toMatch(WRONG); } const f = await peep(h, a + '/go', Q, '--fresh', ...N); expect([f.exit, f.asked]).toEqual([2, ['/go']]); expect(f.out).not.toMatch(WRONG); });
+  test('a page that the browser kept is given, since its script may have written that address', async () => { const { h } = await home({ how: '' }); const r = await peep(h, a + '/bar', Q); expect([r.exit, r.asked, r.out.includes('21:40')]).toEqual([0, [], true]); });
+  test('a walk that meets it goes on without it', async () => { const { h } = await home({ how: '' }), r = await peep(h, '--crawl', a + '/start', Q, '--pause', '1', ...N); expect(r.asked).toEqual(['/robots.txt', '/start']); expect(r.out).toContain(`sends the reader on to ${a}//en/`); expect(r.out).not.toMatch(WRONG); });
+});
+
+describe('several at once', () => {
+  test('in a list each one is judged for itself, and a list that was begun by the old version does not tell its answers again', async () => {
+    const { h } = await home(), U = [a + '//en/', a + '/go', a + '/en//'], list = dir + '/list', cp = dir + '/checkpoint'; writeFileSync(list, U.join('\n') + '\n'); const all = r => { expect([r.exit, r.asked]).toEqual([3, []]); expect(r.out.split(WHY).length - 1).toBe(2); expect(r.out).toContain('21:40'); expect(r.out).not.toMatch(WRONG); };
+    all(await peep(h, ...U, Q, ...N)); all(await peep(h, '--list', list, Q, ...N, '--stream')); all(await peep(h, '--list', list, Q, ...N, '--checkpoint', cp));
+    // the file as the first version would have left it: three answers, two of them from the wrong page
+    const good = JSON.parse(readFileSync(cp, 'utf8').trim().split('\n').find(l => /"n":2,"result"/.test(l))).result, old = (i, u) => JSON.stringify({ n: i, result: JSON.parse(JSON.stringify(good).replaceAll('21:40', i < 2 ? '23:15' : '21:40').replaceAll(a + '/en//', u)) }), lines = [readFileSync(cp, 'utf8').split('\n')[0], old(0, U[0]), old(1, U[1]).replace(/"final":"[^"]*"/, `"final":"${a}//en/"`), old(2, U[2])].join('\n') + '\n'; writeFileSync(cp, lines);
+    const r = await peep(h, '--list', list, Q, ...N, '--checkpoint', cp); all(r); expect(r.out).toContain('[checkpoint: 1 read in an earlier call and not asked again]'); expect(readFileSync(cp, 'utf8')).toBe(lines);
+  });
+});
+
+describe('a project', () => {
+  test('gives no such copy, and keeps what it holds as a record until that page is removed', async () => {
+    const { h, ids } = await home({ project: true }), record = async exit => { const r = await peep(h, 'recall', 'last ferry leaves', ...P); expect([r.exit, r.asked]).toEqual([exit, []]); expect(r.out).toContain('23:15'); return r.out; }; await record(0);
+    // what changed since the last visit is the one question for which a project asks the site, and then it is told where the site leads now
+    for (const u of ['//en/', '/go']) for (const x of [[Q], [Q, '--cache', 'only'], ['--section', ids[u] + ':1'], ['--follow', ids[u] + ':L0'], ['What changed since my last visit?']]) { const r = await peep(h, a + u, ...x, ...P, ...N); expect([u, x, r.exit, r.asked]).toEqual([u, x, 2, u === '/go' && /^What changed/.test(x[0]) ? ['/go'] : []]); expect(r.out).toContain(WHY); expect(r.out).not.toMatch(WRONG); }
+    const good = await peep(h, a + '/en//', Q, ...P, ...N); expect([good.exit, good.asked, good.out.includes('21:40')]).toEqual([0, [], true]);
+    // from then on it is told as out of date, with the reason, and it is all still there
+    expect(await record(3)).toContain('more than one slash'); const past = await peep(h, 'history', a + '//en/', ...P); expect([past.exit, past.asked]).toEqual([0, []]); const now = await peep(h, 'changes', a + '//en/', ...P, ...N); expect([now.exit, now.asked]).toEqual([2, []]);
+    const gone = await peep(h, 'forget', a + '//en/', ...P); expect([gone.exit, gone.asked]).toEqual([0, []]); const left = await peep(h, 'recall', 'last ferry leaves', ...P); expect(left.out).not.toContain(a + '//en/'); expect(left.out).toContain('21:40');
+  });
+});
+
+describe('in code', () => {
+  const code = file => `const m = await import(${JSON.stringify(ROOT + '/' + file)}), U = ${JSON.stringify(a)} + '//en/', Q = ${JSON.stringify(Q)}, B = { browser: 'never' }, out = []; for (const r of [await m.read(U, { question: Q, ...B }), await m.read(U, { view: 'text', cache: 'only', ...B }), await m.read(${JSON.stringify(a)} + '/go', { question: Q, ...B }), await m.readAll([U], { question: Q, ...B }), await m.read(${JSON.stringify(a)} + '/en//', { question: Q, ...B })]) out.push([r.exit, JSON.stringify(r)]); console.log(JSON.stringify(out)); process.exit(0);`;
+  const check = r => { const L = JSON.parse(r.out); expect([L.map(x => x[0]), r.asked]).toEqual([[2, 2, 2, 2, 0], []]); for (const [, t] of L.slice(0, 4)) { expect(t).toContain(WHY); expect(t).not.toMatch(WRONG); } expect(L[4][1]).toContain('21:40'); };
+  test('with bun', async () => { const { h } = await home(); check(await start([process.execPath, '-e', code('api.js')], h)); });
+  test.skipIf(!Bun.which('node'))('with node', async () => { const { h } = await home(); check(await start([Bun.which('node'), '--input-type=module', '-e', code('node.mjs')], h)); });
+  test('an MCP client', async () => {
+    const { h } = await home(), L = [{ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } } }, { method: 'notifications/initialized' }, ...['//en/', '/go', '/en//'].map((u, i) => ({ id: i + 2, method: 'tools/call', params: { name: 'read_page', arguments: { url: a + u, question: Q, browser: 'never' } } }))], r = await start([process.execPath, ROOT + '/mcp.js', '--allow-local'], h, L.map(o => JSON.stringify({ jsonrpc: '2.0', ...o }) + '\n').join(''));
+    const said = r.out.split('\n').map(l => JSON.parse(l)).filter(m => m.id > 1).sort((x, y) => x.id - y.id).map(m => m.result.content[0].text); expect(said.map(t => [t.includes(WHY), WRONG.test(t), t.includes('21:40')])).toEqual([[true, false, false], [true, false, false], [false, false, true]]); expect(r.asked).toEqual([]);
+  });
+});
+
+describe('what is as it was', () => {
+  test('slashes further on, at the end and encoded: the copy is given and nobody is asked', async () => { const { h } = await home(); for (const u of ['/en//', '/a//b', '/%2F%2Fen/']) for (const x of [[], ['--cache', 'only']]) { const r = await peep(h, a + u, Q, ...x, ...N); expect([u, x, r.exit, r.asked, r.out.includes('21:40')]).toEqual([u, x, 0, [], true]); } });
+  test('a file, whatever slashes its path has', async () => { const { h } = await home(), f = dir + '/page.html'; writeFileSync(f, page('21:40')); for (const x of [f, '/' + f, f.replace(/\/page/, '//page')]) { const r = await peep(h, '--file', x, Q); expect([x, r.exit, r.asked, r.out.includes('21:40')]).toEqual([x, 0, [], true]); } expect(existsSync(f)).toBe(true); });
+});
