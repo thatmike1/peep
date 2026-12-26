@@ -47,7 +47,7 @@ describe('an address that is not', () => {
 
 describe('a caller', () => {
   test('gets the address, nothing goes there by itself, and typing it asks for that very page', async () => {
-    // a path that begins with two slashes is printed as it is. it is not asked for here, since the fetch of Bun 1.5.0 makes one slash of these two
+    // one that begins with two slashes is printed as it is and not asked for: v2-redirect-display-slashes.test.js
     for (const p of ['/en//archive/paper.html', '/en/archive/', '/en///archive//', '/a%2Fb/c%20d/', '/a(b)/$(id)/c,']) {
       const h = home(), at = led(b + p); log.length = 0; const r = await peep([at, Q, '--browser', 'never'], h), said = /another site, (\S+), and is not followed there\.\s*$/.exec(r.out)?.[1]; expect([p, r.exit, log]).toEqual([p, 2, []]);
       // as a shell reads the line, and nothing else than that address

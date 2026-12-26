@@ -4,7 +4,7 @@
 // only when they are plain enough to stand among words and in a shell
 import { WORD, abroad, closed, sameFamily, stem, synonyms } from './lex.js';
 import { TONGUES, tongueOf } from './tongues.js';
-import { leads } from './safe.js';
+import { leads, doubled } from './safe.js';
 import { keyed } from './tell.js';
 import { plainly } from './acts.js';
 import { quoted } from './name.js';
@@ -56,7 +56,7 @@ function usable(L, B, here) {
   return [...seen.values()];
 }
 // asked last, because it looks closely: an address that by its own words or by any of its links does something
-const harmless = l => !keyed(l.address) && !l.labels.some(t => leads(l.address, t));
+const harmless = l => !keyed(l.address) && !doubled(l.address) && !l.labels.some(t => leads(l.address, t));
 
 // ---- which of them fit
 const years = W => W.filter(w => /^(?:19|20)\d\d$/.test(w)), versions = s => (s.match(/(?<![\p{L}\d.])v?\d+(?:\.(?:\d+|x))+(?![\d.])/giu) || []).map(v => v.toLowerCase().replace(/^v/, '')), apart = (a, b) => a.length > 0 && b.length > 0 && !a.some(x => b.some(y => x === y || x.startsWith(y + '.') || y.startsWith(x + '.') || y.endsWith('.x') && x.startsWith(y.slice(0, -1)) || x.endsWith('.x') && y.startsWith(x.slice(0, -1))));

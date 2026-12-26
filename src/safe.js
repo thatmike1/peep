@@ -40,6 +40,11 @@ const AT_ONCE = /^(?:buy|book|order|reserve|rent|hire|enrol|enroll|register|subs
 export function leads(url, label = '') { if (acts(url, label) || declines(url)) return true; const s = label.normalize('NFKC').replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s+/g, ' '); return (SAID.test(s) || AT_ONCE.test(s)) && acts(url, 'Delete my account'); }
 export const DECLINED = url => `was not asked for ${whither(url).text}: by its own words that address may change something, and this reader only reads`;
 export const declined = url => ({ status: 0, error: DECLINED(url), body: '', via: 'none', passing: true, declined: 'action' });
+// two slashes or more at the start of a path. the fetch of Bun 1.5.0 makes one of them, also inside https where nobody could put it right, and with
+// one it may be another page. so such an address is not asked for at all. slashes further on and at the end go out as they are
+export const doubled = url => { try { return new URL(url).pathname.startsWith('//'); } catch { return false; } };
+export const DOUBLED = 'its path begins with more than one slash, and this reader would ask for it with one, which may be another page';
+export const UNSENT = url => `was not asked for ${whither(url).text}: ${DOUBLED}`, unsent = url => ({ status: 0, error: UNSENT(url), body: '', via: 'none', passing: true });
 
 // what a part of a path says once nothing in it is encoded any more, however often it was. null: it still is after that. bytes that are no utf-8 are
 // read one by one, so that nothing hides behind a broken one

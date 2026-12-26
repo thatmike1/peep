@@ -11,7 +11,7 @@ import { siteOf, within, pageAt, bare } from './site.js';
 import { SESSION } from './tell.js';
 import { SCAN } from './ocr.js';
 import { UA, LANG, MOST, big, DENIED, NAY, capped, headsOf, remember } from './wire.js';
-import { declines, declined, misled, whither } from './safe.js';
+import { declines, declined, misled, whither, doubled, unsent, DOUBLED } from './safe.js';
 export { siteOf };
 export { browser, chrome, stop } from './browser.js';
 const KEEP = 15 * 60e3;
@@ -100,7 +100,8 @@ export function textOf(b, type) {
 }
 // a page that was asked for by its address is one thing, and what it sends the reader on to is another: nobody asked for that
 export const deed = to => `sends the reader on to ${whither(to.href).text}, an address that may change something, and is not followed there`;
-export const away = (to, from) => { const { text, web } = whither(to.href); return `sends the reader on to ${web ? `${siteOf(to) !== siteOf(from) ? 'another site' : to.protocol === 'http:' && from.startsWith('https:') ? 'an unencrypted address' : 'another port'}, ` : ''}${text}, and is not followed there`; };
+export const away = (to, from) => { const { text, web } = whither(to.href); return `sends the reader on to ${web ? `${siteOf(to) !== siteOf(from) ? 'another site' : to.protocol === 'http:' && from.startsWith('https:') ? 'an unencrypted address' : 'another port'}, ` : ''}${text}, and is not followed there${web && doubled(to.href) ? `. This reader cannot ask for it either: ${DOUBLED}` : ''}`; };
+export const unsure = to => `sends the reader on to ${whither(to.href).text}, and is not followed there: ${DOUBLED}`;
 
 // cookie(address): what to send to that address of what the user handed over for it, or null where it may not go
 // step: one request of a walk through a site. a redirect is told and not followed, so that whoever walks can look where it leads first;
@@ -108,7 +109,7 @@ export const away = (to, from) => { const { text, web } = whither(to.href); retu
 // one address, asked for by two calls of the same program at once: the second waits for the first, and a no to that one is a no to both
 const going = new Map();
 export async function plain(url, o = {}) {
-  if (declines(url, { login: !!o.cookie })) return declined(url); { const no = groundless(); if (no) return { status: 0, error: no, body: '', via: 'none', passing: true }; }
+  if (declines(url, { login: !!o.cookie })) return declined(url); if (doubled(url)) return unsent(url); { const no = groundless(); if (no) return { status: 0, error: no, body: '', via: 'none', passing: true }; }
   const k = bare(url), quit = o.step?.signal || o.signal, off = quit && new Promise(ok => quit.aborted ? ok(null) : quit.addEventListener('abort', () => ok(null), { once: true }));
   for (let first; !o.cookie && !quit?.aborted && (first = going.get(k));) { const r = await (off ? Promise.race([first, off]) : first); if (r && DENIED.has(r.status)) return { ...r }; }
   const mine = once(url, o); if (o.cookie) return mine; const told = mine.catch(() => null); going.set(k, told); try { return await mine; } finally { if (going.get(k) === told) going.delete(k); }
@@ -150,7 +151,7 @@ async function once(url, { limit: given, resolve, cookie, lang, step, signal, ke
       r.body?.cancel().catch(() => {}); if (step) { let on = ''; try { on = new URL(to, at).href; } catch {} return { status: r.status, body: '', via: 'request', url: at, to: on }; } if (hop > 9) return fail('keeps redirecting', r.status);
       // what is not sent of it is still a part of where it leads, and is told as left out
       const next = new URL(to, at), said = new URL(next); const place = next.hash.slice(1); next.hash = next.username = next.password = '';
-      if (!within(at, next)) return fail(away(said, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(said), r.status);
+      if (!within(at, next)) return fail(away(said, at), r.status); if (misled(next.href, url, !!cookie)) return fail(deed(said), r.status); if (doubled(next.href)) return fail(unsure(said), r.status);
       hops.push({ url: at, status: r.status, headers: headsOf(r), body: Buffer.alloc(0) }); at = next.href; led = said.href; if (place) spot = place;
     }
     const again = r.status === 429 || r.status === 503 ? askedToWait(r.headers.get('retry-after')) : 0, type = r.headers.get('content-type') || '', wall = guarded(r.headers), mark = r.status !== 200 || wall || cookie ? {} : step ? nostore(r.headers) ? { nostore: true } : {} : markOf(r.headers, variant), kind = maybeDocument(type, at, { ocr }) || maybeDocument(type, url, { ocr }), most = step?.most || (kind === 'pdf' ? MOST.pdf : MOST.page);

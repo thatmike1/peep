@@ -11,8 +11,8 @@ import { acts } from './acts.js';
 import { keyed } from './tell.js';
 import { SHOWN, SCROLL, INSIDE, plainly, SOON, TIMERS, ROWS, LISTS, PANELS } from './inside.js';
 import { UA, LANG, MOST, big, DENIED, NAY, OVERRIDE, wire, headOf, replyOf } from './wire.js';
-import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither } from './safe.js';
-import { save, barred, resting, wide, askedToWait, deed, away, groundless } from './get.js';
+import { declines, declined, misled, acting, mayHoldText, ledger, placeOf, whither, doubled, unsent } from './safe.js';
+import { save, barred, resting, wide, askedToWait, deed, away, unsure, groundless } from './get.js';
 
 // no proxy but a dead one and no names for anything Chrome wants for itself: a visit gets its own wall. the switch for calls was renamed, and an
 // unknown one is passed over without a word, so both stand here. hiding a local address behind a made-up name would announce that name in the
@@ -104,7 +104,7 @@ function lettered(headers, b) {
 // shot: 'view', 'full' or 'pdf', a picture or a print of the page as it stands at the end
 // first: the page object that plain() gave in this same read. the browser then goes on from that reply, and the address is asked for once
 export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, forced, shot, show, signal, first } = {}) {
-  const replay = replyOf(first, bare(url), lang); if (declines(url)) return declined(url);
+  const replay = replyOf(first, bare(url), lang); if (declines(url)) return declined(url); if (doubled(url)) return unsent(url);
   let end = Date.now() + limit; const left = most => Math.max(1, Math.min(most, end - Date.now())), needs = why => (forced ? 'could not be opened in the browser: ' : 'needs JavaScript and ') + why, none = why => ({ status: 0, error: needs(why), body: '', via: 'none' }); { const no = groundless(); if (no) return { ...none(''), error: no, passing: true }; } let ep = await endpoint();
   // two pages at once share one start
   if (!ep) { const s = await (starting ||= launch(left(8000)).finally(() => { starting = null; })); if (s.error) return none(s.error); ep = s.ep; }
@@ -187,6 +187,8 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
     if (Object.entries(q.headers).some(([k, v]) => /^(?:sec-)?purpose$/i.test(k) && /prefetch|prerender/i.test(v))) return fail();
     if (kind === 'Image') pictures++; if (kind === 'Font') fonts++; if (/^(?:Image|Media|Font|Prefetch|Ping|Manifest|CSPViolationReport)$/.test(kind) || kind === 'Other' && /\.(?:ico|png|svg|webmanifest)$/i.test(to.pathname)) return fail();
     if (main ? misled(to.href, url) : acting(to.href, kind)) { deeds++; if (main) gone ||= lead(); kept.add('action', to.href, mayHoldText(to.href, kind)); return fail(); }
+    // a page or a frame is not taken from an address that would go out as another one. what a page loads for itself is, as before
+    if (kind === 'Document' && doubled(to.href)) { if (main) gone ||= lead(); return fail(main ? 'Aborted' : 'Failed'); }
     // a stream that was read to where it paused is over. a page that would begin it anew is told so in the way that ends it
     if (streams.has(to.href)) return give(204);
     const n = (times.get(to.href) || 0) + 1; times.set(to.href, n); if (++count > ALL || n > (kind === 'Document' ? 3 : SAME)) { kept.add('many', to.href, mayHoldText(to.href, kind)); return fail(); }
@@ -222,7 +224,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
   if (!await attend(session)) return done(none('this Chrome cannot pause what a page asks for, so nothing is opened in it'));
   if (shot) await say('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
   // a visit that breaks off gives no page. a no that the site had said by then is kept all the same
-  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${whither(gone.href).text}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : within(url, gone) ? deed(gone) : away(gone, url);
+  const nav = await say('Page.navigate', { url }, session, limit > 25e3 ? limit : 12e3), quit = error => { if (begun && DENIED.has(status)) no.set(url, status); return done({ status: off ? 0 : stay?.status || 0, error: shut && !off && !gone ? 'could not be read to its end: the browser on this machine was closed meanwhile' : error, body: '', via: 'browser', ...(off || shut && !gone ? { passing: true } : {}), ...(stay && !off ? { held: bare(gone.href) } : {}) }); }, led = () => stay ? `sends the reader on to ${whither(gone.href).text}, which ${stay.refused} in the last 15 minutes, and that is not asked again` : !within(url, gone) ? away(gone, url) : misled(bare(gone.href), url) ? deed(gone) : unsure(gone);
   if (off) return quit('was stopped'); if (gone) return quit(led());
   // which wait it was that ran out is said, since each has another cause: the site, the browser, or the page in it
   if (nav.errorText === 'timed out' && !trouble && !g.trouble) return quit('timed out: the page did not come up in the browser in time'); if (trouble === 'timed out') trouble += ': the site did not answer what the browser asked for';
@@ -289,7 +291,7 @@ export async function browser(url, { limit = 25e3, resolve, lang, wait, scroll, 
       const v = await ask(INSIDE, 4000, world, s); if (!v) return null; const r = JSON.parse(v); size += r.html.length; closed += r.closed; if (size > MOST.page) return null;
       const parts = []; for (const f of r.frames) { const k = kids[f.n], where = (() => { try { return new URL(f.src, node.frame.url); } catch { return null; } })(), code = k && said.get(k.frame.id); let inner = null;
         const mine = !where || !/^https?:$/.test(where.protocol) || within(url, where); if (k && mine && !(code >= 400) && !k.frame.unreachableUrl && frames < 20 && deep < 3 && time()) inner = await grab(k, deep + 1, k.s);
-        if (inner === null) { if (f.seen) unread.push({ address: where && /^https?:$/.test(where.protocol) ? where.origin + where.pathname : '', why: !mine ? 'outside the site' : code >= 400 ? 'answered ' + code : 'did not load' }); parts.push(''); } else { frames++; parts.push(`<section data-chapter="frame">${inner.titled ? '' : inner.title ? `<h1>${inner.title}</h1>` : ''}${inner.html}</section>`); } }
+        if (inner === null) { if (f.seen) unread.push({ address: where && /^https?:$/.test(where.protocol) ? where.origin + where.pathname : '', why: !mine ? 'outside the site' : where && doubled(where.href) ? 'was not asked for, since its path begins with more than one slash' : code >= 400 ? 'answered ' + code : 'did not load' }); parts.push(''); } else { frames++; parts.push(`<section data-chapter="frame">${inner.titled ? '' : inner.title ? `<h1>${inner.title}</h1>` : ''}${inner.html}</section>`); } }
       return { ...r, html: r.html.replace(/<!--reader-frame-(\d+)-->/g, (_, n) => parts[n] ?? '') }; };
     const r = tree && await grab(tree, 0); if (!r) return { at, html, unread: [], closed: 0 }; return { at, html: r.html, frames, unread, closed };
   }
