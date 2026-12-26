@@ -41,6 +41,9 @@ export function section(B, i) {
   const inside = new Set([h]); for (let j = h + 1; j < B.length; j++) if (inside.has(B[j].home)) inside.add(j); return all.filter(j => inside.has(j));
 }
 
+// what of it --section prints: a part that the page hides only when the place itself is hidden
+export const sectionShown = (B, i) => section(B, i).filter(j => B[i].hidden || !B[j].hidden);
+
 // the place a "#name" opens: a section when it stands at a heading, a row or an item for itself, else everything up to the next
 // named place
 export function placeAt(B, i) {

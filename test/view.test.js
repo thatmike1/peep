@@ -61,7 +61,7 @@ test('an id of a copy that was replaced is refused, not guessed', async () => {
   const r = await read([base + '/changing', '--section', id], home); expect(r.exit).toBe(64); expect(r.out).toContain('a newer one took its place'); expect(r.out).not.toContain('Edition');
 });
 test('an uncertain answer says where to look, a complete one adds nothing', async () => {
-  const home = `${dir}/look`, r = await read([base + '/h', 'Who keeps the ticket at the office?'], home); expect(r.exit, r.out).toBe(3); const id = /around it: --section (\S+)\]$/.exec(r.out.trim())?.[1]; expect(id, r.out).toBeTruthy(); expect((await read([base + '/h', '--section', id], home)).exit).toBe(0);
+  const home = `${dir}/look`, r = await read([base + '/h', 'Who keeps the ticket at the office?'], home); expect(r.exit, r.out).toBe(3); const id = /around it: --section (\S+) in place of the question, or add --more\]$/.exec(r.out.trim())?.[1]; expect(id, r.out).toBeTruthy(); expect((await read([base + '/h', '--section', id], home)).exit).toBe(0);
   expect((await read([base + '/h', 'How much is the fee?'], home)).out).not.toContain('--section');
 });
 for (const how of ['--text', '--markdown', '--rest', '--json']) test(`${how} in small steps gives the same as in one`, async () => {

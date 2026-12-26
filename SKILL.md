@@ -70,7 +70,7 @@ With `--json`, go by the `state` of each part, and take the next step from `next
 | Words in a scan or a picture | `--ocr`, with Tesseract. It guesses, so compare names and figures |
 | A site whose right page you don't know | `peep --crawl URL "question" --pages 10`. One request a second, only with the user around |
 | What changed on a page | `peep URL --changes`, or [a project](#keep-it-for-later-sessions) |
-| Less, or more | `--more`, or `--max 500`, the only firm limit. It counts characters of page text, not tokens, and headings and notes come on top |
+| More, or less | The same call with `--more`: it keeps the reply and adds what stands around it. Or `--max 500`, the only firm limit. It counts characters of page text, not tokens, and headings and notes come on top |
 
 `peep --help topics` lists the rest, one screen each. `--out`, screenshots and `--login FILE` are for when the user asked for them. Never open or copy a login file.
 

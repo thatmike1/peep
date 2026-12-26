@@ -176,14 +176,14 @@ Fees and times | Lake camp
 # Boats
 Boat | One hour | One day
 Canoe | 8 | 30
-[UNCERTAIN: closest passage, it does not mention cost, a price; around it: --section 2twef:9]
+[UNCERTAIN: closest passage, it does not mention cost, a price; around it: --section 2twef:9 in place of the question, or add --more]
 ```
 
 **Exit 0 can be wrong.** It is the reader's own judgment. What it misses most easily is a line under another heading that changes the answer in words of its own: a closure, an exception, a surcharge. [Such misses, and how to catch them](docs/answers.md#known-misses).
 
 **Not sure?** In this order:
 
-1. `--section ID` with the ID from the last line, to see what stands around it.
+1. `--more`, or `--section ID` with the ID from the last line, to see what stands around it. A long section is named with its length.
 2. `--find "exact words"` for every place that says it.
 3. `--follow ID` if the last line names a linked page.
 4. `--text` for the whole main part, which is the quickest on a short page.

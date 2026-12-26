@@ -374,7 +374,8 @@ page or anchor where they apply; label is the term or item a passage is listed
 under), or headings, matches, links or media, or fields (path, types, count, of,
 example), or values (path, type, value, raw) with omitted, or records, or markup
 with from and of. source.chosen tells what --keep and --remove did.
-left_out counts what was not printed. next is the id for --from, or null.
+left_out counts what was not printed, hidden passages apart. next is the id for
+--from, or null.
 
 JSON holds all the evidence. The printed form aims at 3,400 characters, so it
 can say PARTIAL, exit 3, where the data is complete, exit 0.
@@ -389,9 +390,9 @@ corrected, footnote ...). from is text, description, image description, page
 data or hidden part. hidden and hidden_by name text that nobody sees on the
 page, collapsed is what a click unfolds. scope is section, or page when a
 section was asked about and the answer stands outside it. Nothing found:
-sections lists the main headings, nearest up to three places that come closest.
-next_step, after a miss or a doubt, is what to try: do is follow (a link by its
-id), read (an address), thread or crawl. A guess by a name, never an answer.
+sections lists the main headings, nearest up to three places that come closest,
+section_characters how long --section is there. next_step is what to try: follow
+(a link by its id), read (an address), thread or crawl. A guess, no answer.
 
 role "other" is a line about something with a longer name than was asked for, as
 "Oak Hall Annex" for Oak Hall: never the answer by itself.

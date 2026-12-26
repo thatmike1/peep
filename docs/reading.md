@@ -20,11 +20,11 @@ Leave out the question and choose one view. `peep` stands for the installed comm
 
 **An option that peep doesn't know, alone after the address, is a question.** A page may well be about `--dry-run`, so peep looks for it there, and says so beside the reply: on standard error, or in `notes` with `--json`. If you mean the text, `peep URL -- --dry-run` asks without that note. A close misspelling of a real option is turned down with exit 64.
 
-Exit 0 means that the view is whole, not that you have seen the whole page. The last line of `--text` counts what was left out.
+Exit 0 means that the view is whole, not that you have seen the whole page. The last line of `--text` counts what was left out: text hidden on the page, and text outside the main part such as menus and footers. `--rest` prints both.
 
 `--limit N` stops after N characters with exit 3, and the last line gives the `--from` that goes on. Views stop by themselves at 6,000 characters (`--find`), 12,000 (lists and data) or 20,000 (markup).
 
-**Hidden text.** Text that a tag or the page's own `<style>` hides is left out of `--text` and printed by `--rest` with the reason. An answer that rests on it ends with exit 3. Separate stylesheets aren't loaded, so what only they hide counts as ordinary text. `--why` says when there was one.
+**Hidden text.** Text that a tag or the page's own `<style>` hides is left out of `--text` and printed by `--rest` with the reason. It can hold a price or a condition, such as the answer under a closed question, so look there when the last line counts hidden passages. An answer that rests on it ends with exit 3. Separate stylesheets aren't loaded, so what only they hide counts as ordinary text. `--why` says when there was one.
 
 ## Part of a page
 
