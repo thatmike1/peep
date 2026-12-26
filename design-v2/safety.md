@@ -55,6 +55,10 @@ Chrome hands an address that isn't of the web to a program of the system. For a 
 * **Inside Chrome.** Every document gets Chrome's own `sandbox` rule in its header, with all permissions but those to open windows and to lead out. That binds the frames. The page itself isn't bound by it, so a listener in a separate world of scripts calls off its steps out of the web before they are taken. A redirect to such an address isn't passed on to Chrome.
 * **Around Chrome, on Linux only.** Chrome finds these programs by name (`xdg-open`, `xdg-email`), so it gets stand-ins that only fail, before the system's own, and no session bus, which is the other way there. The stand-ins cover the names that are in that Chrome. A script that starts Chrome could undo this, so the keeper looks at what the running browser was really given. Until that is right nobody gets to it. On a system whose starter puts its own `xdg-open` first, peep doesn't use Chrome and says why.
 
+**Each bar was tried alone once**, on 26 December 2026, on one machine and cut off from its session. Without the `sandbox` rule nothing got out, and without what is around Chrome nothing did either. Without both the recorder got a line. The listener stayed in all three, so that line came from a frame. Those runs aren't among the tests here, because they need a browser with its protection taken off, and nobody's tests should start one.
+
+[v2-safety-outside.test.js](../test/v2-safety-outside.test.js) opens such pages only with all of this in place, and only in a closed place ([v2-safety-closed.js](../test/v2-safety-closed.js)): no display, no session bus, an empty `/run/user`, nothing in `/tmp` but the test's own folder, and recorders that open nothing over every `xdg-open` and `xdg-email` found. If the reader ever lets such a page out again, the test fails and no program of yours starts. That takes Linux with `bwrap`. Without it, and on macOS, these pages aren't opened, and no setting changes that. A starter that undoes the second bar is tested with a stand-in and no browser.
+
 What it costs a page:
 
 * **Other windows.** `window.open` gives it nothing. A script that goes on with the window it expected can fail there, and text that it would have shown after that is missing.
@@ -154,10 +158,11 @@ bun test test/v2-safety-browser.test.js
 bun test test/v2-safety.test.js
 bun test test/v2-safety-start.test.js
 bun test test/v2-safety-visit.test.js
+bun test test/v2-safety-outside.test.js
 bun test test/v2-safety-home.test.js
 ```
 
-The first opens every page that tries something, over http and https, and expects an empty list for each. It then opens the pages with forms and frames once more through the slow line. The one about the visit looks at cookies, logins, the user's folders and a browser without time. The ones about the start and the home need no browser: a stand-in shows who starts and ends one, and homes that can't be written to are made for the test.
+The first opens every page that tries something, over http and https, and expects an empty list for each. It then opens the pages with forms and frames once more through the slow line. The one about the visit looks at cookies, logins, the user's folders and a browser without time, and the one after it at other programs. Pages that lead to one are opened only with `bwrap`, in a closed place with recorders. Without `bwrap` they are left out, in the first test too. The ones about the start and the home need no browser: a stand-in shows who starts and ends one, and homes that can't be written to are made for the test.
 
 **Can these checks fail?** The same recorder counted 39 events with the frozen reader. Two copies were also broken on purpose and given eight of the pages:
 

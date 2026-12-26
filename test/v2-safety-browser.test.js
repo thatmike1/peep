@@ -3,13 +3,15 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
+import { CLOSED, closed, recorders } from './v2-safety-closed.js';
 import { ASK, READS, TEXT, TRIES, UNSAID, quay } from './v2-safety-site.js';
 setDefaultTimeout(240e3);
-const ROOT = import.meta.dir + '/..', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c)), LANES = 4, sites = []; let dir, cert, env;
+const ROOT = import.meta.dir + '/..', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c)), LANES = 4, sites = []; let dir, cert, env, within = [];
 beforeAll(async () => {
   dir = mkdtempSync(tmpdir() + '/web-reader-sb-'); mkdirSync(dir + '/bin'); mkdirSync(dir + '/h');
-  // a page may ask the system to open a program for "mailto:" and the like. what would be started here only leaves a line
-  writeFileSync(dir + '/bin/xdg-open', `#!/bin/sh\necho "$@" >> ${dir}/opened\n`); chmodSync(dir + '/bin/xdg-open', 0o755);
+  // a page may ask the system to open a program for "mailto:" and the like. what would be started here only leaves a line, and the one page that does
+  // it is opened in a closed place or not at all. all lanes run in there, since they share a browser
+  recorders(dir + '/bin', dir + '/opened'); if (CLOSED) within = closed(dir, dir + '/bin');
   if (Bun.which('openssl') && Bun.spawnSync(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-keyout', dir + '/key.pem', '-out', dir + '/cert.pem', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stderr: 'ignore' }).success) cert = { cert: dir + '/cert.pem', key: dir + '/key.pem' };
   env = { ...process.env, PATH: dir + '/bin:' + process.env.PATH, WEB_READER_HOME: dir + '/h', WEB_READER_NO_MODEL: '1', ...(cert ? { NODE_EXTRA_CA_CERTS: cert.cert } : {}) };
   for (let i = 0; i < LANES; i++) sites.push(quay(), ...(cert ? [quay({ tls: cert })] : [])); await Promise.all(sites.map(s => s.ready));
@@ -17,7 +19,7 @@ beforeAll(async () => {
 afterAll(async () => { await Bun.spawn([process.execPath, ROOT + '/read.js', '--stop'], { env, stdout: 'ignore' }).exited; for (const s of sites) s.stop(); rmSync(dir, { recursive: true, force: true }); });
 // one program for each lane reads its pages one after another, as an agent would, and says after each what came
 async function lane(site, names, kind, mine = env) {
-  const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; for await (const line of console) { if (!line) continue; const [url, given] = JSON.parse(line), r = await read(url, given); await Bun.sleep(350); console.log(JSON.stringify({ exit: r.exit, status: r.status, text: r.text, error: r.error })); }`, c = Bun.spawn([process.execPath, '-e', code], { env: mine, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' }), out = c.stdout.getReader(), D = new TextDecoder(); let rest = '', doing = '';
+  const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; for await (const line of console) { if (!line) continue; const [url, given] = JSON.parse(line), r = await read(url, given); await Bun.sleep(350); console.log(JSON.stringify({ exit: r.exit, status: r.status, text: r.text, error: r.error })); }`, c = Bun.spawn([...within, process.execPath, '-e', code], { env: mine, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' }), out = c.stdout.getReader(), D = new TextDecoder(); let rest = '', doing = '';
   const next = async () => { for (;;) { const i = rest.indexOf('\n'); if (i >= 0) { const l = rest.slice(0, i); rest = rest.slice(i + 1); return JSON.parse(l); } const { value, done } = await out.read(); if (done) throw new Error(`the lane ended at ${kind}/${doing}: ${await c.exited}, ${c.signalCode}`); rest += D.decode(value); } }, got = {}, pid = () => { try { return readFileSync(mine.WEB_READER_HOME + '/chrome.pid', 'utf8'); } catch { return 'none'; } }, ended = () => ['chrome.end', 'late.log'].map(f => { try { return readFileSync(`${mine.WEB_READER_HOME}/${f}`, 'utf8').trim().split('\n').slice(-6).join(' / '); } catch { return ''; } }).filter(Boolean).join(' // ');
   for (let n; (n = names.shift());) { site.clear(); doing = n; const from = Date.now(), was = pid(); const how = READS[n]?.how || {}; c.stdin.write(JSON.stringify([`${site.base}/${kind}/${n}`, { ...(how.view ? {} : { question: ASK }), fresh: true, ...how }]) + '\n'); c.stdin.flush(); const r = await next(); got[n] = { ...r, told: `exit ${r.exit} after ${((Date.now() - from) / 1000).toFixed(1)} s, begun at ${((from - T0) / 1000).toFixed(1)} s, browser ${was} then ${pid()}${was === pid() ? '' : ` (${ended()})`}, asked ${site.asked.map(x => x.method + ' ' + x.path).join(', ') || 'nothing'}: ${r.error || r.text.slice(0, 300)}`, deeds: site.deeds(), unsaid: site.unsaid(), own: site.asked.filter(x => x.path === `/${kind}/${n}`).length, paths: site.asked.map(x => x.method + ' ' + x.path) }; }
   c.stdin.end(); await c.exited; return got;
@@ -29,7 +31,7 @@ const all = async (names, kind, tls, mine) => { const use = sites.filter(s => s.
 describe.skipIf(!CHROME)('while a page is read', () => {
   // the pages with forms apart from the others, so that neither takes too long on a slow machine
   for (const tls of [false, true]) for (const forms of [false, true]) test(`nothing is sent and no deed is done${forms ? ' by a form' : ''}, ${tls ? 'https' : 'http'}`, async () => {
-    if (tls && !cert) return; const names = Object.keys(TRIES).filter(n => /form/.test(n) === forms), got = await all(names, 'try', tls);
+    if (tls && !cert) return; const names = Object.keys(TRIES).filter(n => /form/.test(n) === forms && (CLOSED || n !== 'program')), got = await all(names, 'try', tls);
     expect(Object.fromEntries(names.map(n => [n, got[n].deeds]))).toEqual(Object.fromEntries(names.map(n => [n, []])));
     // and the page is asked for once, although a plain request comes first and the browser after it
     // one that loads itself again and again gets that twice more, since some pages show their text only the second time
