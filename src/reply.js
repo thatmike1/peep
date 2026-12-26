@@ -21,6 +21,8 @@ import { eaten, measured, mustSay, notOf, required, stillThere, unmeasured } fro
 import { whys } from './why.js';
 import { laterWords } from './thread.js';
 import { forAll, moved, strained } from './sense.js';
+import { named as named_parts, pointer, pointing } from './pointers.js';
+import { nearest } from './nearest.js';
 import { around, aside, crossing, ofAnother, strays, subject, tileOf, uncoded } from './subject.js';
 import { furniture, outcome, saidBy } from './speaker.js';
 import { agesOf, dayOff, earlier, elseThere, entries, fits, fuller, lacking, nearer, signature, tooWide, trouble } from './entries.js';
@@ -159,6 +161,8 @@ function tour(doc, text, what) {
   const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), { B } = ix, w = whole(ix, what === 'name' ? 900 : 1700), g = { ix, lines: new Map(), used: [], bound: new Map(), list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: '' }, take = (i, t) => { g.lines.set(i, t); g.used.push({ i, p: 1, lines: new Map([[i, t]]) }); }, part = { text, g, state: 'full', doubts: [], gaps: [], tail: '' };
   const named = (l, how) => l.list.map(how).join(''), toc = partsOf(ix, w.heads, what === 'parts' ? 3000 : 900), more = n => n ? `\n[${n} more, --outline prints all]` : '';
   if (what === 'parts' && toc.list.length) { const low = Math.min(...toc.list.map(x => x.level)); for (const x of toc.list) { g.lines.set(x.i, ''); g.used.push({ i: x.i, p: 1, lines: new Map([[x.i, x.t]]) }); } part.tail = named(toc, x => `\n${'  '.repeat(Math.min(3, x.level - low))}- ${guard(x.t)}`) + more(toc.more); part.listed = true; }
+  // a page without headings may name its parts in a list: the handbook that is only its contents, the menu of a manual
+  else if (what === 'parts' && !toc.list.length && named_parts(ix).length > 2) for (const i of named_parts(ix).slice(0, 40)) take(i, line(B[i]));
   else if (what === 'map' && menu(ix).length) { const m = menu(ix); m.slice(0, 80).forEach(i => take(i, B[i].text)); part.tail = m.slice(0, 80).map(i => `\n- ${guard(B[i].text)}`).join('') + `\n[${m.length > 80 ? `${m.length - 80} more. ` : ''}these are the names on its menus and lists, --links prints the addresses]`; part.listed = true; }
   else { for (const [i, t] of w.lines) take(i, t); if (toc.list.length > 1 && what !== 'name') part.tail = `\n\nSections: ${toc.list.map(x => guard(x.t)).join(' · ')}${toc.more ? ` (${toc.more} more, --outline)` : ''}`; if (!w.lines.size) { part.state = toc.list.length ? 'partial' : 'none'; part.doubts = ['it has no running text to go by']; if (toc.list.length) take(toc.list[0].i, B[toc.list[0].i].text); } }
   // the first post is not what a discussion comes to: everybody who answered has a word, or it is said how many are left out
@@ -359,6 +363,20 @@ function bound(doc, question, o) {
   if (POLAR.test(question) && mine.length && size < 900) { for (const i of mine) put(i); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: mine, lines, sure: false, doubt: `${whose_}. these are its own lines` }) }] }); }
   return whose_ ? again.exit === 1 ? tell(again, true) : tell(again) : again;
 }
+// a short page that has nothing in the words of the question. where the reader has a reason to say that it is not there, that stands
+const PLAINLY = /^NOT FOUND on [^\n]*\.(?: No mention of: [^\n]*\.| No passage matches the question\.)(?=\n|$)/;
+function otherwise(doc, question, r, o) {
+  if (r.exit !== 1 || r.units?.length !== 1 || r.units[0].why?.some(w => !/^it does not mention /.test(w)) || !PLAINLY.test(r.text)) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()); if (ix.N >= FEW || ix.B.some(b => b.by) || coded(question).some(w => !ix.B.some(b => b.text.toLowerCase().includes(w.toLowerCase())))) return r;
+  const x = nearest(ix, question, new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])); return x ? compose(doc, question, { ...o, cut: [{ part: made(ix, question, { ...x, gaps: (r.units[0].missing || []).filter(w => { const t = termsOf(ix, question).find(t => t.word === w); return !t || !x.at.some(i => degree(t, y => ix.bag(i).has(y)) >= .55); }) }) }] }) : r;
+}
+// an answer that is only the name of another page, or says where to look. the page is read once more without such lines, for a list of contents
+// often stands above the very thing. where nothing else tells it, the one line that leads there is shown, and that it leads there
+function led(doc, question, r, o) {
+  if (r.exit !== 0 || !r.units?.length || wants(question, doc)) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), found = r.units.map(u => { const L = answers({ units: [u] }, at); return u.state === 'full' && L.length ? pointing(ix, r.units.length > 1 && u.part || question, L) : null; }), k = found.findIndex(Boolean); if (k < 0 || r.units.some(u => u.plans || u.position)) return r;
+  if (r.units.length > 1) return unsure(r, `“${r.units[k].part.replace(/\?$/, '')}”: ${found[k].why}`);
+  const x = found[0], drop = new Set([...x.at, ...ix.B.map((b, i) => i).filter(i => ix.B[i].link > .9 && pointer(ix, question, i) && !x.at.includes(i) && ix.B[i].text.length < 90)]), again = bound(less(doc, ix, drop), question, o); if (again.exit === 0) { const own = answers(again, at); if (own.length && !pointing(ix, question, own)) return again; }
+  const part = made(ix, question, { at: x.at.slice(0, 3), lines: new Map(x.at.slice(0, 3).map(i => [i, line(ix.B[i])])), sure: false, doubt: x.why }); return compose(doc, question, { ...o, cut: [{ part }] });
+}
 // a question in parts, one of which found nothing, on a page with little text: all of that text is shown, for it costs less than a second call.
 // for every unsure answer on a short page it would be an eighth more to read, and it brought nothing but this
 const ROOM = 1200;
@@ -378,7 +396,7 @@ function settled(doc, question, { scope, lost, ...o } = {}) {
   if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true }); question = usage(question) || spelled(question) || question; question = asWritten(doc, question);
   if (!scope) doc = own(doc, question);
   if (lost) return unsure(reply(doc, question, o), 'the link names a place that this page does not have, so this is from anywhere on it');
-  if (!scope) return named_(doc, question, bound(doc, question, o), o);
+  if (!scope) return otherwise(doc, question, named_(doc, question, led(doc, question, bound(doc, question, o), o), o), o);
   // the careful reader knows what the headings above a place say of it, so it is asked about the place and not about a page made of it
   const inside = new Set(scope), heard = x => careful(doc, question, { scope, ...x }), first = heard({}); if (first.exit === 0 || first.scope === 'page' && first.exit === 3) return o.max ? heard(o) : first;
   const here = reply({ ...doc, desc: '', data: [], media: (doc.media || []).filter(m => inside.has(m.at)), blocks: arrange(doc.page, (b, i) => inside.has(i)) }, question, o, first.scope === 'section' ? heard : null); if (here.exit !== 1) return { ...here, scope: 'section' };

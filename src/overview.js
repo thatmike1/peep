@@ -4,7 +4,7 @@ import { sentences } from './lex.js';
 import { line } from './view.js';
 import { wordsOf, kindOf } from './seek.js';
 
-const THING = 'thing|page|web ?page|site|web ?site|article|post|document|doc|docs|documentation|paper|pdf|file|readme|repo|repository|project|package|library|framework|tool|app|application|program|software|product|service|company|organi[sz]ation|business|startup|firm|foundation|charity|spec|specification|rfc|standard|thread|discussion|blog|guide|tutorial|book|chapter|report|study|release|changelog|stránk\\p{L}*|web|článek|dokument\\p{L}*|projekt\\p{L}*|firma|knihovna|seite|webseite|artikel|firma|unternehmen|projekt|page|entreprise|projet|página|sitio|empresa|proyecto|artículo',
+const THING = 'thing|page|web ?page|site|web ?site|article|post|document|doc|docs|documentation|paper|pdf|file|readme|handbook|manual|brochure|booklet|leaflet|course|repo|repository|project|package|library|framework|tool|app|application|program|software|product|service|company|organi[sz]ation|business|startup|firm|foundation|charity|spec|specification|rfc|standard|thread|discussion|blog|guide|tutorial|book|chapter|report|study|release|changelog|stránk\\p{L}*|web|článek|dokument\\p{L}*|projekt\\p{L}*|firma|knihovna|seite|webseite|artikel|firma|unternehmen|projekt|page|entreprise|projet|página|sitio|empresa|proyecto|artículo',
   A = '(?:this|the|that|their|your|it|its|tato|tahle|ten|ta|to|diese[rs]?|die|der|das|cette|ce|cet|la|le|l[’\']|esta|este|el)';
 const THINGS = new RegExp(`^(?:${THING})$`, 'iu');
 const WHOLE = [
