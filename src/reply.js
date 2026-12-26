@@ -417,7 +417,8 @@ function rightful(doc, question, r, o) {
   if (r.exit !== 0 || !r.units?.length || o?.scope || o?.lost || r.units.some(u => u.plans || u.position || wants(u.part, doc))) return r;
   const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), { B } = ix, at = new Map(B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), many = r.units.length > 1, given = u => linesIn(u).filter(l => l.role === 'answer' && at.has(l.id)).map(l => at.get(l.id));
   const found = r.units.map(u => {
-    const L = linesIn(u); if (u.state !== 'full' || !L.length || L.some(l => !at.has(l.id))) return null; const x = unheld(ix, many ? u.part : question, given(u), L.map(l => at.get(l.id))); if (x || !many) return x;
+    // the parts of a comparison have names of their own, that nobody asked in these words
+    const L = linesIn(u); if (u.state !== 'full' || !L.length || L.some(l => !at.has(l.id))) return null; const asked = !many || question.toLowerCase().includes(u.part.replace(/\W+$/, '').toLowerCase()), x = asked ? unheld(ix, many ? u.part : question, given(u), L.map(l => at.get(l.id))) : null; if (x || !many) return x;
     // "and is it open then": what is asked about stands in the other part, so whose line it is goes by the whole question
     const bad = ofOthers(ix, question, given(u)); return bad.length ? { why: saidOf(bad) } : null;
   });

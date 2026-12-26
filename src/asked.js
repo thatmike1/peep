@@ -24,12 +24,16 @@ const over = (ix, i) => {
 
 // ---- the default of a named setting
 
-const DEFAULT = r(String.raw`defaults?|defaulted|preset|výchozí\p{L}*|implicitn\p{L}*|přednastaven\p{L}*|standardwert|standardmäßig|voreinstellung|voreingestellt|par défaut|por defecto|predeterminad\p{L}*`);
+const DEFAULTS = String.raw`defaults?|defaulted|preset|výchozí\p{L}*|implicitn\p{L}*|přednastaven\p{L}*|standardwert|standardmäßig|voreinstellung|voreingestellt|par défaut|por defecto|predeterminad\p{L}*`, DEFAULT = r(DEFAULTS);
 const ASKS_IT = /^\W*(?:what|which|how (?:much|many|big|long|high|large|wide|deep)|jak\p{L}*|co|kolik|kter\p{L}*|wie|was|welche\p{L}*|quel\p{L}*|combien|cuál\p{L}*|cuánt\p{L}*|qué)(?!\p{L})/iu;
 // words of such a question that are about the setting and not its name
 const ABOUT = r(String.raw`values?|settings?|parameters?|params?|options?|arguments?|args?|flags?|switch(?:es)?|fields?|set|hodnot\p{L}*|nastaven\p{L}*|parametr\p{L}*|voleb|volb\p{L}*|přepínač\p{L}*|argument\p{L}*|wert\p{L}*|einstellung\p{L}*|option\p{L}*|valeur\p{L}*|paramètre\p{L}*|valor\p{L}*|parámetro\p{L}*`);
 const AND = /,|(?<!\p{L})(?:and|or|a|i|nebo|und|oder|et|ou|y|o)(?!\p{L})/iu;
-const VALUE = /\d|(?<!\p{L})(?:true|false|none|null|nil|yes|no|on|off|empty|unset|auto|ano|ne|vypnut\p{L}*|zapnut\p{L}*)(?!\p{L})|["“„'`]|=\s*\S/iu;
+const VALUE = /\d|(?<!\p{L})(?:true|false|none|null|nil|yes|no|on|off|empty|unset|auto|ano|ne|vypnut\p{L}*|zapnut\p{L}*|zero|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|hundred|nula|dv[aě]|tři|čtyři|pět|šest|sedm|osm|devět|deset|zwei|drei|vier|fünf|zehn|deux|trois|quatre|cinq|dix|dos|tres|cuatro|cinco|diez)(?!\p{L})|["“„'`]|=\s*\S/iu;
+// a word is a value as well where it stands for one: "the default font is garamond", "in slow mode by default". "the default is set in the options" says none
+const ELSEWHERE = String.raw`not|set(?!\s+to)|the same|in|on|for|from|up|different|left|kept|read|taken|chosen|needed|\p{L}{2,}ed|given|shown|found|nastaven\p{L}*|uveden\p{L}*|popsán\p{L}*|v|ve|stejn\p{L}*|angegeben|beschrieben|nicht|indiqué\p{L}*`, IS = 'is|are|je|jsou|ist|sind|est|sont|es|son';
+const TOLD = new RegExp(String.raw`(?<!\p{L})(?:${DEFAULTS})(?:\s+[^\s.,;:()]+){0,4}?(?:\s+(?:to|${IS})|\s*[:=])\s+(?!(?:${ELSEWHERE})(?!\p{L}))\S|(?<!\p{L})(?:by default|ve výchozím|standardmäßig|par défaut|por defecto)(?!\p{L})`, 'iu');
+const valued = s => VALUE.test(s) || TOLD.test(s);
 export const asksDefault = q => ASKS_IT.test(q) && DEFAULT.test(q);
 // the names that a cell, a term or the beginning of a line gives a setting: "--thread-gap N, -g" has two
 const namesIn = t => t.split(/,\s|\s\/\s|\|/).map(x => {
@@ -53,7 +57,7 @@ function rowOf(ix, i) {
 }
 function termOf(ix, i, own) {
   const { B } = ix, b = B[i], at = [i]; if (b.kind === 'dt' && b.dl !== undefined) for (let j = i + 1; B[j]?.dl === b.dl && B[j].kind !== 'dt'; j++) at.push(j);
-  const text = at.map(j => B[j].text).join('\n'), said = sentences(text).filter(s => DEFAULT.test(s) && VALUE.test(s.slice(b.kind === 'dt' || b.label ? 0 : own.length)));
+  const text = at.map(j => B[j].text).join('\n'), said = sentences(text).filter(s => DEFAULT.test(s) && valued(s.slice(b.kind === 'dt' || b.label ? 0 : own.length)));
   return { at, with: [], text, value: said.join(' '), field: said.length > 0 };
 }
 // every place that names a setting of the question as an entry: the row of a table, a term with what stands under it, a line that begins with it. one list for each
@@ -91,14 +95,14 @@ function oneDefault(ix, q, all, others) {
   const doubt = !given.length ? `it gives no default for “${name}”` : show.length > 1 ? `the page gives more than one default for “${name}”` : off.length ? `it does not say this of “${off.map(t => t.word).join(' ')}”` : '';
   return { at: show.flatMap(e => e.at), lines: new Map(sorted(show.flatMap(e => [...e.with, ...e.at])).map(i => [i, line(B[i])])), near: true, sure: !doubt, weak: !given.length, doubt };
 }
-// a line that says the default of the very thing, in one clause, or in a sentence that goes on about it ("it is 35 by default")
-const GOES_ON = /^\W*(?:it|this|that|je|ten|ta|to|es|er|sie|il|elle)(?!\p{L})/iu, CLAUSE = /[;()]|,\s+(?=(?:such as|and|but|with|for example|třeba|například|ale|zum beispiel)(?!\p{L}))/iu;
+// a line that says the default of the very thing, in one clause, or in a sentence that goes on about it ("it is 35 by default", "the default is zero")
+const GOES_ON = new RegExp(String.raw`^\W*(?:it|this|that|je|ten|ta|to|es|er|sie|il|elle|(?:(?:the|its|der|die|la|le|el)\s+)?(?:${DEFAULTS}))(?!\p{L})`, 'iu'), CLAUSE = /[;()]|,\s+(?=(?:such as|and|but|with|for example|třeba|například|ale|zum beispiel)(?!\p{L}))/iu;
 function saysDefault(ix, T, i) {
   const b = ix.B[i], top = over(ix, i), near = bagOf(top), named = T.every(t => holds(t, near));
   if (b.cells) { const bag = bagOf(b.text + '\n' + top); return DEFAULT.test(top + '\n' + b.text) && T.every(t => holds(t, bag)); }
   return named && DEFAULT.test(b.text) || sentences(b.text).some((s, k, S) => {
     const before = GOES_ON.test(s) && k ? S[k - 1] : '';
-    return s.split(CLAUSE).some(c => DEFAULT.test(c) && VALUE.test(c) && T.every(t => holds(t, bagOf(c + '\n' + before)) || holds(t, near)));
+    return s.split(CLAUSE).some(c => DEFAULT.test(c) && valued(c) && T.every(t => holds(t, bagOf(c + '\n' + before)) || holds(t, near)));
   });
 }
 
