@@ -143,7 +143,7 @@ const DOUBT = (c, anew = '--fresh asks again') => `was not asked, and its old co
 // an older version noted where a site leads without its last slash and joined repeated ones, so what it wrote down may be another address. the refusal
 // holds as long as it did, and only that address is left out. its beginning is all that is looked at, and it says what the refusal is about
 const LED = 'sends the reader on to ', UNSAID = `${LED}another address, and is not followed there. That address was noted earlier and may be shortened, so it is left out`;
-const frank = c => c?.refused?.startsWith(LED) && !c.own ? { ...c, refused: UNSAID } : c, ANEW = 'Read it in a call of its own, or name a new file with --checkpoint';
+export const frank = c => c?.refused?.startsWith(LED) && !c.own ? { ...c, refused: UNSAID } : c, ANEW = 'Read it in a call of its own, or name a new file with --checkpoint';
 const unusable = (url, c) => astray(url, c) || (doubtful(url, c) ? DOUBT(c) : '');
 
 // a question asked of one place: the section with that id, or the one a link points into
@@ -480,7 +480,9 @@ export async function read(request, priv = {}) {
 export const MOST = 10, LISTED = 50, AT_ONCE = 4, REST = 500;
 // what is said of where an answer comes from goes under it, and above the address that ends it
 const beneath = (text, said) => { const m = /\nURL: https?:\/\/[^\n]+$/.exec(text); return m ? `${text.slice(0, m.index)}\n${said}${m[0]}` : `${text}\n${said}`; };
-export const past = why => why.replace(/^asks/, 'asked').replace(/^shows/, 'showed').replace(/^is /, 'was ');
+// a site that is left alone is known by its host. the address that an earlier call was led to is not told with it, since an older version may have shortened it
+export const brief = why => why.startsWith(LED) ? 'sends the reader on to an address that refuses' : why;
+export const past = why => brief(why).replace(/^sends/, 'sent').replace(/^asks/, 'asked').replace(/^shows/, 'showed').replace(/^is /, 'was ');
 export async function readAll(urls, request, priv = {}) {
   const { each: hear, signal, loose, files, most = MOST, pace, book, ...inner } = priv, inputs = files || urls, what = files ? 'files' : 'addresses';
   if (!Array.isArray(inputs) || !inputs.length) return usage(`a list of ${what} is needed`); if (inputs.length > most) return usage(`at most ${most} ${what} in one call, these are ${inputs.length}`);

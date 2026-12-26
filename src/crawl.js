@@ -6,7 +6,7 @@ import { lstatSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { HOME } from './words.js';
 import { plain, saved, resting, rests, until } from './get.js';
 import { clash } from './agree.js';
-import { read, addressOf, usage, noFile, doubtful, FORMAT } from './reader.js';
+import { read, addressOf, usage, noFile, doubtful, frank, brief, FORMAT } from './reader.js';
 import { rulesOf, allowed, fits, sitemapOf, pathOf } from './robots.js';
 import { linksOf, clean } from './view.js';
 import { bare as unplaced, local } from './site.js';
@@ -174,10 +174,11 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
   const finish = (q, status, exit, more = {}) => { drop(q); const d = { n: S.done.length + 1, url: q.url, status, exit, depth: q.depth, ...(q.from ? { from: q.from } : {}), ...more, ...(more.to ? { to: shown(more.to) } : {}), ...(more.note ? { note: shown(more.note) } : {}) }; if (more.trouble) bad++; else bad = 0; delete d.trouble; S.done.push(d); keep(); say(d); if (bad >= 3) halt('failing', 'three pages in a row could not be read'); return d; };
   const say = d => tell(lineOf(S, d.status === 'uncertain' || far(d) ? { ...d, text: '', note: d.note || lacksOf(d) } : d), { type: 'page', ...bare(d) });
 
-  // a site that said no a few minutes ago is not asked again by anything here
+  // a site that said no a few minutes ago is not asked again by anything here. what is told of an older refusal is without the address it names, and
+  // what follows from it is judged by its own words
   async function gate() {
     const held = resting(S.origin), start = saved(S.url, ...room);
-    if (held) halt('refused', `the site said no ${Math.max(1, Math.round((Date.now() - held.at) / 60e3))} min ago (${held.why})${held.until > held.at + 9e5 ? ' ' + until(held) : ', and that holds for 15 minutes'}. Nothing was asked`); else if (!S.count && (start?.refused || start?.barred) && denies({ status: start.barred?.status || start.status }, start.refused || start.barred.why)) refuse(S.url, `${start.refused || start.barred.why}, a few minutes ago`, start.barred?.status || start.status);
+    if (held) halt('refused', `the site said no ${Math.max(1, Math.round((Date.now() - held.at) / 60e3))} min ago (${brief(held.why)})${held.until > held.at + 9e5 ? ' ' + until(held) : ', and that holds for 15 minutes'}. Nothing was asked`); else if (!S.count && (start?.refused || start?.barred) && denies({ status: start.barred?.status || start.status }, start.refused || start.barred.why)) refuse(S.url, `${frank(start).refused || start.barred.why}, a few minutes ago`, start.barred?.status || start.status);
     if (!stop) { keep(); await robots(); }
   }
   const older = !!was; if (was) {
@@ -210,7 +211,7 @@ async function go(S, cap, { tell, signal, again, alone, pace }) {
     if (ruled(q)) return true;
     if (doubled(q.url)) { if (q.first) finish(q, 'failed', 2, { note: UNSENT(q.url) }); else { drop(q); delete S.known[q.url]; S.skips[shown(q.url)] ||= (S.aside = (S.aside || 0) + 1, { why: 'slashes', from: q.from }); } return true; }
     // a copy of the last minutes does as well as a request, and a refusal among them ends the walk
-    let page = saved(q.url, ...room); if (page?.refused || page?.barred) { const why = page.refused || page.barred.why, status = page.barred?.status || page.status; if (denies({ status }, why)) { finish(q, 'refused', 2, { http: status, note: `${why}, a few minutes ago` }); refuse(q.url, `${why}, a few minutes ago`, 0); return false; } run.asked++; finish(q, /login/.test(why) ? 'login' : 'failed', 2, { http: status, note: why, copy: true }); return true; }
+    let page = saved(q.url, ...room); if (page?.refused || page?.barred) { const why = page.refused || page.barred.why, told = frank(page).refused || why, status = page.barred?.status || page.status; if (denies({ status }, why)) { finish(q, 'refused', 2, { http: status, note: `${told}, a few minutes ago` }); refuse(q.url, `${told}, a few minutes ago`, 0); return false; } run.asked++; finish(q, /login/.test(why) ? 'login' : 'failed', 2, { http: status, note: told, copy: true }); return true; }
     // where an older copy ended elsewhere, nobody knows by which way. the walk goes there itself, one step after the other
     if (doubtful(q.url, page)) page = null;
     if (page && page.url && page.url !== q.url && (new URL(page.url).origin !== S.origin || doubled(page.url) || !allowed(S.robots, page.url))) page = null;
