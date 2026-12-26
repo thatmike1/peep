@@ -223,12 +223,12 @@ bun test test/v2-packaging.test.js test/v2-packaging-docs.test.js
 
 That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest. The browser tests need Chrome.
 
-**Many questions about short pages are known to go wrong.** A normal run lists them as `todo`, each with its reason, and still passes. This asks them like all the others:
+**Many questions are known to go wrong**, most of them about short pages. A normal run sets them aside as `todo` and passes. This asks them like all the others:
 
 ```sh
-WEB_READER_ALL_CASES=1 bun test test/v2-retrieval-short*.test.js test/v2-retrieval-typed.test.js
+WEB_READER_ALL_CASES=1 bun test v2-retrieval-short v2-retrieval-subject v2-retrieval-typed
 ```
 
-**It fails on purpose, with exit 1.** Each `(fail)` line is a question that peep gets wrong today: an answer that it doesn't show, something else given as sure, or lines with a doubt where the page has nothing. The last lines have the count. That isn't a measure of accuracy. The pages are invented, and part of this set was used to tune peep.
+**It fails on purpose, with exit 1.** Each `(fail)` line is a question that peep gets wrong today, with the reason in its name: an answer that it doesn't show, something else given as sure, or lines with a doubt where the page has nothing. The last lines have the count. That isn't a measure of accuracy. The pages are invented, and part of these questions was used to tune peep.
 
 peep is under the [Apache License 2.0](LICENSE). It carries a copy of tldts (MIT) with the Public Suffix List (MPL 2.0). [What is inside and under which terms](LICENSES.md).

@@ -39,11 +39,12 @@ describe('what the guides show', () => {
     // whether the reply is still the recorded one is the business of benchmark/. here the call has to be one that it takes
     expect([0, 1]).toContain(r.exit); expect(r.out).toContain(one);
   });
-  // the README says that this run fails on purpose, on the questions that a normal run has as todo and on no other
+  // the README says that this run fails on purpose, on the questions that are named as known failures and on no other. every set that has such names is in it
   test('the run with the known failures', () => {
     const L = text('README.md').split('\n').filter(l => l.startsWith('WEB_READER_ALL_CASES=1 bun test ')); expect(L.length).toBe(1);
     const c = Bun.spawnSync(['/bin/sh', '-c', L[0] + ' 2>&1'], { cwd: ROOT, env: { HOME: home, PATH: dirname(process.execPath) + ':/usr/bin' } }), out = c.stdout.toString(), of = kind => [...new Set(out.split('\n').filter(l => l.startsWith(`(${kind}) `)))], named = l => l.includes('[known failure: ');
     expect([c.exitCode, of('fail').length > 0, of('pass').length > 0, of('todo')]).toEqual([1, true, true, []]); expect(of('fail').filter(l => !named(l))).toEqual([]); expect(of('pass').filter(named)).toEqual([]);
+    const sets = readdirSync(join(ROOT, 'test')).filter(f => f !== 'v2-packaging-docs.test.js' && f.endsWith('.test.js') && text('test/' + f).includes('WEB_READER_ALL_CASES')); expect(sets.length).toBeGreaterThan(0); expect(sets.filter(f => !out.includes(`test/${f}:`))).toEqual([]);
   });
   test('the object of --json and of the import', async () => {
     const shown = JSON.parse(blocks('docs/code.md', 'json')[0].body), clean = o => JSON.parse(JSON.stringify(o).replaceAll(/127\.0\.0\.1:\d+/g, 'HOST').replaceAll(/"(?:[a-z\d]{5})(:\d+)?"/g, '"ID$1"')), r = await run([at, shown.question, '--json']); expect(r.exit).toBe(0); expect(clean(JSON.parse(r.out))).toMatchObject(clean(shown));
