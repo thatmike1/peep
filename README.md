@@ -11,13 +11,15 @@
 peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
 ```
 
-One address, one question. peep prints the passages of that page that answer it, word for word, and an exit code that says how far to trust them. When the answer isn't there, it says so, and names the linked page to ask next if one fits.
+One address, one question. **Your agent gets the few lines that fit, word for word and under their headings, and the rest of the page stays out of its context.**
+
+The exit code is peep's own estimate of that fit, not a promise. It can miss a condition that stands elsewhere on the page, and it can print a line that only comes close. When it doesn't find enough, it may suggest a linked page to ask next.
 
 The page is fetched from your machine, and your question about it never leaves it. peep needs no account, no API key and no LLM, and it calls no remote model. Small learned weights that come with it rank the passages on your machine. A [local reranker](LICENSES.md#an-experiment-that-is-off) runs only if you set one up yourself.
 
 It is a command first. The same reader is also [an MCP server](MCP.md), [a skill for agents](SKILL.md) and [an import for Bun and Node](docs/code.md).
 
-> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried.
+> **Early and source only.** There is no package and no download of a finished program. You run it from this repository, or build one file from it. That was done on Linux with an x86_64 processor. Other systems haven't been tried. The call above needs the installed command. The steps below work straight from a clone.
 
 ## The first five minutes
 

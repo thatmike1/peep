@@ -1,6 +1,6 @@
 ---
 name: peep
-description: Reads a known web page and prints only the passages that answer a question, word for word, with an exit code that says how far to trust them. Use when you have a URL, or a saved page, PDF, feed or JSON file, and need a fact, a quote, a table, one section or what changed since last time, without loading the whole page. Also finds again what an earlier session read.
+description: Reads a known web page and prints only the passages that fit a question, word for word, with an exit code that estimates how well they fit. Use when you have a URL, or a saved page, PDF, feed or JSON file, and need a fact, a quote, a table, one section or what changed since last time, without loading the whole page. Also finds again what an earlier session read.
 ---
 
 ```sh

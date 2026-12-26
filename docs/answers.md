@@ -48,6 +48,8 @@ In comments and forum threads, use `--thread` before you say who wrote what.
 
 **A doubt can be right.** Asked "How do I cancel my membership?", peep printed "If you want to leave, write to the office by the end of the month." with exit 3, because the page never says "cancel". Read the lines before you throw them away.
 
+**A doubt can also be about nothing.** Asked "What time is breakfast?", peep printed the dates of the season from [a page that never mentions breakfast](../examples/fees.html), with exit 3. The last line said so: "it does not mention breakfast".
+
 **"Not found" can be wrong.** "The watch is splash-resistant." gave exit 1 for "Is the watch waterproof?". "In the morning there is bread and coffee for everybody, at no charge." gave exit 1 for "Is breakfast included?". Try the page's own words, then say that you found no match, not that there is none.
 
 ## When you aren't sure
