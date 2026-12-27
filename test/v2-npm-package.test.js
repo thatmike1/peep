@@ -92,9 +92,9 @@ describe('what it calls itself', () => {
     for (const [k, says] of [['npx', BY], ['project', bins('project') + '/peep-reader']]) expect([k, await of(k, 'peep-reader', ['--help'], [bins(k)])]).toEqual([k, says]);
     // npx writes down where the package is from. an archive is no name on npm, and nobody is sent to one
     const note = join(dir, BOX, 'package.json'), said = async is => { noted(is); try { return [await of('npx', 'peep-reader', ['--help']), (await as('npx', 'peep-reader', ['mcp', '--help'])).out]; } finally { noted('^' + META.version); } }, [own, mcp] = await said('file:../../../a b/peep-reader-0.3.0.tgz'), file = dir + '/a b/peep-reader-0.3.0.tgz';
-    expect(own).toBe(`npx -y --package '${file}' peep-reader`); expect(mcp).toContain(`["-y","--package","${file}","peep-reader","mcp"]`); expect(mcp).toContain(`npm install -g '${file}'\n  peep-reader mcp --help\n`); expect(mcp).toContain(`npx -y --package '${file}' peep-reader help install`); expect((await said('github:thatmike1/peep'))[0]).toBe('npx -y --package github:thatmike1/peep peep-reader');
+    expect(own).toBe(`npx -y --package '${file}' peep-reader`); expect(mcp).toContain(`["-y","--package","${file}","peep-reader","mcp"]`); expect(mcp).toContain(`npm install -g '${file}' &&\n  "$(npm prefix -g)/bin/peep-reader" mcp --help\n`); expect(mcp).toContain(`npx -y --package '${file}' peep-reader help install`); expect((await said('github:thatmike1/peep'))[0]).toBe('npx -y --package github:thatmike1/peep peep-reader');
     // a name on npm gets the version that runs here, whatever the note says of it: a range, another version, a tag
-    for (const is of ['^0.3.0', '0.1.0', '>=0.2 <1 || 9.9.9', '*', 'latest', '$(id)']) { const [own, mcp] = await said(is); expect([is, own, mcp.includes(`["-y","--prefix","/","peep-reader@${META.version}","mcp"]`), mcp.includes(`npm install -g peep-reader@${META.version}\n`)]).toEqual([is, BY, true, true]); }
+    for (const is of ['^0.3.0', '0.1.0', '>=0.2 <1 || 9.9.9', '*', 'latest', '$(id)']) { const [own, mcp] = await said(is); expect([is, own, mcp.includes(`["-y","--prefix","/","peep-reader@${META.version}","mcp"]`), mcp.includes(`npm install -g peep-reader@${META.version} &&\n`)]).toEqual([is, BY, true, true]); }
     // and where it cannot be read, no name at all: the package may be an archive of somebody's own. the command that runs has a path, and so has the entry
     const here = bins('npx') + '/peep-reader'; for (const bad of [null, '', '{', '[]', '{}', '{"dependencies":{}}', ...[7, '', ['npm:x'], { a: 'x:y' }].map(is => JSON.stringify({ dependencies: { 'peep-reader': is } }))]) {
       try { if (bad === null) rmSync(note); else writeFileSync(note, bad); const mcp = (await as('npx', 'peep-reader', ['mcp', '--help'])).out; expect([bad, await of('npx', 'peep-reader', ['--help']), mcp.includes(`"args":["${here}","mcp"]`), /\bnpx |npm install/.exec(mcp)?.[0]]).toEqual([bad, here, true, undefined]); } finally { noted('^' + META.version); } }
@@ -130,6 +130,20 @@ describe('what it calls itself', () => {
       expect(existsSync(told) && readFileSync(told, 'utf8')).toBe(false);
     } finally { site.stop(true); }
   }, 60e3);
+  // npm says where its folder is, and here it only pretends to install: what it would put there is there already, or somebody else's program is. the
+  // install itself is in test/npm-package.mjs
+  test.skipIf(!Bun.which('npm'))('the way to an entry that lasts reaches what was installed, or nothing', async () => {
+    const own = dir + '/own prefix', taken = dir + '/taken prefix', both = dir + '/both', told = dir + '/told', npm = dir + '/npm only', start = own + '/lib/node_modules/peep-reader/npm/start.mjs';
+    cpSync(dir + '/prefix/lib', own + '/lib', { recursive: true }); for (const d of [own + '/bin', taken + '/bin', npm]) mkdirSync(d, { recursive: true }); symlinkSync(start, own + '/bin/peep-reader'); cpSync(both + '/peep-reader', taken + '/bin/peep-reader');
+    writeFileSync(npm + '/npm', `#!/bin/sh\nif [ "$1" = install ]; then echo "$*" >> '${dir}/installs'; case "$npm_config_prefix $*" in *--prefix*) exit 0;; *taken*) exit 1;; esac; exit 0; fi\nexec '${Bun.which('npm')}' "$@"\n`); chmodSync(npm + '/npm', 0o755);
+    const lines = /\n  (npm install -g .+)\n  (.+)\n/.exec((await as('npx', 'peep-reader', ['mcp', '--help'])).out).slice(1), entry = out => /"args":\["([^"]+)","mcp"\]/.exec(out)?.[1] ?? out;
+    const type = async (text, path, prefix) => { const c = Bun.spawn(['/bin/sh', '-c', text], { cwd: dir, env: { HOME: dir + '/home', PATH: [npm, ...path, dirname(Bun.which('node')), '/usr/bin'].join(':'), WEB_READER_BUN: process.execPath, npm_config_prefix: prefix, npm_config_update_notifier: 'false' }, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' }), out = await new Response(c.stdout).text(); return [await c.exited, entry(out)]; };
+    const there = [0, own + '/bin/peep-reader'], stands = lines.join('\n'), moved = lines.map(l => l.replace(' -g', ` -g --prefix '${own}'`)).join('\n');
+    for (const [what, path] of [['behind another peep-reader', [both, own + '/bin']], ["npm's folder is not in the PATH", [both]], ['and nothing else has the name', []]]) expect([what, ...await type(stands, path, own)]).toEqual([what, ...there]);
+    // npm refuses, and somebody else's program stands where the second line leads. then with another folder, as the help says
+    expect(await type(stands, [both], taken)).toEqual([1, '']); expect(await type(moved, [both], taken)).toEqual(there);
+    expect(readFileSync(dir + '/installs', 'utf8').trim().split('\n')).toEqual([...Array(4).fill(`install -g peep-reader@${META.version}`), `install -g --prefix ${own} peep-reader@${META.version}`]); expect(existsSync(told) && readFileSync(told, 'utf8')).toBe(false);
+  });
   test('every screen of the help fits, and sends nobody to a file of the source', async () => {
     const { TOPICS } = await import('../src/help.js'); for (const [k, path] of [['global', [bins('global')]], ['npx', [bins('npx')]]]) for (const t of ['', ...Object.keys(TOPICS)]) { const { out } = await as(k, 'peep', ['help', ...(t ? [t] : [])], path), L = out.trimEnd().split('\n'); expect([k, t, L.length <= 25, L.filter(l => [...l].length > (k === 'npx' ? 77 + BY.length : 80)), /(?:api|read|search|mcp|pack)\.js|node\.mjs|checkout|standalone|\{(?:read|search|mcp|npm|[+no-])\}/.exec(out)?.[0]]).toEqual([k, t, true, [], undefined]); }
   });
