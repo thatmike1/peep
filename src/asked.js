@@ -129,12 +129,18 @@ function wanted(ix, q) {
   const rest = T.filter(t => !N.includes(t)), text = plain([ix.doc?.title || '', ...ix.B.map(b => b.text)].join('\n')), ids = [...new Set(plain(q).match(/[\p{L}\p{N}]+(?:[-_.][\p{L}\p{N}]+)+/gu) || [])].filter(x => !flat(x).every(w => inNoun.has(w)) && text.includes(x));
   // "5 days", "40 kg" is how much of something the asker has, and no name
   const amount = t => /^\d/.test(t.word) && AMOUNTS.some(k => gives(k, new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/\W/g, '\\$&')}\\s?[^\\s?]*`, 'u').exec(q)?.[0] || ''));
-  return { noun: m[1].trim(), N, rest: rest.filter(t => !isLight(t.word)), ids, names: rest.filter(t => (t.id || t.name) && !amount(t) && !ids.some(x => x.includes(t.word.toLowerCase()))) };
+  // the two words that stand in front of one in the question: "colour number" in front of 5
+  const flow = flat(said), before = w => new Set(flow.flatMap((x, i) => x === w.toLowerCase() ? flow.slice(Math.max(0, i - 2), i).flatMap(wordsOf) : []));
+  // "colour number 5" is a number of the colour. in "which colour is number 5" it is one of the noun itself
+  const placed = w => [...before(w)].some(x => !COUNTER.test(x) && !BE.test(x) && !SMALL.test(x) && !isLight(x) && !inNoun.has(x));
+  return { noun: m[1].trim(), N, before, placed, rest: rest.filter(t => !isLight(t.word)), ids, names: rest.filter(t => (t.id || t.name) && !amount(t) && !ids.some(x => x.includes(t.word.toLowerCase()))) };
 }
 const AMOUNTS = ['duration', 'weight', 'length', 'money', 'percent', 'temperature'];
+// under the heading "berth 5" stands "it has colour number 7": the 5 of the berth is no 5 of the colour
+const besideNoun = (W, text) => text.replace(/(\p{L}+)\s+(\d[\p{L}\p{N}]*)(?![.,]\d)/gu, (all, a, n) => { const bag = bagOf(a); return W.placed(n) && W.N.some(t => holds(t, bag)) ? a : all; });
 // a name with a sign in it is that name whole: "LK-NET" is no word about nets
 const plain = t => t.toLowerCase().replace(/[‐‑–−]/g, '-');
-const isOf = (W, text) => { const bag = bagOf(text), low = W.ids.length ? plain(text) : ''; return W.ids.every(x => low.includes(x)) && W.names.every(t => holds(t, bag)); };
+const isOf = (W, text_) => { const text = W.names.some(t => /\d/.test(t.word)) ? besideNoun(W, text_) : text_, bag = bagOf(text), low = W.ids.length ? plain(text) : ''; return W.ids.every(x => low.includes(x)) && W.names.every(t => holds(t, bag)); };
 // "defined by the Orel frame" says which frame, "where it stood on the frame" does not. next to the noun stands a word that picks one, or behind it comes what it is or
 // how much ("a deposit of 226 euros").
 // of a noun that is a label, a heading or the head of a column, the line under it is one
@@ -143,18 +149,26 @@ const SAME = r(String.raw`same|stejn\p{L}*|tentýž|totožn\p{L}*|gleiche\p{L}*|
 const ARTICLE = /^(?:the|an?|its?|their|this|that|these|those|der|die|das|den|dem|des|le|la|les|el|los|las|une?)$/iu, PREP = /^(?:of|on|in|to|for|with|by|from|at|into|over|per|via|about|na|v|ve|z|ze|s|se|do|od|pro|po|při|k|ke|u|o|auf|an|bei|mit|von|sur|dans|de|du|en|con|para)$/iu;
 const BENDS = /(?:ý|á|é|í|ým|ém|ého|ému|ou|ých|ými|ní|ovým|ův|ova|ovo|ovu|ově|ových)$/iu, CS = /[ěščřžýáíéůúťďň]/i;
 const OF_SUM = /^\s+(?:of|o|ve výši|von|in höhe von|de)\s+(?:about\s+|up to\s+)?\p{Sc}?\d/iu;
+// where one clause goes over into another, or into another thing beside the first
+const GOES_OVER = r(String.raw`and|or|but|while|whereas|that|which|who|whose|where|beside|behind|near|next to|opposite|ale|nebo|zatímco|kter\p{L}*|vedle|und|oder|aber|während|neben|et|ou|mais|pero|mientras`), COUNTER = /^(?:number|no|nr|č|číslo|nummer|numéro|número)$/iu;
 function telling(W, s) {
   if (SAME.test(s)) return true;
   const L = [...s.matchAll(/[\p{L}\p{N}]+(?:[-_.'’][\p{L}\p{N}]+)*/gu)].map(m => ({ w: m[0], at: m.index, end: m.index + m[0].length }));
-  const some = (T, w) => { const bag = bagOf(w); return T.some(t => holds(t, bag)); }, own = L.map(x => some(W.N, x.w)), asked = w => some([...W.rest, ...W.names], w);
+  const some = (T, w) => { const bag = bagOf(w); return T.some(t => holds(t, bag)); }, own = L.map(x => some(W.N, x.w)), asked = w => some([...W.rest, ...W.names], w) || /^\p{Lu}$/u.test(w) && W.before(w).size > 0;
   // a name, a figure, a word in quotes or in code
   const strong = (x, k) => x && !asked(x.w) && (k > 0 && /^\p{Lu}/u.test(x.w) || /\d|_|\p{Ll}\p{Lu}/u.test(x.w) || /["“„'`]$/u.test(s.slice(0, x.at)));
-  const picks = (x, k) => !SMALL.test(x.w) && !isLight(x.w) && (strong(x, k) || !asked(x.w) && (!CS.test(s) || BENDS.test(x.w)) && x.w.length > 2 && !BE.test(x.w));
+  // "berth 5 is painted in colour number 5": the 5 of the question stands in its own place, behind the word that is in front of it there, and the one beside the berth is a name.
+  // "berth 5 is painted in colour number 7" has it only once, and in "berth 5 is free and locker 2 has colour number 5" it is said of something else
+  const apart = t => /[,;]/.test(t) || GOES_OVER.test(t) || CS.test(s) && /(?<!\p{L})[ai](?!\p{L})/u.test(t);
+  const twice = (x, k) => asked(x.w) && /^\p{Lu}|\d/u.test(x.w) && L.some((y, n) => n > 0 && n !== k && y.w === x.w && wordsOf(L[n - 1].w).some(w => W.before(x.w).has(w)) && !apart(s.slice(Math.min(x.end, y.end), Math.max(x.at, y.at))));
+  const names = (x, k) => x && (strong(x, k) || twice(x, k)), picks = (x, k) => !SMALL.test(x.w) && !isLight(x.w) && (names(x, k) || !asked(x.w) && (!CS.test(s) || BENDS.test(x.w)) && x.w.length > 2 && !BE.test(x.w));
   return L.some((x, k) => {
     if (!own[k] || own[k + 1]) return false; let a = k; while (own[a - 1]) a--;
-    const before = L[a - 1], next = L[k + 1], after = s.slice(x.end), gap = next ? s.slice(x.end, next.at) : '';
+    // "berth number 5", "berth no. 5"
+    const count = COUNTER.test(L[k + 1]?.w || '') && /^\d/.test(L[k + 2]?.w || ''), at = k + (count ? 2 : 1), before = L[a - 1], next = L[at], after = s.slice(x.end), gap = next ? s.slice(L[at - 1].end, next.at).replace(count ? /^\./ : '', '') : '';
     if (before && /^\s*$/.test(s.slice(before.end, L[a].at)) && picks(before, a - 1)) return true;
-    if (next && /^\s*$/.test(gap) && strong(next, k + 1) || /[:=]/.test(gap) || OF_SUM.test(after)) return true;
+    if (next && /^\s*$/.test(gap) && asked(next.w) && /^\p{Lu}$|\d/u.test(next.w) && W.placed(next.w) && !twice(next, at)) return false;
+    if (next && /^\s*$/.test(gap) && names(next, at) || /[:=]/.test(gap) || OF_SUM.test(after)) return true;
     // "where it stood on the frame was close to the others" tells of the place
     let f = a - 1; while (L[f] && ARTICLE.test(L[f].w)) f--; if (L[f] && PREP.test(L[f].w)) return false; if (ROW.test(after)) return true;
     const be = L.slice(k + 1, k + 4).findIndex(y => BE.test(y.w)), what = be < 0 ? undefined : L.slice(k + 2 + be).find(y => !SMALL.test(y.w)); return !!what && !TOLD_OF.test(what.w);
@@ -194,10 +208,16 @@ export function beside(ix, q, given, i) {
 // what speaks against the lines that a sure reply gives for an answer: { why }, or { at } with the lines that do say it, in its place. null where nothing does
 export function unheld(ix, q, given, shown) {
   const { B } = ix, L = given.filter(i => B[i] && B[i].kind !== 'h'); if (!L.length) return null; if (asksDefault(q)) return noDefault(ix, q, L);
-  const W = wanted(ix, q); if (!W || !W.N.some(t => t.n) || L.length > 8) return null; const right = L.filter(i => together(ix, W, i) || enumerates(ix, W, i));
+  const W = wanted(ix, q); if (!W || L.length > 8) return null; if (!W.N.some(t => t.n)) return numbered(ix, W, L); const right = L.filter(i => together(ix, W, i) || enumerates(ix, W, i));
   if (right.length) { const fit = L.filter(i => right.includes(i) || !stray(ix, W, right, i)); return fit.length < L.length ? { why: '', at: fit, sure: true } : null; }
   const better = shown.filter(i => together(ix, W, i)), all = better.length ? better : B.map((b, i) => i).filter(i => together(ix, W, i)), close = all.filter(i => isOf(W, B[i].text)), any = close.length ? close : all;
   return any.length && any.length < 9 ? instead(ix, W, any) : nearest(ix, W, L, shown);
+}
+// a page that has no berth at all, and "locker 5 is painted in colour number 5": things that go by a number are told apart by their noun, and this is another one
+function numbered(ix, W, L) {
+  if (!W.names.some(t => /\d/.test(t.word) && W.placed(t.word))) return null;
+  const of = L.map(i => ix.B[i].cells ? null : sentences(ix.B[i].text).filter(s => isOf(W, s)).map(s => /^\W*(?:the\s+)?(\p{L}+\s+(?:(?:number|no\.?|číslo|č\.|nr\.?)\s+)?\d+)(?=\s|:)/iu.exec(s)?.[1])).flat();
+  return of.length && of.every(Boolean) ? { why: `it tells that of “${of[0].toLowerCase()}”` } : null;
 }
 function noDefault(ix, q, L) {
   const d = defaultOf(ix, q); if (d) return L.every(i => d.at.includes(i)) ? null : { ...d, why: d.doubt };
