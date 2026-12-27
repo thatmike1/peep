@@ -65,6 +65,9 @@ Start with the last line. It names the reason and what to do next.
 | The last line says | Do this |
 | --- | --- |
 | `around it: --section ID in place of the question, or add --more` | Same address, or same `--file`, both times. With `--section ID` you read that whole section. `--more` keeps this reply and adds what stands around its lines |
+| `the page is short, and this is all of it` | You have every line of this page. If a link is named, ask that page next |
+| `except for hidden text: --rest (67 characters)` | What wasn't printed of a short page, and the view that prints it |
+| `this is all of it that was read` | A part of the page could not be read. The next line says which |
 | `around it: add --more to this call` | The lines come from several sections, or from a long one. This reads on around them, up to a limit |
 | `--section ID in place of the question has 14,073 characters` | That section is long. Open it only when `--more` wasn't enough, or with `--limit` |
 | `more stands in this section: --section ID (Fees, 3,978 characters)` | After `--more`: what didn't fit. The call prints the whole section, and the number is its length. Leave out the question, `--more` and `--max` |

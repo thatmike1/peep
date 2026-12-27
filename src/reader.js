@@ -153,6 +153,8 @@ function aim(doc, r, page) {
   const hash = page.place || r.hash, at = r.at.section ? r.at.section.at : hash ? spotOf(doc.page, hash) : null; if (at === null) return {}; if (!doc.page[at]) return r.at.section ? wrong(`there is no ${r.section}: this copy ends at ${r.at.section.copy}:${doc.page.length - 1}`) : { lost: true };
   return { scope: !r.at.section ? placeAt(doc.page, at) : section(doc.page, at) };
 }
+// how a reply says that it holds all lines of a short page. only the last line, and not what it says of one matter
+const ALL_OF_IT = /the page is short, and this is all of it(?! on )(?=[^\n]*\]$)/;
 // the frames of a page as the server sent it are documents of their own, and nothing of them has been read
 const INLINE = 'what it shows stands in its own address, and that is not read', opens = f => f.why !== 'outside the site' && f.why !== INLINE;
 function framed(page, url) {
@@ -339,6 +341,7 @@ export async function read(request, priv = {}) {
       if (unsure && ans.exit === 1) ans = { ...ans, exit: 3, status: 'partial', text: `[PARTIAL: what was read does not answer, and not all of the page was: ${gap}]\n` + inPart(ans.text, doc.title) };
       // the same of one part of a question, where another part was answered
       if (ans.exit === 3 && (unsure || torn || scan || gaps.length)) ans = { ...ans, text: ans.text.replace(/\n\[PARTIAL[^\n]*\]$/, t => t.replaceAll('nothing on the page answers', 'nothing in the part that was read answers')) };
+      if (ans.exit === 3 && (unsure || torn || scan || gaps.length)) ans = { ...ans, text: ans.text.replace(ALL_OF_IT, t => t + ' that was read') };
       // what the caller asked to wait for did not come. what stands there meanwhile may be the old state of it
       if (page.unready && ans.exit === 0) ans = { ...ans, exit: 3, status: 'uncertain', text: ans.text + `\n[UNCERTAIN: ${page.unready}, so this may not be what the page says in the end]`, units: ans.units.map(u => ({ ...u, state: u.state === 'none' ? 'none' : 'partial', why: [...(u.why || []), page.unready] })) };
       // an answer that stands there is one. but the newest, the cheapest or all of them may have been in what is missing
@@ -361,7 +364,12 @@ export async function read(request, priv = {}) {
       const by = r.more && ans.exit !== 1 ? ans.beyond : null, rest_ = by?.veiled ? (n => `${say('--rest')} prints it${n > LONG ? ` (${chars(n)})` : ''}${by.open.length ? ' the same way' : `, ${instead}`}`)(sizeOf(B.map((b, i) => i).filter(i => !isMain(B[i])))) : '', name_ = h => (B[h].kind === 'h' ? B[h].text : B[h].path.at(-1) || '').slice(0, 60);
       const goes = !by?.open.length ? '' : secret ? `more stands in those sections, ${say([by.open.some(x => x.rest.some(i => isMain(B[i]))) ? '--text' : '', by.open.some(x => x.rest.some(i => !isMain(B[i]))) ? '--rest' : ''].filter(Boolean).join(' and '))} prints it, ${instead}` : `more stands in ${by.open.length > 1 ? 'these sections' : 'this section'}: ${by.open.slice(0, 3).map(({ at: h }) => `${say('--section')} ${id(h)}${aside} (${[name_(h), chars(sizeOf(sectionShown(B, h)))].filter(Boolean).join(', ')})`).join(', ')}${by.open.length > 3 ? ` and ${by.open.length - 3} more` : ''}, ${instead}`;
       const beyond = !by ? [] : [by.missed ? say('not all that --more finds fits into --max') : '', goes, by.veiled ? `text that is hidden on the page is left in those sections, ${rest_}` : '', goes || by.veiled || by.missed ? '' : unsure || torn || scan || gaps.length ? 'nothing more of those sections was read' : SPENT].filter(Boolean);
-      const around = !spot ? '' : beyond.length ? beyond.map(x => '; ' + x).join('') : homes.size > 1 ? say(!again ? '; around it: add --more to this call' : inText ? pricey(`; ${MAIN}`) : '') : long > LONG ? `${again ? '' : say('; around it: add --more to this call')}; ${there} has ${chars(long)}` : `; around it: ${there}${again ? '' : say(', or add --more')}`;
+      // a reply that says it is all of a short page has nothing around it to read on in. what it leaves out all the same, a heading of its own, a menu, hidden
+      // text, is named with the view that prints it, and where nothing is left there is no other call to make
+      const whole_page = !r.more && !r.at.section && ans.exit === 3 && ALL_OF_IT.test(ans.text), lines_ = whole_page ? ans.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => !l.cut && B[l.id]) : [], had = new Set(lines_.map(l => l.id)), heads_ = new Set(lines_.flatMap(l => B[l.id].path));
+      const left_ = whole_page ? B.filter((b, i) => b.text.trim() && !b.data && !had.has(i) && !(b.kind === 'h' && heads_.has(b.text))) : [], kind_ = b => b.hidden ? 'hidden text' : /^(?:h|button|option)$/.test(b.kind) ? 'headings and labels' : b.edge ? 'menus, footers and the like' : 'other lines';
+      const views_ = [['--text', isMain], ['--rest', b => !isMain(b)]].map(([v, f]) => [v, f, [...new Set(left_.filter(f).map(kind_))]]).filter(([, , K]) => K.length).map(([v, f, K]) => `${K.join(', ')}: ${say(v)} (${chars(sizeOf(B.map((b, i) => i).filter(i => f(B[i]))))})`);
+      const around = !spot ? '' : whole_page ? views_.length ? `; except for ${views_.join(' and ')}, ${instead}` : '' : beyond.length ? beyond.map(x => '; ' + x).join('') : homes.size > 1 ? say(!again ? '; around it: add --more to this call' : inText ? pricey(`; ${MAIN}`) : '') : long > LONG ? `${again ? '' : say('; around it: add --more to this call')}; ${there} has ${chars(long)}` : `; around it: ${there}${again ? '' : say(', or add --more')}`;
       // and where to look next: a page it links to, the whole discussion, or a short walk. only its name is known, so it is told apart from what the page says
       const way = { origin: /^https?:/.test(final) ? new URL(final).origin : '', keeps: priv.plainNames ? ' in the same way' : (r.cache === 'no' ? ' --cache no' : '') + aside + (r.browser === 'never' ? ' --browser never' : ''), tool: 'publicOnly' in priv, code: !!priv.plainNames, alone: !!priv.cap, section: !!r.at.section };
       const step = ans.exit === 1 || ans.exit === 3 ? nextStep(ans, miss, L) : null, onward = step ? toldNext(step, way) : '';
