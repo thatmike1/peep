@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>peep: the web reader for AI agents</title>
-<meta name="description" content="Give peep a URL and a question. Get the exact lines your agent can check and cite.">
+<meta name="description" content="Give peep a URL and a question. Get the exact lines to check and cite. Your question stays on your machine.">
 <meta property="og:title" content="peep: the web reader for AI agents">
-<meta property="og:description" content="Give peep a URL and a question. Get the exact lines your agent can check and cite.">
+<meta property="og:description" content="Give peep a URL and a question. Get the exact lines to check and cite. Your question stays on your machine.">
 <meta name="theme-color" content="#fef8ef">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
@@ -29,12 +29,12 @@
       </svg>
     </h1>
     <p class="tag">The web reader for AI agents.</p>
-    <p class="lead">Give peep a URL and a question. Get the exact lines your agent can check and cite.</p>
+    <p class="lead">Give peep a URL and a question. Get the exact lines to check and cite. Your question stays on your machine.</p>
     <div class="now" id="get">
-      <div class="by"><h2>Install from source</h2><a href="https://github.com/thatmike1/peep">See it on GitHub</a></div>
+      <div class="by"><h2>Install 0.3.0 from source</h2><a href="https://github.com/thatmike1/peep">GitHub</a></div>
       <div class="code" id="get-code"><pre tabindex="0"><code>git clone https://github.com/<wbr>thatmike1/<wbr><span class="flag">peep.git &amp;&amp;</span> <span class="flag">cd peep &amp;&amp;</span>
 bun pack.js <span class="flag">--to</span> ../<wbr>peep-build &amp;&amp; <span class="flag">../peep-build/peep install</span></code></pre><button class="copy" type="button">Copy</button></div>
-      <p>Needs Git and <a href="https://bun.sh/docs/installation">Bun</a> on Linux x86_64. Not on npm yet. Then run: <code>peep URL "question"</code></p>
+      <p>Needs Git and <a href="https://bun.sh/docs/installation">Bun</a> on Linux x86_64 with glibc. Not on npm yet. Then run <code>peep URL "question"</code>, or <code>peep-reader</code> if the install says so.</p>
     </div>
   </div>
 
@@ -74,7 +74,7 @@ bun pack.js <span class="flag">--to</span> ../<wbr>peep-build &amp;&amp; <span c
         </div>
       </div>
       <div class="told">
-        <p id="told">peep returned five lines (182 bytes). Defuddle returned the main text (1,301 bytes). Recorded with peep 0.2.0 on a fictional page. <a href="#both-complete" data-case="pack-variant">Compare&nbsp;both</a></p>
+        <p id="told">peep returned five lines (182 bytes). Defuddle returned the main text (1,301 bytes). Recorded with peep 0.3.0 on a fictional page. <a href="#both-complete" data-case="pack-variant">Compare&nbsp;both</a></p>
         <button class="button" id="lift" type="button" aria-pressed="false" aria-controls="sheets">Show the whole page</button>
       </div>
     </div>
@@ -83,9 +83,8 @@ bun pack.js <span class="flag">--to</span> ../<wbr>peep-build &amp;&amp; <span c
   <ul class="why">
     <li>Save passages to recall and cite later.</li>
     <li>No API key, no model call.</li>
-    <li>Your question stays local on URL reads.</li>
-    <li>Says when it’s unsure and what to read next.</li>
-    <li>Can miss exceptions. <a href="#a-miss" data-case="ferry-bicycle">See one</a></li>
+    <li>Says when it’s unsure.</li>
+    <li>Can miss conditions. <a href="#a-miss" data-case="komora-student">See one</a> or <a href="#study">compare readers</a></li>
   </ul>
 </section>
 
@@ -94,10 +93,10 @@ bun pack.js <span class="flag">--to</span> ../<wbr>peep-build &amp;&amp; <span c
 <div class="in" id="install">
   <div class="head">
     <h2 id="install-h">Install from source, then give it to your agent</h2>
-    <p>This is early. <strong>The npm package hasn’t been published yet.</strong> This page will say when it is. Until then, a <code>peep-reader</code> on npm isn’t ours. You run peep from a checkout of the repository, or make one command out of it there. That was done on Linux with an x86_64 processor, glibc and Bun 1.5.0. Other systems haven’t been tried.</p>
+    <p>This is early. peep 0.3.0 runs on Linux x86_64 with glibc, and was checked with Bun 1.5.0. Other systems haven’t been tried. <strong>It isn’t on npm yet.</strong> This page will say when it is. Until then, a <code>peep-reader</code> there isn’t ours.</p>
   </div>
   <h2 class="sub">First, straight from the checkout</h2>
-  <p>Nothing to build, and after the clone nothing that needs a network. The white boxes show what it prints, and “…” marks what is left out here.</p>
+  <p>Nothing to build, and after the clone nothing that needs a network. The white boxes show what it prints, and “…” marks what is left out.</p>
   <div class="steps">
     <div>
       <h3>Ask a page</h3>
@@ -106,16 +105,19 @@ cd peep &amp;&amp;
 bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
       <pre class="out" tabindex="0" data-exit="0" data-all>Fees and times | Lake camp
 # Camping
-A tent costs 9 euros per night. A camper van costs 21 euros per night.</pre>
-      <p>Exit 0. That’s correct, but it isn’t everything.</p>
+A tent costs 9 euros per night. A camper van costs 21 euros per night.
+…
+On holiday weekends every pitch costs 4 euros more per night.</pre>
+      <p>Exit 0. The extra 4 euros change the answer, so they come with it. The “…” is part of the reply: peep left a line out there.</p>
     </div>
     <div>
       <h3>Look around the answer</h3>
       <div class="code"><pre tabindex="0"><code>bun peep.js --file examples/fees.html --find "tent"
 bun peep.js --file examples/fees.html --section 2twef:4</code></pre></div>
       <pre class="out" tabindex="0" data-exit="0">…
-On holiday weekends every pitch costs 4 euros more per night.</pre>
-      <p>The first call lists every place that says “tent”, each with its ID. The second opens the section around one of them. It ends with a surcharge that the first reply left out.</p>
+Dogs sleep for free in every tent.
+…</pre>
+      <p>The first call lists every place that says “tent”, each with its ID. The second opens the section around one of them. It has the line that the first reply left out: dogs sleep for free.</p>
     </div>
     <div>
       <h3>Go on when it isn’t there</h3>
@@ -135,43 +137,39 @@ URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
   </div>
 
   <h2 class="sub">Then, as one command</h2>
+  <p>Another program can be called <code>peep</code> too, and your shell starts the first one it finds. So type just <code>peep</code> only after an install without an error, and if <code>command -v peep</code> prints the path of this one. Otherwise use its full path.</p>
   <div class="steps two">
     <div>
       <h3>As an npm package</h3>
-      <div class="code"><pre tabindex="0"><code>npm pack &amp;&amp; npm install -g ./peep-reader-0.2.1.tgz</code></pre></div>
-      <p>With Node 22 or newer. That makes the package from what you have there and installs it as <code>peep</code> and <code>peep-reader</code>. npm fetches Bun for it, 81 MB. If you already have another <code>peep</code> from npm, it stays, and npm stops with <code>EEXIST</code>.</p>
+      <div class="code"><pre tabindex="0"><code>npm pack &amp;&amp; npm install -g ./peep-reader-0.3.0.tgz</code></pre></div>
+      <p>Needs Node 22 or newer. This makes the package from your checkout and installs it as <code>peep</code> and <code>peep-reader</code>. npm fetches Bun for it, 81 MB. If npm’s folder has another <code>peep</code>, npm stops with <code>EEXIST</code> and changes nothing. After a clean install, the full path is <code>bin/peep-reader</code> in the folder that <code>npm prefix -g</code> prints.</p>
     </div>
     <div>
       <h3>As one file</h3>
       <div class="code"><pre tabindex="0"><code>bun pack.js --to ../peep-build &amp;&amp; ../peep-build/peep install</code></pre></div>
-      <p>That makes one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>.</p>
-    </div>
-    <div>
-      <h3>Read a real page</h3>
-      <div class="code"><pre tabindex="0"><code>peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"</code></pre></div>
-      <p>Your machine fetches the page. The question never leaves it, and there is no account, no API key and no remote model.</p>
+      <p>That makes one file of about 164 MB and links it into <code>~/.local/bin</code>. No root. If you already have another <code>peep</code>, it stays, and this one goes in as <code>peep-reader</code>. The last line says how to call it.</p>
     </div>
   </div>
 
   <h2 class="sub">Four ways in</h2>
-  <p>In a checkout, <code>bun peep.js</code> does what <code>peep</code> does once it is installed.</p>
+  <p>These are the full paths of the one file. <a href="https://github.com/thatmike1/peep/blob/HEAD/README.md#get-it">The npm package has others</a>. In a checkout, <code>bun peep.js</code> does the same.</p>
   <div class="ways">
     <div>
       <h3>Command line</h3>
       <p>Any agent with a shell only has to know the command. The help fits on one screen.</p>
-      <div class="code"><pre tabindex="0"><code>peep --help</code></pre></div>
+      <div class="code"><pre tabindex="0"><code>~/.local/share/peep/program/now/peep --help</code></pre></div>
       <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/reading.md">Everything it can read</a>
     </div>
     <div>
       <h3>Skill</h3>
       <p>Prints the guide for agents, with the exit codes and when to stop. Save it where your agent looks for skills.</p>
-      <div class="code"><pre tabindex="0"><code>peep skill</code></pre></div>
+      <div class="code"><pre tabindex="0"><code>~/.local/share/peep/program/now/peep skill</code></pre></div>
       <a href="https://github.com/thatmike1/peep/blob/HEAD/SKILL.md">Read the skill</a>
     </div>
     <div>
       <h3>MCP server</h3>
       <p>Prints the entry for your client, with the path on your machine. It changes no settings.</p>
-      <div class="code"><pre tabindex="0"><code>peep mcp --help</code></pre></div>
+      <div class="code"><pre tabindex="0"><code>~/.local/share/peep/program/now/peep mcp --help</code></pre></div>
       <a href="https://github.com/thatmike1/peep/blob/HEAD/MCP.md">Clients, options and tools</a>
     </div>
     <div>
@@ -245,17 +243,15 @@ Size | Colour | Price | Stock
       <p>That is all peep printed: 182 bytes, exit 0. Defuddle printed 1,301 bytes, including the same row. Compare <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/pack-variant/peep.txt">peep’s reply</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/pack-variant/defuddle.txt">Defuddle’s reply</a> and <a href="../benchmark/pages/tarn-pack.html">the page</a>.</p>
     </section>
     <section id="a-miss">
-      <h3>peep missed two exceptions</h3>
-      <p>“What does it cost to take my bicycle on the Saltmarsh ferry, and are there exceptions?”</p>
-      <pre class="out" tabindex="0">Fares and rules - Saltmarsh Ferry
-# Bicycles, dogs and luggage
-A bicycle costs 1.80 euros on top of your own fare. Dogs travel free on a lead. Hand luggage is free, a handcart costs 3 euros.
-There is room for twelve bicycles. We can't keep places, except for groups that have written to us.
-# Exceptions
-- On Saturdays in July and August no bicycles are taken between 10:00 and 16:00, with or without a card.</pre>
-      <p>That is all peep printed: 409 bytes, exit 0. It left out “With a season card your bicycle travels free” and “On the night crossing at 23:30 every fare is doubled”. Defuddle’s 1,035 bytes had both. Compare <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/ferry-bicycle/peep.txt">peep’s reply</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/ferry-bicycle/defuddle.txt">Defuddle’s reply</a> and <a href="../benchmark/pages/saltmarsh-ferry.html">the page</a>.</p>
+      <h3>peep missed a condition</h3>
+      <p><span lang="cs">“Kolik stojí vstupné na dlouhý okruh pro studenty?”</span> In English: <span data-english="komora-student">What do students pay for the long tour?</span></p>
+      <pre class="out" tabindex="0" lang="cs">Vstupné a prohlídky | Jeskyně Havraní komora
+# Dlouhý okruh
+Vstupenka | Cena
+Studenti a senioři | 430 Kč</pre>
+      <p>That is all peep printed: 112 bytes, exit 0. 430 Kč is correct, but only with a valid student card. peep left out the line that says so: <span lang="cs">“Studentskou cenu dostanete jen s platným průkazem”</span>. Defuddle’s 1,128 bytes had it. Compare <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/komora-student/peep.txt">peep’s reply</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/komora-student/defuddle.txt">Defuddle’s reply</a> and <a href="../benchmark/pages/havrani-komora.html">the page</a>.</p>
     </section>
-    <p>For the 20 questions that the pages answer, peep’s reply had all of the evidence 11 times, some of it 6 times and none 3 times. Defuddle’s had all of it 19 times and none once. In the 10 cases where both had all of it, peep printed 5,744 bytes and Defuddle 21,926.</p>
+    <p>For the 20 questions that the pages answer, peep’s reply had all of the evidence 12 times, some of it 5 times and none 3 times. Defuddle’s had all of it 19 times and none once. In the 11 cases where both had all of it, peep printed 6,828 bytes and Defuddle 22,961.</p>
   </div>
 
   <div class="bench" id="bench">
@@ -282,12 +278,39 @@ There is room for twelve bicycles. We can't keep places, except for groups that 
 </div></details>
 </section>
 
-<section class="part study" aria-label="16 agent sessions, step by step">
-<details><summary><h2>16 agent sessions, step by step</h2></summary>
+<section class="part study" aria-label="Reader comparison, 16 earlier agent sessions">
+<details><summary><h2>Reader comparison, 16 earlier agent sessions</h2></summary>
 <div class="in" id="study">
-  <div class="head">
+  <div class="head" id="newest">
     <div>
-      <h2 id="study-h">The agent got there either way, except once</h2>
+      <h2>peep fits when there’s little room for the reply</h2>
+      <p class="big"><strong>If your agent can filter long output, start with a reader that prints whole pages.</strong> Use peep when you have one page, one question and little room. Keep a whole-page reader as a fallback.</p>
+      <p><a href="https://github.com/thatmike1/peep/blob/main/study-3/README.md">Read the full report</a> and <a href="https://github.com/thatmike1/peep/blob/main/study-3/README.md#limits">its limits</a>, or try <a href="#examples">23 open examples</a>.</p>
+    </div>
+    <div>
+      <h3>One call per question</h3>
+      <table>
+        <caption>Saved pages fully answer 187 of 261 questions. For how many of those did each reader return all the evidence the answer key requires?</caption>
+        <tr><th scope="col">Reader</th><th scope="col">In the whole reply</th><th scope="col">In its first 6,000 bytes</th></tr>
+        <tr><th scope="row">Firecrawl Local</th><td>185</td><td>116</td></tr>
+        <tr><th scope="row">oc <code>raw</code></th><td>163</td><td>72</td></tr>
+        <tr><th scope="row">Previous peep <code>86cc3d1</code></th><td>126</td><td>126</td></tr>
+        <tr><th scope="row">Current peep <code>5b92260</code></th><td>123</td><td>123</td></tr>
+      </table>
+      <p>Current peep was sure (exit 0) in 67 replies. The answer key disagreed with 20 of them, so check on the page.</p>
+    </div>
+    <div>
+      <h3>Agents at work</h3>
+      <p>After using all three, agents began 80 of 84 free-choice tasks with Firecrawl Local, 4 with peep and none with oc.</p>
+      <p>With one reader alone, 38 of 40 answers matched the key with peep, and 39 of 40 with Firecrawl Local. peep printed less but took 226 commands instead of 48.</p>
+      <p class="fine">27 December 2026. These are automatic matches, not reviewed accuracy. We make peep and ran this ourselves. We don’t recommend changing any defaults because of these results. Both versions of peep ran from source, before 0.3.0 was packaged.</p>
+    </div>
+  </div>
+
+  <div class="head" id="earlier">
+    <div>
+      <h2 id="study-h">Earlier study: the agent got there either way, except once</h2>
+      <p><strong>Historical, from 26 December 2026 with peep 0.2.0.</strong> It had other questions, so don’t mix its numbers with those above.</p>
       <p class="big">Claude Opus 5.6 saw eight questions about saved web pages in each of 16 fresh sessions, and 32 different questions across them. peep printed far less than a whole-page reader and had to be asked more often.</p>
       <p><a id="loss-link" href="#walk">Start with the one it lost</a>, or read any of the others below, call by call.</p>
     </div>

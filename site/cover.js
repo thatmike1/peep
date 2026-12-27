@@ -34,9 +34,11 @@
     }
     return best?.spots || [];
   }
+  // the rule takes some evidence in more than one wording: the first one, and those in "or", which a record from before that doesn't have
+  const wordings = e => [e.words, ...e.or ?? []];
   // a printed reply, cut where the evidence that is in it begins and ends
   function marked(text, expected, found) {
-    const page = bare(text), spots = expected.filter(e => found.includes(e.id)).flatMap(e => stand(page, e.words)).sort((x, y) => x[0] - y[0]), out = []; let at = 0;
+    const page = bare(text), spots = expected.filter(e => found.includes(e.id)).flatMap(e => wordings(e).map(w => stand(page, w)).find(s => s.length) ?? []).sort((x, y) => x[0] - y[0]), out = []; let at = 0;
     for (const [from, to] of spots) { if (from < at) continue; if (from > at) out.push({ text: text.slice(at, from) }); out.push({ text: text.slice(from, to), need: true }); at = to; }
     return at < text.length ? [...out, { text: text.slice(at) }] : out;
   }
@@ -54,8 +56,9 @@
     }
     const inside = (a, b) => shown.some(([x, y]) => a >= x && b <= y);
     for (const e of kase.expected) {
-      const spots = stand(page, e.words, inside); if (!spots.length) strange.push(e.words);
-      for (const [from, to] of spots) needs.push({ id: e.id, from, to, missing: kase.peep.evidence.missing.includes(e.id) });
+      // what was found lies where a wording was printed. what is missing is shown in the first one
+      const missing = kase.peep.evidence.missing.includes(e.id), all = (missing ? [e.words] : wordings(e)).map(w => stand(page, w, inside)), spots = all.find(s => s.length && s.every(x => inside(...x))) ?? all.find(s => s.length) ?? [];
+      if (!spots.length) strange.push(e.words); for (const [from, to] of spots) needs.push({ id: e.id, from, to, missing });
     }
     // cut every block where something begins or ends
     const parts = list.map(b => {

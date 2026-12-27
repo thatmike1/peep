@@ -107,6 +107,8 @@
   }
   const aloud = parts => parts.map(p => [...p.children].map(x => x.textContent).join(': ')).join('. ') + '. ';
   const whole = c => `bun peep.js --file ${c.page.path} --text`;
+  // a question in another language has an English one beside it. that stands in the page, for whoever has no script, and is taken from there
+  const english = c => document.querySelector(`[data-english="${c.id}"]`)?.textContent ?? '';
 
   // moves the page under its card until what the answer needs shows, or what is missing, or the first opening
   function slide(box, room) { const key = ['.need', '.miss', '.win'].map(q => box.querySelector(q)).find(Boolean), hole = key?.closest('.win') || key; box.scrollTop = hole ? hole.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - room : 0; }
@@ -132,8 +134,11 @@
     el('p', {}, `peep ended with exit 0, its own “likely match”, ${many(P.sureAndFull + P.sureNotFull + P.sureOnAbsent, 'time')}. ${P.sureNotFull ? `In ${num(P.sureNotFull)} of those something was missing.` : 'Nothing was missing in those.'}${T.absent ? ` Of the ${many(T.absent, 'question')} that the pages don’t answer, ${num(P.sureOnAbsent)} got exit 0.` : ''}`)].filter(Boolean));
   const seen = n => el('p', { class: 'seen' }, `${num(n)} of ${num(T.cases)} in the examples`), exits = $('exits').children;
   [P.sureAndFull + P.sureNotFull + P.sureOnAbsent, P.unsure, P.notFound].forEach((n, i) => exits[i].lastElementChild.append(seen(n)));
-  const trap = pick('ferry-bicycle', c => c.peep.claim === 'sure' && c.peep.evidence.missing.length > 0);
-  if (trap) $('wrong').append(` Asked “${trap.question}” it ended with exit 0 and left out ${many(trap.peep.evidence.missing.length, 'thing')} the answer needs. `, el('a', { href: '#' + trap.id }, 'Look at that case'), '.');
+  const trap = pick('komora-student', c => c.peep.claim === 'sure' && c.peep.evidence.missing.length > 0);
+  if (trap) {
+    const lost = trap.expected.filter(e => trap.peep.evidence.missing.includes(e.id)).map(e => lower(e.what)).join(', '), en = english(trap);
+    $('wrong').append(' Asked ', el('span', { lang: en ? trap.lang : null }, `“${trap.question}”`), `${en ? ` (“${en}”)` : ''} it ended with exit 0 and left out ${many(trap.peep.evidence.missing.length, 'thing')} the answer needs: ${lost}. `, el('a', { href: '#' + trap.id }, 'Look at that case'), '.');
+  }
 
   // ---- the list of cases: every one a small card with its openings
   function small(c) {
@@ -180,12 +185,12 @@
     const c = B.cases.find(c => c.id === id); if (!c) return false;
     if (at !== c) {
       at = c; for (const [k, b] of tiles) { b.setAttribute('aria-current', k === id); b.tabIndex = k === id ? 0 : -1; }
-      $('kind').textContent = c.label; $('question').textContent = c.question; $('note').textContent = c.invalid ? `This question is faulty and counts for neither: ${c.invalid.why}` : `What is hard here: ${lower(c.note)}`;
+      $('kind').textContent = c.label; $('question').textContent = c.question; if (english(c)) $('question').setAttribute('lang', c.lang); else $('question').removeAttribute('lang'); $('note').textContent = c.invalid ? `This question is faulty and counts for neither: ${c.invalid.why}` : `${english(c) && `In English: ${english(c)} `}What is hard here: ${lower(c.note)}`;
       page.what.replaceChildren(el('a', { href: '../' + c.page.path, target: '_blank', rel: 'noopener' }, 'Open it'), `, ${num(c.page.bytes)} bytes of HTML`); framed(c); page.card.replaceChildren(sheet(c)); laid(false);
       const [a, b] = sides(c); parts.a = { ...A, reader: a }; parts.b = { ...Z, reader: b };
       // what belonged to the last case is gone at once. a cover that is still on its way back would show what peep printed of this one before the guess
       for (const box of [A.box, Z.box, page.card]) { box.style.transition = 'none'; box.classList.remove('whole'); box.style.maxHeight = ''; void box.offsetHeight; box.style.transition = ''; }
-      show(); if (address || move) say(`${c.question} ${heard()}`); const kase = $('case'); kase.classList.remove('fresh'); void kase.offsetWidth; kase.classList.add('fresh');
+      show(); if (address || move) say(`${english(c) || c.question} ${heard()}`); const kase = $('case'); kase.classList.remove('fresh'); void kase.offsetWidth; kase.classList.add('fresh');
     }
     if (address) history.replaceState(null, '', '#' + id);
     if (move) $('case').scrollIntoView({ block: 'start', behavior: far || still.matches ? 'instant' : 'smooth' });
@@ -214,10 +219,13 @@
 
   // which words are there and how much was printed. what the reader itself says stands before its reply, and none of the three is added to another
   function proof(c, on) {
+    // the rule takes some evidence in more than one wording. the table quotes the one that a reply has, and the first one where neither has any
+    const has_it = (o, e) => o.evidence.found.includes(e.id) || o.evidence.nameless.includes(e.id), stands = (o, e, words) => PEEP_COVER.marked(said(o), [{ id: e.id, words }], [e.id]).some(x => x.need);
+    const quotes = e => { const own = [c.peep, c.defuddle].filter(o => has_it(o, e)).map(o => [e.words, ...e.or ?? []].find(w => stands(o, e, w))).filter(Boolean); return own.length ? [...new Set(own)] : [e.words]; };
     const cols = [parts.a, parts.b], called = p => on ? NAME[p.reader] : 'Reply ' + p.letter;
     const has = (o, id) => o.evidence.found.includes(id) ? ['In it', 'yes'] : o.evidence.nameless.includes(id) ? ['The words are, the name isn’t', 'no'] : ['Missing', 'no'];
     const table = el('table', {}, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, c.absent ? 'The page doesn’t have this fact' : 'What the answer needs'), cols.map(p => el('th', { scope: 'col' }, called(p))))),
-      el('tbody', {}, c.expected.map(e => el('tr', {}, el('th', { scope: 'row' }, e.what, el('q', { lang: c.lang }, e.words)), cols.map(p => { const [text, kind] = has(c[p.reader], e.id); return el('td', { class: kind }, text); }))),
+      el('tbody', {}, c.expected.map(e => el('tr', {}, el('th', { scope: 'row' }, e.what, quotes(e).map(w => el('q', { lang: c.lang }, w))), cols.map(p => { const [text, kind] = has(c[p.reader], e.id); return el('td', { class: kind }, text); }))),
         c.absent ? el('tr', {}, el('th', { scope: 'row' }, 'There’s nothing to find, so neither is scored.'), cols.map(() => el('td', {}, ''))) : null,
         el('tr', { class: 'apart' }, el('th', { scope: 'row' }, 'Bytes printed, notes included'), cols.map(p => el('td', {}, num(c[p.reader].bytes))))));
     const size = c.smaller ? `Both have everything here, so size counts: the reply of ${called(cols.find(p => p.reader === c.smaller.reader)).replace('Reply ', '')} is ${num(c.smaller.bytes)} bytes smaller.` : c.absent ? 'Compare how much you’d have to read to see that the fact isn’t there.' : 'One reply is missing something, so size doesn’t count here.';

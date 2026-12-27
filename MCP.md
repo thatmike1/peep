@@ -4,21 +4,23 @@ peep is its own MCP server. It talks over standard input and output and opens no
 
 ## With the installed command
 
-After [getting it](README.md#get-it):
+Once npm has [installed it](README.md#get-it) without an error, this prints the entry. It has the full path, because `peep` alone can start another program:
 
 ```sh
-peep mcp --help
+at=$(npm prefix -g) && "$at/bin/peep-reader" mcp --help
 ```
+
+After a failed install, don't use it: what is there can be somebody else's.
 
 The entry names two full paths, the one of Node and the one of the command:
 
 ```json
-{ "mcpServers": { "peep": { "command": "/usr/bin/node", "args": ["/home/you/.npm-global/bin/peep", "mcp"] } } }
+{ "mcpServers": { "peep": { "command": "/usr/bin/node", "args": ["/home/you/.npm-global/bin/peep-reader", "mcp"] } } }
 ```
 
-**This is the entry that lasts.** It needs no `PATH`, and an update of peep keeps it. Some tools give each shell a folder of its own in the `PATH` that goes away with it, as fnm does. peep names the folder behind it. When you change to another Node, or remove the one that is named, print the entry again.
+**Permanent setup.** This entry needs no `PATH`, and an update of peep keeps it. Some tools give each shell a folder of its own in the `PATH` that goes away with it, as fnm does. peep names the folder behind it. When you change to another Node, or remove the one that is named, print the entry again.
 
-**There is no entry for `npx` here yet.** It would fetch `peep-reader` from npm, and [the project's site](https://peep.thatmike1.dev/) says when that is out there. **If the site doesn't say so, don't put that name into an entry.** It isn't ours then, whatever the package says about itself. [More](README.md#get-it).
+**Don't write an entry for `npx` yourself.** When `npx` runs peep, `mcp --help` prints one, but it isn't permanent: npm may clear the files it runs from, and the client has to find `npx` in its own `PATH`. By its name, `npx` would get `peep-reader` from npm, and [the project's site](https://peep.thatmike1.dev/) says when that is out there. **If the site doesn't say so, don't put that name into an entry.** It isn't ours then, whatever the package says about itself. [More](README.md#get-it).
 
 ## From a checkout
 
@@ -36,24 +38,24 @@ The entry names two full paths, the one of Bun and the one of `mcp.js`:
 
 ## With the built program
 
-It needs no Bun or Node. [How it is built](design-v2/packaging.md).
+It needs no Bun or Node. [How it is built](design-v2/packaging.md). `install` always puts it here, whatever the command is called:
 
 ```sh
-peep mcp --help
+~/.local/share/peep/program/now/peep mcp --help
 ```
 
 ```json
-{ "mcpServers": { "peep": { "command": "/home/you/.local/bin/peep", "args": ["mcp"] } } }
+{ "mcpServers": { "peep": { "command": "/home/you/.local/share/peep/program/now/peep", "args": ["mcp"] } } }
 ```
 
-If peep was installed as `peep-reader`, the printed path says so.
+An update keeps this path. If you set `XDG_DATA_HOME`, `peep/program` is in that folder.
 
 ## Clients with a command for it
 
 | Client | With the installed command | From a checkout | With the program |
 | --- | --- | --- | --- |
-| Claude Code | `claude mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep mcp` | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/bin/peep mcp` |
-| Codex | `codex mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep mcp` | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/bin/peep mcp` |
+| Claude Code | `claude mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep-reader mcp` | `claude mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `claude mcp add peep -- /home/you/.local/share/peep/program/now/peep mcp` |
+| Codex | `codex mcp add peep -- /usr/bin/node /home/you/.npm-global/bin/peep-reader mcp` | `codex mcp add peep -- /home/you/.bun/bin/bun /home/you/peep/mcp.js` | `codex mcp add peep -- /home/you/.local/share/peep/program/now/peep mcp` |
 
 Put the paths that are printed for you after the `--`.
 

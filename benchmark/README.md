@@ -2,6 +2,8 @@
 
 23 questions on 22 pages. For each one you get the complete reply of Peep and the complete reply of [Defuddle](https://github.com/kepano/defuddle), and a line that says if the words needed for the answer are in it. **[See the results](RESULTS.md)**, the misses included.
 
+**This record replaced an earlier one.** The one in this folder was made with the version of Peep that `RESULTS.md` names, and `results.js` has a checksum of its source. [The earlier one](https://github.com/thatmike1/peep/blob/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5/benchmark/RESULTS.md) was made with Peep 0.2.0 on 26 December 2026, belongs to the time of the [study](../study/README.md), and stays at that address as it was. The pages, questions, evidence and rule are the same in both. Peep was changed in between by people who could see these questions, so a difference between the two shows what changed here, and is no proof that Peep got better or worse on other pages.
+
 The two do different jobs. Defuddle takes the main part out of a page and prints all of it. Peep gets a question and prints a few passages. So the thing to look at is what you gain and what you risk by reading less: a smaller reply is worth nothing if the exception to the fee isn't in it.
 
 Every page was written for this benchmark. The places, people, shops, programs, prices and figures are invented.
@@ -10,7 +12,7 @@ Every page was written for this benchmark. The places, people, shops, programs, 
 
 ## Run it yourself
 
-You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository, and they run the version of Peep that you have there. [The version that was measured](#the-version-that-was-measured) is an older one. This is what each command needs:
+You need this repository and [Bun](https://bun.sh/docs/installation). All commands start in the folder of the repository, and they run the version of Peep that you have there. [The version that was measured](#the-version-that-was-measured) in the study is an older one, and so is the earlier record. This is what each command needs:
 
 | Command | Bun | Node.js | Defuddle |
 | --- | --- | --- | --- |
@@ -46,7 +48,7 @@ bun benchmark/run.js ferry-bicycle
 
 ## The version that was measured
 
-Peep's code has changed since the [study](../study/README.md). [Revision `a97ff40`](https://github.com/thatmike1/peep/tree/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5) has the published study, these 23 examples and the reader they were recorded with. To get it without touching your own checkout, start in the folder above that one. This makes a new folder, `peep-study`:
+Peep's code has changed since the [study](../study/README.md). [Revision `a97ff40`](https://github.com/thatmike1/peep/tree/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5) has the published study, the earlier record of these 23 examples and the reader it was made with. To get it without touching your own checkout, start in the folder above that one. This makes a new folder, `peep-study`:
 
 ```sh
 git clone https://github.com/thatmike1/peep.git peep-study && cd peep-study && git checkout --detach a97ff402ce7d8a3b39412a21d9ab6f08371f31f5
@@ -129,4 +131,4 @@ The same function, [`score.js`](score.js), reads both replies and doesn't know w
 | `results.js` | All of it in one file for a web page, as `globalThis.PEEP_BENCHMARK` |
 | `run.js`, `score.js` | The runner and the rule |
 
-After a change to Peep, `bun benchmark/run.js --record` runs everything and writes the results again. Read the difference before you commit it. The cases stay as they are.
+After a change to Peep, `bun benchmark/run.js --record` runs everything and writes the results again. Read the difference before you commit it. The cases stay as they are, and the record before it stays in the history: link to it by its commit. `git log -1 --format='%h %cs' -- benchmark/results.js` says which commit brought the record that you have, and when.

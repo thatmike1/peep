@@ -1,6 +1,13 @@
 Changelog | Larkspool
 # 5.0.0 (2 June 2026)
-- Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a larkspool.ini.
+This release breaks things. Read the guide for moving to 5 before you update.
+Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a larkspool.ini.
 # 4.0.0 (11 January 2025)
 New file format. Queues of version 3 are converted at the first start.
-[UNCERTAIN: the closest passages, not a sure answer. “stopped” stands in another place than the rest; around it: --section fyfbm:14]
+# 4.8.0 (17 February 2026)
+- New command larkspool migrate-config turns an INI file into TOML and leaves the old file where it is.
+# 4.6.0 (9 October 2025)
+- TOML configuration files. INI files still work but are deprecated and print a warning at the start.
+# 4.5.2 (1 August 2025)
+- Fixed: comments at the end of a line in INI files were taken as part of the value.
+[UNCERTAIN: the closest passages, not a sure answer. “stopped” stands in another place than the rest; around it: add --more to this call]

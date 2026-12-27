@@ -108,7 +108,7 @@ function results(replies, about) {
     const peep = reply('peep', exit => CLAIMS[exit] || 'usage'), defuddle = reply('defuddle', () => 'none'), invalid = faulty[c.id] || null;
     const both = !invalid && peep.evidence.status === 'full' && defuddle.evidence.status === 'full', saved = defuddle.bytes - peep.bytes;
     return { id: c.id, label: c.label, kind: c.kind, lang: c.lang, question: c.question, page: { path: page, title: /<title>([^<]*)/.exec(html)[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'), bytes: html.length, sha256: sha(html) },
-      absent: !!c.absent, expected: c.expected.map(({ id, what, words }) => ({ id, what, words: words.join(' … ') })), note: c.note, invalid, peep, defuddle,
+      absent: !!c.absent, expected: c.expected.map(({ id, what, words, or }) => ({ id, what, words: words.join(' … '), ...or && { or: or.map(w => w.join(' … ')) } })), note: c.note, invalid, peep, defuddle,
       smaller: both && saved ? { reader: saved > 0 ? 'peep' : 'defuddle', bytes: Math.abs(saved) } : null, rerun: cmd };
   });
   const valid = all.filter(c => !c.invalid), open = valid.filter(c => !c.absent), full = open.filter(c => c.peep.evidence.status === 'full' && c.defuddle.evidence.status === 'full');

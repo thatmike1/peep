@@ -34,37 +34,53 @@ git clone https://github.com/thatmike1/peep.git && cd peep &&
 npm pack && npm install -g ./peep-reader-0.3.0.tgz
 ```
 
-That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
+That installs the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
+
+**Check the name before you use it.** Another program can be called `peep` too, and your shell starts the first one it finds. If the install ended without an error, this always starts the right one:
+
+```sh
+at=$(npm prefix -g) && "$at/bin/peep-reader" --version
+```
+
+Write just `peep` only if `command -v peep` prints `bin/peep` in the folder that `npm prefix -g` names. Otherwise write the full path, in quotes, wherever the guides say `peep`. If you installed with `--prefix FOLDER`, the lookup is `npm prefix -g --prefix FOLDER`.
 
 **From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package.
 
-**If you already have another `peep`,** npm stops with `EEXIST` and leaves yours alone. Beside it, or without any new command in your `PATH`, this works, with the package that you made:
+**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there. This works in any case, and adds no command to your `PATH`:
 
 ```sh
 npx -y --package "$PWD/peep-reader-0.3.0.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"
 ```
 
-peep then prints itself as the same `npx` call, so what it tells you to type next works too. Each such call starts about half a second later. The npm package that is called just `peep` is somebody else's.
+Give `npx` the full path of the package, as here. Then what peep tells you to type next works in any folder. The npm package that is called just `peep` is somebody else's.
 
 You can also [run it from a clone](#the-first-five-minutes) without installing it, or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 
 ## How well it works
 
-Not well enough to use it without a fallback. We asked peep 0.2.0 about saved public pages, with questions that had been held back from its builders. Here it is beside two of the other readers, after a blind review of the scoring:
+**If your agent can filter long output, start with a reader that prints whole pages.** peep fits when you have one address, one question and little room for the reply. Keep a whole-page reader as a fallback.
 
-| Of 331 questions that the page answers | peep | Firecrawl Local | oc `raw` |
-| --- | ---: | ---: | ---: |
-| Everything needed was in what it printed | 254 | 321 | 288 |
-| Median output, in estimated tokens | 425 | 3,835 | 4,201 |
+We compared readers on 27 December 2026, with one call per question. Saved pages fully answer 187 of 261 questions. For how many of those did each reader return all the evidence the answer key requires?
 
-- **Exit 0 isn't proof.** Of 96 replies with exit 0, 15 were wrong.
-- **One call often isn't enough.** It settled 96 of 418 questions, counting those where "not found" was right. Most other replies came with a warning, and many of those held the whole answer.
-- **With follow-ups, one agent did well with either.** Claude Opus 5.6 got 31 of 32 tasks right with peep alone, and 32 of 32 with Firecrawl Local alone. That is a small set of easy tasks, so it doesn't rank the two.
-- **A shorter reply isn't the same saving for your agent.** In those sessions its largest context was only 6% smaller with peep, and it needed about three times as many commands.
+| Automatic matches | Current peep `5b92260` | Previous peep `86cc3d1` | Firecrawl Local | oc `raw` |
+| --- | ---: | ---: | ---: | ---: |
+| In the whole reply | 123 | 126 | 185 | 163 |
+| In its first 6,000 bytes | 123 | 126 | 116 | 72 |
 
-**Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
+- **Check peep's answer on the page,** even with exit 0. The answer key disagreed with 20 of 67 such replies.
+- **Agents mostly began with whole pages.** After using all three, they began 80 of 84 free-choice tasks with Firecrawl Local, 4 with peep and none with oc.
+- **peep printed less but took more commands.** With one reader alone, 38 of 40 answers matched the key with peep, and 39 of 40 with Firecrawl Local. peep took 226 commands instead of 48, and the agent's largest context wasn't clearly smaller.
+- **Current peep showed no gain** over the previous one. That doesn't show that the two perform equally.
 
-We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts, the misses and the limits. peep has changed since, and this is 0.3.0. [Get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
+These are automatic matches, not reviewed accuracy. We make peep and ran this ourselves. **We don't recommend changing any defaults because of these results.** Both versions of peep ran from source, before 0.3.0 was packaged. [The full report](https://github.com/thatmike1/peep/blob/main/study-3/README.md) has the limits, and calls the two new and released. You can run [23 open examples](https://github.com/thatmike1/peep/blob/main/benchmark/README.md) yourself.
+
+### The earlier study
+
+**Historical, from 26 December 2026 with peep 0.2.0.** It had other questions, and a blind review of the scoring. Don't mix its numbers with those above.
+
+Of 331 questions that the page answers, everything needed was printed for 254 by peep, 321 by Firecrawl Local and 288 by oc `raw`. The median output was 425, 3,835 and 4,201 estimated tokens. Of 96 replies with exit 0, 15 were wrong. In its agent sessions, Claude Opus 5.6 got 31 of 32 tasks right with peep alone, and 32 of 32 with Firecrawl Local alone.
+
+peep has changed since, and this is 0.3.0. [The earlier study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts and limits, and you can [get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. That study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 
@@ -148,9 +164,9 @@ URL: http://127.0.0.1:8321/tarn-statuses.html
 bun pack.js --to ../peep-build && ../peep-build/peep install
 ```
 
-The first half puts the reader and Bun into one file of about 164 MB, from what is committed here. The second half copies it to `~/.local/share/peep` and links it into `~/.local/bin`. It needs no root, and the finished program needs no Bun. From then on, `peep` does what `bun peep.js` does here.
+The first half puts the reader and Bun into one file of about 164 MB, from what is committed here. The second half copies it to `~/.local/share/peep` and links it into `~/.local/bin`. It needs no root, and the finished program needs no Bun. The last line says how to call it, and that does what `bun peep.js` does here.
 
-**If you already have another `peep`,** it stays as it is. This one goes in as `peep-reader`, prints itself by that name everywhere, and `install` ends with exit 3 to tell you. Exit 3 also means that `~/.local/bin` isn't in your `PATH`. The last line then says how to call it.
+**If you already have another `peep`,** it stays as it is. This one goes in as `peep-reader`, prints itself by that name everywhere, and `install` ends with exit 3 to tell you. Exit 3 also means that `~/.local/bin` isn't in your `PATH`.
 
 `peep install --dry-run` shows the plan, `peep install --back` returns to the version before, and `peep uninstall` takes it away. It never edits a shell file or an agent's settings. [All about the program](design-v2/packaging.md).
 
@@ -189,6 +205,8 @@ On holiday weekends every pitch costs 4 euros more per night.
 
 ## Give it to an agent
 
+`peep` stands for the command that you [checked](#get-it), or for its full path.
+
 | Way | How |
 | --- | --- |
 | Command line | It only has to know the command. `peep --help` fits on one screen, `peep --help topics` lists the rest |
@@ -207,9 +225,9 @@ peep changes URL --project camp      # asks the site now, and shows what is new
 
 ## See for yourself how it does
 
-**[A page that lays peep's replies over the pages they came from, and replays the 16 recorded agent sessions of the study](https://peep.thatmike1.dev/).** The same page is in the source: open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it.
+**[A page that lays peep's replies over the pages they came from, and replays the 16 recorded agent sessions of the earlier study](https://peep.thatmike1.dev/).** The same page is in the source: open `site/index.html` from your checkout in a browser. It needs no server, only the folder `benchmark/` beside it.
 
-**[The same questions, asked of peep and of a reader that prints whole pages](https://github.com/thatmike1/peep/blob/main/benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The held-back questions are the ones in [the study](#how-well-it-works), and you can't rerun those, or its agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
+**[The same questions, asked of peep and of a reader that prints whole pages](https://github.com/thatmike1/peep/blob/main/benchmark/README.md).** The pages are invented, the evidence was fixed before either reader ran, and the misses are in it. **Treat the 23 questions as development examples**: they could be seen while peep was tuned, so they are no independent test. The questions of [both studies](#how-well-it-works) are others, and you can't rerun those, or the agent sessions. Every reply of the 23 lies there as a plain file, `benchmark/outputs/CASE/peep.txt` and `defuddle.txt`. To see the cases, ask one again with its whole reply, or ask all of them and compare them with the record:
 
 ```sh
 bun benchmark/run.js --list
@@ -232,11 +250,11 @@ It shows how the two differ, and says nothing about the web as a whole.
 
 ## What it won't do
 
-- **It asks with GET only.** It sends no form, POST or socket, also when a page's script runs in Chrome. A site can still act on a GET, so give it addresses that are meant for reading. When a page in Chrome leads to a mail address or another one that isn't of the web, peep blocks that step. This was tested with Chrome 155 on Linux, where two bars stand in the way. macOS has only one of them, untested. Cookies of yours go along only from a file you name with `--login`. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. The next read starts without them. [How that works](design-v2/safety.md).
-- **It stops at a no.** A refusal, a login or a bot check ends the read. There is no second identity, no proxy and no CAPTCHA solving. The address isn't asked again for 15 minutes, and after a rate limit or a bot check the whole host is left alone. Only where a page wants a login can you ask once more, with `--login` and cookies of your own. [What that means for you](docs/web.md#when-a-site-says-no).
-- **It stops at another host.** A redirect to one isn't followed. peep ends with exit 2 and prints the exact address it leads to. With a query, a `#` part, a login or anything else that may be private, it names only the host and says what it left out. **Look up the exact address separately then**, for example in the `Location` header. **Either way, only request one you trust.** The version measured in the study shortened the address without saying so: it left out what follows a `?` and a slash at the end, and joined repeated slashes in the path. The one task that was lost with peep in the study went wrong here: the agent copied the printed address, and our strict setup refused it.
-- **It doesn't search by itself.** `peep search` is a command of its own and sends its words to DuckDuckGo. Reading never does.
-- **It has no hosted part.** When your machine can't reach a page, peep can't either.
+- **It only reads.** It sends GET requests. No form, POST or socket gets out, even when a page's script runs in Chrome. A site can still act on a GET, so give it addresses that are meant for reading. When a page in Chrome leads to a mail address or another one that isn't of the web, peep blocks that step. This was tested with Chrome 155 on Linux, where two bars stand in the way. macOS has only one of them, untested. Your own cookies are sent only from a file you name with `--login`. A page that is open in Chrome can get cookies of its own, and they go back to its site until that page is closed. The next read starts without them. [How that works](design-v2/safety.md).
+- **It doesn't get around blocks.** A refusal, a login or a bot check ends the read. It never changes its identity, uses a proxy or solves a CAPTCHA. For the next 15 minutes it leaves that address alone, and after a rate limit or a bot check the whole host. Only if the page wants a login can you try once more, with `--login` and your own cookies. [What that means for you](docs/web.md#when-a-site-says-no).
+- **It doesn't follow a redirect to another host.** It ends with exit 2 and prints the exact address that the redirect leads to. If that has a query, a `#` part, a login or anything else that may be private, it names only the host and says what it left out. **Look up the exact address separately then**, for example in the `Location` header. **Either way, only request one you trust.** The version measured in [the earlier study](#the-earlier-study) shortened the address without saying so: it left out what follows a `?` and a slash at the end, and joined repeated slashes in the path. The one task that was lost with peep in that study went wrong here: the agent copied the printed address, and our strict setup refused it.
+- **It doesn't search on its own.** `peep search` is a separate command and sends its words to DuckDuckGo. Reading never does.
+- **There's no hosted service.** If your machine can't reach a page, peep can't either.
 - **It doesn't think.** It finds passages. It doesn't add up, compare prices or draw conclusions.
 
 What stays on your machine: a copy of the page, reused for 15 minutes, and a project only if you name one. `--private` keeps neither. A refusal is noted in all cases. [What leaves and what stays](docs/privacy.md).
@@ -263,7 +281,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The later study is published on purpose, with [redacted records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The study of 26 December 2026 is published on purpose, with [redacted records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 **Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 

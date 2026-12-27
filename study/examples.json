@@ -1,0 +1,33 @@
+{
+ "about": "The marks of the development examples in the record made with the reader that the study measured. For each: the evidence in Peep's reply, what Peep claimed, the evidence in Defuddle's reply. A later record in benchmark/ doesn't change this file.",
+ "record": {
+  "address": "https://github.com/thatmike1/peep/blob/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5/benchmark/results.js",
+  "bytes": 126273,
+  "sha256": "a6ef15b0da29ebbc054e3aa5194165160a2e480697151a1970d8b778cb9806cd"
+ },
+ "marks": {
+  "tide-clock": ["none", "sure", "full"],
+  "resume-upload": ["full", "sure", "full"],
+  "split-route": ["full", "sure", "full"],
+  "sealed-period": ["none", "sure", "full"],
+  "pack-variant": ["full", "sure", "full"],
+  "ini-removed": ["full", "unsure", "full"],
+  "ferry-bicycle": ["part", "sure", "full"],
+  "rope-wet": ["full", "unsure", "full"],
+  "pump-oriel": ["full", "unsure", "none"],
+  "bonfire-suspended": ["none", "not found", "full"],
+  "komora-student": ["part", "sure", "full"],
+  "aulnes-cancel": ["part", "unsure", "full"],
+  "kettle-weight": ["absent", "unsure", "absent"],
+  "keynote-2027": ["absent", "not found", "absent"],
+  "walks-dogs": ["part", "unsure", "full"],
+  "bridge-against": ["part", "sure", "full"],
+  "boots-back": ["full", "unsure", "full"],
+  "pool-sunday": ["full", "unsure", "full"],
+  "slow-firing": ["full", "sure", "full"],
+  "chainsaw-late": ["part", "sure", "full"],
+  "tool-deposit": ["absent", "unsure", "absent"],
+  "response-timeout": ["full", "sure", "full"],
+  "second-shop": ["full", "sure", "full"]
+ }
+}

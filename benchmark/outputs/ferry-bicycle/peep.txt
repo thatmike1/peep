@@ -2,5 +2,8 @@ Fares and rules - Saltmarsh Ferry
 # Bicycles, dogs and luggage
 A bicycle costs 1.80 euros on top of your own fare. Dogs travel free on a lead. Hand luggage is free, a handcart costs 3 euros.
 There is room for twelve bicycles. We can't keep places, except for groups that have written to us.
+# Season cards
+A season card costs 68 euros and is valid from April to October. With a season card your bicycle travels free.
 # Exceptions
 - On Saturdays in July and August no bicycles are taken between 10:00 and 16:00, with or without a card.
+- On the night crossing at 23:30 every fare is doubled.

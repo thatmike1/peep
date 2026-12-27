@@ -26,7 +26,7 @@ They answer different questions, and their numbers must not be mixed.
 | 419 held-back questions on 159 saved public pages | How often one call shows the evidence, and how often Peep is wrong when sure | The live web, logins, refusals | Only the arithmetic, from [counts.json](counts.json) |
 | 16 agent sessions on 32 tasks | Whether one model gets its tasks done | Preference, other models, small differences | You can [read every session](replays.md) and count again from [its data](replays.json). You can't run them again |
 
-In the [development examples](../benchmark/RESULTS.md), Peep printed all of the evidence for 11 of the 20 answerable questions, Defuddle for 19. In 6 of its 12 sure replies, Peep left something out. Nothing below includes these examples.
+In the [development examples, as recorded with the version that was measured](https://github.com/thatmike1/peep/blob/a97ff402ce7d8a3b39412a21d9ab6f08371f31f5/benchmark/RESULTS.md), Peep printed all of the evidence for 11 of the 20 answerable questions, Defuddle for 19. In 6 of its 12 sure replies, Peep left something out. Nothing below includes these examples.
 
 ## What was measured
 
@@ -303,6 +303,7 @@ The first works without the private records. It does this:
 - **Recounts the sessions** from [replays.json](replays.json): grades before and after review, commands, refusals, first picks, returns, switches, medians, and the intervals over tasks and sessions.
 - **Compares the two replay files.** Every session in replays.md has to follow from replays.json, character by character, apart from two spaces at the end of one line. Both have to have the checksums in [counts.json](counts.json).
 - **Works out the arithmetic** of the 419 questions from counts.json: sums, shares, sign tests, and the exact and Wilson intervals.
+- **Counts the marks of the development examples** in [examples.json](examples.json), which belong to the record linked above. A later record in `benchmark/` doesn't change them.
 - **Goes through every number written in digits** in this text and at the beginning of replays.md. Each has to stand in a sentence that the check makes from the data, or in a short list of facts that the data doesn't have, such as versions and dates. It says how many of each there are in this text.
 - **Looks for the credit for Crawl4AI**: the exact sentence, in view under the table of versions and the same as in the license notes, and a link to it on the front page.
 
@@ -313,6 +314,6 @@ The first works without the private records. It does this:
 - an answer or a reply changed in both replay files, once somebody has made the checksums again
 - a wrong grade, a wrong redaction, or a difference between the replays and our sealed records
 
-The second asks Peep all 23 development examples again and compares every byte with the record. [With Defuddle installed](../benchmark/README.md#run-it-yourself) you can do the same for both.
+The second asks Peep all 23 development examples again and compares every byte with the record in `benchmark/`, which can be a later one than the study's. [With Defuddle installed](../benchmark/README.md#run-it-yourself) you can do the same for both.
 
 **You can't run the 419 questions or the 16 sessions again from here.** The saved pages, the answer keys and the reviewer's working files aren't in this repository, and neither are the questions, apart from the 32 in the replays and the two near copies [named above](#known-faults-and-what-they-change). For the 419 you can check the arithmetic and no single result. For the sessions you can read what was asked, typed, answered and graded, with the gaps described [above](#the-agent-sessions). In the replay data, the digests of texts and replies were made with a private salt, so you can't test a guess with them. `originals_sha256` and `trace_sha256` have no salt, but they belong to private files. Only the checksum of the data itself, in `about_this_file`, is one that you can test, and the check does. The checksums of the plan are not a public registration either. Where you can't check, you have to rely on us.

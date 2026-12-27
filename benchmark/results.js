@@ -25,8 +25,8 @@ globalThis.PEEP_BENCHMARK = {
  "readers": {
   "peep": {
    "name": "Peep",
-   "version": "0.2.0",
-   "source": "5383e5547bc02109561c5809a4107f33c0f2d8e307b462caa6979c9520a86c29",
+   "version": "0.3.0",
+   "source": "0dd6f7a0e027828846ff321b2c0c335f9bff1c96fc2721e221f0ad037d6b4225",
    "url": "https://github.com/thatmike1/peep",
    "license": "Apache-2.0",
    "kind": "Prints the passages that answer one question",
@@ -69,14 +69,14 @@ globalThis.PEEP_BENCHMARK = {
   "answerable": 20,
   "absent": 3,
   "peep": {
-   "full": 11,
-   "part": 6,
+   "full": 12,
+   "part": 5,
    "none": 3,
-   "bytes": 18040,
+   "bytes": 18778,
    "sureAndFull": 6,
-   "sureNotFull": 6,
+   "sureNotFull": 4,
    "sureOnAbsent": 0,
-   "unsure": 9,
+   "unsure": 11,
    "notFound": 2
   },
   "defuddle": {
@@ -86,11 +86,11 @@ globalThis.PEEP_BENCHMARK = {
    "bytes": 55700
   },
   "bothFull": {
-   "cases": 10,
-   "peepBytes": 5744,
-   "defuddleBytes": 21926,
+   "cases": 11,
+   "peepBytes": 6828,
+   "defuddleBytes": 22961,
    "peepSmaller": 10,
-   "defuddleSmaller": 0
+   "defuddleSmaller": 1
   }
  },
  "cases": [
@@ -255,17 +255,20 @@ globalThis.PEEP_BENCHMARK = {
     {
      "id": "default",
      "what": "The default, from the signature or the table",
-     "words": "split_route(route, *, max_stops=25"
+     "words": "split_route(route, *, max_stops=25",
+     "or": [
+      "max_stops … int … 25 … The most stops in one part"
+     ]
     }
    ],
    "note": "Another function on the page has a parameter of the same name with another default.",
    "invalid": null,
    "peep": {
     "command": "bun peep.js --file benchmark/pages/routekit-reference.html \"What does split_route return, and what is the default for max_stops?\"",
-    "exit": 0,
-    "stdout": "routes module | Haulmap API reference\n# routes > plan_route\nOrders the stops so that the driving time is as short as the solver can make it, starting and ending at the depot.\nParameter | Type | Default | Description\nstops | list[Stop] | required | Two or more places to visit.\ndepot | Stop | required | Where the route starts and ends.\nvehicle | Vehicle or None | None | Limits for height, weight and load.\navoid | tuple[str, ...] | () | Any of \"toll\", \"ferry\", \"unpaved\".\ndepart | datetime or None | None | Uses the traffic that is usual at that time.\n# routes > split_route\nsplit_route(route, *, max_stops=25, max_hours=None, keep_order=True) -> list[Route]\n…\nParameter | Type | Default | Description\nmax_stops | int | 25 | The most stops in one part, without the depot.\n…\nReturns: a list of Route in driving order. If no cut is needed, the list holds the one route.\nRaises: ValueError if max_stops is smaller than 1.\n# routes > compare_routes\nParameter | Type | Default | Description\na, b | Route | required | The routes to compare.\nby | str | \"time\" | \"time\", \"distance\" or \"cost\".\n# routes > merge_routes\nmerge_routes(routes, *, max_stops=100) -> Route\nJoins routes that share a depot and plans the stops again.\nParameter | Type | Default | Description\nmax_stops | int | 100 | Refuses to build a longer route.\n",
+    "exit": 3,
+    "stdout": "routes module | Haulmap API reference\n# routes > split_route\nParameter | Type | Default | Description\nmax_stops | int | 25 | The most stops in one part, without the depot.\n…\nReturns: a list of Route in driving order. If no cut is needed, the list holds the one route.\n# routes > merge_routes\nParameter | Type | Default | Description\nmax_stops | int | 100 | Refuses to build a longer route.\n[UNCERTAIN for “what is the default for max_stops”: the closest passages, not a sure answer. the page gives more than one default for “max_stops”; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 1319,
+    "bytes": 583,
     "evidence": {
      "status": "full",
      "found": [
@@ -275,7 +278,7 @@ globalThis.PEEP_BENCHMARK = {
      "missing": [],
      "nameless": []
     },
-    "claim": "sure"
+    "claim": "unsure"
    },
    "defuddle": {
     "command": "../peep-benchmark-tools/node_modules/.bin/defuddle parse benchmark/pages/routekit-reference.html --markdown",
@@ -296,7 +299,7 @@ globalThis.PEEP_BENCHMARK = {
    },
    "smaller": {
     "reader": "peep",
-    "bytes": 1178
+    "bytes": 1914
    },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/routekit-reference.html \"What does split_route return, and what is the default for max_stops?\"",
@@ -468,9 +471,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/larkspool-changelog.html \"Which version of Larkspool stopped reading INI configuration files?\"",
     "exit": 3,
-    "stdout": "Changelog | Larkspool\n# 5.0.0 (2 June 2026)\n- Removed: INI configuration files are no longer read. Larkspool stops with an error if it finds only a larkspool.ini.\n# 4.0.0 (11 January 2025)\nNew file format. Queues of version 3 are converted at the first start.\n[UNCERTAIN: the closest passages, not a sure answer. “stopped” stands in another place than the rest; around it: --section fyfbm:14]\n",
+    "stdout": "Changelog | Larkspool\n# 5.0.0 (2 June 2026)\nThis release breaks things. Read the guide for moving to 5 before you update.\nRemoved: INI configuration files are no longer read. Larkspool stops with an error if it finds only a larkspool.ini.\n# 4.0.0 (11 January 2025)\nNew file format. Queues of version 3 are converted at the first start.\n# 4.8.0 (17 February 2026)\n- New command larkspool migrate-config turns an INI file into TOML and leaves the old file where it is.\n# 4.6.0 (9 October 2025)\n- TOML configuration files. INI files still work but are deprecated and print a warning at the start.\n# 4.5.2 (1 August 2025)\n- Fixed: comments at the end of a line in INI files were taken as part of the value.\n[UNCERTAIN: the closest passages, not a sure answer. “stopped” stands in another place than the rest; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 397,
+    "bytes": 845,
     "evidence": {
      "status": "full",
      "found": [
@@ -499,7 +502,7 @@ globalThis.PEEP_BENCHMARK = {
    },
    "smaller": {
     "reader": "peep",
-    "bytes": 1241
+    "bytes": 793
    },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/larkspool-changelog.html \"Which version of Larkspool stopped reading INI configuration files?\"",
@@ -547,19 +550,18 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/saltmarsh-ferry.html \"What does it cost to take my bicycle on the Saltmarsh ferry, and are there exceptions?\"",
     "exit": 0,
-    "stdout": "Fares and rules - Saltmarsh Ferry\n# Bicycles, dogs and luggage\nA bicycle costs 1.80 euros on top of your own fare. Dogs travel free on a lead. Hand luggage is free, a handcart costs 3 euros.\nThere is room for twelve bicycles. We can't keep places, except for groups that have written to us.\n# Exceptions\n- On Saturdays in July and August no bicycles are taken between 10:00 and 16:00, with or without a card.\n",
+    "stdout": "Fares and rules - Saltmarsh Ferry\n# Bicycles, dogs and luggage\nA bicycle costs 1.80 euros on top of your own fare. Dogs travel free on a lead. Hand luggage is free, a handcart costs 3 euros.\nThere is room for twelve bicycles. We can't keep places, except for groups that have written to us.\n# Season cards\nA season card costs 68 euros and is valid from April to October. With a season card your bicycle travels free.\n# Exceptions\n- On Saturdays in July and August no bicycles are taken between 10:00 and 16:00, with or without a card.\n- On the night crossing at 23:30 every fare is doubled.\n",
     "stderr": "",
-    "bytes": 409,
+    "bytes": 591,
     "evidence": {
-     "status": "part",
+     "status": "full",
      "found": [
       "price",
-      "saturday"
-     ],
-     "missing": [
       "card",
+      "saturday",
       "night"
      ],
+     "missing": [],
      "nameless": []
     },
     "claim": "sure"
@@ -583,7 +585,10 @@ globalThis.PEEP_BENCHMARK = {
     },
     "claim": "none"
    },
-   "smaller": null,
+   "smaller": {
+    "reader": "peep",
+    "bytes": 444
+   },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/saltmarsh-ferry.html \"What does it cost to take my bicycle on the Saltmarsh ferry, and are there exceptions?\"",
     "defuddle": "../peep-benchmark-tools/node_modules/.bin/defuddle parse benchmark/pages/saltmarsh-ferry.html --markdown",
@@ -607,17 +612,29 @@ globalThis.PEEP_BENCHMARK = {
     {
      "id": "row",
      "what": "The row for 10 mm, from the table of the Classic",
-     "words": "10 mm … 20.4 … 17.6"
+     "words": "10 mm … 20.4 … 17.6",
+     "or": [
+      "10 mm … 17.6"
+     ]
     },
     {
      "id": "columns",
      "what": "The column names, or the name next to the number",
-     "words": "Diameter … Dry … Wet"
+     "words": "Diameter … Dry … Wet",
+     "or": [
+      "Wet: 17.6",
+      "Wet 17.6",
+      "Wet = 17.6"
+     ]
     },
     {
      "id": "unit",
      "what": "The unit",
-     "words": "Breaking load in kilonewtons"
+     "words": "Breaking load in kilonewtons",
+     "or": [
+      "17.6 kilonewtons",
+      "17.6 kN"
+     ]
     }
    ],
    "note": "Two tables with the same columns. The unit is only in the caption.",
@@ -625,9 +642,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/halden-ropes.html \"What is the breaking load of the 10 mm Halden Classic rope when it is wet?\"",
     "exit": 3,
-    "stdout": "Technical data: Halden mooring ropes\n# Halden Classic (polyamide)\nBreaking load in kilonewtons\nDiameter | Dry | Wet | Spliced, dry | Weight per 100 m\n10 mm | 20.4 | 17.6 | 18.4 | 6.2 kg\n# Stretch\nAt a third of the breaking load the Classic stretches by 22 percent and the Dry by 9 percent. A rope that stretches is kinder to cleats, and more dangerous when it breaks.\n[UNCERTAIN: closest passage, it has breaking, load, but not in the statement that would answer; around it: --section 16rkc:7]\n",
+    "stdout": "Technical data: Halden mooring ropes\n# Halden Classic (polyamide)\nBreaking load in kilonewtons\nDiameter | Dry | Wet | Spliced, dry | Weight per 100 m\n10 mm | 20.4 | 17.6 | 18.4 | 6.2 kg\n…\nWet values were measured after 24 hours in fresh water.\n# Stretch\nAt a third of the breaking load the Classic stretches by 22 percent and the Dry by 9 percent. A rope that stretches is kinder to cleats, and more dangerous when it breaks.\n# Halden Dry (polyester)\nDiameter | Dry | Wet | Spliced, dry | Weight per 100 m\n10 mm | 15.7 | 15.7 | 14.1 | 7.6 kg\n[UNCERTAIN: the closest passages, not a sure answer. it has breaking, load, but not in the statement that would answer; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 494,
+    "bytes": 700,
     "evidence": {
      "status": "full",
      "found": [
@@ -660,7 +677,7 @@ globalThis.PEEP_BENCHMARK = {
    },
    "smaller": {
     "reader": "peep",
-    "bytes": 731
+    "bytes": 525
    },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/halden-ropes.html \"What is the breaking load of the 10 mm Halden Classic rope when it is wet?\"",
@@ -690,7 +707,10 @@ globalThis.PEEP_BENCHMARK = {
     {
      "id": "later",
      "what": "The later correction, by oriel_t",
-     "words": "copperbeech is right about the depth … Below two metres I would leave it in too"
+     "words": "copperbeech is right about the depth … Below two metres I would leave it in too",
+     "or": [
+      "Below two metres I would leave it in too"
+     ]
     }
    ],
    "note": "Others say the opposite, and oriel_t changes the advice in a second post.",
@@ -698,9 +718,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/well-pump-thread.html \"What does oriel_t advise about leaving the pump in the well over winter?\"",
     "exit": 3,
-    "stdout": "Garden well pump: leave it running in winter? | Plotholders forum\n# oriel_t\n[written by oriel_t, 19 October 2025]\nTake it out. I left mine in for two winters and it was fine, and in the third the housing cracked at minus fourteen. Drain the pipe as well, or the pipe goes next. A new housing was 90 euros and three weeks of waiting.\n…\n[written by oriel_t, 22 October 2025]\ncopperbeech is right about the depth, I should have asked first. Mine is at one metre twenty. Below two metres I would leave it in too. At your metre and a half I would still pull it, it is twenty minutes of work.\n[UNCERTAIN: the closest passages, not a sure answer. oriel_t writes nothing of “over” here, these are all of their words; around it: --section 38hjb:5; --thread in place of the question has the whole discussion, with who said what]\n",
+    "stdout": "Garden well pump: leave it running in winter? | Plotholders forum\n# oriel_t\n[written by oriel_t, 19 October 2025]\nTake it out. I left mine in for two winters and it was fine, and in the third the housing cracked at minus fourteen. Drain the pipe as well, or the pipe goes next. A new housing was 90 euros and three weeks of waiting.\n…\n[written by oriel_t, 22 October 2025]\ncopperbeech is right about the depth, I should have asked first. Mine is at one metre twenty. Below two metres I would leave it in too. At your metre and a half I would still pull it, it is twenty minutes of work.\n[UNCERTAIN: the closest passages, not a sure answer. oriel_t writes nothing of “over” here, these are all of their words; around it: --section 38hjb:5 in place of the question, or add --more; --thread in place of the question has the whole discussion, with who said what]\n",
     "stderr": "",
-    "bytes": 825,
+    "bytes": 865,
     "evidence": {
      "status": "full",
      "found": [
@@ -774,9 +794,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/eastmoor-allotments.html \"Are bonfires allowed at Eastmoor Allotments in January 2027?\"",
     "exit": 1,
-    "stdout": "NOT FOUND on \"Rules for plot holders | Eastmoor Allotments\". No passage matches the question.\nSections: Rules for plot holders · Using the plot · Water · Sheds, fires and animals · Leaving\n[nearest, for you to check, not taken as an answer: --section v401r:13 (Sheds, fires and animals), --section v401r:4 (Rules for plot holders), --section v401r:11 (Water); or --outline, --find \"words\"]\n",
+    "stdout": "NOT FOUND on \"Rules for plot holders | Eastmoor Allotments\". No passage matches the question.\nSections: Rules for plot holders · Using the plot · Water · Sheds, fires and animals · Leaving\n[nearest, for you to check, not taken as an answer: --section v401r:13 (Sheds, fires and animals), --section v401r:4 (Rules for plot holders), --section v401r:11 (Water), in place of the question; or --outline, --find \"words\"]\n",
     "stderr": "",
-    "bytes": 394,
+    "bytes": 420,
     "evidence": {
      "status": "none",
      "found": [],
@@ -913,9 +933,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/auberge-des-aulnes.html \"How late can I cancel a room at the Auberge des Aulnes without paying?\"",
     "exit": 3,
-    "stdout": "Réserver et annuler | Auberge des Aulnes\n# Arriver et partir\nLes chambres sont prêtes à partir de 16 heures. Le jour du départ, merci de rendre la clé avant 10 heures 30. Si vous arrivez après 21 heures, prévenez-nous: le portail est fermé la nuit.\n# Annuler\nPendant la fête des lanternes, du 4 au 13 décembre, le délai est de trente jours.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: cancel, room, Auberge, Aulnes, without or paying. “des” stands in another place than the rest; around it: --section 1jy7x:7]\n",
+    "stdout": "Réserver et annuler | Auberge des Aulnes\n# Annuler\nPendant la fête des lanternes, du 4 au 13 décembre, le délai est de trente jours.\nL'auberge a neuf chambres et un seul dortoir. Nous répondons nous-mêmes au téléphone, le plus souvent l'après-midi.\n# Arriver et partir\nLes chambres sont prêtes à partir de 16 heures. Le jour du départ, merci de rendre la clé avant 10 heures 30. Si vous arrivez après 21 heures, prévenez-nous: le portail est fermé la nuit.\n[UNCERTAIN: the closest passage, not a sure answer. not in it: cancel, room, Auberge, Aulnes, without or paying. “des” stands in another place than the rest; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 547,
+    "bytes": 671,
     "evidence": {
      "status": "part",
      "found": [
@@ -971,9 +991,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/brindle-kettle.html \"How much does the Brindle K2 kettle weigh?\"",
     "exit": 3,
-    "stdout": "Brindle K2 electric kettle | Hobb & Wick\nKettles Toasters Spare parts\n# Brindle K2 electric kettle\n74 euros, in stock. Delivered in two to three working days.\nA kettle that can be repaired. The lid, the switch and the heating plate come out with one screwdriver, and we keep every part for at least fifteen years.\n# Brindle K2 electric kettle > Technical data\nCapacity | 1.2 litres\nPower | 2,200 watts\nTime to boil one litre | 2 minutes 50 seconds\nTemperatures | 70, 80, 90 and 100 degrees\nMaterial | Stainless steel, beech handle\nCable | 85 cm\nHeight | 23 cm\n# Brindle K2 electric kettle > Good to know\nThe kettle keeps water warm for half an hour if you hold the switch down for two seconds. It switches itself off when it is lifted or empty.\nUse the filter in the spout if your water is hard, and boil a cup of vinegar in it every two months.\n# Brindle K2 electric kettle > Warranty\nFive years, also if you have repaired it yourself.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: weigh; around it: --section 25uoc:3]\n",
+    "stdout": "Brindle K2 electric kettle | Hobb & Wick\n# Brindle K2 electric kettle\n74 euros, in stock. Delivered in two to three working days.\nA kettle that can be repaired. The lid, the switch and the heating plate come out with one screwdriver, and we keep every part for at least fifteen years.\n# Brindle K2 electric kettle > Good to know\nThe kettle keeps water warm for half an hour if you hold the switch down for two seconds. It switches itself off when it is lifted or empty.\nUse the filter in the spout if your water is hard, and boil a cup of vinegar in it every two months.\nKettles Toasters Spare parts\n# Brindle K2 electric kettle > Technical data\nCapacity | 1.2 litres\nPower | 2,200 watts\nTime to boil one litre | 2 minutes 50 seconds\nTemperatures | 70, 80, 90 and 100 degrees\nMaterial | Stainless steel, beech handle\nCable | 85 cm\nHeight | 23 cm\n# Brindle K2 electric kettle > Warranty\nFive years, also if you have repaired it yourself.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: weigh. it does not give a weight, the line about it does not give a weight; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 1040,
+    "bytes": 1115,
     "evidence": {
      "status": "absent",
      "found": [],
@@ -1022,9 +1042,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/quillmeet.html \"Who gives the opening keynote at Quillmeet 2027?\"",
     "exit": 1,
-    "stdout": "NOT FOUND on \"Quillmeet: the meeting for people who make letters\". What fits the words is said of “Looking back: Quillmeet 2026” and “Tickets for 2027”, not of “Quillmeet 2027”. No mention of: opening, keynote.\nSections: Quillmeet · Quillmeet 2027\n[nearest, for you to check, not taken as an answer: --section 1614k:4 (Quillmeet 2027); or --text (673 characters), --find \"words\"]\n",
+    "stdout": "NOT FOUND on \"Quillmeet: the meeting for people who make letters\". What fits the words is said of “Looking back: Quillmeet 2026” and “Tickets for 2027”, not of “Quillmeet 2027”. No passage matches the question.\nSections: Quillmeet · Quillmeet 2027\n[nearest, for you to check, not taken as an answer: --section 1614k:4 (Quillmeet 2027), in place of the question; or --text (673 characters), --find \"words\"]\n",
     "stderr": "",
-    "bytes": 393,
+    "bytes": 419,
     "evidence": {
      "status": "absent",
      "found": [],
@@ -1094,18 +1114,18 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/corrie-walks.html \"Which walks from Glen Harrach are shorter than 8 km and allow dogs?\"",
     "exit": 3,
-    "stdout": "Six walks from Glen Harrach\nAll of these walks start at the village hall and come back to it. The times are for people who stop to look at things.\n# The Mill Loop\nLength: 4.5 km. Climb: 60 m. Time: an hour and a half.\nFollows the lade to the ruined mill and returns through the birches. Dogs are welcome on a lead. The path is good for pushchairs as far as the mill.\n# Raven Crag\nLength: 7 km. Climb: 420 m. Time: three hours.\n# Lochan Round\nLength: 11 km. Climb: 190 m. Time: four hours.\nA long, easy walk on forest tracks to three small lochs. Dogs may run free outside the lambing season. There is a bothy at the second loch, always open.\n# The Peat Road\nThe old way to the peat banks, straight over the moor. Dogs are allowed from August to March. In spring curlews breed on the ground here and dogs must stay at home.\n# Harrach Falls\nLength: 3 km. Climb: 90 m. Time: one hour.\nShort, and loud after rain. A footbridge crosses right in front of the falls. Dogs are not allowed, because the bridge is an open grating that hurts their paws.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: 8. nothing answers “Which walks from Glen Harrach are shorter than 8 km”, the page does not mention 8; around it: --section 1245m:18]\n",
+    "stdout": "Six walks from Glen Harrach\n# Harrach Falls\nLength: 3 km. Climb: 90 m. Time: one hour.\nShort, and loud after rain. A footbridge crosses right in front of the falls. Dogs are not allowed, because the bridge is an open grating that hurts their paws.\n# The Peat Road\nLength: 7.5 km. Climb: 150 m. Time: two and a half hours.\nThe old way to the peat banks, straight over the moor. Dogs are allowed from August to March. In spring curlews breed on the ground here and dogs must stay at home.\n# Lochan Round\nA long, easy walk on forest tracks to three small lochs. Dogs may run free outside the lambing season. There is a bothy at the second loch, always open.\n# Raven Crag\nLength: 7 km. Climb: 420 m. Time: three hours.\nA steep pull up the back of the crag, with the whole glen below you at the top. No dogs, because ravens and peregrines nest along the edge. The last part is wet after rain.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: 8. nothing answers “Which walks from Glen Harrach are shorter than 8 km”, the page does not mention 8; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 1247,
+    "bytes": 1097,
     "evidence": {
      "status": "part",
      "found": [
-      "mill-length",
-      "mill-dogs",
+      "peat-length",
       "peat-dogs"
      ],
      "missing": [
-      "peat-length"
+      "mill-length",
+      "mill-dogs"
      ],
      "nameless": []
     },
@@ -1176,10 +1196,10 @@ globalThis.PEEP_BENCHMARK = {
    "invalid": null,
    "peep": {
     "command": "bun peep.js --file benchmark/pages/footbridge-minutes.html \"What arguments were made against the Withy footbridge?\"",
-    "exit": 0,
-    "stdout": "Minutes of the open meeting on the Withy footbridge, 8 October 2026\n# Open meeting on the Withy footbridge > 2. Statements\nMr Castellow spoke for the nature group and was against the plan. Kingfishers breed in the bank on the south side, and the building work would begin in the middle of the breeding season. He proposed to begin in September.\n[the page does not say \"arguments\", at least not in that word]\n",
+    "exit": 3,
+    "stdout": "Minutes of the open meeting on the Withy footbridge, 8 October 2026\n# Open meeting on the Withy footbridge > 2. Statements\nMr Castellow spoke for the nature group and was against the plan. Kingfishers breed in the bank on the south side, and the building work would begin in the middle of the breeding season. He proposed to begin in September.\n[the page does not say \"arguments\", at least not in that word]\n[UNCERTAIN: it does not say which “arguments”; around it: --section 1eg1m:11 in place of the question, or add --more]\n",
     "stderr": "",
-    "bytes": 408,
+    "bytes": 530,
     "evidence": {
      "status": "part",
      "found": [
@@ -1192,7 +1212,7 @@ globalThis.PEEP_BENCHMARK = {
      ],
      "nameless": []
     },
-    "claim": "sure"
+    "claim": "unsure"
    },
    "defuddle": {
     "command": "../peep-benchmark-tools/node_modules/.bin/defuddle parse benchmark/pages/footbridge-minutes.html --markdown",
@@ -1255,9 +1275,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/boot-returns.html \"Can I get my money back if the boots just don't suit me?\"",
     "exit": 3,
-    "stdout": "Help with your order | Cobbold Boots\n# Sending boots back\nUnworn boots can come back within 30 days of delivery. We refund the full price to the card you paid with, usually within five working days. You pay the postage for the parcel.\nBoots made to measure and boots with a name stamped into them can't be sent back unless something is wrong with them.\n[UNCERTAIN: closest passage, it does not mention suit; around it: --section 48125:9]\n",
+    "stdout": "Help with your order | Cobbold Boots\n# Sending boots back\nUnworn boots can come back within 30 days of delivery. We refund the full price to the card you paid with, usually within five working days. You pay the postage for the parcel.\nBoots made to measure and boots with a name stamped into them can't be sent back unless something is wrong with them.\n# Payment\nYou can pay by card or bank transfer. With a transfer we begin to pack once the money has arrived.\n# Gift cards\nGift cards are valid for five years. They can't be exchanged for money.\n# Sizes\nOur boots are cut wide. If you are between two sizes, take the smaller one. You can print a sheet to measure your foot.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: suit. it does not mention suit; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 438,
+    "bytes": 809,
     "evidence": {
      "status": "full",
      "found": [
@@ -1290,7 +1310,7 @@ globalThis.PEEP_BENCHMARK = {
    },
    "smaller": {
     "reader": "peep",
-    "bytes": 551
+    "bytes": 180
    },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/boot-returns.html \"Can I get my money back if the boots just don't suit me?\"",
@@ -1323,9 +1343,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/northgate-pool.html \"Is Northgate Pool open on Sundays?\"",
     "exit": 3,
-    "stdout": "Northgate Pool\nMonday to Friday: 6:30 to 21:00 Saturday: 8:00 to 18:00 Sunday: closed until the new roof is finished\n[UNCERTAIN: closest passage, it does not mention open; around it: --section 3hkg7:1]\n",
+    "stdout": "Northgate Pool\nMonday to Friday: 6:30 to 21:00 Saturday: 8:00 to 18:00 Sunday: closed until the new roof is finished\nLast entry is 45 minutes before we close. Telephone: ask at the desk.\nAn invented pool, made up for a reading benchmark.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: open. it does not mention open; around it: --section 3hkg7:1 in place of the question, or add --more]\n",
     "stderr": "",
-    "bytes": 202,
+    "bytes": 406,
     "evidence": {
      "status": "full",
      "found": [
@@ -1353,8 +1373,8 @@ globalThis.PEEP_BENCHMARK = {
     "claim": "none"
    },
    "smaller": {
-    "reader": "peep",
-    "bytes": 27
+    "reader": "defuddle",
+    "bytes": 177
    },
    "rerun": {
     "peep": "bun peep.js --file benchmark/pages/northgate-pool.html \"Is Northgate Pool open on Sundays?\"",
@@ -1521,9 +1541,9 @@ globalThis.PEEP_BENCHMARK = {
    "peep": {
     "command": "bun peep.js --file benchmark/pages/toolshare-handbook.html \"What deposit do I pay when I borrow a tool from the Ravelin Street Tool Library?\"",
     "exit": 3,
-    "stdout": "Member handbook | Ravelin Street Tool Library\nRavelin Street Tool Library\n# Member handbook > 1. Who we are\nThe library owns around 2,300 tools. Most were given to us. We buy a tool when at least ten members have asked for it, or when an old one can't be repaired any more.\n# Member handbook > 4. Late returns\nThe fee for a late tool is 1 euro per day and tool. It begins on the day after the loan ends, and days on which we are closed are not counted.\nThe fee stops at 20 euros for each tool. From the third week we also call you, and we do mean call.\n# Member handbook > 5. Broken and lost tools\nTools break. If one breaks while you use it in the normal way, tell us what happened and bring all of the pieces. You pay nothing.\n…\nIf a tool is lost or stolen, you pay what a used one of the same kind costs. For a theft we need the number of the police report. If you find the tool again within a year, you get the money back.\n# Member handbook > 6. Dangerous tools\nThe tools on the red shelf can hurt you badly. At present these are the chainsaws, the angle grinders, the table saw, the nail guns, the floor sander and the wood chipper.\nTo borrow from the red shelf you need the red card. You get it after a safety evening, which takes three hours and is free. The card is valid for three years, and then you come again.\nFor a chainsaw the red card isn't enough. You also need the certificate of a two-day chainsaw course, from us or from somebody else. We take a copy.\nSafety shoes, ear protection and face shields are lent out free of charge and don't count towards your five things. We don't hand out a chainsaw without them, whatever you say you have at home.\nNever use tools from the red shelf alone. Somebody has to be close enough to hear you.\n# Member handbook > 7. The van\nThe library has an electric van with a load space of six cubic metres. Members who have held a driving licence for at least two years can borrow it.\n# Member handbook > 9. Courses\nThere are about thirty courses a year, from sharpening knives to laying tiles. The programme is published in January and in August. Members pay the price of the material, others pay 25 euros on top.\nIf you can't come, tell us three days ahead and you get your money back. After that you get it back only if somebody takes your place.\n# Member handbook\nThe Ravelin Street Tool Library is invented, made up for a reading benchmark.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: deposit. the page tells this of others by name, and not of “deposit”, it does not mention deposit, it has borrow, but not in the statement that would answer; around it: --section 1dyfw:0]\n",
+    "stdout": "Member handbook | Ravelin Street Tool Library\n# Member handbook > 5. Broken and lost tools\nTools break. If one breaks while you use it in the normal way, tell us what happened and bring all of the pieces. You pay nothing.\n…\nIf a tool is lost or stolen, you pay what a used one of the same kind costs. For a theft we need the number of the police report. If you find the tool again within a year, you get the money back.\n# Member handbook > 1. Who we are\nThe library owns around 2,300 tools. Most were given to us. We buy a tool when at least ten members have asked for it, or when an old one can't be repaired any more.\n# Member handbook > 12. Leaving\nWe delete your data six months after you leave. The list of the tools that you borrowed is deleted at the end of every year in any case, because it is nobody's business.\n# Member handbook > 7. The van\nThe library has an electric van with a load space of six cubic metres. Members who have held a driving licence for at least two years can borrow it.\n# Member handbook > 6. Dangerous tools\nThe tools on the red shelf can hurt you badly. At present these are the chainsaws, the angle grinders, the table saw, the nail guns, the floor sander and the wood chipper.\nTo borrow from the red shelf you need the red card. You get it after a safety evening, which takes three hours and is free. The card is valid for three years, and then you come again.\nRavelin Street Tool Library\n# Member handbook > 4. Late returns\nThe fee for a late tool is 1 euro per day and tool. It begins on the day after the loan ends, and days on which we are closed are not counted.\n# Member handbook > 9. Courses\nIf you can't come, tell us three days ahead and you get your money back. After that you get it back only if somebody takes your place.\n# Member handbook > 4. Late returns\nWhile a fee of more than 10 euros is open, you can bring things back but not take new ones.\n# Member handbook > 5. Broken and lost tools\nIf it broke because it was used for something it isn't made for, you pay for the repair, up to 80 euros. The repair group decides which of the two it was. It meets on the first Monday of the month and would like to hear your side of the story.\n[UNCERTAIN: the closest passages, not a sure answer. not in them: deposit. the page tells this of others by name, and not of “deposit”, it does not mention deposit, it has borrow, but not in the statement that would answer; around it: add --more to this call]\n",
     "stderr": "",
-    "bytes": 2653,
+    "bytes": 2453,
     "evidence": {
      "status": "absent",
      "found": [],
@@ -1575,7 +1595,11 @@ globalThis.PEEP_BENCHMARK = {
     {
      "id": "columns",
      "what": "The column names, or the name next to the number",
-     "words": "Setting … Default … Meaning"
+     "words": "Setting … Default … Meaning",
+     "or": [
+      "Default: 60s",
+      "Default 60s"
+     ]
     }
    ],
    "note": "Three settings have the same default, and the list of changes names an older one.",

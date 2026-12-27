@@ -3,6 +3,11 @@ Technical data: Halden mooring ropes
 Breaking load in kilonewtons
 Diameter | Dry | Wet | Spliced, dry | Weight per 100 m
 10 mm | 20.4 | 17.6 | 18.4 | 6.2 kg
+…
+Wet values were measured after 24 hours in fresh water.
 # Stretch
 At a third of the breaking load the Classic stretches by 22 percent and the Dry by 9 percent. A rope that stretches is kinder to cleats, and more dangerous when it breaks.
-[UNCERTAIN: closest passage, it has breaking, load, but not in the statement that would answer; around it: --section 16rkc:7]
+# Halden Dry (polyester)
+Diameter | Dry | Wet | Spliced, dry | Weight per 100 m
+10 mm | 15.7 | 15.7 | 14.1 | 7.6 kg
+[UNCERTAIN: the closest passages, not a sure answer. it has breaking, load, but not in the statement that would answer; around it: add --more to this call]

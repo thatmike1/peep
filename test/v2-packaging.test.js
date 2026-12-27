@@ -87,7 +87,9 @@ describe('from a checkout, for an MCP client', () => {
   });
   test('the built program names itself and no Bun, and the guide shows three entries with full paths, and none for npx before the package is out', async () => {
     const { out } = await as('peep', ['mcp', '--help']); expect([entry(out).args, /\bbun\b|mcp\.js|MCP\.md/i.test(out.replace(entry(out).command, ''))]).toEqual([['mcp'], false]);
-    const shown = [...readFileSync(ROOT + '/MCP.md', 'utf8').matchAll(/^\{ "mcpServers".*$/gm)].map(m => entry(m[0])); expect(shown.map(e => [isAbsolute(e.command), e.args.length, isAbsolute(e.args[0]) ? e.args[0].split('/').at(-1) : e.args[0]])).toEqual([[true, 2, 'peep'], [true, 1, 'mcp.js'], [true, 1, 'mcp']]);
+    const shown = [...readFileSync(ROOT + '/MCP.md', 'utf8').matchAll(/^\{ "mcpServers".*$/gm)].map(m => entry(m[0])); expect(shown.map(e => [isAbsolute(e.command), e.args.length, isAbsolute(e.args[0]) ? e.args[0].split('/').at(-1) : e.args[0]])).toEqual([[true, 2, 'peep-reader'], [true, 1, 'mcp.js'], [true, 1, 'mcp']]);
+    // the one of the program is where install puts it under any name, by the link that an update turns round
+    expect(shown.at(-1).command).toBe('/home/you' + P('') + '/now/peep');
   });
 });
 

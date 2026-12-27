@@ -66,12 +66,26 @@ describe('what the guides name', () => {
   // as GitHub makes it of a heading
   const slug = h => h.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'), bare = s => s.replace(/^```[^]*?^```$/gm, ''), places = f => new Set([...bare(text(f)).matchAll(/^#{1,6} (.+)$/gm)].map(m => slug(m[1])));
   test('every link leads to a file and a heading that go with them', () => {
-    const MAY = /^(?:(?:README|SKILL|MCP|LICENSES|NOTICE)\.md|LICENSE|(?:docs|examples|src|test|licenses|site|benchmark)(?:\/|$)|design-v2\/(?:packaging|safety|extraction|history)\.md|(?:peep|pack|read|search|mcp|api)\.js|node\.mjs|npm\/(?:start|tied)\.mjs$|study\/(?:README|replays)\.md$)/, bad = [], OWN = /^https:\/\/(?:github\.com\/thatmike1\/peep\/blob|raw\.githubusercontent\.com\/thatmike1\/peep)\/main\//;
+    const MAY = /^(?:(?:README|SKILL|MCP|LICENSES|NOTICE)\.md|LICENSE|(?:docs|examples|src|test|licenses|site|benchmark)(?:\/|$)|design-v2\/(?:packaging|safety|extraction|history)\.md|(?:peep|pack|read|search|mcp|api)\.js|node\.mjs|npm\/(?:start|tied)\.mjs$|study\/(?:README|replays)\.md$|study-3\/README\.md$)/, bad = [], OWN = /^https:\/\/(?:github\.com\/thatmike1\/peep\/blob|raw\.githubusercontent\.com\/thatmike1\/peep)\/main\//;
     // what isn't in the npm package is linked with its whole address, and is looked up here like the rest
     for (const f of GUIDES) for (const [, to] of bare(text(f)).replace(/`[^`\n]*`/g, '').matchAll(/\]\(([^)\s]+)\)/g)) { if (/^https?:/.test(to) && !OWN.test(to)) continue; const [path, place] = to.replace(OWN, '').split('#'), file = OWN.test(to) ? path : path ? relative(ROOT, join(ROOT, dirname(f), path)) : f; if (!MAY.test(file) || !existsSync(join(ROOT, file)) || place && !places(file).has(place)) bad.push(`${f}: ${to}`); }
     // the picture at the top of the README, light and dark
     const drawn = [...text('README.md').matchAll(/\b(?:src|srcset|href)="([^"]+)"/g)].map(m => [OWN.test(m[1]), m[1].replace(OWN, '')]); expect(drawn).toEqual([[true, 'site/wordmark-dark.svg'], [true, 'site/wordmark.svg']]); for (const [, f] of drawn) if (!existsSync(join(ROOT, f))) bad.push(`README.md: ${f}`);
     expect(bad).toEqual([]);
+  });
+  test('the README has the newest comparison first, as its totals say, and the earlier study under a heading of its own', () => {
+    const T = JSON.parse(text('study-3/totals.json')), { newPeep, releasedPeep, firecrawlLocal, oc } = T.singleReplies, four = what => [newPeep, releasedPeep, firecrawlLocal, oc].map(r => r[what]).join(' | '), F = T.freeTasksBegunWith, A = T.sessions;
+    const [now, before, ...more] = text('README.md').split('\n## How well it works\n')[1].split('\n## ')[0].split('\n### The earlier study\n'); expect([typeof before, more.length]).toEqual(['string', 0]);
+    for (const s of ['**If your agent can filter long output, start with a reader that prints whole pages.**', `We compared readers on ${T.about.match(/\d+ December 2026/)[0]}, with one call per question. Saved pages fully answer ${T.questions.answeredFully} of ${T.questions.counted} questions. For how many of those did each reader return all the evidence the answer key requires?\n`, `| Automatic matches | Current peep \`${T.versions.newPeep.slice(0, 7)}\` | Previous peep \`${T.versions.releasedPeep.slice(0, 7)}\` | Firecrawl Local | oc \`raw\` |\n`, `| In the whole reply | ${four('complete')} |`, `| In its first 6,000 bytes | ${four('completeInFirst6000Bytes')} |`, `disagreed with ${newPeep.exit0KeyDisagrees} of ${newPeep.exit0} such replies`, `they began ${F.firecrawlLocal} of ${F.newPeep + F.firecrawlLocal + F.oc} free-choice tasks with Firecrawl Local, ${F.newPeep} with peep and none with oc`,
+      `${A.onlyPeep.matched} of ${A.onlyPeep.tasks} answers matched the key with peep, and ${A.onlyFirecrawlLocal.matched} of ${A.onlyFirecrawlLocal.tasks} with Firecrawl Local. peep took ${A.onlyPeep.readerCommands} commands instead of ${A.onlyFirecrawlLocal.readerCommands}`, 'These are automatic matches, not reviewed accuracy. We make peep and ran this ourselves.', "**We don't recommend changing any defaults because of these results.**", 'Both versions of peep ran from source, before 0.3.0 was packaged.', 'calls the two new and released', '](https://github.com/thatmike1/peep/blob/main/study-3/README.md)', '](https://github.com/thatmike1/peep/blob/main/benchmark/README.md)']) expect(now).toContain(s);
+    // what belongs to the earlier one stands there and nowhere above, and it says first how old it is
+    expect(before.trimStart()).toStartWith('**Historical, from 26 December 2026 with peep 0.2.0.**'); for (const s of ['331', '254', '321', '288', '425', '31 of 32', '16 agent sessions', 'Crawl4AI']) expect([s, now.includes(s), before.includes(s)]).toEqual([s, false, true]);
+  });
+  test('what the README says it won\'t do is what the page says, in the same words', () => {
+    const page = [...text('site/index.html').split('<ul class="wont">')[1].split('</ul>')[0].matchAll(/<li><b>([^<]+)<\/b>/g)].map(m => m[1].replaceAll('’', "'"));
+    const said = [...text('README.md').split("\n## What it won't do\n")[1].split('\n## ')[0].matchAll(/^- \*\*([^*]+)\*\*/gm)].map(m => m[1]);
+    expect(page).toEqual(['It only reads.', "It doesn't get around blocks.", "It doesn't search on its own.", "There's no hosted service."]);
+    expect(said).toEqual([page[0], page[1], "It doesn't follow a redirect to another host.", page[2], page[3], "It doesn't think."]);
   });
   test('every option is one that the help knows', async () => {
     const { HELP, TOPICS } = await import('../src/help.js'), help = [HELP, ...Object.values(TOPICS), (await run(['search', '--help'])).out, (await run(['mcp', '--help'])).out, 'npm install -g --prefix  npm pack --json --pack-destination  npx --package --no  bun pack.js --to --commit --test  bun build --compile  licenses --suffix-list --version --help', ...text('benchmark/run.js').match(/--(?:only|list)\b/g)].join('\n'), known = new Set([...help.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map(m => m[0])), bad = [];
@@ -116,6 +130,7 @@ describe('what the guides name', () => {
       'npm exec -- peep-reader',
       'npx peep',
       'npx -y peep-reader https://example.com "What?"',
+      'npx -y --prefix / peep-reader@0.3.0 https://example.com "What?"',
       'npx -y \\\n  peep-reader mcp',
       'npx --package=peep-reader peep',
       'bunx peep-reader',
@@ -124,6 +139,7 @@ describe('what the guides name', () => {
       '{ "command": "npx", "args": ["-y", "peep-reader", "mcp"] }',
       '{ "args": [\n  "peep-reader@0.3.0",\n  "mcp"\n], "command": "npx" }',
       '{ "command": ["npx", "-y", "peep-reader", "mcp"] }',
+      '{ "command": "npx", "args": ["-y", "--prefix", "/", "peep-reader@0.3.0", "mcp"] }',
       'command = "npx"\nargs = ["-y", "peep-reader", "mcp"]',
     ];
     const fine = [
@@ -139,14 +155,19 @@ describe('what the guides name', () => {
     ];
     expect(wrong.filter(line => !byName(line).length)).toEqual([]);
     expect(fine.filter(line => byName(line).length)).toEqual([]);
-    // this row says who hears of such a call. it tells nobody to make one
-    const heard = '| Installing the npm package, and each call with `npx -y peep-reader` |';
-    for (const f of GUIDES) {
-      const guide = f === 'docs/privacy.md' ? text(f).replace(heard, '') : text(f);
-      expect([f, byName(guide)]).toEqual([f, []]);
-    }
+    for (const f of GUIDES) expect([f, byName(text(f))]).toEqual([f, []]);
+    // who hears of an install and of such a call is told without one that could be copied
+    expect(text('docs/privacy.md')).toContain('| Installing the npm package, and each call of it with `npx` |');
     // and none takes what a package says about itself for a proof of whose it is
     for (const f of GUIDES) expect([f, /repository\.url/.test(text(f))]).toEqual([f, false]);
+  });
+  // the command that npm installed, by the full path that only npm knows. the short name can be somebody else's in the PATH. where the lookup fails, && ends it:
+  // without that, "$(npm prefix -g)/bin/peep-reader" would be /bin/peep-reader
+  const OURS_BY_PATH = 'at=$(npm prefix -g) && "$at/bin/peep-reader"';
+  test('a setup starts this peep, whatever else is called so', () => {
+    const setups = [...blocks('MCP.md', 'sh').map(b => b.body), ...['## Get it\n', '## Give it to an agent\n'].flatMap(h => [...text('README.md').split(/\n(?=## )/).find(part => part.startsWith(h)).split('\nTo quote something later')[0].matchAll(/^```sh\n([^]*?)^```$/gm)].map(m => m[1].trimEnd()))];
+    expect(setups.length).toBeGreaterThan(4); for (const s of setups) expect([s, /(?:^|&& )(?:peep|peep-reader) /m.test(s), /\$\(npm prefix[^)]*\)\//.test(s)]).toEqual([s, false, false]);
+    expect(text('README.md')).toContain('## Give it to an agent\n\n`peep` stands for the command that you [checked](#get-it), or for its full path.\n');
   });
   test('the source comes first, then whose the name on npm is, then the archive beside another peep', () => {
     const { version } = JSON.parse(text('package.json')), archive = `./peep-reader-${version}.tgz`;
@@ -154,13 +175,19 @@ describe('what the guides name', () => {
     // everything that can be copied there
     expect([...get.matchAll(/^```\w*\n([^]*?)^```$/gm)].map(m => m[1].trimEnd())).toEqual([
       `git clone https://github.com/thatmike1/peep.git && cd peep &&\nnpm pack && npm install -g ${archive}`,
+      `${OURS_BY_PATH} --version`,
       // the full path, as peep prints it. with ./ npx would take what it prints next for another package, and keep a second Bun for it
       `npx -y --package "$PWD/peep-reader-${version}.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"`,
     ]);
     const order = [
       'npm pack && npm install -g ',
+      '**Check the name before you use it.**',
+      'If the install ended without an error, this always starts the right one:',
+      'Write just `peep` only if `command -v peep` prints `bin/peep` in the folder that `npm prefix -g` names.',
+      '`npm prefix -g --prefix FOLDER`',
       SITE,
       "**If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then",
+      "**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there.",
       'npx -y --package ',
     ].map(words => get.indexOf(words));
     expect(order).not.toContain(-1);
@@ -172,14 +199,16 @@ describe('what the guides name', () => {
     const entries = blocks('MCP.md', 'json').map(b => b.body).filter(body => body.includes('"mcpServers"'));
     const calls = entries.map(body => JSON.parse(body).mcpServers.peep).map(e => [e.command, ...e.args].join(' '));
     expect(calls).toEqual([
-      '/usr/bin/node /home/you/.npm-global/bin/peep mcp',
+      '/usr/bin/node /home/you/.npm-global/bin/peep-reader mcp',
       '/home/you/.bun/bin/bun /home/you/peep/mcp.js',
-      '/home/you/.local/bin/peep mcp',
+      '/home/you/.local/share/peep/program/now/peep mcp',
     ]);
-    expect(blocks('MCP.md', 'sh').map(b => b.body)).toEqual(['peep mcp --help', 'bun mcp.js --help', 'peep mcp --help']);
+    expect(blocks('MCP.md', 'sh').map(b => b.body)).toEqual([`${OURS_BY_PATH} mcp --help`, 'bun mcp.js --help', '~/.local/share/peep/program/now/peep mcp --help']);
+    expect(guide).toContain("After a failed install, don't use it: what is there can be somebody else's.");
     for (const client of ['claude', 'codex']) {
       for (const call of calls) expect(guide).toContain(`\`${client} mcp add peep -- ${call}\``);
     }
+    expect(guide).toContain('**Permanent setup.** This entry needs no `PATH`');
     expect(guide).toContain(SITE);
     expect(guide).toContain('](README.md#get-it)');
     expect(guide).toContain("**If the site doesn't say so, don't put that name into an entry.** It isn't ours then");

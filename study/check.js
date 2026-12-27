@@ -90,14 +90,17 @@ says(`data pages (${kind('data')}), PDF files (${kind('pdf')}) and community pag
 says(`went through ${V.packets} outputs`); says(`the same on all ${V.hiddenRepeats} hidden repeats. Of ${V.plantedWrong} planted wrong answers it let ${V.plantedWrong - V.plantedWrongTurnedDown} pass`); same(V.hiddenRepeats, V.repeatsRuledTheSame, 'repeats'); says(`widened ${V.keysWidened} keys`); says(`${V.yesWithoutWordingOnPageNotCounted} times it said yes`); says(`${V.reviewerStricterScoreKept} times it was stricter`);
 ok(S.choice.tasksPickedBeforeAnyReply.every(n => n === 8), 'first picks before any reply'); says(C.reader.sourceRevision);
 
-// the examples next door, as recorded now
-await import('../benchmark/results.js'); const T = globalThis.PEEP_BENCHMARK.totals;
-says(`Peep printed all of the evidence for ${T.peep.full} of the ${T.answerable} answerable questions, Defuddle for ${T.defuddle.full}`); says(`${T.peep.sureNotFull} of its ${T.peep.sureAndFull + T.peep.sureNotFull} sure replies`);
-
 // the replays are the files that were reviewed, and the data file is what its own note says
 const D = Object.fromEntries(['replays.json', 'replays.md'].map(f => [f, readFileSync(join(import.meta.dir, f), 'utf8')])), sha = s => createHash('sha256').update(s).digest('hex'), RP = C.replays, md = D['replays.md'], J = JSON.parse(D['replays.json']), note = J.about_this_file, X = J.sessions, fence = '```';
 for (const [f, v] of Object.entries(RP.files)) { same(Buffer.byteLength(D[f]), v.bytes, `${f}, bytes`); same(sha(D[f]), v.sha256, `${f}, SHA-256`); }
 same(Object.keys(J)[0], 'about_this_file', 'first entry of the data'); same(sha('{' + D['replays.json'].slice(D['replays.json'].indexOf(`\n "${Object.keys(J)[1]}"`))), note.check.sha256, 'the data without its note');
+
+// the development examples, as recorded with the reader of the study. their marks are kept here, so a later record next door changes nothing in this text.
+// while the record next door is still that one, the marks have to be its marks
+const kept = readFileSync(join(import.meta.dir, 'examples.json'), 'utf8'), E = JSON.parse(kept), marks = Object.values(E.marks), many = f => marks.filter(f).length; same(sha(kept), '1ba9d0af4c6c9292e00d656a38c24b379fb2f22266e9b9320c751900b9dead1c', 'examples.json, SHA-256');
+const T = { cases: marks.length, answerable: many(m => m[0] !== 'absent'), full: many(m => m[0] === 'full'), defuddle: many(m => m[2] === 'full'), sure: many(m => m[1] === 'sure' && m[0] !== 'absent'), sureNotFull: many(m => m[1] === 'sure' && !['full', 'absent'].includes(m[0])) };
+says(`Peep printed all of the evidence for ${T.full} of the ${T.answerable} answerable questions, Defuddle for ${T.defuddle}`); says(`${T.sureNotFull} of its ${T.sure} sure replies`); ok(text.includes(`](${E.record.address.replace('results.js', 'RESULTS.md')})`), 'the sentence about the examples links to the record it is about');
+const now = join(import.meta.dir, '../benchmark/results.js'); if (existsSync(now) && sha(readFileSync(now)) === E.record.sha256) { await import(now); same(JSON.stringify(Object.fromEntries(globalThis.PEEP_BENCHMARK.cases.map(c => [c.id, [c.peep.evidence.status, c.peep.claim, c.defuddle.evidence.status]]))), JSON.stringify(E.marks), 'the marks in examples.json'); }
 
 // every session in replays.md follows from replays.json, character by character. only spaces at the end of a line after a mark are dropped
 const MARK = '[excerpt omitted]', cut = s => s.replaceAll('[removed by hand]', MARK), show = x => !x ? '(none)' : typeof x === 'object' ? `(kept back: ${x.kept_back})` : cut(x), quote = s => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'", `'"'"'`)}'`, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`, ours = c => `**Our comment, not the agent's.** ${c}\n\n`, block = s => `${fence}text\n${s}\n${fence}\n\n`;
