@@ -280,7 +280,7 @@ bun test --timeout 60000 test/formats.test.js
 
 A case that still fails then needs a look.
 
-**Run the browser tests of the current version only.** They need Chrome. An earlier one could ask your desktop to open a mail program. The current one opens such a page only on Linux with `bwrap`, in a closed environment where stand-ins that do nothing take the place of the programs that open mail. Elsewhere it skips that case. This keeps one known case away from your desktop. It is no sandbox for everything a test or a page can do.
+**Run the browser tests of the current version only.** They need Chrome. An earlier one could ask your desktop to open a mail program. The current one opens such a page only on Linux with `bwrap`, in a closed environment where stand-ins that do nothing take the place of the programs that open mail. On other systems, or where `bwrap` is missing or doesn't start, it skips that case. Where `bwrap` starts but can't set up that environment, the tests that need it fail and show its exit code and message. This keeps one known case away from your desktop. It is no sandbox for everything a test or a page can do.
 
 **Many questions are known to go wrong**, most of them about short pages. A normal run sets them aside as `todo` and passes. This asks them like all the others:
 

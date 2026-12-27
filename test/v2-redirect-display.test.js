@@ -7,6 +7,7 @@ import { tmpdir } from 'os';
 import { away, deed } from '../src/get.js';
 import { DECLINED, placeOf, whither } from '../src/safe.js';
 import { withheldOf } from '../src/withheld.js';
+import { outcome } from './v2-safety-closed.js';
 setDefaultTimeout(60e3);
 const ROOT = import.meta.dir + '/..', Q = 'When does the ferry leave?', log = [], from = {}; let dir, A, B, a, b, n = 0;
 const page = p => new Response(`<!doctype html><title>Ferry</title><h1>Ferry</h1><p>The ferry leaves at nine in the morning. This is ${p}.</p>`, { headers: { 'content-type': 'text/html' } });
@@ -15,7 +16,8 @@ beforeAll(() => { dir = mkdtempSync(tmpdir() + '/wr-rd-'); const raw = q => q.ur
   A = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: q => { const to = from[raw(q)]; return to ? new Response(null, { status: 302, headers: { location: to } }) : page(raw(q)); } }); a = `http://127.0.0.1:${A.port}`; });
 afterAll(() => { A.stop(true); B.stop(true); rmSync(dir, { recursive: true, force: true }); });
 const home = () => { const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); return h; }, env = h => ({ ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1' });
-async function start(cmd, h) { const c = Bun.spawn(cmd, { env: env(h), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [o, e] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: o + e }; }
+// OUT is all that came, on stdout and stderr. json() reads stdout alone, and what stood on stderr is in ERR
+async function start(cmd, h) { const r = await outcome(cmd, { env: env(h) }); return { ...r, out: r.out + r.err }; }
 const peep = (args, h = home()) => start([process.execPath, ROOT + '/peep.js', ...args], h), led = to => { const p = '/led' + n++; from[p] = to; return a + p; };
 
 describe('an address that is safe to give', () => {
@@ -56,8 +58,8 @@ describe('a caller', () => {
   });
   test('gets the same by --json, from a list, from the API and with little room', async () => {
     const p = '/en//archive/', at = led(b + p), hidden = led(b + '/a?token=INVENTED'), whole = `another site, ${b + p}, and is not followed there`, part = `another site, ${b.slice(7)} (not the whole address, left out: query), and is not followed there`, list = dir + '/list'; writeFileSync(list, `${at}\n${hidden}\n`); log.length = 0;
-    const j = JSON.parse((await peep([at, Q, '--json', '--browser', 'never'])).out), L = await peep(['--list', list, Q, '--browser', 'never']), few = await peep([at, Q, '--max', '100', '--browser', 'never']), code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; const o = []; for (const u of ${JSON.stringify([at, hidden])}) { const r = await read(u, { question: ${JSON.stringify(Q)}, browser: 'never' }); o.push([r.exit, r.text, r.error]); } console.log(JSON.stringify(o));`, api = JSON.parse((await start([process.execPath, '-e', code], home())).out);
-    expect([j.exit, j.error]).toEqual([2, `127.0.0.1:${A.port} sends the reader on to ${whole}.`]); expect(L.out).toContain(whole); expect(L.out).toContain(part); expect(few.out).toContain(whole); expect(api.map(x => x[0])).toEqual([2, 2]); for (const i of [1, 2]) { expect(api[0][i]).toContain(whole); expect(api[1][i]).toContain(part); } expect(JSON.stringify([L.out, api])).not.toContain('INVENTED'); expect(log).toEqual([]);
+    const one = await peep([at, Q, '--json', '--browser', 'never']), j = one.json(), L = await peep(['--list', list, Q, '--browser', 'never']), few = await peep([at, Q, '--max', '100', '--browser', 'never']), code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; const o = []; for (const u of ${JSON.stringify([at, hidden])}) { const r = await read(u, { question: ${JSON.stringify(Q)}, browser: 'never' }); o.push([r.exit, r.text, r.error]); } console.log(JSON.stringify(o));`, two = await start([process.execPath, '-e', code], home()), api = two.json();
+    expect([j.exit, j.error]).toEqual([2, `127.0.0.1:${A.port} sends the reader on to ${whole}.`]); expect([one.err, two.err]).toEqual(['', '']); expect(L.out).toContain(whole); expect(L.out).toContain(part); expect(few.out).toContain(whole); expect(api.map(x => x[0])).toEqual([2, 2]); for (const i of [1, 2]) { expect(api[0][i]).toContain(whole); expect(api[1][i]).toContain(part); } expect(JSON.stringify([L.out, api])).not.toContain('INVENTED'); expect(log).toEqual([]);
   });
   test('is told by a search and by a walk to give an address only where it is whole', async () => {
     const good = led(b + '/en//feed/'), bad = led(b + '/a?token=INVENTED'), user = led(b.replace('//', '//ann:INVENTED@') + '/doc/'), out = {}; log.length = 0; for (const [k, u] of Object.entries({ good, bad, user })) out[k] = [(await peep(['search', '--in', u, 'ferry'])).out, (await peep(['--crawl', u, Q, '--browser', 'never'])).out];
