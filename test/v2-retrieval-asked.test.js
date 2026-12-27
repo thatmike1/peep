@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/reply.js';
-import { defaultOf, unheld } from '../src/asked.js';
+import { asksDefault, defaultOf, unheld } from '../src/asked.js';
 import { evidence, pointers } from '../src/view.js';
 import { indexOf } from '../src/seek.js';
 
@@ -112,3 +112,26 @@ test('as data the nearest lines of a doubt are the closest ones, and none of the
 });
 test('a comparison is answered by a line for each side', () => { asks('Tents', h('Weights') + table(['Tent', 'Weight'], ['Heron', '2.1 kg'], ['Plover', '3.4 kg']), 'What is the difference in weight between Heron and Plover?', 0, ['2.1 kg', '3.4 kg']); });
 test('the check leaves other questions alone', () => { const ix = indexOf(page('Mill', p('The mill opens at 9:00.', 'Dogs are welcome on a lead.'))); for (const q of ['When does the mill open?', 'Are dogs allowed?', 'How much is a ticket?', 'What is the mill?']) expect(unheld(ix, q, [1], [1])).toBeNull(); });
+describe('a name with the word in it, and the verbs of another language', () => {
+  test('a file, a rule or an option that is called default is no question for a default', () => {
+    const FILES = h('Building') + p('If a file named default.vela lies in the main folder, the loom uses it to choose the pattern of the cloth.', 'The first run is slow.'), Q = 'What does the loom do with a file called default.vela?';
+    asks('Loom', FILES, Q, 0, ['choose the pattern'], ['slow']); asks('Loom', p('The default-thread rule names the thread that a cloth gets when it has no rule of its own.'), 'What does the default-thread rule name?', 0, ['no rule of its own']);
+    asks('Loom', p('The default profile holds the patterns twill and satin.'), 'What does the default profile hold?', 0, ['twill and satin']); asks('Stav', p('Výchozí profil obsahuje vzory kepr a atlas.'), 'Co obsahuje výchozí profil?', 0, ['kepr a atlas'], [], 'cs');
+  });
+  test('and the default of a thing is asked for as before, also of one with such a name', () => {
+    for (const q of ['What is the default of default_gap?', 'What is the default-value of rows?', 'What does the width default to?', 'Which file does the loom take by default, main.vela or default.vela?', 'What does the default value of rows depend on?', 'Jaká je výchozí šířka?', 'Co je výchozí hodnota rows?']) expect([q, asksDefault(q)]).toEqual([q, true]);
+    for (const q of ['What does default.vela do?', 'What does --default-gap do?', 'What is in /etc/default/loom?', 'What does the file named default do?', 'What does the default profile do?']) expect([q, asksDefault(q)]).toEqual([q, false]);
+    asks('Loom', p('The loom has default values for most settings, such as rows=300. The thread_gap of the last cloth is kept.') + pre('weave(thread_gap=11)'), 'What is the default value of thread_gap?', 3); asks('Loom', p('The pace defaults to slow.', 'The width is set by hand with a wheel.'), 'What does the width default to?', 3);
+    asks('Loom', table(['Setting', 'Default', 'Meaning'], ['default_gap', '', 'Gap between threads.'], ['rows', '300', 'Rows of the cloth.']), 'What is the default of default_gap?', 3, ['it gives no default']);
+  });
+  test('"do roku" and "se používala" are no part of the thing that is asked for', () => {
+    asks('Pekárna', p('V pekárně se do roku 1990 používala žitná mouka, potom pšeničná.', 'Pec stojí na dvoře.'), 'Jaká mouka se používala do roku 1990?', 0, ['žitná mouka'], ['Pec'], 'cs'); asks('Sbírka', p('Do sbírky se dostal obraz Zimní pole, který se maloval dva roky.'), 'Který obraz se dostal do sbírky?', 0, ['Zimní pole'], [], 'cs');
+    asks('Dílna', p('V dílně se lepí tři druhy dřeva: buk, dub a jasan.'), 'Které druhy dřeva se v dílně lepí?', 0, ['buk, dub a jasan'], [], 'cs');
+    // none of these lines has the verb of the question, and each has the thing and says which one it was
+    for (const [title, line, q, has] of [['Mlýn', 'Mlýnský kámen z Hořic mlel obilí do roku 1920.', 'Jaký kámen se používal do roku 1920?', 'z Hořic'], ['Sady', 'V sadech do roku 1960 převládala odrůda Panenské.', 'Která odrůda se tu pěstovala do roku 1960?', 'Panenské'], ['Pekárna', 'Žitná mouka byla až do roku 1990 hlavní surovinou pekárny.', 'Jaká mouka se používala do roku 1990?', 'Žitná']]) asks(title, p(line, 'Dnes tu roste tráva.'), q, 0, [has], ['tráva'], 'cs');
+  });
+  test('and a line that has the thing and does not say which one keeps its warning', () => {
+    asks('Dílna', p('V dílně se lepí dřevo. Druhy dřeva popisuje jiná stránka.'), 'Které druhy dřeva se v dílně lepí?', 3, ['it does not say which “druhy dřeva”'], [], 'cs'); asks('Sbírka', p('Obraz se do sbírky dostal až po opravě rámu.'), 'Který obraz se dostal do sbírky?', 3, [], [], 'cs');
+    asks('Pekárna', p('Mouka se do roku 1990 vozila z mlýna na voze.', 'Pec stojí na dvoře.'), 'Jaká mouka se používala do roku 1990?', 3, [], [], 'cs'); asks('Färberei', p('Die Färberei verwendet drei Mittel: Salz, Essig und Dampf.'), 'Welche Mittel verwendet die Färberei?', 0, ['Salz, Essig und Dampf'], [], 'de');
+  });
+});

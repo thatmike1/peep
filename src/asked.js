@@ -34,7 +34,11 @@ const VALUE = /\d|(?<!\p{L})(?:true|false|none|null|nil|yes|no|on|off|empty|unse
 const ELSEWHERE = String.raw`not|set(?!\s+to)|the same|in|on|for|from|up|different|left|kept|read|taken|chosen|needed|\p{L}{2,}ed|given|shown|found|nastaven\p{L}*|uveden\p{L}*|popsán\p{L}*|v|ve|stejn\p{L}*|angegeben|beschrieben|nicht|indiqué\p{L}*`, IS = 'is|are|je|jsou|ist|sind|est|sont|es|son';
 const TOLD = new RegExp(String.raw`(?<!\p{L})(?:${DEFAULTS})(?:\s+[^\s.,;:()]+){0,4}?(?:\s+(?:to|${IS})|\s*[:=])\s+(?!(?:${ELSEWHERE})(?!\p{L}))\S|(?<!\p{L})(?:by default|ve výchozím|standardmäßig|par défaut|por defecto)(?!\p{L})`, 'iu');
 const valued = s => VALUE.test(s) || TOLD.test(s);
-export const asksDefault = q => ASKS_IT.test(q) && DEFAULT.test(q);
+// "default.vela", "--default-src", "/etc/default/lamp" and "a file called default" are names, and have no default to be asked for
+const JOINED = /(?<!\S)(?:(?!default-(?:values?|settings?))\S*[\p{L}\p{N}][-._/\\:]+[\p{L}\p{N}]\S*|[-/._$@#]+\p{L}\S*)/giu, CALLED = new RegExp(String.raw`(?<!\p{L})(?:called|named|jménem|namens)\s+(?:${DEFAULTS})(?!\p{L})|["“„'](?:${DEFAULTS})["”“']`, 'giu');
+// "what does the default profile include", "co obsahuje výchozí profil": that is asked of the profile
+const OF_ONE = new RegExp(String.raw`(?:(?<!\p{L})(?:do|does|did)\s+(?:(?:the|an?|its|your|my)\s+)?(?:${DEFAULTS})\s+(?!values?|settings?)\p{L}+|^\W*(?:co|k čemu)\s+(?!(?:je|jsou|má|mají)\s)\p{L}+\s+(?:${DEFAULTS}))\s+\p{L}`, 'iu');
+export const asksDefault = q => ASKS_IT.test(q) && DEFAULT.test(q.replace(JOINED, ' ').replace(CALLED, ' ')) && !OF_ONE.test(q);
 // the names that a cell, a term or the beginning of a line gives a setting: "--thread-gap N, -g" has two
 const namesIn = t => t.split(/,\s|\s\/\s|\|/).map(x => {
   const y = x.trim().replace(/[([<{:=].*$/su, '').trim();
@@ -109,14 +113,18 @@ function saysDefault(ix, T, i) {
 // ---- which ones, and whose
 
 // the noun is all up to the verb. in english and its neighbours that is a small word, in czech it is known by its ending
-const AUX = 'can|could|do|does|did|is|are|was|were|will|would|has|have|had|may|might|must|should|shall|kann|können|gibt|hat|haben|ist|sind|darf|dürfen|unterstützt|verwendet|nutzt|peut|peuvent|est|sont|utilise|accepte|puede|pueden|es|son|está|están|hay|usa|utiliza', CZECH = String.raw`lze|je|jsou|byl\p{L}*|má|mají|může\p{L}*|můžu|mohou|umí|umějí|nabízí|platí|přijímá\p{L}*|bere\p{L}*|obsahuj\p{L}*|\p{L}+(?:uje|ují|ujete|ujeme|ívá|ívají|ává|ávají)`;
-const WHICH = new RegExp(String.raw`^\W*(?:(?:and|a|und|et|y)\s+)?(?:(?:in|at|on|with|for|from|by|to|of|v|ve|na|s|se|do|z|ze|od|pro|für|mit|aus|dans|avec|en|con|para)\s+)?(?:which|what|jak[éýáouíých]\p{L}*|kter\p{L}+|welche[rsnm]?|quel(?:le)?s?|qué|cuál(?:es)?)\s+((?!(?:${AUX}|${CZECH}|if|about|else|happens?|time)(?!\p{L}))\S+(?:\s+(?!(?:${AUX}|${CZECH})(?!\p{L}))\S+){0,3})\s+(${AUX}|${CZECH})(?!\p{L})`, 'iu');
+// each question word has the verbs of its own language: "do" is one in english, and "do roku 1990" is none. "která mouka se používala" asks for a flour
+const CZECH = String.raw`s[ei]\s+\p{L}+|lze|je|jsou|byl\p{L}*|má|mají|může\p{L}*|můžu|mohou|umí|umějí|nabízí|platí|přijímá\p{L}*|bere\p{L}*|obsahuj\p{L}*|\p{L}+(?:uje|ují|ujete|ujeme|ívá|ívají|ává|ávají)`;
+const WHICH = [
+  ['which|what', 'can|could|do|does|did|is|are|was|were|will|would|has|have|had|may|might|must|should|shall'], [String.raw`jak[éýáouíých]\p{L}*|kter\p{L}+`, CZECH],
+  ['welche[rsnm]?', 'kann|können|gibt|hat|haben|ist|sind|darf|dürfen|unterstützt|verwendet|nutzt'], ['quel(?:le)?s?', 'peut|peuvent|est|sont|utilise|accepte'], ['qué|cuál(?:es)?', 'puede|pueden|es|son|está|están|hay|usa|utiliza'],
+].map(([ask, verb]) => new RegExp(String.raw`^\W*(?:(?:and|a|und|et|y)\s+)?(?:(?:in|at|on|with|for|from|by|to|of|v|ve|na|s|se|do|z|ze|od|pro|für|mit|aus|dans|avec|en|con|para)\s+)?(?:${ask})\s+((?!(?:${verb}|if|about|else|happens?|time)(?!\p{L}))\S+(?:\s+(?!(?:${verb})(?!\p{L}))\S+){0,3})\s+(${verb})(?!\p{L})`, 'iu'));
 const SORT = r(String.raw`types?|kinds?|sorts?|one|ones|thing|things|way|ways|of|druh\p{L}*|typ\p{L}*|art|arten|sorte\p{L}*|type|tipos?|clases?|de|des|du|del`);
 // several things in a row, each of a few words: "cash, Visa and Mastercard". "it was moved, and nobody knew" is no such row
 const ITEM = String.raw`(?:[^\s,;:]+\s+){0,3}[^\s,;:]+`, ROW = new RegExp(String.raw`[^\s,;:],\s+(?:${ITEM},\s+)*(?:${ITEM}\s+|(?<=,\s+${ITEM},\s+))(?:and|or|a|nebo|i|und|oder|et|ou|y|o)\s+[^\s,]`, 'iu');
 function wanted(ix, q) {
-  const m = WHICH.exec(q.replace(/[?\s]+$/, '')); if (!m || kindOf(q)) return null;
-  const inNoun = new Set(flat(m[1])), T = termsOf(ix, q).filter(t => !t.kind && t.word.toLowerCase() !== m[2].toLowerCase() && !SORT.test(t.word)), N = T.filter(t => flat(t.word).every(w => inNoun.has(w))); if (!N.length) return null;
+  const said = q.replace(/[?\s]+$/, ''), m = WHICH.map(w => w.exec(said)).find(Boolean); if (!m || kindOf(q)) return null;
+  const inNoun = new Set(flat(m[1])), verb = flat(m[2]), T = termsOf(ix, q).filter(t => !t.kind && !verb.includes(t.word.toLowerCase()) && !SORT.test(t.word)), N = T.filter(t => flat(t.word).every(w => inNoun.has(w))); if (!N.length) return null;
   const rest = T.filter(t => !N.includes(t)), text = plain([ix.doc?.title || '', ...ix.B.map(b => b.text)].join('\n')), ids = [...new Set(plain(q).match(/[\p{L}\p{N}]+(?:[-_.][\p{L}\p{N}]+)+/gu) || [])].filter(x => !flat(x).every(w => inNoun.has(w)) && text.includes(x));
   // "5 days", "40 kg" is how much of something the asker has, and no name
   const amount = t => /^\d/.test(t.word) && AMOUNTS.some(k => gives(k, new RegExp(`(?<![\\p{L}\\p{N}])${t.word.replace(/\W/g, '\\$&')}\\s?[^\\s?]*`, 'u').exec(q)?.[0] || ''));
