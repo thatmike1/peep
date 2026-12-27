@@ -7,6 +7,7 @@ import { clean } from '../view.js';
 import { pageAt } from '../site.js';
 import { abroad, KINDS, sameFamily, stem, synonyms } from '../lex.js';
 import { fold } from './since.js';
+import { beginnings, formsIn } from './forms.js';
 
 export const day = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC', iso = t => t ? new Date(t).toISOString() : null;
 const ago = ms => { const s = Math.max(0, ms) / 1000; return s < 90 ? 'a moment' : s < 5400 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' days'; };
@@ -46,21 +47,39 @@ export function recall(words, { project, limit = LIMIT.matches, now = Date.now()
     const terms = [...exact.map(t => ({ said: t.join(' '), q: `"${t.join(' ')}"` })), ...W.map(w => ({ said: w, q: fts(w) }))], ask = q => h.all(`SELECT p.*, bm25(words, 10, 4, 3, 2) AS score FROM words JOIN passage p ON p.id = words.rowid WHERE words MATCH ? ORDER BY score LIMIT 300`, q).map(shaped);
     let found = ask(terms.map(t => t.q).join(' AND ')), part = false; const run = tokens(words);
     // the words side by side, as they were given, come before the same words far apart
-    const joined = !exact.length && run.length > 1 ? new Set(ask(`"${run.join(' ')}"`).map(p => (found.some(f => f.id === p.id) || found.push(p), p.id))) : new Set(), pairs = run.slice(1).map((w, i) => `${run[i]} ${w}`.toLowerCase()), beside_ = p => { const t = ` ${tokens(p.text).join(' ').toLowerCase()} `; return pairs.filter(x => t.includes(` ${x} `)).length; }; if (!found.length && terms.length > 1 && !exact.length) { found = ask(terms.map(t => t.q).join(' OR ')); part = found.length > 0; }
-    if (!found.length) return none(project, `project ${project} holds no passage with ${terms.length > 1 ? 'these words' : `“${flat(terms[0].said)}”`}. It only holds what was read into it`, { query: words, matches: [] });
+    const joined = !exact.length && run.length > 1 ? new Set(ask(`"${run.join(' ')}"`).map(p => (found.some(f => f.id === p.id) || found.push(p), p.id))) : new Set(), pairs = run.slice(1).map((w, i) => `${run[i]} ${w}`.toLowerCase()), beside_ = p => { const t = ` ${tokens(p.text).join(' ').toLowerCase()} `; return pairs.filter(x => t.includes(` ${x} `)).length; };
+    // no passage has all of the words. a czech one may stand there in another form, so these are looked for as well. such a passage comes before one
+    // that has less of what was asked, and is told as a half match all the same: only the words as they were given count as found
+    const whole = p => [p.title, ...p.path, p.head, p.text].join('\n'), plain = words === fold(words), bent = found.length || exact.length ? new Map() : bends(W, ask, p => w => formsIn(whole(p), w, plain)), formed = new Map();
+    if (!found.length && !exact.length && (terms.length > 1 || bent.size)) {
+      found = ask(terms.flatMap(t => [t.q, ...[...bent.get(t.said) || []].map(f => `"${f}"`)]).join(' OR ')); part = found.length > 0;
+    }
+    const nothing = () => none(project, `project ${project} holds no passage with ${terms.length > 1 ? 'these words' : `“${flat(terms[0].said)}”`}. It only holds what was read into it`, { query: words, matches: [] }); if (!found.length) return nothing();
     // which words a half match lacks, for each of them
     const has = part ? terms.map(t => new Set(h.all('SELECT rowid FROM words WHERE words MATCH ?', t.q).map(x => x.rowid))) : null, lacks = p => part ? terms.filter((_, i) => !has[i].has(p.id)).map(t => t.said) : [];
+    if (bent.size) { for (const p of found) formed.set(p.id, new Map(lacks(p).map(w => [w, bent.has(w) ? formsIn(whole(p), w, plain) : []]).filter(([, F]) => F.length))); found = found.filter(p => lacks(p).length - formed.get(p.id).size < terms.length); if (!found.length) return nothing(); }
+    // the same as beside_, for words that may stand there in another form
+    const fits = (t, w) => t === fold(w.toLowerCase()) || t.startsWith(fold(stem(w))) || !!bent.get(w)?.has(t), together = p => { const T = tokens(p.text).map(t => fold(t.toLowerCase())); return run.slice(1).filter((w, i) => T.some((t, j) => j && fits(T[j - 1], run[i]) && fits(t, w))).length; };
     const P = new Map(), pageOf_ = id => { if (!P.has(id)) { const page = h.one('SELECT * FROM page WHERE id = ?', id); P.set(id, { page, state: pageState(h, page, now) }); } return P.get(id); }, RANK = { seen: 0, incomplete: 1, gone: 2 };
-    const hits = found.map(p => { const { page, state } = pageOf_(p.page), e = evidence(h, page, p, now, state); return { p, page, state, e, lacks: lacks(p), order: [lacks(p).length, RANK[e.state], p.score * (p.kind === 'heading' ? .4 : 1) - (joined.has(p.id) ? 100 : 0) - beside_(p)] }; }).sort((a, b) => a.order[0] - b.order[0] || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
+    const hits = found.map(p => { const { page, state } = pageOf_(p.page), e = evidence(h, page, p, now, state); const L = lacks(p), F = formed.get(p.id) || new Map(); return { p, page, state, e, lacks: L, forms: [...F.values()].flat(), order: [L.length - F.size, RANK[e.state], L.length, p.score * (p.kind === 'heading' || bent.size && LEADS_ON.test(p.text) ? .4 : 1) - (joined.has(p.id) ? 100 : 0) - (bent.size ? together(p) : beside_(p))] }; }).sort((a, b) => a.order.map((x, i) => x - b.order[i]).find(Boolean) || 0);
     // the same words on many pages, a footer for example, are one line
     const by = new Map(), rows = []; for (const x of hits) { const k = x.p.text.replace(/\s+/g, ' '); const was = by.get(k); if (was && was.e.state === x.e.state) { if (was.page.id !== x.page.id) was.also.add(x.page.url); continue; } x.also = new Set(); if (!was) by.set(k, x); rows.push(x); }
     const shown = rows.slice(0, limit), refOf = x => { const s = h.one('SELECT v.ref, v.n, s.k FROM stands s JOIN version v ON v.id = s.version WHERE s.passage = ? ORDER BY v.last DESC, s.k LIMIT 1', x.p.id); return { ref: `${s.ref}:${s.k}`, n: s.n }; };
-    const matches = shown.map(x => { const { ref, n } = refOf(x), long = x.p.text.length > LIMIT.text; return { ref, text: long ? around(x.p.text, terms) : x.p.text, ...(long ? { cut: true } : {}), ...facts(x.page, x.p), version: n, versions: x.page.count, ...(x.lacks.length ? { lacks: x.lacks } : {}), ...(x.also.size ? { also_on: [...x.also].slice(0, 5) } : {}), evidence: bearing(x.e), e: x.e, x }; });
+    const matches = shown.map(x => { const { ref, n } = refOf(x), long = x.p.text.length > LIMIT.text; return { ref, text: long ? around(x.p.text, [...terms, ...x.forms.map(said => ({ said }))]) : x.p.text, ...(long ? { cut: true } : {}), ...facts(x.page, x.p), version: n, versions: x.page.count, ...(x.lacks.length ? { lacks: x.lacks } : {}), ...(x.also.size ? { also_on: [...x.also].slice(0, 5) } : {}), evidence: bearing(x.e), e: x.e, x }; });
     const stale = matches.filter(m => m.evidence.stale).length, sure = !stale && !part, more = rows.length - shown.length;
     const text = [`${many(matches.length, 'passage')}${more ? ` of ${hits.length === 300 ? 'over ' : ''}${rows.length}` : ''} kept in project ${project}. Nothing was fetched.`, ...matches.map(m => [quote(m.text), ...beside(m.x.p), place(m.x.page, m.x.p), `[${mark(m.e, now)}. cite ${m.ref}]`, ...(m.lacks ? [`[without the word${m.lacks.length > 1 ? 's' : ''} ${m.lacks.map(flat).join(', ')}]`] : []), ...(m.also_on ? [`[the same on ${m.x.also.size} more kept page${m.x.also.size > 1 ? 's' : ''}]`] : [])].join('\n'))].join('\n\n');
     const last = [part ? 'no passage has all of the words' : '', stale ? `check before use, ${stale === matches.length ? stale > 1 ? 'all of these are' : 'this is' : `${stale} of these ${stale > 1 ? 'are' : 'is'}`} old, gone from the page or not confirmed. changes ADDRESS asks the site` : ''].filter(Boolean);
     return say(sure ? 'ok' : 'uncertain', sure ? 0 : 3, { project, offline: true, query: words, matches: matches.map(({ e, x, ...m }) => m), stale, more }, text + (last.length ? `\n\n[UNCERTAIN: ${last.join('; ')}]` : ''));
   }));
+}
+// "Constants of the ellipsoid:" names what comes next and says nothing of it, like a heading
+const LEADS_ON = /^[^.!?]{1,80}:\s*$/;
+// for each of the words the other forms that stand in the project, in small letters and without accents, as its index has them. one that begins like
+// the word itself was looked for already
+function bends(words, ask, formsOf) {
+  const nets = words.map(w => beginnings(w).map(b => `"${b}"*`).join(' OR ')), found = new Map(), all = nets.length > 1 && nets.every(Boolean) ? ask(nets.map(n => `(${n})`).join(' AND ')) : [];
+  words.forEach((w, i) => { const same = fold(stem(w).length > 2 ? stem(w) : w.toLowerCase()), F = new Set((nets[i] ? [...all, ...ask(nets[i])] : []).flatMap(p => formsOf(p)(w)).map(f => fold(f.toLowerCase())).filter(f => !f.startsWith(same))); if (F.size) found.set(w, F); });
+  return found;
 }
 // a long passage around the first of the words
 function around(text, terms) { const low = text.toLowerCase(), at = Math.max(0, Math.min(...terms.map(t => low.indexOf(stem(t.said.split(' ')[0]).toLowerCase())).map(i => i < 0 ? Infinity : i))), from = at === Infinity || at < 200 ? 0 : text.lastIndexOf(' ', at - 150) + 1; let to = Math.min(text.length, from + LIMIT.text); if (to < text.length) to = Math.max(text.lastIndexOf(' ', to), from + 1); return (from ? '… ' : '') + text.slice(from, to) + (to < text.length ? ' …' : ''); }
