@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { mkdirSync, mkdtempSync, rmSync, statSync } from 'fs';
 import net from 'net';
 import { tmpdir } from 'os';
-import { CLOSED, closed, recorders } from './v2-safety-closed.js';
+import { CLOSED, closed, outcome, recorders } from './v2-safety-closed.js';
 setDefaultTimeout(60e3);
 const ROOT = import.meta.dir + '/..', SKIP = 'was not asked for, since its path begins with more than one slash', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c));
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), sheet = u => `<link rel=stylesheet href="${u}">`;
@@ -12,9 +12,9 @@ let dir, S, o; const log = [], PAGES = { sheet: () => sheet(o + '//d/x.css') + s
 beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-rp-'); for (const d of ['bin', 'h', 't']) mkdirSync(`${dir}/${d}`, { mode: 0o700 }); recorders(dir + '/bin', dir + '/opened');
   S = net.createServer(c => { c.on('error', () => {}); c.once('data', d => { const p = d.toString('latin1').split(' ')[1]; log.push(p); const k = p.slice(1), to = p.startsWith('/to/') ? `location: ${o}//d/${p.slice(4)}\r\n` : '', code = to ? 302 : p === '/gone.css' ? 404 : p === '/busy.css' ? 503 : 200, body = to ? '' : p.endsWith('.css') ? '.old{display:none}' : p.endsWith('.png') ? PNG : p.endsWith('.html') ? '<p>A small table.</p>' : `<!doctype html><title>Ferry</title>${PAGES[k]?.() || ''}<p class=old>A ticket costs 19 euros.</p><p>A ticket costs 26 euros.</p>`;
     c.end(Buffer.concat([Buffer.from(`HTTP/1.1 ${code} x\r\n${to}content-type: ${p.endsWith('.css') ? 'text/css' : p.endsWith('.png') ? 'image/png' : 'text/html'}\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n`), Buffer.from(body)])); }); }); await new Promise(ok => S.listen(0, '127.0.0.1', ok)); o = `http://127.0.0.1:${S.address().port}`; });
-async function peep(...args) { log.length = 0; const c = Bun.spawn([...closed(dir, dir + '/bin'), process.execPath, ROOT + '/peep.js', ...args], { env: { ...process.env, WEB_READER_HOME: dir + '/h', TMPDIR: dir + '/t', WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence' }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: out + err, asked: [...log].sort() }; }
-let n = 0; const take = async (name, how = '--screenshot', ...more) => { const f = `${dir}/t/${n++}.${how === '--pdf' ? 'pdf' : 'png'}`, r = await peep(`${o}/${name}`, how, f, '--json', ...more), d = JSON.parse(r.out); return { exit: r.exit, status: d.status, notes: d.notes, asked: r.asked, size: statSync(f).size }; };
-afterAll(async () => { if (CHROME && CLOSED) await peep('--stop'); S.close(); rmSync(dir, { recursive: true, force: true }); });
+async function peep(...args) { log.length = 0; const r = await outcome([...closed(dir, dir + '/bin'), process.execPath, ROOT + '/peep.js', ...args], { env: { ...process.env, WEB_READER_HOME: dir + '/h', TMPDIR: dir + '/t', WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence' } }); return { ...r, out: r.out + r.err, asked: [...log].sort() }; }
+let n = 0; const take = async (name, how = '--screenshot', ...more) => { const f = `${dir}/t/${n++}.${how === '--pdf' ? 'pdf' : 'png'}`, r = await peep(`${o}/${name}`, how, f, '--json', ...more), d = r.json(); return { exit: r.exit, status: d.status, notes: d.notes, asked: r.asked, size: statSync(f).size }; };
+afterAll(async () => { try { if (CHROME && CLOSED) await peep('--stop'); } finally { S.close(); rmSync(dir, { recursive: true, force: true }); } });
 
 describe.skipIf(!CHROME || !CLOSED)('what a page lacks', () => {
   test('a style sheet is told in every kind of picture, and none is taken from another address', async () => {
@@ -28,6 +28,6 @@ describe.skipIf(!CHROME || !CLOSED)('what a page lacks', () => {
     const b = await take('busy'); expect([b.exit, b.status]).toEqual([3, 'partial']); expect(b.notes.join(' ')).toContain('(/busy.css answered 503)');
   });
   test('a whole page stays whole, also where the site itself has no such sheet, and the text says nothing of sheets', async () => {
-    const w = await take('whole'); expect([w.exit, w.status, w.notes, w.asked]).toEqual([0, 'ok', [], ['/gone.css', '/ok//o.html', '/ok//x.css', '/whole']]); const t = await peep(o + '/sheet', '--text', '--json', '--browser', 'always', '--fresh'), d = JSON.parse(t.out); expect([t.exit, d.status, d.notes, t.asked]).toEqual([0, 'ok', [], ['/sheet', '/to/y.css']]);
+    const w = await take('whole'); expect([w.exit, w.status, w.notes, w.asked]).toEqual([0, 'ok', [], ['/gone.css', '/ok//o.html', '/ok//x.css', '/whole']]); const t = await peep(o + '/sheet', '--text', '--json', '--browser', 'always', '--fresh'), d = t.json(); expect([t.exit, d.status, d.notes, t.asked]).toEqual([0, 'ok', [], ['/sheet', '/to/y.css']]);
   });
 });

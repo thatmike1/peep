@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writ
 import net from 'net';
 import { tmpdir } from 'os';
 import { afterwards, asksLogin, frank, heldBack, UNSAID, wide } from '../src/get.js';
-import { CLOSED, closed, recorders } from './v2-safety-closed.js';
+import { CLOSED, closed, outcome, recorders } from './v2-safety-closed.js';
 setDefaultTimeout(60e3);
 const ROOT = import.meta.dir + '/..', Q = 'When does the last ferry leave?', N = ['--browser', 'never'], LEFT = 'may be shortened, so it is left out', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c));
 const page = more => `<!doctype html><title>Ferry</title><main><h1>Ferry</h1><p>The last ferry leaves at 21:40.</p></main>${more || ''}`;
@@ -15,7 +15,7 @@ let dir, S, a, n = 0; const log = [], SITE = { '/b': () => ['200', page(`<script
 beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-rv-'); for (const d of ['bin', 't']) mkdirSync(`${dir}/${d}`, { mode: 0o700 }); recorders(dir + '/bin', dir + '/opened'); S = net.createServer(c => { c.on('error', () => {}); c.once('data', d => { const p = d.toString('latin1').split(' ')[1]; log.push(p); const [code, b, to] = SITE[p]?.() || ['404', 'none']; c.end(`HTTP/1.1 ${code} x\r\n${to ? `location: ${/^http/.test(to) ? to : a + to}\r\n` : ''}content-type: text/html\r\ncontent-length: ${Buffer.byteLength(b)}\r\nconnection: close\r\n\r\n${b}`); }); }); await new Promise(ok => S.listen(0, '127.0.0.1', ok)); a = `http://127.0.0.1:${S.address().port}`; });
 afterAll(() => { S.close(); rmSync(dir, { recursive: true, force: true }); });
 const home = from => { const h = `${dir}/h${n++}`; if (from) cpSync(from, h, { recursive: true, preserveTimestamps: true }); else mkdirSync(h, { mode: 0o700 }); return h; }, at = x => x.map(v => /^\/[a-z]/.test(v) && !v.startsWith(dir) ? a + v : v);
-async function start(h, cmd, more = {}) { log.length = 0; const c = Bun.spawn(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', WEB_READER_CHROME: '/nowhere', PULSE_SINK: 'agent_silence', ...more }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [o, e] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: o + e, asked: [...log] }; }
+async function start(h, cmd, more = {}) { log.length = 0; const r = await outcome(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', WEB_READER_CHROME: '/nowhere', PULSE_SINK: 'agent_silence', ...more } }); return { exit: r.exit, out: r.out + r.err, asked: [...log] }; }
 const peep = (h, ...x) => start(h, [process.execPath, ROOT + '/peep.js', ...at(x)]), visit = (h, ...x) => start(h, [...closed(dir, dir + '/bin'), process.execPath, ROOT + '/peep.js', ...at(x)], { TMPDIR: dir + '/t', WEB_READER_CHROME: '' });
 // what the older version wrote: /no//x/ refused, /to leads there, and /b is a good page whose script led there
 const cut = () => `sends the reader on to ${a}/no/x, which refused (403) in the last 15 minutes, and that is not asked again`, exact = () => `sends the reader on to ${a}/no//x/, which refused (403) in the last 15 minutes, and that is not asked again`;

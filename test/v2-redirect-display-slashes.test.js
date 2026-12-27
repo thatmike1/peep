@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { plain } from '../src/get.js';
 import { linksWorth } from '../src/next.js';
 import { doubled } from '../src/safe.js';
-import { CLOSED, closed, recorders } from './v2-safety-closed.js';
+import { CLOSED, closed, outcome, recorders } from './v2-safety-closed.js';
 setDefaultTimeout(60e3);
 const ROOT = import.meta.dir + '/..', Q = 'When does the ferry leave?', WHY = 'its path begins with more than one slash, and this reader would ask for it with one, which may be another page', CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].some(c => Bun.which(c));
 let dir, A, B, a, b, n = 0; const log = [], page = (p, body = '') => `<!doctype html><title>Ferry</title><h1>Ferry</h1><p>The ferry leaves at nine in the morning. This is ${p}.</p>${body}`;
@@ -17,7 +17,7 @@ const site = name => new Promise(ok => { const s = net.createServer(c => { c.on(
 beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-rs-'); [A, B] = await Promise.all([site('A '), site('B ')]); [a, b] = [A, B].map(s => `http://127.0.0.1:${s.address().port}`); });
 afterAll(() => { A.close(); B.close(); rmSync(dir, { recursive: true, force: true }); });
 const home = () => { const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); return h; };
-async function start(cmd, h = home(), more = {}) { log.length = 0; const c = Bun.spawn(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence', ...more }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [o, e] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: (o + e).trim(), asked: [...log], home: h }; }
+async function start(cmd, h = home(), more = {}) { log.length = 0; const r = await outcome(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence', ...more } }); return { ...r, out: (r.out + r.err).trim(), asked: [...log], home: h }; }
 const peep = (...args) => start([process.execPath, ROOT + '/peep.js', ...args]);
 
 test.skipIf(Bun.version !== '1.5.0')('the reason still holds: fetch sends another path than it was given, and only there', async () => { log.length = 0; for (const p of ['//en/', '///en//', '/en///x//', '/%2F%2Fen/', '/a?//b']) await (await fetch(a + p)).text(); expect(log).toEqual(['A /en/', 'A /en//', 'A /en///x//', 'A /%2F%2Fen/', 'A /a?//b']); });
@@ -29,8 +29,8 @@ describe('given by the caller', () => {
   test('it is not asked for, nothing else is either, and no browser starts', async () => { for (const p of ['//en///x/', '/.//en/', '//en/?id=5']) for (const how of ['auto', 'always']) { const r = await peep(a + p, Q, '--browser', how); expect([p, how, r.exit, r.asked, existsSync(r.home + '/chrome')]).toEqual([p, how, 2, [], false]); expect(r.out).toStartWith('NO PAGE: '); expect(r.out).toContain(WHY); expect(r.out).not.toMatch(/id=5|a few minutes ago/); } });
   test('nor by any other way in', async () => {
     const u = a + '//en///x/', list = dir + '/list', cookies = []; writeFileSync(list, `${u}\n${a}/en///x//\n`); const L = await peep('--list', list, '--text', '--browser', 'never'); expect(L.out).toContain(WHY); expect(L.asked).toEqual(['A /en///x//']);
-    const j = await peep(u, '--text', '--json'), d = JSON.parse(j.out); expect([d.status, d.exit, d.error.includes(WHY), j.asked]).toEqual(['no_page', 2, true, []]); for (const args of [['search', '--in', u, 'ferry'], ['--crawl', u, Q], ['--map', u], [u, '--feed', Q], [u, '--text', '--private']]) { const r = await peep(...args); expect([args, r.exit, r.asked]).toEqual([args, 2, []]); expect(r.out).toContain(WHY); expect(r.out).not.toMatch(/Give that address|give its address/); }
-    const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; const r = await read(${JSON.stringify(u)}, { question: ${JSON.stringify(Q)} }); console.log(JSON.stringify([r.exit, r.error]));`, api = await start([process.execPath, '-e', code]); expect(JSON.parse(api.out)).toEqual([2, expect.stringContaining(WHY)]); expect(api.asked).toEqual([]);
+    const j = await peep(u, '--text', '--json'), d = j.json(); expect([d.status, d.exit, d.error.includes(WHY), j.asked]).toEqual(['no_page', 2, true, []]); for (const args of [['search', '--in', u, 'ferry'], ['--crawl', u, Q], ['--map', u], [u, '--feed', Q], [u, '--text', '--private']]) { const r = await peep(...args); expect([args, r.exit, r.asked]).toEqual([args, 2, []]); expect(r.out).toContain(WHY); expect(r.out).not.toMatch(/Give that address|give its address/); }
+    const code = `import { read } from ${JSON.stringify(ROOT + '/api.js')}; const r = await read(${JSON.stringify(u)}, { question: ${JSON.stringify(Q)} }); console.log(JSON.stringify([r.exit, r.error]));`, api = await start([process.execPath, '-e', code]); expect(api.json()).toEqual([2, expect.stringContaining(WHY)]); expect(api.asked).toEqual([]);
     log.length = 0; const own = await plain(u, { cookie: x => { cookies.push(x); return 'a=b'; } }); expect([own.error.includes(WHY), cookies, log]).toEqual([true, [], []]);
   });
   test('an MCP client is told the same', async () => {

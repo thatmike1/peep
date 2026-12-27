@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { CLOSED, OPENERS, closed, lie, recorders } from './v2-safety-closed.js';
+import { CLOSED, OPENERS, closed, lie, outcome, recorders } from './v2-safety-closed.js';
 import { ASK, TEXT, quay } from './v2-safety-site.js';
 setDefaultTimeout(120e3);
 const ROOT = import.meta.dir + '/..', REAL = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'].map(c => Bun.which(c)).find(Boolean), used = []; let dir, site, plain, P, n = 0;
@@ -24,7 +24,7 @@ beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-ou-'); site = quay(); 
 afterAll(async () => { await Promise.all(used.map(p => run(p, ['--stop']))); site.stop(); plain.stop(true); rmSync(dir, { recursive: true, force: true }); });
 // nobody's user, nobody's home, and the recorder first in the PATH, as the real programs are found
 const person = () => { const at = `${dir}/p${++n}`, bin = at + '/bin'; for (const d of [at, bin, at + '/user', at + '/home', at + '/tmp']) mkdirSync(d, { mode: 0o700 }); recorders(bin, at + '/opened'); const p = { at, bin, home: at + '/home', env: { PATH: bin + ':' + process.env.PATH, HOME: at + '/user', XDG_CONFIG_HOME: at + '/user/c', XDG_DATA_HOME: at + '/user/d', XDG_CACHE_HOME: at + '/user/k', TMPDIR: at + '/tmp', DBUS_SESSION_BUS_ADDRESS: 'disabled:', WEB_READER_HOME: at + '/home', WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0' } }; used.push(p); return p; };
-async function start(p, cmd) { const c = Bun.spawn(cmd, { env: p.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out: out + err }; }
+async function start(p, cmd) { const r = await outcome(cmd, { env: p.env }); return { exit: r.exit, out: r.out + r.err }; }
 const run = (p, args, { file = 'read.js', within = [] } = {}) => start(p, [...within, process.execPath, `${ROOT}/${file}`, ...args]), inside = p => closed(p.at, p.bin);
 const opened = p => existsSync(p.at + '/opened') ? readFileSync(p.at + '/opened', 'utf8').trim().split('\n') : [], visit = (p, u, more) => run(p, [u, ASK, '--fresh', '--browser', 'always', '--wait', '2s'], more);
 
