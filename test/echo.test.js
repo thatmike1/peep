@@ -1,11 +1,12 @@
 // what was turned down is told by its place and its reason, and nothing that came out holds what it said. a mark stands in for the
-// secret here, and a failing case names the route and never prints it
+// secret here, and a failing case names the route and never prints it. it is always the same one and has digits in it: a word of letters
+// alone reads like the name of an option, and that is told (optionIn in src/tell.js)
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir, userInfo } from 'os';
 import { existsSync } from 'fs';
 setDefaultTimeout(60e3);
-const ROOT = import.meta.dir + '/..', MARK = 'Zq' + Bun.hash(String(process.pid) + Date.now()).toString(36), Q = 'How high is the mast?', NOWHERE = 'http://127.0.0.1:1/'; let dir, n = 0;
+const ROOT = import.meta.dir + '/..', MARK = 'Zq7k3v9m2x8t4w', Q = 'How high is the mast?', NOWHERE = 'http://127.0.0.1:1/'; let dir, n = 0;
 beforeAll(() => { dir = mkdtempSync(tmpdir() + '/web-reader-ec-'); }); afterAll(() => rmSync(dir, { recursive: true, force: true }));
 // a login in the address, whole and broken in several ways, and other things that end up in the wrong place
 const BAD = { login: `https://ann:${MARK}@localhost/x`, name: `https://${MARK}@localhost/`, session: `https://localhost/x?access_token=${MARK}`, port: `https://ann:${MARK}@localhost:99999999/`, noHost: `https://ann:${MARK}@`, scheme: `ftp://ann:${MARK}@localhost/`, bare: `ann:${MARK}@localhost`, slash: `https:/ann:${MARK}@localhost/`, path: `/home/${MARK}/x`, space: `https://ann:${MARK} x@localhost/`, words: `password ${MARK}` };
@@ -23,6 +24,10 @@ test('alone, in the place of every option, and to the other commands', async () 
   for (const o of ['--section', '--from', '--follow', '--limit', '--max', '--browser', '--lang', '--timeout', '--cache', '--space', '--keep', '--login', '--resume', '--pages', '--include', '--wat', '--out']) for (const a of [[NOWHERE, '--text', o, BAD.login], [NOWHERE, Q, `${o}=${BAD.login}`]]) look('option ' + o, await said([...a, '--json']));
   look('an option for a word', await said([`--${MARK}`, Q])); look('a dash before it', await said([NOWHERE, '--text', `-${MARK}`]));
   expect(hits).toEqual([]);
+});
+test('the name of an option nobody knows is told when it reads like one, and nothing else of it', async () => {
+  const NAME = 'unknown option --colour, see --help', NONE = 'something that begins with a dash and is no option, see --help';
+  for (const [route, a, says] of [['before a question', ['--colour', Q], NAME], ['after it', [NOWHERE, Q, '--colour'], NAME], ['with a value', [`--colour=${MARK}`, Q], NAME], ['a word that is no name', [`--${MARK}`, Q], NONE]]) { const r = await said(a); expect([route, r.exit, r.out.trim().replaceAll(MARK, 'X')]).toEqual([route, 64, says]); }
 });
 test('from code in Bun and Node, and from a client', async () => {
   hits.length = 0; const { read, readAll } = await import('../api.js'); for (const [k, bad] of Object.entries(BAD)) { if (JSON.stringify([await read(bad, Q), await readAll([NOWHERE, bad], Q), await read(NOWHERE, { view: 'text', keep: '&' + bad }), await read(NOWHERE, { view: bad }), await read(NOWHERE, { [bad]: 1 })]).includes(MARK)) hits.push('Bun ' + k); }
