@@ -4,31 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>peep: the web reader for AI agents</title>
-<meta name="description" content="Give peep one address and one question. Your agent gets the few lines that fit, word for word, and the rest of the page stays out of its context. The exit code is an estimate, not a promise.">
+<meta name="description" content="Give peep a URL and a question. Get the exact lines your agent can check and cite.">
 <meta property="og:title" content="peep: the web reader for AI agents">
-<meta property="og:description" content="One address, one question. Your agent gets the few lines that fit, word for word, and the rest of the page stays out of its context.">
+<meta property="og:description" content="Give peep a URL and a question. Get the exact lines your agent can check and cite.">
 <meta name="theme-color" content="#fef8ef">
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
-<script>document.documentElement.className = 'js'</script>
-<noscript><style>.told, .key, .sums, .case, .again, .then, #next-code, .duel, .once, .turn, .paths, .way, .wall, .run, .marks-key, #loss-link { display: none !important; }</style></noscript>
+<script>document.documentElement.className = location.hash.length > 1 ? 'js wait' : 'js'</script>
 </head>
 <body>
 <a class="skip" href="#examples">Skip to the examples</a>
 
 <main>
 <section class="hero" id="top" aria-label="peep">
-  <nav class="nav" aria-label="This page">
-    <a class="near" href="#reply">Exit codes</a>
-    <a href="#examples">Examples</a>
-    <a href="#study">Study</a>
-    <a href="#install">Install</a>
-    <a href="#credit">Credit</a>
-    <a href="https://github.com/thatmike1/peep">GitHub</a>
-  </nav>
-
   <div class="who">
     <h1>
       <svg class="mark" viewBox="23 30 468.5 210" role="img" aria-label="peep">
@@ -39,171 +29,85 @@
       </svg>
     </h1>
     <p class="tag">The web reader for AI agents.</p>
-    <p class="lead">Give it one address and one question. Your agent gets the few lines that fit, word for word. The rest of the page stays out of its context.</p>
-    <p class="est">The exit code is an estimate of that fit, not a promise.</p>
-
-    <div class="now">
-      <h2>Run it yourself</h2>
-      <div class="code" id="get-code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git
-cd peep</code></pre></div>
-      <p>Then the command of the example runs as it stands. You need Git and <a href="https://bun.sh/docs/installation">Bun</a>, nothing else. It is source only for now, tested on Linux with an x86_64 processor.</p>
+    <p class="lead">Give peep a URL and a question. Get the exact lines your agent can check and cite.</p>
+    <div class="now" id="get">
+      <div class="by"><h2>Install from source</h2><a href="https://github.com/thatmike1/peep">See it on GitHub</a></div>
+      <div class="code" id="get-code"><pre tabindex="0"><code>git clone https://github.com/<wbr>thatmike1/<wbr><span class="flag">peep.git &amp;&amp;</span> <span class="flag">cd peep &amp;&amp;</span>
+bun pack.js <span class="flag">--to</span> ../<wbr>peep-build &amp;&amp; <span class="flag">../peep-build/peep install</span></code></pre><button class="copy" type="button">Copy</button></div>
+      <p>Needs Git and <a href="https://bun.sh/docs/installation">Bun</a> on Linux x86_64. Not on npm yet. Then run: <code>peep URL "question"</code></p>
     </div>
-    <p class="go"><a class="button" href="https://github.com/thatmike1/peep">Source on GitHub</a> <a class="button quiet" href="#install">All ways to use it</a></p>
   </div>
 
   <div class="try" id="try">
-    <h2 id="ask">Pick a question, see what your agent gets</h2>
-    <div class="asks" id="asks" role="radiogroup" aria-labelledby="ask"></div>
     <div class="slab">
-      <div class="code" id="hero-code"><pre tabindex="0"><code>bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
+      <div class="code" id="hero-code"><pre tabindex="0"><code>bun peep.js <span class="flag">--file</span> benchmark/<wbr>pages/<wbr>tarn-pack.html <span class="asked">"What does the Tarn pack cost in 45 litres and moss, and is it in stock?"</span></code></pre><button class="copy" type="button">Copy</button></div>
+      <div class="sheets" id="sheets">
+        <div class="sheet" lang="en" role="group" aria-label="The page. Lines that peep didn’t print are hidden">
+          <div>
+            <div class="win"><p class="l l-head">Tarn trekking pack | Fellstitch</p></div>
+            <p class="l l-text"><span class="veil"><span>4.6 out of 5, 212 reviews</span></span></p>
+            <p class="l l-text"><span class="veil"><span>From 129 euros</span></span></p>
+            <p class="l l-text"><span class="veil"><span>A pack with one big compartment, two side pockets and nothing that dangles. The back plate is made of ash wood and can be bent to your shape over steam.</span></span></p>
+            <div class="win"><p class="l l-head">Prices and stock</p><p class="l l-row l-names">Size | Colour | Price | Stock</p></div>
+            <p class="l l-row"><span class="veil"><span>30 litres | Slate | 129 euros | In stock</span></span></p>
+            <p class="l l-row"><span class="veil"><span>30 litres | Moss | 129 euros | In stock</span></span></p>
+            <p class="l l-row"><span class="veil"><span>30 litres | Rust | 109 euros | Last 3</span></span></p>
+            <div class="win"><p class="l l-row">45 litres | Slate | 159 euros | In stock</p><p class="l l-row"><mark class="need">45 litres</mark> | <mark class="need">Moss</mark> | <mark class="need">164 euros</mark> | <mark class="need">Sold out, back on 9 February</mark></p></div>
+            <p class="l l-row"><span class="veil"><span>45 litres | Rust | 135 euros | In stock</span></span></p>
+            <p class="l l-row"><span class="veil"><span>60 litres | Slate | 189 euros | In stock</span></span></p>
+            <p class="l l-row"><span class="veil"><span>60 litres | Moss | 194 euros | In stock</span></span></p>
+          </div>
+          <div class="far">
+            <p class="l l-head"><span class="veil"><span>Details</span></span></p>
+            <p class="l l-item"><span class="veil"><span>Outside: waxed cotton, 420 g per square metre</span></span></p>
+            <p class="l l-item"><span class="veil"><span>Buckles: aluminium, can be replaced without sewing</span></span></p>
+            <p class="l l-item"><span class="veil"><span>Weight: 1.3 kg, 1.6 kg or 1.9 kg, from the smallest to the largest size</span></span></p>
+            <p class="l l-item"><span class="veil"><span>Rain cover: included with 45 and 60 litres</span></span></p>
+            <p class="l l-head"><span class="veil"><span>Which size?</span></span></p>
+            <p class="l l-text"><span class="veil"><span>30 litres is enough for a day or a night in a hut. 45 litres takes a tent and food for three days. Take 60 litres if you carry for somebody else.</span></span></p>
+            <p class="l l-head"><span class="veil"><span>Reviews</span></span></p>
+            <p class="l l-head"><span class="veil"><span>Outlived my boots</span></span></p>
+            <p class="l l-text"><span class="veil"><span>Mirelle, 5 stars. I have the 45 litres in moss and paid 149 for it in autumn. Four weeks of rain, dry inside.</span></span></p>
+            <p class="l l-head"><span class="veil"><span>Heavy but honest</span></span></p>
+            <p class="l l-text"><span class="veil"><span>Bastiaan, 4 stars. The wood creaks for the first few days. After that you forget it.</span></span></p>
+          </div>
+        </div>
+      </div>
       <div class="told">
-        <dl class="verdict" id="verdict"></dl>
-        <p id="told"></p>
-        <button class="button" id="lift" type="button" aria-pressed="false">Lift the cover</button>
+        <p id="told">peep returned five lines (182 bytes). Defuddle returned the main text (1,301 bytes). Recorded with peep 0.2.0 on a fictional page. <a href="#both-complete" data-case="pack-variant">Compare&nbsp;both</a></p>
+        <button class="button" id="lift" type="button" aria-pressed="false" aria-controls="sheets">Show the whole page</button>
       </div>
-      <div class="sheets" id="sheets"><noscript><p>This picture needs JavaScript. <a href="../benchmark/RESULTS.md">The results as a plain table</a> don’t.</p></noscript></div>
-      <p class="key"><span><i class="k-shown"></i>printed by peep</span> <span><i class="k-need"></i>what the answer needs</span> <span id="k-miss"><i class="k-miss"></i>needed, but not printed</span></p>
-    </div>
-    <div class="after">
-      <div>
-        <p class="then" id="next" tabindex="-1">Then read around it. This prints the whole main part:</p>
-        <div class="code" id="next-code"><pre tabindex="0"><code>bun peep.js --file examples/fees.html --find "tent"</code></pre></div>
-      </div>
-      <p class="fine">A recorded reply on an invented page. Your peep may print something else. The answer key is part of the example and was fixed beforehand. peep never sees it. Under the cover is the page’s main text as <a href="#credit">Defuddle</a>, a whole-page reader, printed it.</p>
     </div>
   </div>
+
+  <ul class="why">
+    <li>Save passages to recall and cite later.</li>
+    <li>No API key, no model call.</li>
+    <li>Your question stays local on URL reads.</li>
+    <li>Says when it’s unsure and what to read next.</li>
+    <li>Can miss exceptions. <a href="#a-miss" data-case="ferry-bicycle">See one</a></li>
+  </ul>
 </section>
 
-<section class="reply" id="reply" aria-labelledby="reply-h">
+<section class="part install" aria-label="Skill, MCP and other setups">
+<details><summary><h2>Skill, MCP and other setups</h2></summary>
+<div class="in" id="install">
   <div class="head">
-    <h2 id="reply-h">peep picks the passages. It doesn’t write the answer.</h2>
-    <p>peep needs no language model. Small learned weights rank the passages of one page on your machine, and the best ones are printed as the page wrote them. Adding up, comparing and deciding is left to your agent, or to you.</p>
-    <p>So every line can be true and the reply can still lack the surcharge two headings down. The exit code is peep’s own estimate of the fit. It can’t tell you what it left out.</p>
-  </div>
-  <ol class="exits" id="exits">
-    <li><b>0</b><div><h3>The words and the kind of answer fit</h3><p>Check the heading above each line, the exact name and the year. Then quote it with its address.</p></div></li>
-    <li><b>3</b><div><h3>Only part of it, or only close</h3><p>The last line says why. Open what stands around it, or report the gap.</p></div></li>
-    <li><b>1</b><div><h3>Not found</h3><p>Ask the linked page if the last line names one, or try the page’s own words. It doesn’t prove that the page lacks it.</p></div></li>
-    <li><b>2</b><div><h3>No page</h3><p>Refused, a login, a bot check, or unreachable. Give the reason and stop.</p></div></li>
-    <li><b>64</b><div><h3>The call was wrong</h3><p>Or the address carries a secret. Read the message.</p></div></li>
-  </ol>
-  <div class="wrong">
-    <h3>Exit 0 can be wrong</h3>
-    <p id="wrong">What it misses most easily is a line under another heading that changes the answer in words of its own: a closure, an exception, a surcharge. It can also print a line that only comes close, such as a neighbour’s price.</p>
-    <p>Before something depends on it, go one step further. The first and the third use the ID that peep prints:</p>
-    <div class="code"><pre tabindex="0"><code>peep URL --section ID<span class="note">            # all around it</span>
-peep URL --find "exact words"<span class="note">    # every such place</span>
-peep URL "question" --follow ID<span class="note">  # the linked page</span>
-peep URL --text<span class="note">                  # the main part</span></code></pre></div>
-    <p><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/answers.md#known-misses">Known misses, and how to catch them</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/next-read.md">when the answer is on another page</a></p>
-  </div>
-</section>
-
-<section class="examples" id="examples" aria-labelledby="examples-h">
-  <div class="head">
-    <h2 id="examples-h">A short reply is only good if the exception is in it</h2>
-    <div>
-      <p class="big" id="jobs">Two readers, two jobs. <strong>peep gets the page and a question</strong> and prints a few passages. <strong>Defuddle gets only the page</strong> and prints its whole main part. Look at what you gain by reading less, and at what you lose.</p>
-      <p id="invented"></p>
-    </div>
-    <div class="sums" id="sums"></div>
-  </div>
-
-  <div class="bench" id="bench">
-    <noscript><p class="big">Going through the cases needs JavaScript. <a href="../benchmark/RESULTS.md">All results as a plain table</a> don’t, and every reply is linked there.</p></noscript>
-    <div class="index" id="index" role="group" aria-label="All cases"></div>
-    <article class="case" id="case" aria-live="off">
-      <header>
-        <p class="kind" id="kind"></p>
-        <h3 id="question" tabindex="-1"></h3>
-        <p id="note"></p>
-      </header>
-      <div class="guess" id="guess"></div>
-      <div class="panes" id="panes"></div>
-      <div class="proof" id="proof"></div>
-    </article>
-    <p class="gone" id="gone" hidden>The record of the examples didn’t load. It is <code>benchmark/results.js</code> in the repository, one folder above this page. <a href="https://github.com/thatmike1/peep/tree/HEAD/benchmark">See the examples on GitHub</a>.</p>
-  </div>
-
-  <div class="again">
-    <div class="run-all" id="run-all"><h3>Run all of them yourself</h3></div>
-    <div><h3>What this doesn’t show</h3><ul id="scope"></ul></div>
-    <div><h3>How it was scored</h3><ul id="rule"></ul></div>
-  </div>
-</section>
-
-<section class="study" id="study" aria-labelledby="study-h">
-  <div class="head">
-    <div>
-      <h2 id="study-h">The agent got there either way, except once</h2>
-      <p class="big">Claude Opus 5.6 saw eight questions about saved web pages in each of 16 fresh sessions, and 32 different questions across them. peep printed far less than a whole-page reader and had to be asked more often.</p>
-      <p><a id="loss-link" href="#walk">Start with the one it lost</a>, or read any of the others below, call by call.</p>
-    </div>
-    <div class="duel" id="duel"></div>
-    <div class="once" id="once"><h3>Asked once, peep misses more</h3></div>
-  </div>
-
-  <div class="turn" id="turn">
-    <div class="turn-head">
-      <h3 id="turn-h" tabindex="-1">Your turn: which command would you send first?</h3>
-      <p id="turn-ask"></p>
-    </div>
-    <ol class="cards" id="cards"></ol>
-    <div class="turn-told" id="turn-told"></div>
-  </div>
-
-  <div class="walk" id="walk">
-    <div class="walk-head">
-      <h3 id="walk-h">Read what the agent did</h3>
-      <p class="marks-key"><span><i class="t dot"></i>a command to peep</span> <span><i class="t leaf"></i>Firecrawl Local</span> <span><i class="t leaf other"></i>another reader</span> <span><i class="t no"></i>refused by the test kit</span> <span><i class="corner"></i>grade changed by the review</span></p>
-    </div>
-    <div class="asks paths" id="ways" role="radiogroup" aria-labelledby="walk-h"></div>
-    <p class="way" id="way"></p>
-    <div class="wall" id="wall" role="group" aria-label="All answers, by question and session"></div>
-    <article class="run" id="run">
-      <header>
-        <p class="kind" id="run-kind"></p>
-        <div id="run-next"></div>
-        <h3 id="run-question" tabindex="-1" lang=""></h3>
-        <p class="address" id="run-page"></p>
-      </header>
-      <dl class="verdict" id="run-verdict"></dl>
-      <div class="same" id="run-same" role="group" aria-label="The same question in its four sessions"></div>
-      <div class="ours" id="run-ours" hidden></div>
-      <div class="run-body">
-        <ol class="calls" id="calls" aria-label="The commands, in order"></ol>
-        <div class="result" id="result"></div>
-      </div>
-      <div class="session" id="session"></div>
-      <p class="fine">Pages belong to others, so at most 25 words of each are shown. <span class="gone-words">[words removed]</span> stands where some were taken out before this was published. <span class="gone-lines">[lines skipped]</span> stands where the test kit had shortened a long reply, though it didn’t always leave a mark. The bar over a reply is its size beside the longest one. Answers are what an agent wrote in a test. They are no source for a fact. <a id="run-text" href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">This session as plain text</a></p>
-    </article>
-    <noscript><p class="big">Going through the sessions needs JavaScript. <a href="../study/replays.md">All 16 as plain text</a> and <a href="../study/README.md">the study</a> don’t.</p></noscript>
-  </div>
-  <div class="compared" id="compared">
-    <h3>Credit for the comparison</h3>
-    <p>Crawl4AI was one of the readers that the agents could choose. peep neither contains nor uses it. Its license asks for this sentence:</p>
-    <p id="crawl4ai">This product includes software developed by UncleCode (<a href="https://x.com/unclecode">https://x.com/unclecode</a>) as part of the Crawl4AI project (<a href="https://github.com/unclecode/crawl4ai">https://github.com/unclecode/crawl4ai</a>).</p>
-  </div>
-  <p class="gone" id="study-gone" hidden>The sessions didn’t load. They are in <code>site/replays.js</code>. <a href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">Read them on GitHub</a>.</p>
-</section>
-
-<section class="install" id="install" aria-labelledby="install-h">
-  <div class="head">
-    <h2 id="install-h">Get it from source, then hand it to your agent</h2>
+    <h2 id="install-h">Install from source, then give it to your agent</h2>
     <p>This is early. <strong>The npm package hasn’t been published yet.</strong> This page will say when it is. Until then, a <code>peep-reader</code> on npm isn’t ours. You run peep from a checkout of the repository, or make one command out of it there. That was done on Linux with an x86_64 processor, glibc and Bun 1.5.0. Other systems haven’t been tried.</p>
   </div>
   <h2 class="sub">First, straight from the checkout</h2>
-  <p>Nothing to build, and after the clone nothing that needs a network. White is what it prints, and “…” stands for what is left out here.</p>
+  <p>Nothing to build, and after the clone nothing that needs a network. The white boxes show what it prints, and “…” marks what is left out here.</p>
   <div class="steps">
     <div>
       <h3>Ask a page</h3>
-      <div class="code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git
-cd peep
+      <div class="code"><pre tabindex="0"><code>git clone https://github.com/thatmike1/peep.git &amp;&amp;
+cd peep &amp;&amp;
 bun peep.js --file examples/fees.html "How much does a tent cost?"</code></pre></div>
       <pre class="out" tabindex="0" data-exit="0" data-all>Fees and times | Lake camp
 # Camping
 A tent costs 9 euros per night. A camper van costs 21 euros per night.</pre>
-      <p>Exit 0. That is right, and it isn’t all.</p>
+      <p>Exit 0. That’s correct, but it isn’t everything.</p>
     </div>
     <div>
       <h3>Look around the answer</h3>
@@ -211,7 +115,7 @@ A tent costs 9 euros per night. A camper van costs 21 euros per night.</pre>
 bun peep.js --file examples/fees.html --section 2twef:4</code></pre></div>
       <pre class="out" tabindex="0" data-exit="0">…
 On holiday weekends every pitch costs 4 euros more per night.</pre>
-      <p>The first call lists every place that says “tent”, each with its ID. The second opens the section around one, and at its end stands a surcharge that the answer left out.</p>
+      <p>The first call lists every place that says “tent”, each with its ID. The second opens the section around one of them. It ends with a surcharge that the first reply left out.</p>
     </div>
     <div>
       <h3>Go on when it isn’t there</h3>
@@ -280,15 +184,165 @@ URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
 
   <h2 class="sub">What it won’t do</h2>
   <ul class="wont">
-    <li><b>It only reads.</b> It asks with GET and sends no form. A site can still act on a GET, so give it addresses that are meant for reading.</li>
-    <li><b>It stops at a no.</b> A refusal, a login or a bot check ends the read. No second identity, no proxy, no CAPTCHA solving.</li>
+    <li><b>It only reads.</b> It sends GET requests and never submits a form. A site can still act on a GET, so only give it URLs meant for reading.</li>
+    <li><b>It doesn’t get around blocks.</b> A refusal, a login or a bot check ends the read. It never changes its identity, uses a proxy or solves a CAPTCHA.</li>
     <li><b>It doesn’t search on its own.</b> <code>peep search</code> is a separate command and sends its words to DuckDuckGo.</li>
-    <li><b>It has no hosted part.</b> If your machine can’t reach a page, peep can’t either.</li>
+    <li><b>There’s no hosted service.</b> If your machine can’t reach a page, peep can’t either.</li>
     <li><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/privacy.md">What leaves your machine and what stays</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/web.md#when-a-site-says-no">what happens when a site says no</a>.</li>
   </ul>
+</div></details>
 </section>
 
-<section class="credit" id="credit" aria-labelledby="credit-h">
+<section class="part reply" aria-label="Exit codes and known misses">
+<details><summary><h2>Exit codes and known misses</h2></summary>
+<div class="in" id="reply">
+  <div class="head">
+    <h2 id="reply-h">peep picks the passages. It doesn’t write the answer.</h2>
+    <p>peep needs no language model. Small learned weights rank the passages of one page on your machine, and the best ones are printed as the page wrote them. Adding up, comparing and deciding are up to your agent, or to you.</p>
+    <p>So every line can be correct and the reply can still miss the surcharge two headings down. The exit code is peep’s own estimate of the fit, not a promise. It can’t tell you what it left out.</p>
+  </div>
+  <ol class="exits" id="exits">
+    <li><b>0</b><div><h3>Looks like a match</h3><p>The passages have your words and the right kind of answer. Check the heading above each line, the exact name and the year, then quote it with its URL.</p></div></li>
+    <li><b>3</b><div><h3>A partial or close match</h3><p>The last line says why. Read the section around it, or report the gap.</p></div></li>
+    <li><b>1</b><div><h3>Not found</h3><p>If the last line names a linked page, ask that one, or try the wording the page would use. It doesn’t prove that the page has no answer.</p></div></li>
+    <li><b>2</b><div><h3>Couldn’t read the page</h3><p>It was unreachable, blocked, or behind a login or a bot check. Report the reason and stop.</p></div></li>
+    <li><b>64</b><div><h3>Invalid command</h3><p>Or the URL contains a secret. Read the message.</p></div></li>
+  </ol>
+  <div class="wrong">
+    <h3>Exit 0 can be wrong</h3>
+    <p id="wrong">It easily misses a line under another heading that changes the answer in different words: a closure, an exception, a surcharge. It can also print a near miss, such as the price of the item next to yours.</p>
+    <p id="next">Before you rely on a reply, read one step further. The first and third commands use an ID that peep prints:</p>
+    <div class="code"><pre tabindex="0"><code>peep URL --section ID<span class="note">            # the section around it</span>
+peep URL --find "exact words"<span class="note">    # every exact match</span>
+peep URL "question" --follow ID<span class="note">  # the linked page</span>
+peep URL --text<span class="note">                  # the whole main text</span></code></pre></div>
+    <p><a href="https://github.com/thatmike1/peep/blob/HEAD/docs/answers.md#known-misses">Known misses, and how to catch them</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/docs/next-read.md">when the answer is on another page</a></p>
+  </div>
+</div></details>
+</section>
+
+<section class="part examples" aria-label="23 examples, side by side">
+<details><summary><h2>23 examples, side by side</h2></summary>
+<div class="in" id="examples">
+  <div class="head">
+    <h2 id="examples-h">A short reply only helps if the exception is in it</h2>
+    <div>
+      <p class="big" id="jobs">Two readers, two jobs. <strong>peep gets the page and a question</strong> and prints a few passages. <strong>Defuddle gets only the page</strong> and prints its whole main text. See what you gain by reading less, and what you lose.</p>
+      <p id="invented"></p>
+    </div>
+    <div class="sums" id="sums"></div>
+  </div>
+
+  <div class="plain by-hand" id="by-hand">
+    <section id="both-complete">
+      <h3>Both replies were complete</h3>
+      <p>“What does the Tarn pack cost in 45 litres and moss, and is it in stock?”</p>
+      <pre class="out" tabindex="0">Tarn trekking pack | Fellstitch
+# Prices and stock
+Size | Colour | Price | Stock
+45 litres | Slate | 159 euros | In stock
+45 litres | Moss | 164 euros | Sold out, back on 9 February</pre>
+      <p>That is all peep printed: 182 bytes, exit 0. Defuddle printed 1,301 bytes, including the same row. Compare <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/pack-variant/peep.txt">peep’s reply</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/pack-variant/defuddle.txt">Defuddle’s reply</a> and <a href="../benchmark/pages/tarn-pack.html">the page</a>.</p>
+    </section>
+    <section id="a-miss">
+      <h3>peep missed two exceptions</h3>
+      <p>“What does it cost to take my bicycle on the Saltmarsh ferry, and are there exceptions?”</p>
+      <pre class="out" tabindex="0">Fares and rules - Saltmarsh Ferry
+# Bicycles, dogs and luggage
+A bicycle costs 1.80 euros on top of your own fare. Dogs travel free on a lead. Hand luggage is free, a handcart costs 3 euros.
+There is room for twelve bicycles. We can't keep places, except for groups that have written to us.
+# Exceptions
+- On Saturdays in July and August no bicycles are taken between 10:00 and 16:00, with or without a card.</pre>
+      <p>That is all peep printed: 409 bytes, exit 0. It left out “With a season card your bicycle travels free” and “On the night crossing at 23:30 every fare is doubled”. Defuddle’s 1,035 bytes had both. Compare <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/ferry-bicycle/peep.txt">peep’s reply</a>, <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/outputs/ferry-bicycle/defuddle.txt">Defuddle’s reply</a> and <a href="../benchmark/pages/saltmarsh-ferry.html">the page</a>.</p>
+    </section>
+    <p>For the 20 questions that the pages answer, peep’s reply had all of the evidence 11 times, some of it 6 times and none 3 times. Defuddle’s had all of it 19 times and none once. In the 10 cases where both had all of it, peep printed 5,744 bytes and Defuddle 21,926.</p>
+  </div>
+
+  <div class="bench" id="bench">
+    <p class="big plain">Browsing all 23 here needs JavaScript. <a href="https://github.com/thatmike1/peep/blob/HEAD/benchmark/RESULTS.md">The full results table</a> doesn’t, and it links every reply.</p>
+    <div class="index" id="index" role="group" aria-label="All cases"></div>
+    <article class="case" id="case" aria-live="off">
+      <header>
+        <p class="kind" id="kind"></p>
+        <h3 id="question" tabindex="-1"></h3>
+        <p id="note"></p>
+      </header>
+      <div class="guess" id="guess"></div>
+      <div class="panes" id="panes"></div>
+      <div class="proof" id="proof"></div>
+    </article>
+    <p class="gone" id="gone" hidden>The record of the examples didn’t load. It is <code>benchmark/results.js</code> in the repository, one folder above this page. <a href="https://github.com/thatmike1/peep/tree/HEAD/benchmark">See the examples on GitHub</a>.</p>
+  </div>
+
+  <div class="again">
+    <div class="run-all" id="run-all"><h3>Run all of them yourself</h3></div>
+    <div><h3>What this doesn’t show</h3><ul id="scope"></ul></div>
+    <div><h3>How it was scored</h3><ul id="rule"></ul></div>
+  </div>
+</div></details>
+</section>
+
+<section class="part study" aria-label="16 agent sessions, step by step">
+<details><summary><h2>16 agent sessions, step by step</h2></summary>
+<div class="in" id="study">
+  <div class="head">
+    <div>
+      <h2 id="study-h">The agent got there either way, except once</h2>
+      <p class="big">Claude Opus 5.6 saw eight questions about saved web pages in each of 16 fresh sessions, and 32 different questions across them. peep printed far less than a whole-page reader and had to be asked more often.</p>
+      <p><a id="loss-link" href="#walk">Start with the one it lost</a>, or read any of the others below, call by call.</p>
+    </div>
+    <div class="duel" id="duel"></div>
+    <div class="once" id="once"><h3>Asked once, peep misses more</h3></div>
+  </div>
+
+  <div class="turn" id="turn">
+    <div class="turn-head">
+      <h3 id="turn-h" tabindex="-1">Your turn: which command would you send first?</h3>
+      <p id="turn-ask"></p>
+    </div>
+    <ol class="cards" id="cards"></ol>
+    <div class="turn-told" id="turn-told"></div>
+  </div>
+
+  <div class="walk" id="walk">
+    <div class="walk-head">
+      <h3 id="walk-h">Read what the agent did</h3>
+      <p class="marks-key"><span><i class="t dot"></i>a command to peep</span> <span><i class="t leaf"></i>Firecrawl Local</span> <span><i class="t leaf other"></i>another reader</span> <span><i class="t no"></i>refused by the test kit</span> <span><i class="corner"></i>grade changed by the review</span></p>
+    </div>
+    <div class="asks paths" id="ways" role="radiogroup" aria-labelledby="walk-h"></div>
+    <p class="way" id="way"></p>
+    <div class="wall" id="wall" role="group" aria-label="All answers, by question and session"></div>
+    <article class="run" id="run">
+      <header>
+        <p class="kind" id="run-kind"></p>
+        <div id="run-next"></div>
+        <h3 id="run-question" tabindex="-1" lang=""></h3>
+        <p class="address" id="run-page"></p>
+      </header>
+      <dl class="verdict" id="run-verdict"></dl>
+      <div class="same" id="run-same" role="group" aria-label="The same question in its four sessions"></div>
+      <div class="ours" id="run-ours" hidden></div>
+      <div class="run-body">
+        <ol class="calls" id="calls" aria-label="The commands, in order"></ol>
+        <div class="result" id="result"></div>
+      </div>
+      <div class="session" id="session"></div>
+      <p class="fine">Pages belong to others, so at most 25 words of each are shown. <span class="gone-words">[words removed]</span> stands where some were taken out before this was published. <span class="gone-lines">[lines skipped]</span> stands where the test kit had shortened a long reply, though it didn’t always leave a mark. The bar over a reply is its size beside the longest one. Answers are what an agent wrote in a test. They are no source for a fact. <a id="run-text" href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">This session as plain text</a></p>
+    </article>
+    <p class="big plain">Browsing the sessions here needs JavaScript. <a href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">All 16 as plain text</a> and <a href="https://github.com/thatmike1/peep/blob/HEAD/study/README.md">the study</a> don’t.</p>
+  </div>
+  <div class="compared" id="compared">
+    <h3>Credit for the comparison</h3>
+    <p>Crawl4AI was one of the readers that the agents could choose. peep neither contains nor uses it. Its license asks for this sentence:</p>
+    <p id="crawl4ai">This product includes software developed by UncleCode (<a href="https://x.com/unclecode">https://x.com/unclecode</a>) as part of the Crawl4AI project (<a href="https://github.com/unclecode/crawl4ai">https://github.com/unclecode/crawl4ai</a>).</p>
+  </div>
+  <p class="gone" id="study-gone" hidden>The sessions didn’t load. They are in <code>site/replays.js</code>. <a href="https://github.com/thatmike1/peep/blob/HEAD/study/replays.md">Read them on GitHub</a>.</p>
+</div></details>
+</section>
+
+<section class="part credit" aria-label="Thanks to oc, credits and license">
+<details><summary><h2>Thanks to oc, credits and license</h2></summary>
+<div class="in" id="credit">
   <div class="story">
     <h2 id="credit-h">It started with oc</h2>
     <p class="big">I found <a href="https://github.com/only-cli/oc">oc by only-cli</a> on Reddit and used it for months. Then DuckDuckGo answered some research prep with a CAPTCHA, and I compared a few readers. The comparison said to keep oc.</p>
@@ -303,21 +357,22 @@ URL: http://127.0.0.1:8321/tarn-statuses.html</pre>
     <h3>License</h3>
     <p>peep’s own code is under the <a href="https://github.com/thatmike1/peep/blob/HEAD/LICENSE">Apache License 2.0</a>.</p>
   </div>
+</div></details>
 </section>
 </main>
 
 <footer class="end">
   <a href="#top" aria-label="Back to the top"><svg class="mark" viewBox="23 30 468.5 210" aria-hidden="true"><use href="#letters"/><use href="#pupils"/></svg></a>
-  <p>This page is static. It loads nothing from other sites and sets no cookies.</p>
-  <p><a href="https://github.com/thatmike1/peep">Source</a> <a href="https://github.com/thatmike1/peep/issues">Report a miss</a></p>
+  <p>No cookies, no third parties.</p>
+  <p><a href="https://github.com/thatmike1/peep/issues">Report a miss</a></p>
 </footer>
 
 <p class="sr" id="say" role="status"></p>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="../benchmark/results.js"></script>
-<script src="replays.js"></script>
-<script src="cover.js"></script>
-<script src="study.js"></script>
-<script src="site.js"></script>
+<script defer src="site.js" onerror="document.documentElement.className = ''"></script>
+<script defer src="../benchmark/results.js"></script>
+<script defer src="replays.js"></script>
+<script defer src="cover.js"></script>
+<script defer src="study.js"></script>
 </body>
 </html>

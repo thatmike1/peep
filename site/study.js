@@ -3,7 +3,7 @@
 globalThis.PEEP_SESSIONS = ({ $, el, num, many, say, arrows, flags, still, routes }) => {
   const D = globalThis.PEEP_STUDY; if (!D || D.schema !== 1) { $('study-gone').hidden = false; for (const id of ['duel', 'once', 'turn', 'walk']) $(id).hidden = true; return; }
   const NAME = { peep: 'peep', firecrawl: 'Firecrawl Local', crawl4ai: 'Crawl4AI', defuddle: 'Defuddle', jina: 'Jina', exa: 'Exa', oc: 'oc' }, ARM = { 'only peep': 'peep only', 'only the best alternative': 'Firecrawl Local only', 'free choice': 'free choice' };
-  const ESTIMATE = { 0: 'it fits', 3: 'not sure', 1: 'not found', 2: 'no page' }, GUIDE = 'https://github.com/thatmike1/peep/blob/HEAD/study/', big = n => num(Math.round(n)), pct = (k, n) => `${Math.round(100 * k / n)}%`;
+  const ESTIMATE = { 0: 'likely match', 3: 'not sure', 1: 'not found', 2: 'no page' }, GUIDE = 'https://github.com/thatmike1/peep/blob/HEAD/study/', big = n => num(Math.round(n)), pct = (k, n) => `${Math.round(100 * k / n)}%`;
   const C = D.counts, P = C.arms.peepOnly, F = C.arms.firecrawlLocalOnly, link = (to, text) => el('a', { href: to }, text), more = (to, text) => link(GUIDE + to, text), words = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 
   // one run is one question in one session
@@ -124,7 +124,7 @@ globalThis.PEEP_SESSIONS = ({ $, el, num, many, say, arrows, flags, still, route
       el('details', {}, el('summary', {}, s.offered.length > 1 ? 'What the agent was told about each' : 'What the agent was told about it'), el('div', { class: 'told-cards' }, s.offered.map(o => card(o, true))))];
   }
   const heard = () => `Session ${at.s.session}, ${ARM[at.s.arm]}. ${at.question} ${course(at)}. Handed in: ${at.status}. Final grade: ${grade(at).toLowerCase()}.`;
-  function choose(id, { move = false, address = true, quiet = false, keep = null } = {}) {
+  function choose(id, { move = false, address = true, quiet = false, keep = null, far = false } = {}) {
     const r = byId.get(id); if (!r) return false; $('run').dataset.id = id;
     if (at !== r) {
       at = r; if (!way.list.includes(r)) way = PATHS[0]; for (const [x, b] of cells) { b.setAttribute('aria-current', x === r); b.tabIndex = x === r ? 0 : -1; } turnTo(r.quad); paint();
@@ -137,7 +137,7 @@ globalThis.PEEP_SESSIONS = ({ $, el, num, many, say, arrows, flags, still, route
       const run = $('run'); run.classList.remove('fresh'); void run.offsetWidth; run.classList.add('fresh'); if (keep) $('run').querySelector(`${keep} [aria-current=true]`).focus({ preventScroll: true }); if (address && !quiet) say(heard());
     }
     if (address) history.replaceState(null, '', '#' + id);
-    if (move) $('run').scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' });
+    if (move) $('run').scrollIntoView({ block: 'start', behavior: far || still.matches ? 'instant' : 'smooth' });
     return true;
   }
   routes.push({ has: id => byId.has(id), go: choose, start: () => $('run-question'), box: $('run') });
