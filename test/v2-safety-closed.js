@@ -35,9 +35,10 @@ export function entered(cmd, c, err, env) {
   throw new Error(`the closed place could not be set up, so nothing was tested in it: bwrap ${end(c)} and said: ${words(err, folder(cmd), env)}`);
 }
 // runs a command, in the closed place or not, and keeps what it prints apart from what it says on stderr. json() reads the first alone, and rows() reads
-// it line by line
-export async function outcome(cmd, { env, stdin = 'ignore' }) {
+// it line by line. with QUIET both of them also want nothing on stderr, and tell what stood there
+export async function outcome(cmd, { env, stdin = 'ignore', quiet = false }) {
   const c = Bun.spawn(cmd, { env, stdin, stdout: 'pipe', stderr: 'pipe' }), [out, err, exit] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text(), c.exited]); entered(cmd, c, err, env);
-  const parsed = how => { try { return how(); } catch { throw new Error(`no JSON came: the command ${end(c)}, printed: ${words(out, folder(cmd), env)}, and said on stderr: ${words(err, folder(cmd), env)}`); } };
+  const parsed = how => { let got; try { got = how(); } catch { throw new Error(`no JSON came: the command ${end(c)}, printed: ${words(out, folder(cmd), env)}, and said on stderr: ${words(err, folder(cmd), env)}`); }
+    if (quiet && err.trim()) throw new Error(`JSON came, but stderr was not empty: the command ${end(c)} and said there, in ${err.trim().length} characters: ${words(err, folder(cmd), env)}`); return got; };
   return { exit, out, err, json: () => parsed(() => JSON.parse(out)), rows: () => parsed(() => out.trim().split('\n').map(l => JSON.parse(l))) };
 }

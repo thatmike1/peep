@@ -17,7 +17,7 @@ const site = name => new Promise(ok => { const s = net.createServer(c => { c.on(
 beforeAll(async () => { dir = mkdtempSync(tmpdir() + '/wr-rs-'); [A, B] = await Promise.all([site('A '), site('B ')]); [a, b] = [A, B].map(s => `http://127.0.0.1:${s.address().port}`); });
 afterAll(() => { A.close(); B.close(); rmSync(dir, { recursive: true, force: true }); });
 const home = () => { const h = `${dir}/h${n++}`; mkdirSync(h, { mode: 0o700 }); return h; };
-async function start(cmd, h = home(), more = {}) { log.length = 0; const r = await outcome(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence', ...more } }); return { ...r, out: (r.out + r.err).trim(), asked: [...log], home: h }; }
+async function start(cmd, h = home(), more = {}) { log.length = 0; const r = await outcome(cmd, { env: { ...process.env, WEB_READER_HOME: h, WEB_READER_NO_MODEL: '1', PULSE_SINK: 'agent_silence', ...more }, quiet: true }); return { ...r, out: (r.out + r.err).trim(), asked: [...log], home: h }; }
 const peep = (...args) => start([process.execPath, ROOT + '/peep.js', ...args]);
 
 test.skipIf(Bun.version !== '1.5.0')('the reason still holds: fetch sends another path than it was given, and only there', async () => { log.length = 0; for (const p of ['//en/', '///en//', '/en///x//', '/%2F%2Fen/', '/a?//b']) await (await fetch(a + p)).text(); expect(log).toEqual(['A /en/', 'A /en//', 'A /en///x//', 'A /%2F%2Fen/', 'A /a?//b']); });

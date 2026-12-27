@@ -21,6 +21,11 @@ describe.skipIf(process.platform !== 'linux')('a closed place that could not be 
     expect(words('x '.repeat(5000), dir).length).toBeLessThan(310);
   });
 });
+test('where nothing may stand on stderr, JSON with something there is no answer, and what stood there is told', async () => {
+  const run = (line, how) => outcome(['/bin/sh', '-c', line], { env: env(), quiet: true }).then(how), said = (line, how) => run(line, how).then(() => 'no error', e => e.message), noise = `echo "a warning for $SOME_KEY at ${homedir()}/notes" >&2; exit 3`, n = `a warning for ${SECRET} at ${homedir()}/notes`.length;
+  expect(await run(`echo '{"n":1}'`, r => [r.json(), r.rows()])).toEqual([{ n: 1 }, [{ n: 1 }]]); for (const how of [r => r.json(), r => r.rows()]) expect(await said(`echo '{"n":1}'; ${noise}`, how)).toBe(`JSON came, but stderr was not empty: the command ended with exit 3 and said there, in ${n} characters: a warning for <left-out> at <left-out>`);
+  expect(await said(noise, r => r.json())).toBe('no JSON came: the command ended with exit 3, printed: nothing, and said on stderr: a warning for <left-out> at <left-out>');
+});
 describe.skipIf(!CLOSED)('a closed place that is there', () => {
   const run = (...cmd) => [...closed(dir, dir + '/bin'), ...cmd];
   test('gives what the command prints, its own words apart from it, and its exit', async () => {
