@@ -50,7 +50,7 @@ const C=[
 ].filter(c=>c[2]!=='How big is the deposit?');
 // what is known to go wrong, by its number. each is a `todo` of the test runner, by name and with what is expected of it, and
 // WEB_READER_ALL_CASES=1 asks every one of them like any other case, so that they fail for all to see
-const MISSED = new Set([64, 85, 96, 98, 100, 105]), WRONG = new Set([]);
+const MISSED = new Set([64, 85, 96, 98, 105]), WRONG = new Set([]);
 // given as sure, and said not to be there
 const SURE = new Set([5, 11, 12, 28, 30, 32, 33, 34, 41, 48, 61, 69, 70, 71, 81, 99, 101, 103, 104, 107]), ABSENT = new Set([6, 7, 19, 25, 39, 47, 49, 55, 62, 73, 76, 79, 80, 84, 86, 89, 91, 95, 102, 106, 109]);
 const ask = (html, q) => { const d = fromHtml(html, { url: 'https://example.org/x' }); d.blocks.forEach((b, i) => { b.id = i; }); d.page = [...d.blocks]; d.data = []; d.media ||= []; d.size = 2000; return answer(d, q); };

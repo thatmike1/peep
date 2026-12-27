@@ -273,7 +273,7 @@ Copies of pages lie in a place of their own for each project. Its name is random
 
 A project keeps 20 versions of a page, 2,000 pages and 256 MB, and drops pages nobody read for 180 days. Small versions go first. The newest whole version stays. A reference to a dropped version says that it was dropped and when, never "not found". `forget` removes the words from the search index and the file too, not only from sight.
 
-The code is in [src/history](../src/history): `store.js` is the file and its rules, `reads.js` what is kept of a read, `look.js` everything offline, `meaning.js` what counts as a change, `cli.js` the commands. It uses no model and only the SQLite inside Bun. A program made with `bun build --compile` from the offline part ran without Bun, without a home folder and without a network.
+The code is in [src/history](../src/history): `store.js` is the file and its rules, `reads.js` what is kept of a read, `look.js` everything offline, `forms.js` the forms of Czech words, `meaning.js` what counts as a change, `cli.js` the commands. It uses no model and only the SQLite inside Bun. A program made with `bun build --compile` from the offline part ran without Bun, without a home folder and without a network.
 
 ## Limits
 
@@ -281,13 +281,14 @@ The code is in [src/history](../src/history): `store.js` is the file and its rul
 - When several reads of a page that differs every time end in the same moment, the last is kept. The others say that they are not.
 - A question about one thing is matched by words, and a page that tells it in quite other words gives `uncertain`. "What was the rent last time?" is no question about a change and gets what the page says now. `recall` and `changes` have the old words.
 - Words are matched by their beginning, without accents. In languages without spaces between words, a whole run of characters has to match.
+- When no passage has all of the words, `recall` also looks for other forms of a Czech word: `hradem` finds `hrad`. It cuts off endings and has no dictionary, so it misses some forms and now and then takes a similar word for one. A form only moves a passage up. It never counts as the word itself, so the answer stays `uncertain` and says which word is missing. Words in quotes, codes and short names in capitals are only matched as they are.
 - After an update of peep the same page can be read a little differently, and that shows up as a change.
 - Whoever can read the files of this user can read the history. It is private, not encrypted, and what the disk keeps of overwritten files is out of its hands.
 
 ## Check
 
 ```
-bun test test/v2-history.test.js test/v2-history-apart.test.js test/v2-history-wire.test.js test/v2-history-clients.test.js test/v2-history-store.test.js test/v2-history-visit.test.js
+bun test test/v2-history.test.js test/v2-history-apart.test.js test/v2-history-wire.test.js test/v2-history-clients.test.js test/v2-history-store.test.js test/v2-history-visit.test.js test/v2-history-forms.test.js
 ```
 
 The tests start their own site and use a home of their own. The offline ones run the real command with every way to a network or another program replaced by one that fails and leaves a note.

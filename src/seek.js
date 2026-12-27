@@ -34,13 +34,24 @@ const ASKS = [
   ['date', /\b(?:what|which) (?:year|date|day|month)\b|\b(?:date|day|year) of\b|\bthe \w+ (?:date|day|year)\W*$|\bwhen (?:did|was|were|is|does|do|will)\b|^(?:until|since|from|by) when\b|\band when\b|^(?:od |do )?kdy\b/], ['time', /\bwhat time\b|\bhow late\b|open(?:ing)? (?:hours|and close)/],
   ['weight', /\bhow (?:heavy|much .* weigh)|\bweigh/], ['length', /\bhow (?:tall|high|deep|wide|far)\b|jak vysok/], ['age', /\bhow old\b/], ['version', /\b(?:which|what|from which|since which) .*\bversions?\b|\bk[tj]er\S+ verz/],
   ['number', /\bhow (?:many|much|big|large|small|strong)\b|\bkolik\b|\bmaximum|\bminimum|\blimit\b|what number/], ['reason', /^why\b|\bwhy\b|^proč/]];
-export function kindOf(q) { const t = tongueOf(q), low = q.toLowerCase(); if (TONGUES[t]) { const k = kindIn(t, q); return KINDS[k.kind] ? k.kind : k.of?.[0] || null; } return costIn(low) || ASKS.find(([, re]) => re.test(low))?.[0] || null; }
+export function kindOf(q) { const t = tongueOf(q), low = q.toLowerCase(); if (TONGUES[t]) { const k = kindIn(t, q); return KINDS[k.kind] ? k.kind : k.of?.[0] || null; } if (/\bhow much (?:do|does|did|will|would|can|may|must|should)\b.*\bweigh/.test(low)) return 'weight'; return costIn(low) || ASKS.find(([, re]) => re.test(low))?.[0] || null; }
 
 // the word that names the kind of thing itself: "the date of the second draft" is answered by a day, and need not say date
 const NAMES = Object.fromEntries(Object.entries({ date: 'date day month year', money: 'price cost fee charge amount fare', duration: 'length duration time period', percent: 'percentage percent share proportion', temperature: 'temperature', country: 'country nation', colour: 'colour color', license: 'license licence', version: 'version', email: 'email address', phone: 'phone telephone number', number: 'number amount count', bytes: 'size', weight: 'weight', length: 'height length width depth', age: 'age', time: 'time hour' }).map(([k, v]) => [k, new Set(v.split(' ').map(stem))]));
 
 export const namesKind = (kind, key) => !!NAMES[kind]?.has(key);
 const memo = new WeakMap();
+// a page of raw data is one line without a sentence in it. it falls apart where the data does: every object that is small enough stays whole, the plain values
+// between them go together, and the pieces are the text as it was
+export function records(t, most = 1200) {
+  if (!/^\s*[[{]/.test(t) || !/[\]}]\s*$/.test(t)) return null; const out = [];
+  const cut = (a, z) => {
+    if (z - a <= most) { out.push(t.slice(a, z)); return; } let open = -1, depth = 0, text = false, from = a, plain = -1; const flush = to => { if (plain >= 0 && t.slice(plain, to).trim()) out.push(t.slice(plain, to)); plain = -1; };
+    const piece = to => { if (/[[{]/.test(t.slice(from, to).replace(/"(?:[^"\\]|\\.)*"/g, ''))) { flush(from); if (open >= 0 && (from > a || to < z)) cut(from, to); else out.push(t.slice(from, to)); } else { if (plain < 0) plain = from; if (to - plain > most / 2) flush(to); } from = to; };
+    let i = a; while (i < z && !/[[{]/.test(t[i])) { if (t[i] === '"') { for (i++; i < z && t[i] !== '"'; i++) if (t[i] === '\\') i++; } i++; } if (i >= z) { out.push(t.slice(a, z)); return; } open = i;
+    for (i = open + 1; i < z; i++) { const c = t[i]; if (text) { if (c === '\\') i++; else if (c === '"') text = false; } else if (c === '"') text = true; else if (c === '{' || c === '[') depth++; else if (c === '}' || c === ']') depth--; else if (c === ',' && !depth) piece(i + 1); } piece(z); flush(z); };
+  cut(0, t.length); return out.length > 2 ? out : null;
+}
 export function indexOf(doc) {
   if (memo.has(doc)) return memo.get(doc);
   const B = doc.blocks, S = [], posts = new Map(), bags = new Map(), byBlock = [], refs = new Set(), table = new Map();
@@ -50,7 +61,7 @@ export function indexOf(doc) {
   B.forEach((b, i) => {
     if (b.kind === 'h' && REFS.test(b.text) || refs.has(b.up)) refs.add(i); if (b.table !== undefined && b.head && !table.has(b.table)) table.set(b.table, i);
     if (b.kind === 'button' || b.kind === 'option' || !b.text) return;
-    const list = b.cells || b.kind === 'h' || b.kind === 'pre' || b.text.length < 140 ? [b.text] : sentences(b.text), mine = byBlock[i] = [];
+    const list = b.cells || b.kind === 'h' || b.kind === 'pre' || b.text.length < 140 ? [b.text] : b.text.length > 2000 && records(b.text) || sentences(b.text), mine = byBlock[i] = [];
     list.forEach((text, k) => { const w = wordsOf(text); if (!w.length) return; const n = S.length, at = new Map(); w.forEach((x, j) => { if (!at.has(x)) { at.set(x, j); let p = posts.get(x); if (!p) posts.set(x, p = []); p.push(n); } }); mine.push(n); S.push({ n, i, k, of: list.length, text, size: w.length, at, ref: refs.has(i) || /^\s*[\^↑]/.test(b.text), nav: !!b.edge && !b.aside || b.link > .9 && b.text.length < 120 }); });
   });
   // a page that is read without some of its lines is no smaller page for that
@@ -103,6 +114,8 @@ export function namesSomebody(text, q) {
   return [...text.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}’'-]+/gu)].some(m => !(at => /(?:^|[.!?…]["”’)]?\s|\n)\W*$/u.test(at) || /[:|]\s*$/.test(at) && !/(?:author|by|from|name|\p{L}{3}(?:er|or))s?\W*$/iu.test(at))(text.slice(Math.max(0, m.index - 60), m.index)) && !SMALL.has(m[0].toLowerCase()) && !known.has(m[0].toLowerCase()) && !/^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:mon|tues|wednes|thurs|fri|satur|sun)day)$/i.test(m[0]));
 }
 // whether some lines give the kind of thing that was asked for. "Cost (FLOPs)" over a figure says itself what the cost is counted in
+// the headings over a line, without the name of the page. a page whose name is no heading of its own has parts from the first one on
+export const headsOf = (ix, i) => { ix.tops ||= new Set(ix.B.filter(b => b.kind === 'h' && b.level === 1).map(b => b.text)); return (ix.B[i].path || []).filter((h, k) => k || !ix.tops.has(h)); };
 export const gives = (kind, text) => KINDS[kind](text) || kind === 'money' && /(?<!\p{L})(?:costs?|price)\s*[([]\s*\p{L}[^)\]]*[)\]]/iu.test(text) && /\d/.test(text);
 const PERSON = /\p{Lu}[\p{Ll}’'-]+\s+(?:\p{Lu}\.?\s+)?(?:v[ao]n |de[rl]? |of )?\p{Lu}[\p{Ll}’'-]+|[A-Z][a-z]+\d*[A-Z_][A-Za-z]+/u;
 export const FEATURES = ['own', 'block', 'head', 'upper', 'label', 'before', 'after', 'union', 'exact', 'rarest', 'pair', 'tight', 'kindHit', 'kindMiss', 'isHead', 'nav', 'ref', 'early', 'long', 'short', 'hidden', 'asks', 'pre', 'cell', 'dense', 'named', 'leads', 'defines', 'fresh', 'person', 'place', 'code', 'faq', 'topic', 'echo', 'first', 'kindHead', 'kindNear', 'said'];

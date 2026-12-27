@@ -144,7 +144,7 @@ Every result has a `status` in `structuredContent`, and the printed text with th
 * **`no_page`** also stands for an address that says it changes something, such as `/item/12/delete`. That one isn’t requested. Otherwise it can come after a request, for example when the site answers with a 403. Read `error`, and stop if the site refused. The reader doesn’t ask for that address again for 15 minutes, or longer if the site asked for it. It would still ask for another page there, so don’t try one.
 * **No `status`** means you don’t have the reader’s result. The page may already have been requested if the client only stopped waiting.
 
-**Don’t trust a line only because its `role` is `answer`.** When `status` is `uncertain` or `partial`, that is just the closest line, and it can be wrong. It can be about something else, such as drinks in a reading room when you asked about eating. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
+**Don’t trust a line because its `role` is `closest`.** When `status` is `uncertain` or `partial`, that is just a place to look, and it can be wrong. It can be about something else, such as drinks in a reading room when you asked about eating. Check the `state` of the part and the heading in `path`. A line from another section has a `path` of its own.
 
 **If the page couldn’t load its own data**, `status` is `partial` and `notes` has the reason, such as “(/prices answered 403)”. The part itself is `not_found`. A second call for the `text` view doesn’t bring that data.
 

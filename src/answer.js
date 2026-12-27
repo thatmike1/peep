@@ -7,7 +7,7 @@ import { index, weigh, shortlist, matcher, find, isKind } from './rank.js';
 import { gather, describe, content, sections, kindName, headUnit, priced } from './evidence.js';
 import { parseQuestion } from './ask.js';
 import { langOf } from './rank.js';
-import { arrange, pictures, dataBlocks } from './layers.js';
+import { absent, arrange, pictures, dataBlocks } from './layers.js';
 import { contest } from './contest.js';
 import { entries, placed, asksWhere, spans, spanName } from './relate.js';
 import { belongings, MOCK, STALE, subject, leans } from './unit.js';
@@ -372,7 +372,8 @@ function outOfSight(ix, f) {
 }
 function once(doc, question, { more, all, cap, max, asked } = {}) {
   const room = more ? 3000 : 1000, lang = langOf(question);
-  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks.unshift({ kind: 'p', text: doc.desc, path: [], main: true });
+  // the list as it was given stays as it is: others count their lines in it by place
+  if (doc.desc && !doc.blocks.some(b => b.text === doc.desc)) doc.blocks = [{ kind: 'p', text: doc.desc, path: [], main: true }, ...doc.blocks];
   let ix, found, gross = 0;
   const run = () => {
     ix = index(doc); ix.links = new Set((doc.links || []).filter(l => l.label && l.href).map(l => l.at)); ix.has = (t, text) => find(t, ix.wordSet(text), text.toLowerCase(), text) > .6;
@@ -437,11 +438,13 @@ function once(doc, question, { more, all, cap, max, asked } = {}) {
   for (const f of found) besides(ix, f, line);
   for (const f of found) { const m = f.part.match || (f.part.terms ? matcher(ix, f.part) : null); byDate(ix, f, line, m); forAge(ix, f, line, m); }
   const r = write(doc, ix, found, more, all, cap, max); if (r.exit !== 1 || !doc.cut) return r;
-  return { ...r, exit: 3, status: 'partial', text: r.text.replace(/^NOT FOUND/, '[PARTIAL: the page breaks off ' + doc.cut + ', and what is there does not answer]\nNOT FOUND') };
+  return { ...r, exit: 3, status: 'partial', text: `[PARTIAL: the page breaks off ${doc.cut}, and what is there does not answer]\n${inPart(r.text, doc.title)}` };
 }
 
 // a long title is cut between words, and says so
 const short = t => { if (t.length <= 90) return t; const s = t.slice(0, 90); return s.slice(0, s.lastIndexOf(' ') > 40 ? s.lastIndexOf(' ') : 90).replace(/[\s,;:|–—-]+$/, '') + ' …'; };
+// a miss on a page that is known not to have come whole is one in what was read of it, and says so right behind the name of the page
+export const inPart = (text, title) => { const on = `NOT FOUND on ${title ? `"${short(title)}"` : 'a page without a title'}`; return text.startsWith(on + '.') ? `${on}, in the part that was read${text.slice(on.length)}` : text.replace(/^NOT FOUND:/, 'NOT FOUND in the part that was read:'); };
 // the same evidence as data: per part of the question its state, what is missing, and every line with its place and its role.
 // 'answer' is the statement itself, 'context' what it leans on, the rest is what the page says to change or explain it
 // (denied, announced, corrected, qualified, heading, footnote)
@@ -471,7 +474,7 @@ function write(doc, ix, found, more, all, room, max) {
   const why = () => whys(ix.B, found, doc.page || ix.B), { B } = ix, lines = new Map(), hits = found.filter(f => f.ev && f.state !== 'none'), title = short(doc.title || '');
   const debug = { parts: found.map(f => ({ part: f.part.text, kind: f.part.kind, state: f.state, gaps: f.gaps, score: f.score?.toFixed(2), covered: f.covered?.toFixed(2), anchor: f.anchor?.toFixed(2), terms: f.part.terms.map(t => `${t.word}:${t.weight.toFixed(2)}:${t.df | 0}:${[...t.near].sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).join('/')}`).join('  '), top: (f.part.tried || []).sort((a, b) => b.score - a.score).slice(0, 5).map(e => `${e.score.toFixed(2)} ${e.state} c${e.covered.toFixed(2)} a${e.anchor.toFixed(2)} [${B[e.at].path.at(-1) || ''}] ${B[e.at].text.slice(0, 90)}${e.state === 'full' ? '' : ` | open: ${[...(e.gaps || []), ...(e.doubts || [])].join('; ').slice(0, 160)}`}`) })) };
   if (!hits.length) {
-    const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))];
+    const gone = [...new Set(found.flatMap(f => f.part.terms.filter(t => !t.soft && !t.light && !t.byKind && !t.df).map(t => t.word)))].filter(absent(doc));
     const heads = [...new Set(B.filter(b => b.kind === 'h' && !b.edge && b.level < 4).map(b => b.text))].slice(0, 6).join(' · ').slice(0, 220);
     return { found: false, why, exit: 1, status: 'not_found', near: [...new Set(found.flatMap(f => f.near || []))].map(i => B[i].id).filter(i => i !== undefined), units: units(B, found), debug, text: `NOT FOUND on ${title ? `"${title}"` : 'a page without a title'}.${gone.length && !found.some(f => f.says) ? ' No mention of: ' + gone.join(', ') + '.' : found.some(f => f.says) ? '' : ' No passage matches the question.'}${found.some(f => f.says) ? ' ' + found.filter(f => f.says).map(f => f.says).join('; ') + '.' : ''}${found.some(f => f.part.foreign) ? '\n[the page is in ' + ({ cs: 'Czech', en: 'English' }[ix.lang] || TONGUES[ix.lang]?.name || 'another language') + ', the question is not: ask in the page\'s language to be sure]' : unread(found.map(f => f.part.text).join(' ')) ? '\n[the question is in a language that this reader does not know. it only looked for the words themselves]' : ''}${heads ? '\nSections: ' + heads : ''}` };
   }

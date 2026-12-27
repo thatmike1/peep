@@ -94,7 +94,7 @@ function statements(B, lines) {
 // asked: indices of the words that have to come together. ctx: how well the place of the passage (heading, label, title, header
 // row) already covers each word. holds(text): the text has the kind of answer that is wanted.
 // returns the words that no single statement brings together with the rest, [] when one does
-export function claim(ix, part, ev, { asked, ctx, holds }) {
+export function claim(ix, part, ev, { asked, ctx, holds, lasts }) {
   const { B } = ix, S = statements(B, ev.lines), T = part.terms; if (!S.length) return { missing: [], why: '' };
   const hit = S.map(s => part.match(s.text)), stems = S.map(s => ix.wordSet(s.text)), code = s => B[s.j].kind === 'pre' && !B[s.j].prose, short = s => s.text.length < 90 && !/[.!?…:]["”’')\]]*$/.test(s.text);
   const announce = S.map((s, i) => i).filter(i => /:\W*$/.test(S[i].text) && !code(S[i]));
@@ -138,7 +138,7 @@ export function claim(ix, part, ev, { asked, ctx, holds }) {
     if (part.kind && holds && !holds(said)) why = 'figure';
     // these three are about the sentence that answers, not about what stands around it
     const key = [i, ...near].find(n => holds?.(S[n].text)) ?? i, line = S[key].text;
-    if (!own.cells && !why) { const v = otherVariant(part.text, line) || otherNumber(part.text, line) || otherRole(part.text, said) || unbound(S[key].text), w = reversed(part.text, said), m = part.kind ? otherMeasure(part.text, line) : ''; if (v) why = v; else if (w) why = w; else if (m) why = m; }
+    if (!own.cells && !why) { const v = otherVariant(part.text, line) || otherNumber(part.text, line) || otherRole(part.text, said) || unbound(S[key].text), w = reversed(part.text, said), m = part.kind && !lasts?.(line) ? otherMeasure(part.text, line) : ''; if (v) why = v; else if (w) why = w; else if (m) why = m; }
     // "Rent is due on the 1st. A late payment costs £25": the figure is said of something else, in a sentence of its own
     if (!own.cells && !why && holds && part.kind === 'money' && asked.length) { const at0 = S[key], k = asked.find(k => /^(?:noun|name)$/.test(T[k].role) && !T[k].byKind && hit.some((h, n) => n !== key && S[n].j === at0.j && h[k] >= .9 && !holds(S[n].text) && first(S[n].text).slice(0, 2).some(x => part.match(x)[k] >= .9))); if (k !== undefined && asked.every(k => hit[key][k] < .55) && !leans(at0.text) && /^\W*(?:an?|the)\s+\p{L}/iu.test(at0.text) && predicate(at0.text)) why = `a price said of “${T[k].word}” itself`; }
     const cost = missing.reduce((a, k) => a + T[k].weight, 0) + (why ? part.total * .5 : 0); if (!best || cost < best.cost) best = { cost, missing, why };

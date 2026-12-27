@@ -35,7 +35,7 @@ The address in the last line is the one to cite.
 | `--crawl ADDRESS "question" --pages 8` | No name fits, and the page is mostly a way in. This asks up to eight pages, one a second |
 | `--text (109 characters)` | The page is short. Read all of it |
 
-After exit 3 the hint stands at the end of the `UNCERTAIN` line, behind `around it: --section ID`. Look around on this page first when the doubt is about a word or a unit.
+After exit 3 the hint stands at the end of the `UNCERTAIN` line, behind `around it: --section ID in place of the question, or add --more`. Look around on this page first when the doubt is about a word or a unit.
 
 ## From code and MCP
 

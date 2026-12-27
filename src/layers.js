@@ -14,9 +14,17 @@ export const dataBlocks = doc => { const out = [];
 
 // some of the blocks of a page, and some more after the ones they stand with. places inside it are renumbered
 export function arrange(blocks, keep, extra = new Map()) {
-  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - shift : -1 : x;
+  const map = new Map(), out = [], shift = Math.max(0, blocks.findIndex(b => b.home !== undefined)), to = x => x >= 0 ? map.has(x + shift) ? map.get(x + shift) - first : -1 : x;
   for (const x of extra.get(-1) || []) out.push({ ...x }); blocks.forEach((b, i) => { if (keep(b, i)) { map.set(i, out.length); out.push({ ...b }); } for (const x of extra.get(i) || []) out.push({ ...x }); });
+  // a place is counted from the first block that has one, as whoever reads it does. what stood before that one may be gone here, or there may be more of it
+  const first = Math.max(0, out.findIndex(b => b.home !== undefined));
   for (const b of out) { if (b.home !== undefined) b.home = to(b.home); if (b.parent >= 0) b.parent = to(b.parent); } return out;
+}
+
+// a word that stands in a line which was left out for a question is mentioned on the page all the same
+const allWords = new WeakMap(), stems = t => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(stem);
+export function absent(doc) {
+  const P = doc.page; if (!P?.length || doc.blocks.filter(b => b.id !== undefined).length >= P.length) return () => true; let bag = allWords.get(P); if (!bag) allWords.set(P, bag = new Set(P.filter(b => b.text && !b.hidden).flatMap(b => stems(b.text)))); return w => { const W = stems(w); return !W.length || !W.every(x => bag.has(x)); };
 }
 
 // what pictures are said to show, each with the text it stands with. a page that says it only there still says it

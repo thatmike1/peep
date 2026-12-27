@@ -86,18 +86,20 @@ The [page](examples/fees.html) is invented. This is all it prints, with exit 0:
 Fees and times | Lake camp
 # Camping
 A tent costs 9 euros per night. A camper van costs 21 euros per night.
+…
+On holiday weekends every pitch costs 4 euros more per night.
 ```
 
 ### 2. Look around the answer
 
-**That was right, and it wasn't all.** Find the place, then open its section:
+**The extra 4 euros change the answer, so they come with it.** The `…` stands for lines that were left out. To read them, find the place, then open its section:
 
 ```sh
 bun peep.js --file examples/fees.html --find "tent"
 bun peep.js --file examples/fees.html --section 2twef:4
 ```
 
-`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, and there is a surcharge that the answer left out. This is an excerpt, without the first lines, which name the page, the full path of the file and the time:
+`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, here with the line about dogs that the answer left out. This is an excerpt, without the first lines, which name the page, the full path of the file and the time:
 
 ```
 Camping
@@ -162,22 +164,23 @@ The first half puts the reader and Bun into one file of about 164 MB, from what 
 | 2 | No page: refused, login, bot check, unreachable | Give the reason and stop |
 | 64 | The call was wrong, or the address carries a secret | Read the message |
 
-This is what a doubt looks like. The row is right, but the page says only once, further up, that all prices are in euros. Exit 3:
+This is what a doubt looks like. The page has the price and an extra charge, and not a word about Christmas. Exit 3:
 
 ```
-$ bun peep.js --file examples/fees.html "How much does a canoe cost for a day?"
+$ bun peep.js --file examples/fees.html "How much does a tent cost at Christmas?"
 Fees and times | Lake camp
-# Boats
-Boat | One hour | One day
-Canoe | 8 | 30
-[UNCERTAIN: closest passage, it does not mention cost, a price; around it: --section 2twef:9]
+# Camping
+A tent costs 9 euros per night. A camper van costs 21 euros per night.
+…
+On holiday weekends every pitch costs 4 euros more per night.
+[UNCERTAIN: the page says nothing of “Christmas”; around it: --section 2twef:4 in place of the question, or add --more]
 ```
 
-**Exit 0 can be wrong.** It is the reader's own judgment. What it misses most easily is a line under another heading that changes the answer in words of its own: a closure, an exception, a surcharge. [Such misses, and how to catch them](docs/answers.md#known-misses).
+**Exit 0 can be wrong.** It is the reader's own judgment. It adds a surcharge, a closure or an exception where the wording ties it to the answer. What it misses most easily is such a line under another heading, in words of its own. [Such misses, and how to catch them](docs/answers.md#known-misses).
 
 **Not sure?** In this order:
 
-1. `--section ID` with the ID from the last line, to see what stands around it.
+1. `--more`, or `--section ID` with the ID from the last line, to see what stands around it. A long section is named with its length.
 2. `--find "exact words"` for every place that says it.
 3. `--follow ID` if the last line names a linked page.
 4. `--text` for the whole main part, which is the quickest on a short page.

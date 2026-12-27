@@ -20,7 +20,7 @@ describe('what the guides show', () => {
     for (const [i, line] of S.entries()) { const r = await run(split(line).slice(2)); expect([line, r.exit, r.err, r.out.includes(want[i][1])]).toEqual([line, want[i][0], '', true]); if (i !== 1) { const b = B.find(b => r.out.trimEnd().endsWith(b)); expect([line, !!b, honest('README.md', b, b, r.out)]).toEqual([line, true, true]); } }
   });
   test('every call that is shown with its answer', async () => {
-    let n = 0; const EXIT = [[/canoe cost for a day/, 3]]; for (const f of GUIDES) for (const { body } of blocks(f)) { const [call, ...rest] = body.split('\n'); if (!/^\$ (?:peep|bun peep\.js) --file examples\//.test(call)) continue; n++; const r = await run(split(call.replace(/^\$ (?:peep|bun peep\.js) /, ''))); expect([f, call, r.exit, r.out.includes(rest.join('\n'))]).toEqual([f, call, EXIT.find(([re]) => re.test(call))?.[1] ?? 0, true]); expect([call, honest(f, body, rest.join('\n'), r.out)]).toEqual([call, true]); }
+    let n = 0; const EXIT = [[/at Christmas/, 3]]; for (const f of GUIDES) for (const { body } of blocks(f)) { const [call, ...rest] = body.split('\n'); if (!/^\$ (?:peep|bun peep\.js) --file examples\//.test(call)) continue; n++; const r = await run(split(call.replace(/^\$ (?:peep|bun peep\.js) /, ''))); expect([f, call, r.exit, r.out.includes(rest.join('\n'))]).toEqual([f, call, EXIT.find(([re]) => re.test(call))?.[1] ?? 0, true]); expect([call, honest(f, body, rest.join('\n'), r.out)]).toEqual([call, true]); }
     expect(n).toBeGreaterThanOrEqual(3);
   });
   // the IDs in the guides are those of port 8321, since an ID is made of the address and the words of a page. the test has another port and so other IDs
