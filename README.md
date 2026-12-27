@@ -30,26 +30,21 @@ You need Linux with an x86_64 processor and glibc, and Node 22 or newer.
 **From this source.** You make the npm package yourself and install that:
 
 ```sh
-git clone https://github.com/thatmike1/peep.git && cd peep
+git clone https://github.com/thatmike1/peep.git && cd peep &&
 npm pack && npm install -g ./peep-reader-0.2.1.tgz
 ```
 
 That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
 
-**From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package. When it does say so:
+**From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package.
 
-```sh
-npm install -g peep-reader
-```
-
-**If you already have another `peep`,** npm stops with `EEXIST` and leaves yours alone. Beside it, or without any new command in your `PATH`, this works. The first is the package that you made, the second the one from npm, with the same look at the site before:
+**If you already have another `peep`,** npm stops with `EEXIST` and leaves yours alone. Beside it, or without any new command in your `PATH`, this works, with the package that you made:
 
 ```sh
 npx -y --package ./peep-reader-0.2.1.tgz peep-reader --file examples/fees.html "How much does a tent cost?"
-npx -y peep-reader https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
 ```
 
-peep then prints itself as the same `npx` call, so what it tells you to type next works too. Each such call starts about half a second later. By the second way npm also asks its registry for the newest version each time. Your address and your question don't go there. The npm package that is called just `peep` is somebody else's.
+peep then prints itself as the same `npx` call, so what it tells you to type next works too. Each such call starts about half a second later. The npm package that is called just `peep` is somebody else's.
 
 You can also [run it from a clone](#the-first-five-minutes) without installing it, or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 
@@ -76,8 +71,7 @@ We made peep and ran this ourselves. [The study](https://github.com/thatmike1/pe
 This is peep from its source. You need git and [Bun](https://bun.sh/docs/installation). Everything here was checked with Bun 1.5.0. There is nothing else to install, and none of these steps needs a network after the clone.
 
 ```sh
-git clone https://github.com/thatmike1/peep.git
-cd peep
+git clone https://github.com/thatmike1/peep.git && cd peep
 ```
 
 ### 1. Ask a page

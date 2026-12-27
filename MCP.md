@@ -18,13 +18,7 @@ The entry names two full paths, the one of Node and the one of the command:
 
 **This is the entry that lasts.** It needs no `PATH`, and an update of peep keeps it. Some tools give each shell a folder of its own in the `PATH` that goes away with it, as fnm does. peep names the folder behind it. When you change to another Node, or remove the one that is named, print the entry again.
 
-**The entry for `npx` is only for a try:**
-
-```json
-{ "mcpServers": { "peep": { "command": "npx", "args": ["-y", "peep-reader", "mcp"] } } }
-```
-
-It fetches from npm, so [look first whether the package is out there](README.md#get-it). It runs from a cache that npm may clear, asks npm's registry at every start, and needs a client that finds `npx`. A desktop app often doesn't.
+**There is no entry for `npx` here yet.** It would fetch `peep-reader` from npm, and [the project's site](https://peep.thatmike1.dev/) says when that is out there. **If the site doesn't say so, don't put that name into an entry.** It isn't ours then, whatever the package says about itself. [More](README.md#get-it).
 
 ## From a checkout
 

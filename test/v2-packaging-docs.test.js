@@ -77,10 +77,110 @@ describe('what the guides name', () => {
     const { HELP, TOPICS } = await import('../src/help.js'), help = [HELP, ...Object.values(TOPICS), (await run(['search', '--help'])).out, (await run(['mcp', '--help'])).out, 'npm install -g --prefix  npm pack --json --pack-destination  npx --package --no  bun pack.js --to --commit --test  bun build --compile  licenses --suffix-list --version --help', ...text('benchmark/run.js').match(/--(?:only|list)\b/g)].join('\n'), known = new Set([...help.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map(m => m[0])), bad = [];
     for (const f of ['README.md', 'SKILL.md', 'MCP.md', 'design-v2/packaging.md', ...GUIDES.filter(f => f.startsWith('docs/'))]) for (const [, o] of text(f).replace(/^.*(?:claude|codex|curl|Inspector|MCPorter).*$/gm, '').matchAll(/(?<![\w-])(--[a-z][a-z-]*)/g)) if (!known.has(o)) bad.push(`${f}: ${o}`); expect(bad).toEqual([]);
   });
-  // until the first release is out, somebody else can take the name on npm. so whoever is shown a command that fetches it was told before where to look
-  test('the source comes first, and the name on npm only after the way to tell whose it is', () => {
-    const NAME = /npm install (?:-g )?(?:--prefix \S+ )?peep-reader\b(?!-)|npx -y peep-reader\b|"-y", "peep-reader"/, SITE = '](https://peep.thatmike1.dev/)', at = text('README.md').search(NAME); expect(at).toBeGreaterThan(0); const get = text('README.md').indexOf('\n## Get it\n'), before = text('README.md').slice(get, at); expect([get > 0, before.includes('npm pack && npm install -g ./peep-reader-'), before.includes(SITE), before.includes("If the site doesn't say so, don't install")]).toEqual([true, true, true, true]);
-    for (const f of GUIDES) { const t = text(f), first = t.search(NAME); if (first >= 0 && f !== 'README.md' && f !== 'docs/privacy.md') { const near = t.slice(0, first + 600); expect([f, near.includes(SITE) || near.includes('README.md#get-it')]).toEqual([f, true]); } expect([f, /repository\.url/.test(t)]).toEqual([f, false]); }
+  // until the first release is out, somebody else can take the name on npm. so no guide has a command, or an entry
+  // for a client, that gets peep from there by its name. what the guides run is the archive that their reader made
+  const SITE = '](https://peep.thatmike1.dev/)';
+  const RUNS = /\b(?:npx|bunx|pnpx|(?:npm|pnpm|yarn|bun)(?: -\S+| global)* (?:install|i|add|update|exec|x|dlx))(?= )/g;
+  const OURS = /^(?:npm:)?peep(?:-reader)?(?:@.*|\W*)$/;
+  // the packages that such a command asks for. with --no, npx takes only what is installed
+  const asksFor = words => {
+    const named = [];
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      if (/^--no(?:-install)?$/.test(word)) return [];
+      if (/^(?:-p|--package)$/.test(word)) named.push(words[++i] ?? '');
+      else if (word.startsWith('--package=')) named.push(word.slice('--package='.length));
+      else if (/^--(?:prefix|cache|registry)$/.test(word)) i++;
+      else if (!word.startsWith('-')) return named.length ? named : [word];
+    }
+    return named;
+  };
+  // an entry for a client has its words in a list, and the program that gets them can stand before or after it.
+  // a command can go on after a \
+  const LIST = /(\bargs"?\s*[:=]\s*)?\[\s*((?:"[^"]*"\s*,?\s*)+)\]/g;
+  const byName = guide => {
+    const flat = (_, args, list) => `\n${args ? 'npx ' : ''}${list.replace(/["',\s]+/g, ' ')}\n`;
+    const lines = guide.replace(/\\\n/g, ' ').replace(LIST, flat);
+    return [...lines.matchAll(RUNS)].flatMap(run => {
+      const rest = lines.slice(run.index + run[0].length).split(/[\n`;|&]/)[0];
+      const words = rest.replace(/["']/g, ' ').trim().split(/\s+/);
+      return asksFor(words).filter(name => OURS.test(name)).map(() => `${run[0]} ${words.join(' ')}`);
+    });
+  };
+  test('before the release, no guide tells anybody to get peep from npm by its name', () => {
+    // first the guard itself, so that it can't pass because it finds nothing any more
+    const wrong = [
+      'npm install -g peep-reader',
+      'npm i peep-reader@latest',
+      'npm install -g --prefix ~/.npm-global peep-reader',
+      'npm exec -- peep-reader',
+      'npx peep',
+      'npx -y peep-reader https://example.com "What?"',
+      'npx -y \\\n  peep-reader mcp',
+      'npx --package=peep-reader peep',
+      'bunx peep-reader',
+      'pnpm dlx peep-reader',
+      'claude mcp add peep -- npx -y peep-reader mcp',
+      '{ "command": "npx", "args": ["-y", "peep-reader", "mcp"] }',
+      '{ "args": [\n  "peep-reader@0.2.1",\n  "mcp"\n], "command": "npx" }',
+      '{ "command": ["npx", "-y", "peep-reader", "mcp"] }',
+      'command = "npx"\nargs = ["-y", "peep-reader", "mcp"]',
+    ];
+    const fine = [
+      'npm pack && npm install -g ./peep-reader-0.2.1.tgz',
+      'npx -y --package ./peep-reader-0.2.1.tgz peep-reader --file a.html "What?"',
+      'npm install -g PACKAGE',
+      'npx --no -- peep-reader',
+      'npm uninstall -g peep-reader',
+      '{ "command": "/usr/bin/node", "args": ["/home/you/.npm-global/bin/peep", "mcp"] }',
+      '{ "command": ["peep", "mcp"] }',
+      "don't install `peep-reader` from npm",
+    ];
+    expect(wrong.filter(line => !byName(line).length)).toEqual([]);
+    expect(fine.filter(line => byName(line).length)).toEqual([]);
+    // this row says who hears of such a call. it tells nobody to make one
+    const heard = '| Installing the npm package, and each call with `npx -y peep-reader` |';
+    for (const f of GUIDES) {
+      const guide = f === 'docs/privacy.md' ? text(f).replace(heard, '') : text(f);
+      expect([f, byName(guide)]).toEqual([f, []]);
+    }
+    // and none takes what a package says about itself for a proof of whose it is
+    for (const f of GUIDES) expect([f, /repository\.url/.test(text(f))]).toEqual([f, false]);
+  });
+  test('the source comes first, then whose the name on npm is, then the archive beside another peep', () => {
+    const { version } = JSON.parse(text('package.json')), archive = `./peep-reader-${version}.tgz`;
+    const get = text('README.md').split(/\n(?=## )/).find(part => part.startsWith('## Get it\n'));
+    // everything that can be copied there
+    expect([...get.matchAll(/^```\w*\n([^]*?)^```$/gm)].map(m => m[1].trimEnd())).toEqual([
+      `git clone https://github.com/thatmike1/peep.git && cd peep &&\nnpm pack && npm install -g ${archive}`,
+      `npx -y --package ${archive} peep-reader --file examples/fees.html "How much does a tent cost?"`,
+    ]);
+    const order = [
+      'npm pack && npm install -g ',
+      SITE,
+      "**If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then",
+      'npx -y --package ',
+    ].map(words => get.indexOf(words));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(blocks('README.md', 'sh').map(b => b.body)).toContain('git clone https://github.com/thatmike1/peep.git && cd peep');
+  });
+  test('an MCP client gets peep from this machine, in three ways, and reads whose the name on npm is', () => {
+    const guide = text('MCP.md');
+    const entries = blocks('MCP.md', 'json').map(b => b.body).filter(body => body.includes('"mcpServers"'));
+    const calls = entries.map(body => JSON.parse(body).mcpServers.peep).map(e => [e.command, ...e.args].join(' '));
+    expect(calls).toEqual([
+      '/usr/bin/node /home/you/.npm-global/bin/peep mcp',
+      '/home/you/.bun/bin/bun /home/you/peep/mcp.js',
+      '/home/you/.local/bin/peep mcp',
+    ]);
+    expect(blocks('MCP.md', 'sh').map(b => b.body)).toEqual(['peep mcp --help', 'bun mcp.js --help', 'peep mcp --help']);
+    for (const client of ['claude', 'codex']) {
+      for (const call of calls) expect(guide).toContain(`\`${client} mcp add peep -- ${call}\``);
+    }
+    expect(guide).toContain(SITE);
+    expect(guide).toContain('](README.md#get-it)');
+    expect(guide).toContain("**If the site doesn't say so, don't put that name into an entry.** It isn't ours then");
   });
   test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\d.]+\.tgz)?(?: peep-reader\b)?|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
 });
