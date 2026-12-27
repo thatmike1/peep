@@ -53,12 +53,15 @@
   const arrive = () => { const id = wanted(), r = visit(id, { address: false }); if (r) requestAnimationFrame(() => r.box.scrollIntoView({ block: 'start', behavior: 'instant' })); shown(); };
 
   // ---- a hint beside what is pointed at or has the focus. it repeats what stands elsewhere too, so a finger misses nothing
-  const hint = el('div', { class: 'hint', 'aria-hidden': 'true' }); document.body.append(hint); let on_it = null, soon, last_hint = 0;
-  const unpoint = () => { clearTimeout(soon); on_it = null; hint.classList.remove('on'); last_hint = performance.now(); };
+  const hint = el('div', { class: 'hint', 'aria-hidden': 'true' }); document.body.append(hint); let on_it = null, soon, last_hint = 0, stood = 0, by_key = false, missed = false;
+  const unpoint = () => { clearTimeout(soon); on_it = null; by_key = false; hint.classList.remove('on'); last_hint = performance.now(); };
   const point = (e, wait) => { clearTimeout(soon); if (e === on_it) return; if (!e) { soon = setTimeout(unpoint, 60); return; }
-    soon = setTimeout(() => { on_it = e; hint.textContent = e.dataset.hint; const r = e.getBoundingClientRect(), w = hint.offsetWidth, h = hint.offsetHeight, above = r.top > h + 14; hint.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; hint.style.top = (above ? r.top - h - 8 : r.bottom + 8) + 'px'; hint.classList.add('on'); }, wait && !on_it && performance.now() - last_hint > 300 ? 200 : 0); };
-  document.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && !hint.contains(e.target)) point(e.target.closest?.('[data-hint]') ?? null, true); else if (hint.contains(e.target)) clearTimeout(soon); });
-  document.addEventListener('focusin', e => point(e.target.matches(':focus-visible[data-hint]') ? e.target : null)); addEventListener('scroll', () => { if (on_it) unpoint(); }, { passive: true }); document.addEventListener('keydown', e => { if (e.key === 'Escape') unpoint(); });
+    soon = setTimeout(() => { on_it = e; hint.textContent = e.dataset.hint; const r = e.getBoundingClientRect(), w = hint.offsetWidth, h = hint.offsetHeight, above = r.top > h + 14; hint.style.left = Math.max(8, Math.min(document.documentElement.clientWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; hint.style.top = (above ? r.top - h - 8 : r.bottom + 8) + 'px'; stood = scrollY; hint.classList.add('on'); }, wait && !on_it && performance.now() - last_hint > 300 ? 200 : 0); };
+  const hover = e => { if (e.pointerType === 'mouse' && !hint.contains(e.target)) point(e.target.closest?.('[data-hint]') ?? null, true); else if (hint.contains(e.target)) clearTimeout(soon); };
+  // when the page changes under a mouse that lies still, the browser says pointerover too, but no pointermove. so what the focus points at stays until the mouse really moves
+  document.addEventListener('pointerover', e => { missed = by_key && e.pointerType === 'mouse'; if (!missed) hover(e); }); document.addEventListener('pointermove', e => { if (missed) { missed = by_key = false; hover(e); } }, { passive: true });
+  // a focus can scroll the page to its cell, and the event for that comes before the new hint or after it. so the old hint goes first, and only a page that moved on since the new one came takes that away
+  document.addEventListener('focusin', e => { const to = e.target.matches(':focus-visible[data-hint]') ? e.target : null; if (to && to !== on_it) unpoint(); by_key = !!to; point(to); }); addEventListener('scroll', () => { if (on_it && scrollY !== stood) unpoint(); }, { passive: true }); document.addEventListener('keydown', e => { if (e.key === 'Escape') { missed = false; unpoint(); } });
 
   // ---- the first screen: one page under a cover that is open where peep printed something. taken off, it shows all of the page, and the place grows with it
   const sheets = $('sheets'), leaf = sheets.querySelector('.sheet'), need = leaf.querySelector('.need');
