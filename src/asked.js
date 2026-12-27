@@ -4,6 +4,7 @@
 import { sentences } from './lex.js';
 import { degree, gives, headsOf, kindOf, termsOf, wordsOf } from './seek.js';
 import { isLight } from './doubts.js';
+import { another } from './holds.js';
 import { neighbour } from './owner.js';
 import { leadOf } from './second.js';
 import { parted } from './turns.js';
@@ -237,4 +238,24 @@ export function ofOthers(ix, q, given) {
     const head = names.length && names.every(t => !holds(t, own)) && [headsOf(ix, i).at(-1) || '', b.label || ''].find(other), whose = head ? head.trim() : neighbour(ix, q, i); if (whose) out.push({ i, whose });
   }
   return out;
+}
+
+// ---- what "it" is
+
+// "how long is the boat trip, and what does it cost": the second part names nothing, and asks of what the rest of the question names. a price, a length or a weight that
+// the page gives of another thing is not the one that was asked for. the name of that thing, or ''
+const OWNED = new Set(['money', 'duration', 'length', 'weight', 'bytes']), LABEL = /^\W*([^.:!?]{2,60}):\s/;
+// the words that ask for the value name no thing
+const VALUED = r(String.raw`costs?|pric\p{L}*|fees?|charg\p{L}*|pay|paid|long|lasts?|takes?|weigh\p{L}*|heavy|stoj\p{L}*|stál\p{L}*|cen\p{L}*|trv\p{L}*|dlouh\p{L}*|váž\p{L}*|kostet?n?|preis\p{L}*|dauer\p{L}*|lange?|wieg\p{L}*|schwer|coût\p{L}*|prix|dure\p{L}*|pès\p{L}*|cuest\p{L}*|precio\p{L}*|dura\p{L}*|pesa\p{L}*`);
+const IT = r('it|its|they|them|their|these|those|er|es|sie|ihn|ihre?|il|elle|ils|elles|jeho|její|jejich'), HOW = /^\W*(?:(?:and|a|und|et|y)\s+)?(?:how|kolik|jak|wie|combien|cuánt\p{L}*)(?!\p{L})/iu;
+export function ofElse(ix, q, part, given) {
+  const { B } = ix, kind = kindOf(part), named = t => termsOf(ix, t).filter(x => !x.kind && !isLight(x.word) && !VALUED.test(x.word)), own = named(part), T = named(q); if (!OWNED.has(kind) || T.length <= own.length || !IT.test(part) && (own.length || !HOW.test(part))) return '';
+  const has = (w, L) => { const bag = bagOf(w); return L.some(t => holds(t, bag)); }, top = bagOf(topOf(ix)), known = w => has(w, T) || wordsOf(w).some(x => top.has(x)), first = CS.test(q);
+  const of = given.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head).flatMap(i => {
+    const b = B[i], over = [...(b.path || []), ...B.filter(x => b.table && x.of === (b.root || b.table)).map(x => x.text)].join('\n'), name = b.cells ? b.cells.find(Boolean) || '' : b.label || LABEL.exec(b.text)?.[1] || '';
+    // a row "students" or "with a guide" is one of the prices of the thing that stands over it. where nothing does, a row is about what it names
+    if (name) return [has(`${over}\n${topOf(ix)}`, T) ? '' : another([`${name} is`], 0, known, first)];
+    return sentences(b.text).flatMap((s, k, S) => gives(kind, s) ? [has((b.path || []).slice(1).join('\n'), T) ? '' : another(S, k, known, first)] : []);
+  });
+  return of.length && of.every(Boolean) ? of[0] : '';
 }

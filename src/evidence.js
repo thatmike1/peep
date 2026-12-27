@@ -6,6 +6,7 @@ import { claim, trait, vacant } from './claim.js';
 import { line, bullet } from './view.js';
 import { bareStretch, stretch, ENDS, countsHeads, doer, dayTold, holds, HOLD } from './frame.js';
 import { joined, leans, MOCK, STALE } from './unit.js';
+import { another } from './holds.js';
 
 const BACK = /^(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they)|in (?:this|that|such) case|then|here|for (?:this|that)|the (?:latter|former|same|default|maximum|minimum|limit)|also|to (?:this|do this|do so)|toto|ta|ten|to|tyto|tím|tato|v tom)\b/i;
 const INNER = /\b(?:it|them|they|this|these|those)\b/i;
@@ -178,6 +179,9 @@ function belongs(ix, part, k, text) {
     return ix.stems.has(stem(own)) && ix.B.some(b => new RegExp(`(?<![\\p{L}])${own.toLowerCase()}(?![\\p{L}])`, 'u').test(b.text)) || /s$/.test(own); });
 }
 // "Refresh tokens are credentials used to ...": the sentence is about the thing itself
+// "how long is the ferry ride", and it "lasts 2 hours": the line need not say long. "took 7 years to build" and "lasts 20 years" tell another thing of it
+const LASTING = /(?<!\p{L})(?:lasts?|takes?|runs?(?:\s+for)?|goes\s+on\s+for)\s+(?:\p{L}+\s+){0,2}?(\d[^.;]*)/iu, UNLIKE = /^\S+\s+(?:(?:to|or|and|-|–)\s+\S+\s+)?(?:months?|years?|\S+\s+to\s+\p{L})/iu;
+const lasting = (part, text) => part.of?.includes('duration') && /(?<!\p{L})how long (?:is|are)(?!\p{L})/iu.test(part.text) && sentences(text).some((s, k, S) => { const m = LASTING.exec(s); return !!m && !UNLIKE.test(m[1]) && KINDS.duration(m[1].slice(0, 30)) && !another(S, k, w => part.match(w).some(v => v >= .7)); });
 const defines = (part, text) => { const m = /^\W*(?:(?:the|an?)\s+)?([^.,;:]{2,60}?)\s+(?:is|are|means|refers? to|stands for|je|jsou)\b/iu.exec(text); return !!m && (m[1].match(WORD) || []).every(w => part.match(w).some(h => h >= .7)); };
 
 // "pinched by the Hatter"
@@ -248,6 +252,8 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   // and the year beside a copyright sign is that of the page
   const marked = part.kind === 'date' && /©|\(c\)|\bcopyright\b/i.test(main) && !/copyright/i.test(part.text);
   let kindOk = !marked && isKind(part, part.kind === 'date' && part.strict ? [...ev.lines].filter(([j]) => B[j].kind !== 'pre' || B[j].prose).map(([, l]) => l).join('\n') + '\n' + over : all), tie = 0; const things = terms.map((t, k) => k).filter(k => !terms[k].soft && !terms[k].byKind && !terms[k].name && !terms[k].light && !terms[k].opt);
+  // a sum of money tells how long nothing is
+  const sum = part.of?.includes('duration') && part.of.includes('length') && KINDS.currency(main) && !KINDS.duration(main) && !KINDS.length(main); if (sum) kindOk = false;
   if (part.kind) {
     if (b.cells) {
       // the unit may stand in the column head: "Price ($)" over a bare 10
@@ -259,14 +265,16 @@ export function judge(ix, part, ev, { near, up, label, title }) {
     // "when can I delete it": once something else has happened
     if (part.when && !kindOk && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když|(?:true|false|null)\s+(?:only\s+|exactly\s+)?(?:within|during|for|on|with|while|in|at|unless))(?!\p{L})/iu.test(main)) kindOk = true, tie = 1;
     if (part.kind === 'reason') { tie = kindOk ? 1 : 0; if (!kindOk && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) kindOk = true, tie = 1; }
+    // "and how long is it" has no word of its own to tie the figure to
+    if (part.refers && kindOk && !tie && !b.cells && lasting(part, main)) tie = .7;
     if (part.strict && kindOk && !tie) kindOk = false;
   }
   if (has === 'says' && part.kind) kindOk = true, tie = 1;
-  const cov = terms.map((t, k) => { const c = t.wide ? Math.max(.75, m[k], r[k] * .95, label[k] * .95, near[k] * .9) : Math.max(m[k], r[k] * .95, label[k] * .95, near[k] * .9, up[k] * .75, title[k] * .75); return t.byKind && part.kind && kindOk && !b.data && !(b.kind === 'pre' && !b.prose && part.kind === 'number') ? Math.max(c, .9) : c; });
+  const long = !b.cells && kindOk && lasting(part, main), byKind = t => t.byKind || long && t.key === 'long', cov = terms.map((t, k) => { const c = t.wide ? Math.max(.75, m[k], r[k] * .95, label[k] * .95, near[k] * .9) : Math.max(m[k], r[k] * .95, label[k] * .95, near[k] * .9, up[k] * .75, title[k] * .75); return byKind(t) && part.kind && kindOk && !b.data && !(b.kind === 'pre' && !b.prose && part.kind === 'number') ? Math.max(c, .9) : c; });
   terms.forEach((t, k) => { if (t.or) { const o = terms.findIndex(x => x.key === t.or); if (o >= 0) cov[k] = Math.max(cov[k], cov[o]); } });
   const hard = terms.map((t, k) => k).filter(k => !terms[k].soft);
   const mine = terms.filter(t => t.member), under = t => [b.label || '', ...b.path.slice(-3)].some(x => new RegExp(`(?:^|[\\s.:])${t.member}(?:<[^(]*>)?\\(`, 'i').test(x));
-  const local = k => Math.max(m[k], r[k], label[k], near[k]) >= .55 || (terms[k].member && under(terms[k])) || (terms[k].byKind && kindOk && !!part.kind);
+  const local = k => Math.max(m[k], r[k], label[k], near[k]) >= .55 || (terms[k].member && under(terms[k])) || (byKind(terms[k]) && kindOk && !!part.kind);
   // not every word of a question is a condition. where on the page it stands, that the page "gives" it, how it is measured and
   // which sort of thing it is ("which command") may go unsaid, the last only when the rest of the question is there
   // how it was put, not what it is about: a verb or an adverb the page never uses. a figure that fits all the rest still
@@ -394,7 +402,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   if (state === 'full') {
     const heads = b.cells && ev.heads?.length ? part.match(ev.heads.map(h => h.text).join(' | ')) : [], ctx = terms.map((t, k) => Math.max(label[k], near[k], up[k], title[k], heads[k] || 0, t.wide ? .75 : 0, over ? part.match(over)[k] : 0));
     const asked = needed.filter(k => !terms[k].light && terms[k].weight > total * .08 && Math.max(m[k], r[k], ctx[k]) >= .55 && !(terms[k].or && terms.some((x, j) => x.key === terms[k].or && Math.max(m[j], ctx[j]) >= .7)));
-    const c = claim(ix, part, ev, { asked: asked.filter(k => !byForm.has(k) && !(has === 'says' && k === part.trait.at) && !(terms[k].byKind && kindOk) && !(terms[k].status && status)), ctx, holds: part.kind && kindOk && !over ? s => isKind(part, s) || trait(part, s) === 'says' || (part.when && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(s)) || (part.kind === 'reason' && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) || !!b.cells : null });
+    const c = claim(ix, part, ev, { lasts: long ? s => lasting(part, s) : null, asked: asked.filter(k => !byForm.has(k) && !(has === 'says' && k === part.trait.at) && !(terms[k].byKind && kindOk) && !(terms[k].status && status)), ctx, holds: part.kind && kindOk && !over ? s => isKind(part, s) || trait(part, s) === 'says' || (part.when && /(?<!\p{L})(?:once|after|until|before|as soon as|when|whenever|if|any ?time|immediately|jakmile|až|poté|když)(?!\p{L})/iu.test(s)) || (part.kind === 'reason' && WHY.test((b.label || '') + ' ' + (b.path.at(-1) || ''))) || !!b.cells : null });
     if (c.missing.length || c.why) state = 'partial', gaps.push(...c.missing.map(k => terms[k].word), ...(c.why ? [c.why === 'figure' ? kindName(part) || 'the figure' : c.why] : []));
   }
   if (alien.length) state = 'none';

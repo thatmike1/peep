@@ -4,7 +4,7 @@ import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import 
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
 import { days, months } from './agree.js';
-import { beside, defaultOf, lostWith, ofOthers, unheld } from './asked.js';
+import { beside, defaultOf, lostWith, ofElse, ofOthers, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
 import { answer as slowly } from './answer.js';
 import { without } from './words.js';
@@ -267,7 +267,14 @@ function tied(r) {
     return done ? { ...u, state: 'partial', missing: [], why: [why], passages: [{ ...p, lines: [{ ...l, role: 'answer' }] }] } : u; });
   return text === r.text ? r : { ...r, text, units, status: units.some(u => u.state === 'none') || /PARTIAL/.test(text.slice(text.lastIndexOf('\n['))) ? r.status : 'uncertain' };
 }
-function opinionOf(slow_, k, n) { const slow = tied(slow_), U = slow.units?.length === n ? [slow.units[k]] : slow.units || [], ids = [], lines = []; for (const u of U) for (const p of u.passages) for (const l of p.lines) if (l.id !== undefined) { if (l.role === 'answer') ids.push(l.id); lines.push([l.id, l.text, l.role]); } const S = U.map(u => u.state); const open = U.length > 1 && S.some(x => x !== 'none') ? U.filter(u => u.state === 'none').map(u => `nothing answers “${u.part.replace(/\?$/, '')}”`) : []; return [!S.length || S.every(x => x === 'none') ? 1 : S.every(x => x === 'full') ? 0 : 3, ids, lines, [...open, ...U.flatMap(u => u.why)], S.some(x => x !== 'full') ? U.map(u => u.cut).find(Boolean) || '' : '']; }
+// a part that asks of "it" is not answered by what the page gives of something else (asked.js). the lines stay for a look, and none of them is its answer
+function itself(doc, question, r) {
+  if (!(r.units?.length > 1) || r.exit !== 0 && r.exit !== 3) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined));
+  const W = r.units.map(u => { const of = u.state === 'full' && ofElse(ix, question, u.part, linesIn(u).filter(l => l.role === 'answer' && at.has(l.id)).map(l => at.get(l.id))); return of ? kindOf(u.part) === 'money' ? `it tells what “${of}” costs` : `it tells that of “${of}”` : ''; }); if (!W.some(Boolean)) return r;
+  const note = r.units.map((u, k) => W[k] && `UNCERTAIN for “${u.part.replace(/\?$/, '')}”: ${W[k]}`).filter(Boolean).join('; ');
+  return { ...r, exit: 3, status: r.exit ? r.status : 'uncertain', text: r.exit && /\]$/.test(r.text) ? r.text.replace(/\]$/, `; ${note}]`) : `${r.text}\n[${note}]`, units: r.units.map((u, k) => W[k] ? { ...u, state: 'partial', why: [...u.why, W[k]], passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l.role === 'answer' ? { ...l, role: 'other' } : l) })) } : u) };
+}
+function opinionOf(slow_, k, n) { const slow = tied(slow_), U = slow.units?.length === n ? [slow.units[k]] : slow.units || [], ids = [], lines = []; for (const u of U) for (const p of u.passages) for (const l of p.lines) if (l.id !== undefined) { if (l.role === 'answer') ids.push(l.id); lines.push([l.id, l.text, l.role]); } const S = U.map(u => u.state); const open = U.length > 1 && S.some(x => x !== 'none') ? U.filter(u => u.state === 'none' || u.state === 'partial' && !u.why.length).map(u => `${u.state === 'none' ? 'nothing answers' : 'it does not answer all of'} “${u.part.replace(/\?$/, '')}”`) : []; return [!S.length || S.every(x => x === 'none') ? 1 : S.every(x => x === 'full') ? 0 : 3, ids, lines, [...open, ...U.flatMap(u => u.why)], S.some(x => x !== 'full') ? U.map(u => u.cut).find(Boolean) || '' : '']; }
 // two readers, one answer. the search below finds what the careful one overlooks, and that one sees what a search cannot: a price of last
 // year, a fair that was called off, a rule for somebody else. where both take the same place for the answer it is given as the careful one
 // words it. where they differ, both places are shown and the doubt is said
@@ -539,7 +546,7 @@ export function answer(doc, question, o) {
 }
 function replied(doc, question, o) {
   // --more is about the reply that was given without it, so that one is made first, with room for all it had to say
-  const { more, ...plain } = o || {}, less_ = more ? { ...plain, cap: READ_ON } : o, made_ = o => { let r = withTurns(doc, question, surely(doc, question, o), o); r = squared(doc, question, followed(doc, roomy(doc, question, r, o), question, o)); const told = owned(doc, question, warranted(doc, question, r)); r = pointed(doc, question, told, o); return tied(r === told ? r : { ...(r.exit === 3 ? squared(doc, question, r) : r), ...(told.why ? { why: told.why } : {}) }); };
+  const { more, ...plain } = o || {}, less_ = more ? { ...plain, cap: READ_ON } : o, made_ = o => { let r = withTurns(doc, question, surely(doc, question, o), o); r = squared(doc, question, followed(doc, roomy(doc, question, r, o), question, o)); const told = owned(doc, question, warranted(doc, question, r)); r = pointed(doc, question, told, o); return tied(itself(doc, question, r === told ? r : { ...(r.exit === 3 ? squared(doc, question, r) : r), ...(told.why ? { why: told.why } : {}) })); };
   // the search with more room is made without --max: what it finds and what it doubts are held against the limit after that
   let r = made_(less_), wide = more ? made_({ ...plain, max: undefined, more }) : null; if (more && r.exit === 1) { r = plain.max ? made_(o) : wide; if (!plain.max) wide = null; }
   if (more) r = further(doc, doubted(r, wide), { print: (d, B, lines) => print(d, [{ g: { ix: { B }, lines } }]), wider: wide, max: plain.max }); r = squared(doc, question, r); if (!r.units || r.exit === 1) return r; const at = new Map(doc.blocks.map((b, i) => [b.id, i])), notes = [...new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.role === 'answer' && at.has(l.id)).map(l => shared(doc.blocks, at.get(l.id), question)).filter(Boolean))].slice(0, 2); if (!notes.length) return r;
