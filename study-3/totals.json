@@ -1,0 +1,83 @@
+{
+  "about": "Totals of a comparison on 27 December 2026. Agreement with a key is an automatic match, not reviewed.",
+  "versions": {
+    "newPeep": "5b9226007f8aa42b01e305090fa84af95d84cc5d",
+    "releasedPeep": "86cc3d17cc4ef744fa77c3b6f71b4969cedd0d7a",
+    "firecrawlLocal": "0.1.1",
+    "oc": "0.5.8",
+    "agents": "Claude Opus 5.6"
+  },
+  "questions": {
+    "asked": 264, "void": 3, "counted": 261, "pages": 96,
+    "answeredFully": 187, "answeredPartly": 24, "notAnswered": 50, "withCondition": 112
+  },
+  "singleReplies": {
+    "newPeep": {
+      "complete": 123, "completeWithCondition": 65, "completeInFirst6000Bytes": 123,
+      "factPrinted": 153, "conditionMissing": 15,
+      "exit0": 67, "exit0KeyAgrees": 47, "exit0KeyAgreesWithCondition": 25, "exit0KeyDisagrees": 20,
+      "warning": 173, "warningButComplete": 76, "notThere": 11, "notThereKeyDisagrees": 4, "unreadable": 10,
+      "tokensOneReplyPerQuestion": 122387, "medianMsFirstQuestionPerPage": 892.75
+    },
+    "releasedPeep": {
+      "complete": 126, "completeWithCondition": 67, "completeInFirst6000Bytes": 126,
+      "factPrinted": 156, "conditionMissing": 15,
+      "exit0": 74, "exit0KeyAgrees": 51, "exit0KeyAgreesWithCondition": 25, "exit0KeyDisagrees": 23,
+      "warning": 166, "warningButComplete": 75, "notThere": 11, "notThereKeyDisagrees": 4, "unreadable": 10,
+      "tokensOneReplyPerQuestion": 131860, "medianMsFirstQuestionPerPage": 803.55
+    },
+    "firecrawlLocal": {
+      "complete": 185, "completeWithCondition": 110, "completeInFirst6000Bytes": 116,
+      "factPrinted": 207, "conditionMissing": 0, "unreadable": 0,
+      "tokensOneReplyPerQuestion": 1975692, "tokensEachPageOnce": 718694, "medianMsFirstQuestionPerPage": 256.65
+    },
+    "oc": {
+      "complete": 163, "completeWithCondition": 93, "completeInFirst6000Bytes": 72,
+      "factPrinted": 178, "conditionMissing": 0, "unreadable": 35,
+      "tokensOneReplyPerQuestion": 1713341, "tokensEachPageOnce": 639592, "medianMsFirstQuestionPerPage": 522.95
+    },
+    "keywordScript": { "exit0": 259, "exit0KeyAgrees": 85, "exit0KeyDisagrees": 174 }
+  },
+  "newPeepAgainst": {
+    "releasedPeep": { "exit0KeyAgrees": { "onlyNew": 1, "onlyOther": 5 } },
+    "firecrawlLocal": {
+      "complete": { "onlyNew": 1, "onlyOther": 63 },
+      "completeInFirst6000Bytes": { "onlyNew": 45, "onlyOther": 38 },
+      "bothComplete": { "questions": 122, "tokensNewPeep": 56880, "tokensFirecrawlLocal": 723758 }
+    }
+  },
+  "newPeepByPages": {
+    "onCandidateList": {
+      "pages": 72, "answeredFully": 137, "exit0": 46, "exit0KeyAgrees": 31, "exit0KeyDisagrees": 15
+    },
+    "notOnList": {
+      "pages": 24, "answeredFully": 50, "exit0": 21, "exit0KeyAgrees": 16, "exit0KeyDisagrees": 5
+    }
+  },
+  "sessions": {
+    "allThree": {
+      "sessions": 12, "tasks": 120, "matched": 117, "readerCommands": 282, "bytesPrinted": 3798002,
+      "medianLargestContext": 85195, "medianSeconds": 85.5
+    },
+    "onlyPeep": {
+      "sessions": 4, "tasks": 40, "matched": 38, "readerCommands": 226, "bytesPrinted": 329023,
+      "medianLargestContext": 83866, "medianSeconds": 108
+    },
+    "onlyFirecrawlLocal": {
+      "sessions": 4, "tasks": 40, "matched": 39, "readerCommands": 48, "bytesPrinted": 1247344,
+      "medianLargestContext": 84129.5, "medianSeconds": 77
+    }
+  },
+  "sameTasksAlone": { "both": 37, "onlyPeep": 1, "onlyFirecrawlLocal": 2, "neither": 0 },
+  "freeTasksBegunWith": { "newPeep": 4, "firecrawlLocal": 80, "oc": 0 },
+  "setTasks": {
+    "newPeep": { "tasks": 12, "secondReader": 9 },
+    "firecrawlLocal": { "tasks": 12, "secondReader": 1 },
+    "oc": { "tasks": 12, "secondReader": 5 }
+  },
+  "targets": { "moreConfidentMatches": 19, "freeTasksBegunWithPeep": 42 },
+  "intervals95Percent": {
+    "freeTasksBegunWithPeep": [0, 11],
+    "exit0KeyDisagrees": { "newPeep": [20, 42], "releasedPeep": [22, 42] }
+  }
+}
