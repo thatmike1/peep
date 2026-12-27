@@ -4,7 +4,7 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 
 ## The npm package
 
-**`PACKAGE` below is the archive that you [made from the source](../README.md#get-it),** with its path, like `./peep-reader-0.2.1.tgz`. It's `peep-reader` only when [the project's site](https://peep.thatmike1.dev/) says that the package is out on npm. Until then that name isn't ours, whatever the package says about itself. [Compare the two](#pack-it-again) if you want to be sure.
+**`PACKAGE` below is the archive that you [made from the source](../README.md#get-it),** with its path, like `./peep-reader-0.3.0.tgz`. It's `peep-reader` only when [the project's site](https://peep.thatmike1.dev/) says that the package is out on npm. Until then that name isn't ours, whatever the package says about itself. [Compare the two](#pack-it-again) if you want to be sure.
 
 | | |
 | --- | --- |
@@ -21,7 +21,12 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 - Earlier in the `PATH`, it stays the one you get as `peep`. This one then goes by `peep-reader`, and prints itself by that name.
 - **Don't put another program in the place of npm's own link.** `npm uninstall` takes away what stands under the names `peep` and `peep-reader` in its folder, whoever put it there. Uninstall first.
 
-**What it prints can be typed again.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. Called by `npx`, it's the same `npx` call, with the archive or the name that you gave it. In a project that it belongs to, it's `npx --no -- peep-reader`, which never installs another one: outside that project npm looks the name up in its registry and stops, and your address isn't sent.
+**What it prints can be typed again, in any folder.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. In a project that has the package, it's the full path of the command in that project. Called by `npx`, it's an `npx` call again, with the full path of your archive. For a package that `npx` got by its name, it's `--prefix /` and the name with the version that is running, as `peep-reader@VERSION`, whatever you asked for. So the next command is never a newer release. When npm's own note of where the package is from can't be read, it's the full path of the command in the folder of `npx`. Give `npx` the full path of your archive from the start: it keeps a folder for each way a path is written, and each has a Bun of 159 MB in it.
+
+**Why `--prefix /`.** Before `npx` fetches a package, npm looks whether the folder where you call it has that version already. A checkout of peep counts as that, but there is no command in it. Then the shell takes whatever is called `peep-reader` in your `PATH`. If that is somebody else's program, it gets your address and your question, and peep never starts. With `--prefix /` npm looks in `/` instead, and `npx` starts the package that you named. The folder's own `.npmrc` doesn't count then, nor does npm's global one. The one in your home folder does.
+
+- **The first call is yours, and peep can't correct it.** In a checkout of peep, or in a project that has the package, put `--prefix /` right behind `npx` if you name a version. An archive with its full path needs no such thing.
+- Nothing here helps if somebody can change your `PATH` or the files of the package.
 
 **How it works inside.** [The command](../npm/start.mjs) is a short Node program. It starts the Bun that npm put beside it, with the words as they were typed, and passes on signals and the exit code. It never takes a `bun` from the `PATH`. Bun reads `.env`, `bunfig.toml` and `tsconfig.json` of the folder it is called in, and the last two can put other code in the place of peep's. So it is started with those of the folder shut out. The reader itself is the source as it is here, not a build of it.
 
@@ -52,7 +57,7 @@ out=$PWD dir=$(mktemp -d)
 (umask 022 && git archive HEAD | tar -x -C "$dir" && cd "$dir" && npm pack --json --pack-destination "$out")
 ```
 
-`npm view peep-reader@VERSION dist.integrity` prints what npm has for a version. When it's the same as that of your own archive, the two are the same, whoever published it.
+`npm view peep-reader@VERSION dist.integrity` prints what npm has for a version. When it's the same as that of your own archive, the two are the same, whoever published it. For that, pack the exact revision that the version was made from, with its commit in the place of `HEAD`. The guides in the package go on changing here, and a later revision gives another archive under the same version.
 
 Everything from here on is about the one file.
 

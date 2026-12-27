@@ -2,16 +2,20 @@
 // test/npm-package.mjs. a package is known by its place, so a copy in a folder of that name is one
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'fs';
+import { createHash } from 'crypto';
 import { tmpdir } from 'os';
 import { dirname, join, relative } from 'path';
 setDefaultTimeout(30e3);
 const ROOT = join(import.meta.dir, '..'), META = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')); let dir;
-// in a folder of commands as npm makes it, in npx's own folder, and in a project
-const PLACES = { global: 'prefix/lib/node_modules', npx: 'cache/_npx/0a1b2c/node_modules', project: 'project/node_modules' };
+// in a folder of commands as npm makes it, in npx's own folder, and in a project. npm writes a note into the second one, with a range for what it got by name.
+// it finds that one by what was asked for
+const BOX = 'cache/_npx/' + createHash('sha512').update('peep-reader@' + META.version).digest('hex').slice(0, 16), PLACES = { global: 'prefix/lib/node_modules', npx: BOX + '/node_modules', project: 'project/node_modules' }, noted = is => writeFileSync(join(dir, BOX, 'package.json'), JSON.stringify({ dependencies: { 'peep-reader': is } })), BY = `npx -y --prefix / peep-reader@${META.version}`;
 beforeAll(() => {
   dir = mkdtempSync(tmpdir() + '/peep-np-'); mkdirSync(dir + '/home');
   for (const [k, at] of Object.entries(PLACES)) { const own = join(dir, at, 'peep-reader'), bin = k === 'global' ? join(dir, 'prefix/bin') : join(dir, at, '.bin'); mkdirSync(own, { recursive: true }); mkdirSync(bin, { recursive: true }); for (const f of ['package.json', ...META.files.filter(f => !f.startsWith('!'))]) cpSync(join(ROOT, f), join(own, f), { recursive: true }); for (const n of Object.keys(META.bin)) symlinkSync(join(own, META.bin[n]), join(bin, n)); }
-  mkdirSync(dir + '/theirs'); writeFileSync(dir + '/theirs/peep', '#!/bin/sh\n'); chmodSync(dir + '/theirs/peep', 0o755);
+  noted('^' + META.version); mkdirSync(dir + '/theirs'); writeFileSync(dir + '/theirs/peep', '#!/bin/sh\n'); chmodSync(dir + '/theirs/peep', 0o755);
+  // and one that has both names, and writes down when it is called
+  mkdirSync(dir + '/both'); for (const n of ['peep', 'peep-reader']) { writeFileSync(`${dir}/both/${n}`, `#!/bin/sh\necho "${n} $*" >> '${dir}/told'\n`); chmodSync(`${dir}/both/${n}`, 0o755); }
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 // as npm/start.mjs starts it, without its Node
@@ -74,33 +78,69 @@ describe('npx and the command it starts', () => {
 describe('what it calls itself', () => {
   // somebody else's peep stands first in the PATH. whoever types a line that begins with that word would give an address to it
   test('no text that it prints calls a program of somebody else', async () => {
-    const { TOPICS } = await import('../src/help.js'), note = join(dir, 'cache/_npx/0a1b2c/package.json'), theirs = dir + '/theirs', CALLS = /(?:^[ \t]*(?:\$ )?|[`|;&(] ?)peep(?=[ \t]+["'a-z<-])/im; expect([CALLS.test('$ peep https://x.example/ "Who?"'), CALLS.test('or `peep URL`'), CALLS.test('  peep mcp --help'), CALLS.test('Then peep reads it')]).toEqual([true, true, true, false]);
-    for (const [k, name, path, call, is] of [['global', 'peep-reader', [theirs, bins('global')], 'peep-reader'], ['global', 'peep', [theirs, bins('global')], 'peep-reader'], ['global', 'peep', [theirs], bins('global') + '/peep'], ['npx', 'peep-reader', [bins('npx'), theirs], 'npx -y peep-reader'], ['npx', 'peep-reader', [bins('npx'), theirs], `npx -y --package ${dir}/p.tgz peep-reader`, 'file:../../../p.tgz'], ['project', 'peep', [bins('project'), theirs], 'npx --no -- peep-reader']]) {
-      if (is) writeFileSync(note, JSON.stringify({ dependencies: { 'peep-reader': is } }));
+    const { TOPICS } = await import('../src/help.js'), theirs = dir + '/theirs', CALLS = /(?:^[ \t]*(?:\$ )?|[`|;&(] ?)peep(?=[ \t]+["'a-z<-])/im; expect([CALLS.test('$ peep https://x.example/ "Who?"'), CALLS.test('or `peep URL`'), CALLS.test('  peep mcp --help'), CALLS.test('Then peep reads it')]).toEqual([true, true, true, false]);
+    for (const [k, name, path, call, is] of [['global', 'peep-reader', [theirs, bins('global')], 'peep-reader'], ['global', 'peep', [theirs, bins('global')], 'peep-reader'], ['global', 'peep', [theirs], bins('global') + '/peep'], ['npx', 'peep-reader', [bins('npx'), theirs], BY], ['npx', 'peep-reader', [bins('npx'), theirs], `npx -y --package ${dir}/p.tgz peep-reader`, 'file:../../../p.tgz'], ['project', 'peep', [bins('project'), theirs], bins('project') + '/peep']]) {
+      if (is) noted(is);
       try { const texts = await Promise.all([['skill'], ['--help'], ...Object.keys(TOPICS).map(t => ['help', t]), ['mcp', '--help'], ['search', '--help'], ['nonsense'], ['recall', 'x'], ['get', 'http://127.0.0.1:1/', 'x'], ['install'], ['--check']].map(async a => { const r = await as(k, name, a, path); return [a.join(' '), r.out + r.err]; })); expect([call, texts.filter(([, t]) => !t || CALLS.test(t)).map(([a, t]) => [a, CALLS.exec(t)?.[0]])]).toEqual([call, []]);
-        const guide = texts[0][1]; expect([call, guide.split('\n').filter(l => l.startsWith('$ ')).map(l => l.slice(2, 3 + call.length)), guide.split(call + ' ').length > 15]).toEqual([call, [call + ' ', call + ' '], true]); } finally { if (is) rmSync(note); } }
+        const guide = texts[0][1]; expect([call, guide.split('\n').filter(l => l.startsWith('$ ')).map(l => l.slice(2, 3 + call.length)), guide.split(call + ' ').length > 15]).toEqual([call, [call + ' ', call + ' '], true]); } finally { if (is) noted('^' + META.version); } }
   });
   test('a name that leads to it, or what starts it without one', async () => {
     const G = bins('global'), of = async (...a) => (await as(...a)).out.split(' <address>')[0]; expect(await of('global', 'peep', ['--help'], [G])).toBe('peep'); expect(await of('global', 'peep-reader', ['--help'], [G])).toBe('peep-reader');
     // behind somebody else's peep, also when it was started by its path
     for (const n of ['peep', 'peep-reader']) expect(await of('global', n, ['--help'], [dir + '/theirs', G])).toBe('peep-reader'); expect(await of('global', 'peep', ['--help'])).toBe(G + '/peep');
     // npm puts these folders into the PATH only for what it starts itself
-    for (const [k, says] of [['npx', 'npx -y peep-reader'], ['project', 'npx --no -- peep-reader']]) expect([k, await of(k, 'peep-reader', ['--help'], [bins(k)])]).toEqual([k, says]);
+    for (const [k, says] of [['npx', BY], ['project', bins('project') + '/peep-reader']]) expect([k, await of(k, 'peep-reader', ['--help'], [bins(k)])]).toEqual([k, says]);
     // npx writes down where the package is from. an archive is no name on npm, and nobody is sent to one
-    const note = join(dir, 'cache/_npx/0a1b2c/package.json'), said = async is => { writeFileSync(note, JSON.stringify({ dependencies: { 'peep-reader': is } })); try { return [await of('npx', 'peep-reader', ['--help']), (await as('npx', 'peep-reader', ['mcp', '--help'])).out]; } finally { rmSync(note); } }, [own, mcp] = await said('file:../../../a b/peep-reader-0.2.1.tgz'), file = dir + '/a b/peep-reader-0.2.1.tgz';
-    expect(own).toBe(`npx -y --package '${file}' peep-reader`); expect(mcp).toContain(`["-y","--package","${file}","peep-reader","mcp"]`); expect(mcp).toContain(`npm install -g '${file}'\n  peep-reader mcp --help\n`); expect(mcp).toContain(`npx -y --package '${file}' peep-reader help install`); expect((await said('^0.2.1'))[0]).toBe('npx -y peep-reader'); expect((await said('github:thatmike1/peep'))[0]).toBe('npx -y --package github:thatmike1/peep peep-reader');
+    const note = join(dir, BOX, 'package.json'), said = async is => { noted(is); try { return [await of('npx', 'peep-reader', ['--help']), (await as('npx', 'peep-reader', ['mcp', '--help'])).out]; } finally { noted('^' + META.version); } }, [own, mcp] = await said('file:../../../a b/peep-reader-0.3.0.tgz'), file = dir + '/a b/peep-reader-0.3.0.tgz';
+    expect(own).toBe(`npx -y --package '${file}' peep-reader`); expect(mcp).toContain(`["-y","--package","${file}","peep-reader","mcp"]`); expect(mcp).toContain(`npm install -g '${file}'\n  peep-reader mcp --help\n`); expect(mcp).toContain(`npx -y --package '${file}' peep-reader help install`); expect((await said('github:thatmike1/peep'))[0]).toBe('npx -y --package github:thatmike1/peep peep-reader');
+    // a name on npm gets the version that runs here, whatever the note says of it: a range, another version, a tag
+    for (const is of ['^0.3.0', '0.1.0', '>=0.2 <1 || 9.9.9', '*', 'latest', '$(id)']) { const [own, mcp] = await said(is); expect([is, own, mcp.includes(`["-y","--prefix","/","peep-reader@${META.version}","mcp"]`), mcp.includes(`npm install -g peep-reader@${META.version}\n`)]).toEqual([is, BY, true, true]); }
+    // and where it cannot be read, no name at all: the package may be an archive of somebody's own. the command that runs has a path, and so has the entry
+    const here = bins('npx') + '/peep-reader'; for (const bad of [null, '', '{', '[]', '{}', '{"dependencies":{}}', ...[7, '', ['npm:x'], { a: 'x:y' }].map(is => JSON.stringify({ dependencies: { 'peep-reader': is } }))]) {
+      try { if (bad === null) rmSync(note); else writeFileSync(note, bad); const mcp = (await as('npx', 'peep-reader', ['mcp', '--help'])).out; expect([bad, await of('npx', 'peep-reader', ['--help']), mcp.includes(`"args":["${here}","mcp"]`), /\bnpx |npm install/.exec(mcp)?.[0]]).toEqual([bad, here, true, undefined]); } finally { noted('^' + META.version); } }
   });
+  // npm's folders come first for what npm starts, then its mark, then the PATH of the shell that called it
+  test('a name that leads to it only for now is not told', async () => {
+    const G = bins('global'), P = bins('project'), theirs = dir + '/theirs', both = dir + '/both', mark = '/opt/npm/node_modules/@npmcli/run-script/lib/node-gyp-bin', full = G + '/peep-reader';
+    for (const [what, path, is] of [
+      ['npx starts the installed one', [G, P, mark, G], 'peep-reader'], ['behind another peep', [G, P, mark, theirs, G], 'peep-reader'], ['behind another peep-reader', [G, P, mark, both, G], full],
+      ["npm's folder is not in the PATH", [G, P, mark, both], full], ['nor is anything else', [G, P, mark], full], ['npm in a script of npm', [G, mark, '/opt/project/node_modules/.bin', mark, theirs, G], 'peep-reader'], ['and in one whose project has its own', [G, mark, P, mark, G], full],
+      ['a script whose project has another one', [G, mark, both, mark, G], full], ['a shell in such a script', [both, mark, G], full], ['a folder of a project, and no npm', [P, G], full],
+      ['behind a folder that is another one everywhere', ['node_modules/.bin', G], full], ['the same with ./', ['./node_modules/.bin', G], full], ['the same for no name at all', ['', G], full], ['and in front of one', [G, 'node_modules/.bin'], 'peep-reader'],
+    ]) expect([what, (await as('global', 'peep-reader', ['--help'], path)).out.split(' <address>')[0]]).toEqual([what, is]);
+  });
+  // npm is the real one here, and what it would fetch is in its place already. what is printed is typed in other folders: a checkout of peep, which npm takes
+  // for the package itself, a project that has it, and one that has somebody else's peep as well
+  test.skipIf(!Bun.which('npx'))('what it prints reaches it from every folder, and never a program of somebody else', async () => {
+    const G = bins('global'), theirs = dir + '/theirs', both = dir + '/both', told = dir + '/told', V = `peep-reader@${META.version}`, at = name => join(dir, 'folders', name), FOLDERS = ['empty', 'checkout', 'project', 'with another'].map(at);
+    for (const d of FOLDERS) mkdirSync(d, { recursive: true }); writeFileSync(at('checkout') + '/package.json', JSON.stringify(META)); for (const d of FOLDERS.slice(2)) { writeFileSync(d + '/package.json', '{"private":true}'); cpSync(join(dir, PLACES.project), d + '/node_modules', { recursive: true, verbatimSymlinks: true }); } rmSync(at('with another/node_modules/.bin/peep')); cpSync(both + '/peep', at('with another/node_modules/.bin/peep'));
+    const site = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: q => new URL(q.url).pathname === '/peep-reader' ? Response.json({ name: 'peep-reader', 'dist-tags': { latest: META.version }, versions: { [META.version]: { ...META, dist: { tarball: `${q.url}.tgz`, integrity: 'sha512-' + btoa('x'.repeat(64)) } } } }) : new Response('{}', { status: 404 }) });
+    const type = async (line, cwd, path, prefix = 'nobody') => { const c = Bun.spawn(['/bin/sh', '-c', line], { cwd, env: { HOME: dir + '/home', PATH: [...path, dirname(Bun.which('node')), '/usr/bin'].join(':'), WEB_READER_BUN: process.execPath, WEB_READER_CHROME: '/nowhere', npm_config_cache: dir + '/cache', npm_config_prefix: join(dir, prefix), npm_config_registry: site.url.href, npm_config_update_notifier: 'false' }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }), [out, err] = await Promise.all([new Response(c.stdout).text(), new Response(c.stderr).text()]); return { exit: await c.exited, out, err }; };
+    try {
+      for (const [what, line, cwd, path, prefix, is] of [
+        ['by npx', `npx -y ${V}`, 'empty', [both], undefined, BY], ['by npx, as it prints it, in a checkout', BY, 'checkout', [both], undefined, BY],
+        ['by npx, and installed', `npx -y ${V}`, 'empty', [theirs, G], 'prefix', 'peep-reader'], ['by npx, installed behind another peep-reader', `npx -y ${V}`, 'empty', [both, G], 'prefix', G + '/peep-reader'], ['by npx, installed and not in the PATH', `npx -y ${V}`, 'empty', [both], 'prefix', G + '/peep-reader'],
+        ['in a project', 'npx peep-reader', 'project', [both], undefined, at('project/node_modules/.bin/peep-reader')], ['in a project with another peep', 'npx peep-reader', 'with another', [both], undefined, `'${at('with another/node_modules/.bin/peep-reader')}'`],
+      ]) {
+        const first = await type(line + ' --help', at(cwd), path, prefix), call = first.out.split(' <address>')[0]; expect([what, call, first.exit]).toEqual([what, is, 0]);
+        expect([what, await Promise.all(FOLDERS.map(async d => { const r = await type(call + ' --version', d, path, prefix); return [relative(dir, d), r.out.startsWith(`peep ${META.version} (from npm`) || r]; }))]).toEqual([what, FOLDERS.map(d => [relative(dir, d), true])]);
+      }
+      // the first call in a checkout is npm's alone. it takes the first name of the package, and that is not the one that others have too
+      const r = await type(`npx -y ${V} --version`, at('checkout'), [theirs]); expect([r.exit, r.out]).toEqual([127, '']);
+      expect(existsSync(told) && readFileSync(told, 'utf8')).toBe(false);
+    } finally { site.stop(true); }
+  }, 60e3);
   test('every screen of the help fits, and sends nobody to a file of the source', async () => {
-    const { TOPICS } = await import('../src/help.js'); for (const [k, path] of [['global', [bins('global')]], ['npx', [bins('npx')]]]) for (const t of ['', ...Object.keys(TOPICS)]) { const { out } = await as(k, 'peep', ['help', ...(t ? [t] : [])], path), L = out.trimEnd().split('\n'); expect([k, t, L.length <= 25, L.filter(l => [...l].length > (k === 'npx' ? 95 : 80)), /(?:api|read|search|mcp|pack)\.js|node\.mjs|checkout|standalone|\{(?:read|search|mcp|npm|[+no-])\}/.exec(out)?.[0]]).toEqual([k, t, true, [], undefined]); }
+    const { TOPICS } = await import('../src/help.js'); for (const [k, path] of [['global', [bins('global')]], ['npx', [bins('npx')]]]) for (const t of ['', ...Object.keys(TOPICS)]) { const { out } = await as(k, 'peep', ['help', ...(t ? [t] : [])], path), L = out.trimEnd().split('\n'); expect([k, t, L.length <= 25, L.filter(l => [...l].length > (k === 'npx' ? 77 + BY.length : 80)), /(?:api|read|search|mcp|pack)\.js|node\.mjs|checkout|standalone|\{(?:read|search|mcp|npm|[+no-])\}/.exec(out)?.[0]]).toEqual([k, t, true, [], undefined]); }
   });
   test('the entry for an MCP client starts it again', async () => {
     const entry = async (k, path) => JSON.parse((await as(k, 'peep', ['mcp', '--help'], path)).out.split('\n').find(l => l.trim().startsWith('{'))).mcpServers.peep; mkdirSync(dir + '/node'); writeFileSync(dir + '/node/node', '#!/bin/sh\n'); chmodSync(dir + '/node/node', 0o755);
     // a folder in the PATH that is a link may go away with the shell it was made for
     symlinkSync(bins('global'), dir + '/shell'); symlinkSync(dir + '/node', dir + '/shell-node'); const own = join(dir, PLACES.global, 'peep-reader'), linked = Bun.spawnSync([process.execPath, own + '/peep.js', '--', 'mcp', '--help'], { argv0: dir + '/shell/peep', env: { HOME: dir + '/home', PATH: `${dir}/shell:${dir}/shell-node` } }).stdout.toString(); expect(JSON.parse(linked.split('\n').find(l => l.trim().startsWith('{'))).mcpServers.peep).toEqual({ command: dir + '/node/node', args: [bins('global') + '/peep', 'mcp'] });
-    expect(await entry('global', [bins('global'), dir + '/node'])).toEqual({ command: dir + '/node/node', args: [bins('global') + '/peep', 'mcp'] }); expect(await entry('npx', [bins('npx')])).toEqual({ command: 'npx', args: ['-y', 'peep-reader', 'mcp'] }); expect((await entry('project', [bins('project'), dir + '/node'])).args).toEqual([bins('project') + '/peep', 'mcp']);
+    expect(await entry('global', [bins('global'), dir + '/node'])).toEqual({ command: dir + '/node/node', args: [bins('global') + '/peep', 'mcp'] }); expect(await entry('npx', [bins('npx')])).toEqual({ command: 'npx', args: ['-y', '--prefix', '/', `peep-reader@${META.version}`, 'mcp'] }); expect((await entry('project', [bins('project'), dir + '/node'])).args).toEqual([bins('project') + '/peep', 'mcp']);
   });
   test('version, check, the guide for agents, and who takes it away', async () => {
     const at = (...args) => as('global', 'peep', args, [bins('global')]), d = JSON.parse((await at('--version', '--json')).out); expect([d.name, d.version, d.package]).toEqual(['peep', META.version, 'peep-reader']); expect((await at('--version')).out).toContain('(from npm, '); expect(JSON.parse((await at('--check', '--json')).out).program).toMatchObject({ path: bins('global') + '/peep', call: 'peep', in_path: true });
-    expect((await as('npx', 'peep-reader', ['skill'], [bins('npx')])).out).toContain('\nnpx -y peep-reader "https://'); for (const w of ['install', 'uninstall']) { const r = await at(w); expect([w, r.exit, r.out.includes('npm uninstall -g peep-reader')]).toEqual([w, 64, true]); }
+    expect((await as('npx', 'peep-reader', ['skill'], [bins('npx')])).out).toContain(`\n${BY} "https://`); for (const w of ['install', 'uninstall']) { const r = await at(w); expect([w, r.exit, r.out.includes('npm uninstall -g peep-reader')]).toEqual([w, 64, true]); }
   });
 });

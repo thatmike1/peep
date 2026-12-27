@@ -122,13 +122,14 @@ describe('what the guides name', () => {
       'pnpm dlx peep-reader',
       'claude mcp add peep -- npx -y peep-reader mcp',
       '{ "command": "npx", "args": ["-y", "peep-reader", "mcp"] }',
-      '{ "args": [\n  "peep-reader@0.2.1",\n  "mcp"\n], "command": "npx" }',
+      '{ "args": [\n  "peep-reader@0.3.0",\n  "mcp"\n], "command": "npx" }',
       '{ "command": ["npx", "-y", "peep-reader", "mcp"] }',
       'command = "npx"\nargs = ["-y", "peep-reader", "mcp"]',
     ];
     const fine = [
-      'npm pack && npm install -g ./peep-reader-0.2.1.tgz',
-      'npx -y --package ./peep-reader-0.2.1.tgz peep-reader --file a.html "What?"',
+      'npm pack && npm install -g ./peep-reader-0.3.0.tgz',
+      'npx -y --package ./peep-reader-0.3.0.tgz peep-reader --file a.html "What?"',
+      'npx -y --package "$PWD/peep-reader-0.3.0.tgz" peep-reader --file a.html "What?"',
       'npm install -g PACKAGE',
       'npx --no -- peep-reader',
       'npm uninstall -g peep-reader',
@@ -153,7 +154,8 @@ describe('what the guides name', () => {
     // everything that can be copied there
     expect([...get.matchAll(/^```\w*\n([^]*?)^```$/gm)].map(m => m[1].trimEnd())).toEqual([
       `git clone https://github.com/thatmike1/peep.git && cd peep &&\nnpm pack && npm install -g ${archive}`,
-      `npx -y --package ${archive} peep-reader --file examples/fees.html "How much does a tent cost?"`,
+      // the full path, as peep prints it. with ./ npx would take what it prints next for another package, and keep a second Bun for it
+      `npx -y --package "$PWD/peep-reader-${version}.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"`,
     ]);
     const order = [
       'npm pack && npm install -g ',
@@ -182,5 +184,5 @@ describe('what the guides name', () => {
     expect(guide).toContain('](README.md#get-it)');
     expect(guide).toContain("**If the site doesn't say so, don't put that name into an entry.** It isn't ours then");
   });
-  test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\d.]+\.tgz)?(?: peep-reader\b)?|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
+  test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\d.]+\.tgz)?(?: peep-reader\b)?|--package "\$PWD\/peep-reader-[\d.]+\.tgz" peep-reader\b|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
 });

@@ -85,9 +85,9 @@ describe('from a checkout, for an MCP client', () => {
     const all = await start([process.execPath, at + '/mcp.js', '--help'], { path: `${other}:${mine}` }), one = await start([process.execPath, at + '/mcp.js', '--help'], { path: other }); expect(entry(all.out).command).toBe(mine + '/bun'); expect(realpathSync(entry(one.out).command)).toBe(realpathSync(process.execPath));
     expect((await start([entry(all.out).command, ...entry(all.out).args], { path: other, stdin: say(1, 'ping') })).out).toBe('{"jsonrpc":"2.0","id":1,"result":{}}\n');
   });
-  test('the built program names itself and no Bun, and the guide shows the entries with full paths, but for the one of npx', async () => {
+  test('the built program names itself and no Bun, and the guide shows three entries with full paths, and none for npx before the package is out', async () => {
     const { out } = await as('peep', ['mcp', '--help']); expect([entry(out).args, /\bbun\b|mcp\.js|MCP\.md/i.test(out.replace(entry(out).command, ''))]).toEqual([['mcp'], false]);
-    const shown = [...readFileSync(ROOT + '/MCP.md', 'utf8').matchAll(/^\{ "mcpServers".*$/gm)].map(m => entry(m[0])); expect(shown.map(e => [isAbsolute(e.command), e.args.length, isAbsolute(e.args[0]) ? e.args[0].split('/').at(-1) : e.args[0]])).toEqual([[true, 2, 'peep'], [false, 3, '-y'], [true, 1, 'mcp.js'], [true, 1, 'mcp']]);
+    const shown = [...readFileSync(ROOT + '/MCP.md', 'utf8').matchAll(/^\{ "mcpServers".*$/gm)].map(m => entry(m[0])); expect(shown.map(e => [isAbsolute(e.command), e.args.length, isAbsolute(e.args[0]) ? e.args[0].split('/').at(-1) : e.args[0]])).toEqual([[true, 2, 'peep'], [true, 1, 'mcp.js'], [true, 1, 'mcp']]);
   });
 });
 

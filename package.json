@@ -1,6 +1,6 @@
 {
   "name": "peep-reader",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "The web reader for AI agents: one address, one question, and the few lines that fit, word for word",
   "keywords": ["web", "reader", "ai-agents", "llm", "mcp", "mcp-server", "cli", "extraction"],
   "homepage": "https://peep.thatmike1.dev/",
@@ -8,7 +8,7 @@
   "bugs": "https://github.com/thatmike1/peep/issues",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "peep": "npm/start.mjs", "peep-reader": "npm/start.mjs" },
+  "bin": { "peep-reader": "npm/start.mjs", "peep": "npm/start.mjs" },
   "exports": { ".": { "bun": "./api.js", "default": "./node.mjs" }, "./package.json": "./package.json" },
   "files": [
     "peep.js", "read.js", "search.js", "mcp.js", "api.js", "node.mjs", "npm/", "src/", "!src/setup.js",

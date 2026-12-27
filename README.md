@@ -31,7 +31,7 @@ You need Linux with an x86_64 processor and glibc, and Node 22 or newer.
 
 ```sh
 git clone https://github.com/thatmike1/peep.git && cd peep &&
-npm pack && npm install -g ./peep-reader-0.2.1.tgz
+npm pack && npm install -g ./peep-reader-0.3.0.tgz
 ```
 
 That is the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
@@ -41,7 +41,7 @@ That is the command `peep`, with `peep-reader` as a second name for it. npm also
 **If you already have another `peep`,** npm stops with `EEXIST` and leaves yours alone. Beside it, or without any new command in your `PATH`, this works, with the package that you made:
 
 ```sh
-npx -y --package ./peep-reader-0.2.1.tgz peep-reader --file examples/fees.html "How much does a tent cost?"
+npx -y --package "$PWD/peep-reader-0.3.0.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"
 ```
 
 peep then prints itself as the same `npx` call, so what it tells you to type next works too. Each such call starts about half a second later. The npm package that is called just `peep` is somebody else's.
@@ -64,7 +64,7 @@ Not well enough to use it without a fallback. We asked peep 0.2.0 about saved pu
 
 **Use peep** when you have the address and one question, and a short reply matters. **Give your agent a reader that prints whole pages as well**, for when peep warns, finds nothing, or missing something would cost more than reading more.
 
-We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts, the misses and the limits. peep has changed since, and this is 0.2.1. [Get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
+We made peep and ran this ourselves. [The study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts, the misses and the limits. peep has changed since, and this is 0.3.0. [Get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. The study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 
