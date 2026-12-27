@@ -188,7 +188,9 @@ describe('what the guides name', () => {
       SITE,
       "**If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then",
       "**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there.",
+      'For a single try, `npx` can run the package without installing it:',
       'npx -y --package ',
+      "**Don't run `npx` calls in parallel,**",
     ].map(words => get.indexOf(words));
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -212,6 +214,18 @@ describe('what the guides name', () => {
     expect(guide).toContain(SITE);
     expect(guide).toContain('](README.md#get-it)');
     expect(guide).toContain("**If the site doesn't say so, don't put that name into an entry.** It isn't ours then");
+  });
+  // when several first calls start at once, npm can break its cache, and then the shell can start a namesake with the question. so every guide that shows a call for npx says that
+  // it is for one try, and what to do instead. none promises more of npx than that, and none tells anybody to clean up in npm's folders
+  test('npx is for a single try, and parallel calls go to the installed command', () => {
+    const shown = GUIDES.filter(f => /\bnpx -y |"command": "npx"/.test(text(f)));
+    expect(shown.sort()).toEqual(['README.md', 'design-v2/packaging.md']);
+    for (const f of shown) {
+      const said = text(f).split('\n\n').filter(p => /^\*\*(?:Don't run `npx` calls in parallel|Use this entry only for a single try)\b/.test(p));
+      expect([f, said.length]).toEqual([f, 1]);
+      for (const words of ['at once', 'npm can', 'a broken copy in its cache', 'called `peep-reader`', 'agents', 'install peep once', 'If the install reports an error, stop there.']) expect([f, words, said[0].includes(words)]).toEqual([f, words, true]);
+    }
+    for (const f of GUIDES) expect([f, /works in any (?:folder|case)|\bnpm cache\b|\b_npx\b|\brm -/.exec(text(f))?.[0]]).toEqual([f, undefined]);
   });
   test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\d.]+\.tgz)?(?: peep-reader\b)?|--package "\$PWD\/peep-reader-[\d.]+\.tgz" peep-reader\b|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
 });

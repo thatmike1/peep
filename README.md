@@ -46,13 +46,15 @@ Write just `peep` only if `command -v peep` prints `bin/peep` in the folder that
 
 **From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package.
 
-**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there. This works in any case, and adds no command to your `PATH`:
+**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there. For a single try, `npx` can run the package without installing it:
 
 ```sh
 npx -y --package "$PWD/peep-reader-0.3.0.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"
 ```
 
-Give `npx` the full path of the package, as here. Then what peep tells you to type next works in any folder. The npm package that is called just `peep` is somebody else's.
+Give `npx` the full path of the package, as here. Then the commands that peep suggests next don't depend on the folder you're in. The npm package that is called just `peep` is somebody else's.
+
+**Don't run `npx` calls in parallel,** including the ones that peep suggests next. When several start at once, npm can leave a broken copy in its cache, and another program called `peep-reader` may get your question. For parallel calls, especially from agents, install peep once and call it by its full path. If the install reports an error, stop there.
 
 You can also [run it from a clone](#the-first-five-minutes) without installing it, or [build one file that needs neither Node nor Bun](#4-build-it-as-one-file).
 

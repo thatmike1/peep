@@ -9,21 +9,23 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 | | |
 | --- | --- |
 | Install | `npm install -g PACKAGE`. Where npm's folder belongs to root, use a folder of your own: `npm install -g --prefix ~/.npm-global PACKAGE`, with `~/.npm-global/bin` in your `PATH` |
-| Run it without a command of its own | `npx -y --package PACKAGE peep-reader URL "question"` |
+| Try it once without installing it | `npx -y --package PACKAGE peep-reader URL "question"` |
 | Update | Install the newer package in the same way |
 | Remove | `npm uninstall -g peep-reader`. Kept pages and projects stay, and `peep --check` says where they are |
+
+**Don't run `npx` calls in parallel.** When several first calls started at once with the npm of Node 22, some ended with errors such as `ENOTEMPTY`, and npm can leave a broken copy in its cache. If peep's command is missing from it, the shell starts whatever is called `peep-reader` in your `PATH`, and that program gets your address and your question. A later `npx` call may find the same broken copy. For parallel calls, especially from agents, install peep once and call it by [its full path](../README.md#get-it). If the install reports an error, stop there.
 
 **It runs on Linux on x86_64 with glibc, and on nothing else yet.** npm refuses other systems with `EBADPLATFORM`. It needs Node 22 or newer, and was tried with 22, 24 and 26. The package has 1 MB. Bun, which npm fetches beside it, has 81 MB to download and 159 MB on disk. `WEB_READER_BUN=/full/path/to/bun` names another Bun, and only 1.5.0 was tried.
 
 **When there is another `peep`:**
 
-- In the same folder, npm stops with `EEXIST` and changes nothing. `npx` works beside it, and so does another `--prefix`.
+- In the same folder, npm stops with `EEXIST` and changes nothing. For a single try, use `npx`. To install it beside the other one, give npm another `--prefix`.
 - Earlier in the `PATH`, it stays the one you get as `peep`. This one then goes by `peep-reader`, and prints itself by that name.
 - **Don't put another program in the place of npm's own link.** `npm uninstall` takes away what stands under the names `peep` and `peep-reader` in its folder, whoever put it there. Uninstall first.
 
-**What it prints can be typed again, in any folder.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. In a project that has the package, it's the full path of the command in that project. Called by `npx`, it's an `npx` call again, with the full path of your archive. For a package that `npx` got by its name, it's `--prefix /` and the name with the version that is running, as `peep-reader@VERSION`, whatever you asked for. So the next command is never a newer release. When npm's own note of where the package is from can't be read, it's the full path of the command in the folder of `npx`. Give `npx` the full path of your archive from the start: it keeps a folder for each way a path is written, and each has a Bun of 159 MB in it.
+**The command it prints for the next step doesn't depend on the folder you're in.** That is `peep` or `peep-reader` if the name leads here, and otherwise the full path. In a project that has the package, it's the full path of the command in that project. Called by `npx`, it's an `npx` call again, with the full path of your archive. For a package that `npx` got by its name, it's `--prefix /` and the name with the version that is running, as `peep-reader@VERSION`, whatever you asked for. So the next command is never a newer release. When npm's own note of where the package is from can't be read, it's the full path of the command in the folder of `npx`. Give `npx` the full path of your archive from the start: it keeps a folder for each way a path is written, and each has a Bun of 159 MB in it.
 
-**Why `--prefix /`.** Before `npx` fetches a package, npm looks whether the folder where you call it has that version already. A checkout of peep counts as that, but there is no command in it. Then the shell takes whatever is called `peep-reader` in your `PATH`. If that is somebody else's program, it gets your address and your question, and peep never starts. With `--prefix /` npm looks in `/` instead, and `npx` starts the package that you named. The folder's own `.npmrc` doesn't count then, nor does npm's global one. The one in your home folder does.
+**Why `--prefix /`.** Before `npx` fetches a package, npm looks whether the folder where you call it has that version already. A checkout of peep counts as that, but there is no command in it. Then the shell takes whatever is called `peep-reader` in your `PATH`. If that is somebody else's program, it gets your address and your question, and peep never starts. With `--prefix /` npm looks in `/` instead and gets the package that you named. The folder's own `.npmrc` doesn't count then, nor does npm's global one. The one in your home folder does. None of this makes parallel calls safe.
 
 - **The first call is yours, and peep can't correct it.** In a checkout of peep, or in a project that has the package, put `--prefix /` right behind `npx` if you name a version. An archive with its full path needs no such thing.
 - Nothing here helps if somebody can change your `PATH` or the files of the package.
