@@ -4,7 +4,7 @@
 import { sentences } from './lex.js';
 import { degree, gives, headsOf, kindOf, termsOf, wordsOf } from './seek.js';
 import { isLight } from './doubts.js';
-import { another } from './holds.js';
+import { another, isGeneral } from './holds.js';
 import { neighbour } from './owner.js';
 import { leadOf } from './second.js';
 import { parted } from './turns.js';
@@ -278,4 +278,25 @@ export function ofElse(ix, q, part, given) {
     return sentences(b.text).flatMap((s, k, S) => gives(kind, s) ? [has((b.path || []).slice(1).join('\n'), T) ? '' : another(S, k, known, first)] : []);
   });
   return of.length && of.every(Boolean) ? of[0] : '';
+}
+
+// ---- how long it is
+
+// "how long is the ferry ride", on a page that has its name on top. a length of time in a line is not always that of the ride: "come 10 minutes before the ride" says when to
+// be there, and "the knot class lasts 3 hours" is said of the class. "how long does delivery take" is not asked here: that is told of parcels, orders and couriers as well.
+// what speaks against the lines, or ''
+const LASTS = r(String.raw`how long (?:is|are|was|were)|how long (?:does|do|did|will)\s.*\s(?:last|run|go on)|jak dlouho (?:trvá|trvají|trval\p{L}*|bude trvat)|wie lange (?:dauern?|dauert|dauerte)|combien de temps (?:dure|durent)|cuánto (?:dura|duran)`);
+const ASIDE = String.raw`before|prior to|ahead|early|earlier|in advance|after|later|předem|před|po|vorher|vor|früher|nach|später|avant|après|plus tard|antes|después|más tarde`, WHEN = r(`${ASIDE}|until|till|arriv\\p{L}*|wait|period|deadline|notice|limit|warranty|valid`);
+const OFFSET = new RegExp(String.raw`(?<!(?:lasts?|takes?|runs?(?:\s+for)?|trvá|trvají|dauert|dauern|dure|dura|within|up to|no later than|maximum(?: of)?)\s+(?:\p{L}+\s+)?)(?<![\p{L}\p{N}])(?:\d[\d.,]*|an?|half an)\s*\p{L}+\s+(?:${ASIDE})(?!\p{L})`, 'giu');
+export function otherTime(ix, q, part, given) {
+  const { B } = ix; if (!LASTS.test(part) || WHEN.test(part)) return ''; const T = termsOf(ix, q).filter(t => !t.kind && !isLight(t.word) && !VALUED.test(t.word)), known = w => { const bag = bagOf(w); return T.some(t => holds(t, bag)); }; if (!T.length) return '';
+  const why = given.filter(i => B[i]?.text && B[i].kind !== 'h' && !B[i].head).flatMap(i => {
+    const b = B[i], over = bagOf([b.label || '', ...(b.path || []).slice(1)].join('\n')); if (b.cells || b.label || gives('length', b.text)) return [''];
+    return sentences(b.text).flatMap((s, k, S) => {
+      if (!gives('duration', s)) return []; if (!gives('duration', s.replace(OFFSET, ' '))) return ['it tells how long before or after, and not how long it is'];
+      // one word with "the" goes back to what the page is about: "the class lasts an hour" under Pottery course
+      const of = T.some(t => holds(t, over)) ? '' : another(S, k, known, CS.test(q)), names = of.split(' ').filter(w => w && !isGeneral(w)); return [names.length > 1 && !isGeneral(of.split(' ').at(-1)) ? `it tells that of “${of}”` : ''];
+    });
+  });
+  return why.length && why.every(Boolean) ? why[0] : '';
 }

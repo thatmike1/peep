@@ -4,7 +4,7 @@ import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import 
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
 import { days, months } from './agree.js';
-import { beside, defaultOf, lostWith, ofElse, ofOthers, unheld } from './asked.js';
+import { beside, defaultOf, lostWith, ofElse, ofOthers, otherTime, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
 import { answer as slowly } from './answer.js';
 import { without } from './words.js';
@@ -267,11 +267,12 @@ function tied(r) {
     return done ? { ...u, state: 'partial', missing: [], why: [why], passages: [{ ...p, lines: [{ ...l, role: 'answer' }] }] } : u; });
   return text === r.text ? r : { ...r, text, units, status: units.some(u => u.state === 'none') || /PARTIAL/.test(text.slice(text.lastIndexOf('\n['))) ? r.status : 'uncertain' };
 }
-// a part that asks of "it" is not answered by what the page gives of something else (asked.js). the lines stay for a look, and none of them is its answer
+// a part that asks of "it" is not answered by what the page gives of something else, and "how long is it" not by any length of time (asked.js). the lines stay for a look,
+// and none of them is its answer
 function itself(doc, question, r) {
-  if (!(r.units?.length > 1) || r.exit !== 0 && r.exit !== 3) return r; const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined));
-  const W = r.units.map(u => { const of = u.state === 'full' && ofElse(ix, question, u.part, linesIn(u).filter(l => l.role === 'answer' && at.has(l.id)).map(l => at.get(l.id))); return of ? kindOf(u.part) === 'money' ? `it tells what “${of}” costs` : `it tells that of “${of}”` : ''; }); if (!W.some(Boolean)) return r;
-  const note = r.units.map((u, k) => W[k] && `UNCERTAIN for “${u.part.replace(/\?$/, '')}”: ${W[k]}`).filter(Boolean).join('; ');
+  if (!r.units?.length || r.exit !== 0 && r.exit !== 3) return r; const many = r.units.length > 1, ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined));
+  const W = r.units.map(u => { if (u.state !== 'full') return ''; const given = linesIn(u).filter(l => l.role === 'answer' && at.has(l.id)).map(l => at.get(l.id)), of = many && ofElse(ix, question, u.part, given); if (!of) return u.plans || u.position ? '' : otherTime(ix, question, many ? u.part : question, linesIn(u).filter(l => at.has(l.id)).map(l => at.get(l.id))); return of ? kindOf(u.part) === 'money' ? `it tells what “${of}” costs` : `it tells that of “${of}”` : ''; }); if (!W.some(Boolean)) return r;
+  const note = r.units.map((u, k) => W[k] && `UNCERTAIN${many ? ` for “${u.part.replace(/\?$/, '')}”` : ''}: ${W[k]}`).filter(Boolean).join('; ');
   return { ...r, exit: 3, status: r.exit ? r.status : 'uncertain', text: r.exit && /\]$/.test(r.text) ? r.text.replace(/\]$/, `; ${note}]`) : `${r.text}\n[${note}]`, units: r.units.map((u, k) => W[k] ? { ...u, state: 'partial', why: [...u.why, W[k]], passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l.role === 'answer' ? { ...l, role: 'other' } : l) })) } : u) };
 }
 function opinionOf(slow_, k, n) { const slow = tied(slow_), U = slow.units?.length === n ? [slow.units[k]] : slow.units || [], ids = [], lines = []; for (const u of U) for (const p of u.passages) for (const l of p.lines) if (l.id !== undefined) { if (l.role === 'answer') ids.push(l.id); lines.push([l.id, l.text, l.role]); } const S = U.map(u => u.state); const open = U.length > 1 && S.some(x => x !== 'none') ? U.filter(u => u.state === 'none' || u.state === 'partial' && !u.why.length).map(u => `${u.state === 'none' ? 'nothing answers' : 'it does not answer all of'} “${u.part.replace(/\?$/, '')}”`) : []; return [!S.length || S.every(x => x === 'none') ? 1 : S.every(x => x === 'full') ? 0 : 3, ids, lines, [...open, ...U.flatMap(u => u.why)], S.some(x => x !== 'full') ? U.map(u => u.cut).find(Boolean) || '' : '']; }
