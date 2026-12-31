@@ -124,6 +124,39 @@ function byCode(ix, question) {
   return answer || null;
 }
 
+// "at which competition?" names a field, not a second player. require the first
+// reader's single answer and a unique row matching all the first question's terms.
+// include rows with empty values in that comparison.
+export function columnOfAnswer(ix, [first, second], id) {
+  const field = /^(?:(?:at|in|from|under|for|on|by|v|ve|na|pod|od) )?(?:which|what|kter\p{L}+|jak\p{L}+) ([\p{L}\p{N} -]{2,60})\??$/iu.exec(second);
+  if (!ix.table.size || !field || id == null) return null;
+  const terms = termsOf(ix, first).map(t => t.key);
+  if (terms.length < 2) return null;
+  const want = key(field[1]), { B } = ix, fields = new Map();
+  let found;
+  for (const [i, b] of B.entries()) {
+    if (!visible(b)) continue;
+    const { heads, caption, part } = surroundings(B, i);
+    if (heads?.length !== 1) continue;
+    const columns = heads[0].cells;
+    if (!fields.has(columns)) {
+      const labels = columns.map(key), k = labels.indexOf(want);
+      fields.set(columns, k === labels.lastIndexOf(want) ? k : -1);
+    }
+    const k = fields.get(columns);
+    if (k < 0) continue;
+    const labels = new Set(wordsOf(spell(b.cells.filter((_, n) => n !== k).join(' '))));
+    if (!terms.some(w => labels.has(w))) continue;
+    const names = new Set([...labels, ...wordsOf(spell([...b.path, caption?.text, part?.text, ...columns].join(' ')))]);
+    if (!terms.every(w => names.has(w))) continue;
+    if (found || b.id !== id) return null;
+    const row = choice(B, [i]);
+    const value = b.cells[k]?.trim();
+    found = { row, value: !!value && !/^(?:[-–—]+|n\/?a)$/iu.test(value), empty: value === '' };
+  }
+  return found || null;
+}
+
 // a follow-up can refer back to the row just asked about. require evidence for
 // both values in that row or its own notes. keep both questions in the JSON reply.
 export function withTableFollowUp(ix, [first, second]) {

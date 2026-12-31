@@ -1074,3 +1074,55 @@ test('hidden rows and headings do not consume a visible span or erase its column
   expect(old.hidden).toBeTruthy();
   expect(old.fields.at(-1)).toMatchObject({ name: 'Previous price', value: '€19' });
 });
+
+const rankings = (event = 'South', other = '') => '<h1>Results</h1>' +
+  ['2023', '2024', '2025', '4x4', '6x6x6'].map(year =>
+    '<h2>' + year + ' ranking</h2><table><tr><th>Type<th>Name<th>Result<th>Region<th>Competition<th colspan=3>Attempts</tr>' +
+    '<tr><td>Single<td>Don Wright<td>17.15<td>Ireland<td>North' + year + '<td>18.99<td>20.34<td>16.22</tr>' +
+    '<tr><td>Average<td>Clara Nelson<td>17.92<td>Spain<td>' + (event && event + year) +
+    '<td>17.8<td>16.21<td>19.12</tr>' + other + '</table>').join('');
+
+test('a follow-up naming a column keeps the selected event and player in both answers', () => {
+  for (const year of ['2024', '4x4', '6x6x6']) {
+    const question = "What is Clara Nelson's " + year + ' average, and at which competition?';
+    const out = read(rankings(), question, '--json');
+    expect(out.parts).toHaveLength(2);
+    for (const part of out.parts) {
+      const answers = part.passages.flatMap(p => p.lines).filter(l => l.role === 'answer');
+      expect(answers).toHaveLength(1);
+      expect(answers[0].text).toContain('Clara Nelson | 17.92 | Spain | South' + year);
+    }
+    const text = read(rankings(), question);
+    expect(text).toContain('South' + year);
+    expect(text).not.toContain('Don Wright');
+    expect(text.match(/South/g)).toHaveLength(1);
+  }
+});
+
+test('a blank follow-up field never gets another player’s competition', () => {
+  const page = rankings('');
+  const question = "What is Clara Nelson's 2024 average, and at which competition?";
+  const out = read(page, question, '--json');
+  expect(out.parts[0].state).toBe('answered');
+  expect(out.parts[1].state).not.toBe('answered');
+  expect(JSON.stringify(out.parts[1].passages)).not.toContain('North2024');
+  expect(read(page, question)).toContain('empty');
+});
+
+test('a change of subject, duplicate name or conflicting first answer rules out a column follow-up', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { columnOfAnswer } = await import('../src/intersection.js');
+  const pick = (page, follow = 'at which competition?', who = 'Clara Nelson') => {
+    const d = fromHtml('<main>' + page + '</main>');
+    d.blocks.forEach((b, i) => { b.id = i; });
+    const ix = indexOf(d), row = ix.B.find(b => b.cells && b.text.includes(who) && b.path.includes('2024 ranking'));
+    return columnOfAnswer(ix, ["What is Clara Nelson's 2024 average?", follow], row.id);
+  };
+  expect(pick(rankings())?.value).toBe(true);
+  expect(pick(rankings(), 'at which competition for Don Wright?')).toBeNull();
+  expect(pick(rankings(), 'where was it?')).toBeNull();
+  expect(pick(rankings(), undefined, 'Don Wright')).toBeNull();
+  expect(pick(rankings().replaceAll('<th>Region', '<th>Competition'))).toBeNull();
+  expect(pick(rankings('South', '<tr><td>Average<td>Clara Nelson<td>17.11<td>Spain<td>Lake</tr>'))).toBeNull();
+});

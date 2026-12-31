@@ -6,7 +6,7 @@ import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
-import { intersection, withTableFollowUp } from './intersection.js';
+import { columnOfAnswer, intersection, withTableFollowUp } from './intersection.js';
 import { days, months } from './agree.js';
 import { beside, defaultOf, lostWith, ofElse, ofOthers, otherTime, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
@@ -329,6 +329,18 @@ function reply(doc, question, o = {}, heard = null) {
   let first = null; const several = apart(doc, question, () => first ||= (heard || (x => careful(doc, question, x)))({})); if (several) return told(compose(doc, question, { ...o, cut: several.map(c => c.what ? c : { ...c, second: opinionOf(checked(doc, [c.text], x => careful(doc, c.text, x))({}), 0, 1) }) }));
   if (texts.length > 1 && formed(doc, question)?.plans) return told(compose(doc, question, { ...o, cut: [{ text: question }] }));
   const { max, ...rest } = o, ask = checked(doc, texts, heard || (x => careful(doc, question, x))), slow = ask(rest), said = () => max ? ask(o) : slow, deep = slow.exit === 0 && !slow.units.some(u => u.passages.some(p => p.lines.some(l => l.role === 'answer' && l.id !== undefined)));
+  if (texts.length === 2 && slow.units?.length === 2 && slow.units[0].state === 'full') {
+    const lead = linesIn(slow.units[0]).filter(l => l.role === 'answer');
+    if (lead.length === 1 && !lead[0].cut) {
+      const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
+      const match = columnOfAnswer(ix, texts, lead[0].id);
+      if (match) {
+        const doubt = match.empty ? 'the requested field is empty in this row' : 'the requested field has no recorded value in this row';
+        const cut = texts.map((text, k) => ({ text, part: made(ix, text, { ...match.row, sure: !k || match.value, doubt }) }));
+        return told(compose(doc, question, { ...o, cut }));
+      }
+    }
+  }
   const set = texts.some(t => formed(doc, t, slow.exit === 0));
   // "low tide" beside "high tide": what is said of the other one leaves an answer that has its own
   if (!set && slow.exit === 0 && texts.length === 1) { const heard1 = opinionOf(slow, 0, 1), p = trusted(doc, texts[0], heard1, true); if (p) { const shown = [...p.g.lines.keys()], out = strangers(p.g.ix, texts[0], shown), must = mustSay(p.g.ix, texts[0], shown.filter(j => p.g.ix.B[j].kind !== 'h')), more = [...besides(p.g.ix, texts[0], shown), ...(must?.more || [])]; if (must?.open) return told(unsure(said(), UNTOLD)); if (out.length || more.length || lift(p)) return told(compose(doc, question, { ...o, cut: [{ text: texts[0], second: heard1, without: out, and: more }] })); } }
