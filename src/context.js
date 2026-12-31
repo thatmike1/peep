@@ -122,6 +122,18 @@ export function includeOwners(B, lines, first, attach) {
   }
 }
 
+// reserve a whole option within --max. a shared header or note only costs
+// space the first time, just as when printing the result.
+export function reserve(B, lines, rows, kept, left) {
+  for (const j of rows) {
+    if (kept.has(j) || B[j].kind === 'h') continue;
+    left -= lines.get(j).length + 1;
+    if (left < 0) return null;
+  }
+  for (const j of rows) kept.add(j);
+  return left;
+}
+
 // a machine timestamp can resolve "yesterday", or distinguish two replies on the same day.
 export const saidWhen = by => by.at && (!/\d{4}/.test(by.date || '') ||
   /T\d\d:\d\d/.test(by.at) && !/\d:\d\d/.test(by.date)) ? by.at : by.date;

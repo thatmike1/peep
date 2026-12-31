@@ -1,6 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
-import { includeOwners, leavesGroup, passagePath, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, leavesGroup, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
@@ -203,9 +203,33 @@ const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|ta
 function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = defaultOf(ix, text) || saidBy(ix, text) || outcome(ix, text) || between(ix, text) || partFor(ix, text) || required(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || listedMeasure(ix, text) || intersection(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || [measured, stillThere, eaten].map(f => f(ix, text)).find(x => x && (known ? !x.weak && x.sure : x.sure || ix.N < FEW)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
 // lines around a passage, inside its section, for the one who asked to read on
 function widen(B, g) { let left = 3400; for (const r of g.used.slice(0, 3)) { let a = r.i, z = r.i; for (let go = true; go && left > 0;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].kind !== 'h' && B[j].under === B[r.i].under && together(B[j], B[r.i]) && B[j].text.length < left) { left -= B[j].text.length; g.lines.set(j, line(B[j])); if (j > z) z = j; else a = j; go = true; } } } }
+// fit a second alternative only if there is room for its labels and conditions.
+// count common notes once. if even the first group is too long, the usual
+// line-by-line cut below keeps as much of that one as possible.
+function fitTogether(g, main, kept, left) {
+  if (main.length < 2 || !g.applies?.size) return { left, lost: 0 };
+  const groups = new Map(main.map(i => [i, [i]])), { B } = g.ix;
+  for (const [j, owners] of g.applies) if (g.lines.has(j)) {
+    for (const i of owners) groups.get(i)?.push(j);
+  }
+  if (main.some(i => !g.lines.has(i))) return { left, lost: 0 };
+  let lost = 0, cutFirst = false;
+  for (const [i, rows] of groups) {
+    const remaining = cutFirst ? null : reserve(B, g.lines, rows, kept, left);
+    if (remaining !== null) left = remaining;
+    else if (i === main[0]) cutFirst = true;
+    else { g.lines.delete(i); lost++; }
+  }
+  for (const [j, owners] of g.applies) if (![...owners].some(i => g.lines.has(i))) g.lines.delete(j);
+  return { left, lost };
+}
+
 // an answer in so many characters and no more: whole lines, the statement first, then what belongs to it. what had to go is said
 function fit(parts, max) {
-  let left = max; const kept_ = new Set(); for (const p of parts) if (p.g) { const { B } = p.g.ix, main = p.g.used.map(r => r.i), rank = j => j === main[0] ? 0 : main.includes(j) ? 2 : B[j].head ? 1 : 3; let lost = 0;
+  let left = max; const kept_ = new Set(); for (const p of parts) if (p.g) {
+    const { B } = p.g.ix, main = p.g.used.map(r => r.i), rank = j => j === main[0] ? 0 : main.includes(j) ? 2 : B[j].head ? 1 : 3;
+    let lost;
+    ({ left, lost } = fitTogether(p.g, main, kept_, left));
     for (const j of [...p.g.lines.keys()].sort((a, b) => rank(a) - rank(b) || a - b)) { const t = p.g.lines.get(j); if (B[j].kind === 'h' || kept_.has(j)) continue; if (t.length < left) { left -= t.length + 1; kept_.add(j); continue; } let cut = ''; if (rank(j) === 0 && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = s.slice(0, z) + ' …'; } } lost++; if (cut) { p.g.lines.set(j, cut); left -= cut.length + 1; kept_.add(j); } else p.g.lines.delete(j); }
     // asked for one of a list, its name is the answer and the lines below it are extra
     if (lost && !p.light) { p.trimmed = `cut to ${max} characters of page text`; if (p.state === 'full') p.state = 'partial'; } }

@@ -126,6 +126,8 @@ The answer stands, but a part of the page doesn't. It can be a page that broke o
 
 **`--max N` is the only firm limit.** It counts characters of page text, at least 100, printed or with `--json`. Whole sentences, items, rows and lines of code go in, and a cut ends with exit 3.
 
+When several prices fit the question, peep tries to keep each price together with its labels and conditions. A tight limit can leave out a whole option. If even the first one cannot fit, check the partial answer with a larger limit before relying on its price.
+
 Without it, peep aims at about 3,400 characters. That is an aim and no limit: a list of 79 steps came whole, with 9,727 characters and exit 0. `--limit N` cuts a view, and the last line has the command that goes on.
 
 These are characters, not tokens. What a token is depends on the model, so nothing here can be turned into tokens safely. The title, headings, notes and the frame of `--json` come on top. If you have a budget, set `--max`, leave room, and measure what came. [Measured examples](../design-v2/packaging.md#the-limits-count-characters-not-tokens).

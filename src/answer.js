@@ -1,6 +1,6 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
-import { includeOwners, leavesGroup, passagePath, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, leavesGroup, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
@@ -465,9 +465,16 @@ function reasons(f) {
 }
 // an answer in so many characters of page text and no more. whole lines go in, the statement itself first, then what limits it, then
 // what it leans on. a list ends after an item, a table after a row, code after a line. what had to go is said
-function fitted(B, hits, max) {
+function fitted(B, hits, max, groups) {
   let left = max; const kept = new Set(), lost = new Set(), evs = [...new Set([...hits.map(f => f.ev), ...hits.flatMap(f => f.ev.also || [])])], order = evs.flatMap(e => [...e.lines.keys()].map(j => ({ e, j, r: (hits.some(f => f.ev === e) ? 0 : 10) + (j === e.at ? 0 : B[j].table && B[j].head ? 1 : e.bound?.has(j) ? 2 : 3) }))).sort((a, b) => a.r - b.r || a.j - b.j);
-  for (const { e, j, r } of order) { if (B[j].kind === 'h') continue; const t = e.lines.get(j); if (kept.has(j) && !lost.has(j)) continue; if (t.length + 1 <= left) { left -= t.length + 1; kept.add(j); continue; } lost.add(j); let cut = '';
+  for (const { e, j, r } of order) {
+    if (!e.lines.has(j)) continue;
+    if (r === 10 && groups.has(e)) {
+      const remaining = reserve(B, e.lines, groups.get(e), kept, left);
+      if (remaining === null) { e.lines.clear(); lost.add(j); continue; }
+      left = remaining;
+    }
+    if (B[j].kind === 'h') continue; const t = e.lines.get(j); if (kept.has(j) && !lost.has(j)) continue; if (t.length + 1 <= left) { left -= t.length + 1; kept.add(j); continue; } lost.add(j); let cut = '';
     if (r < 10 && (r === 0 || B[j].kind === 'pre') && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = t.slice(0, z) + ' …'; } }
     if (cut) { e.lines.set(j, cut); left -= cut.length + 1; kept.add(j); } else e.lines.delete(j); }
   if (lost.size) for (const f of hits) { const mine = [f.ev, ...(f.ev.also || [])], short = mine.some(e => !e.lines.size || order.some(o => o.e === e && lost.has(o.j))); if (!short) continue; f.ev.also = (f.ev.also || []).filter(e => e.lines.size); f.short = !f.ev.lines.has(f.ev.at); if (f.state === 'full') f.state = 'partial', f.gaps = []; f.cut = `cut to ${max} characters of page text`; f.trimmed = true; }
@@ -488,11 +495,17 @@ function write(doc, ix, found, more, all, room, max) {
   for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && together(B[a], B[j]) && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
+  const groups = new Map();
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) {
-    includeQualifiers(B, e.lines, [e.at], e.bound ||= new Map());
-    includeOwners(B, e.lines);
+    const attach = max && e !== f.ev ? (j, i) => {
+      if (i !== e.at) return;
+      if (!groups.has(e)) groups.set(e, new Set([i]));
+      groups.get(e).add(j);
+    } : undefined;
+    includeQualifiers(B, e.lines, [e.at], e.bound ||= new Map(), { attach });
+    includeOwners(B, e.lines, null, attach);
   }
-  if (max) fitted(B, hits, max);
+  if (max) fitted(B, hits, max, groups);
   const cap = all || max ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
   for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }
   for (const f of hits) for (const e of f.ev.also || []) { if (used + total(e) > cap) break; for (const [j, l] of e.lines) if (!lines.has(j)) { lines.set(j, l); used += l.length; } }

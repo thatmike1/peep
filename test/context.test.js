@@ -1381,6 +1381,18 @@ test('each focused passage gets the footnote printed on its fare and shared term
   const limited = read(page.replace('Reduced', 'Reduced' + ' offer'.repeat(30)), q, '--max', '100', '--json');
   expect(limited.parts[0].passages.flatMap(notes)).toEqual(['* Includes a meal.']);
   expect(limited.parts[0].passages.flatMap(p => p.lines).some(l => l.applies_to)).toBe(false);
+  const tight = read(page.replace('West ferry', 'West ferry – only at high tide'), q, '--max', '100');
+  expect(tight).toContain('€35');
+  expect(tight).toContain('Includes a meal.');
+  expect(tight).not.toContain('€21');
+  expect(tight).toContain('PARTIAL');
+  const single = '<h2>Fares</h2><h3>West ferry</h3><table><tr><td>Standard<td>€35</tr>' +
+    '<tr><td>Reduced<td>€21†</tr></table><p>† Valid student card and a signed report from the school office must be shown.</p>';
+  expect(read(single, q)).toContain('a signed report');
+  const limit = read(single, q, '--max', '100');
+  expect(limit).toContain('€35');
+  expect(limit).not.toContain('€21');
+  expect(limit).toContain('PARTIAL');
 });
 
 test('a short eligibility list does not lose the exception between two recognised rules', () => {
@@ -1656,6 +1668,16 @@ test('one question about a restriction can fit several audiences without losing 
     expect(l.map(c => c.text)).toEqual(['60 minutes', 'Mobile app', '£' + (24 - k), 'Trains', 'Not valid on sleeper trains']);
   }
   expect(parts[0].state).toBe('partial');
+  for (const limit of ['100', '200', '300']) {
+    const clipped = read(page, question, '--max', limit, '--json');
+    expect(clipped.exit).toBe(3);
+    for (const p of clipped.parts) {
+      expect(p.cut).toBeTruthy();
+      expect(p.passages.length).toBeGreaterThan(0);
+      expect(p.passages.length).toBeLessThan(5);
+      for (const item of p.passages) expect(item.lines.map(l => l.text)).toContain('Not valid on sleeper trains');
+    }
+  }
   const answer = read(page, 'How much is the sixty-minute mobile app pass for seniors?');
   expect(answer).toMatch(/Seniors[^]*£23[^]*Not valid on sleeper trains/);
   expect(answer).not.toMatch(/Students|Juniors|Residents|Visitors|£24|£5/);
