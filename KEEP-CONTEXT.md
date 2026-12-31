@@ -41,6 +41,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Separate columns of notices, match a named row and column | 39 | 32 | 78 / 73 | 79,672 | 699 |
 | Find a measured item in the named list | 39 | 33 | 80 / 74 | 77,888 | 699 |
 | Use the selected definition or list label as a subheading across a gap | 39 | 36 | 80 / 77 | 78,026 | 699 |
+| Answer a follow-up from the item and its matching note | 39 | 36 | 80 / 77 | 74,517 | 680.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 

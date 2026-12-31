@@ -5,6 +5,7 @@ import { sentences } from './lex.js';
 import { wordsOf } from './seek.js';
 import { line } from './view.js';
 import { surroundings } from './context.js';
+import { footnotes } from './qualifiers.js';
 
 const w = (s, f = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, f), num = u => new RegExp(`\\d[\\d.,]*\\s?-?(?:${u})(?![\\p{L}\\p{N}])`, 'iu');
 // asked: how people ask for it. said: how pages name it. unit: what it is counted in. only: that unit is used for nothing else
@@ -89,6 +90,23 @@ export function listedMeasure(ix, q) {
   }
   if (at.length !== 1) return null;
   return { at, lines: new Map([[at[0], line(B[at[0]])]]), sure: false, near: true, doubt: 'check the quantity against the list and its notes' };
+}
+
+// "and what alternatives are allowed?" refers to the same entry. only use its own note when
+// it also names the requested detail. new subjects still need an independent search.
+export function detailOfMeasure(ix, item, q) {
+  const { B } = ix, [i] = item.at;
+  const asked = wordsOf(q.replace(SMALL, ' ').replace(/\b(?:allow(?:ed)?|can|should|could|permitted|would|must|be|they|there|possible)\b/gi, ' '));
+  if (!asked.length || asked.length > 4) return null;
+  const matches = [i, ...footnotes(B, i)].filter(j => {
+    const terms = new Set(wordsOf(B[j].text));
+    if (asked.every(t => terms.has(t))) return true;
+    // a preparation instruction often follows a comma, e.g. "almonds, roughly chopped"
+    return j === i && asked.length === 1 && asked[0] === 'prepar' && /,\s*(?:\p{L}+\s+){0,3}(?:\p{L}+ed|cut|torn|ground)\b/iu.test(B[i].text);
+  });
+  if (matches.length !== 1) return null;
+  const [j] = matches;
+  return { at: [j], lines: new Map([[j, line(B[j])]]), near: true, doubt: 'check the detail in the marked entry' };
 }
 
 export function eaten(ix, q) {

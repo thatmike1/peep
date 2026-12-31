@@ -25,7 +25,7 @@ import { clauses, traits, usage, spelled, sinceRead, views, ideas, code, suits, 
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
-import { eaten, listedMeasure, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
+import { detailOfMeasure, eaten, listedMeasure, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
 import { whys } from './why.js';
 import { laterWords } from './thread.js';
 import { forAll, moved, strained } from './sense.js';
@@ -286,6 +286,11 @@ function reply(doc, question, o = {}, heard = null) {
   // no page knows when somebody was here last. the copy that was kept then does
   if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
+  if (texts.length === 2 && /^(?:how (?:many|much)|kolik)\s/iu.test(question)) {
+    const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
+    const item = listedMeasure(ix, texts[0]), detail = item && detailOfMeasure(ix, item, texts[1]);
+    if (detail) return told(compose(doc, question, { ...o, cut: texts.map((text, i) => ({ text, part: made(ix, text, i ? detail : item) })) }));
+  }
   if (/^(?:when|kdy|who|kdo)\b/iu.test(question) && doc.blocks.some(b => b.by)) {
     const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), post = datedSpeech(ix.B, question);
     if (post) return told(compose(doc, question, { ...o, cut: [{ text: question, part: made(ix, question, post) }] }));

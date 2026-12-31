@@ -410,3 +410,27 @@ test('a definition carries its term across a gap in an answer', () => {
   expect(reply).toMatch(/# Fee waivers > Weekend pass[^]*18 euros for a resident/);
   expect(reply).not.toMatch(/Weekend pass\n18 euros for visitors/);
 });
+
+test('a follow-up about a marked exception can be answered in the list itself', () => {
+  const box = '<aside><p>Workshop</p><ul><li>900 g putty</li></ul>' +
+    '<p>Field kit</p><ul><li>35 g putty*</li></ul>' +
+    '<p>*Substitute quickset putty on damp ground.</p></aside>';
+  const outside = '<h2>Trimming</h2><p>When trimming around the parts, substitute new blades for blunt ones.</p>';
+  const q = 'How many grams of putty go into the field kit and what substitute is allowed?';
+  const reply = read(box + outside, q);
+  expect(reply).toContain('35 g putty');
+  expect(reply).toContain('quickset putty');
+  expect(reply).not.toContain('blades');
+  const parts = read(box + outside, q, '--json').parts;
+  expect(parts).toHaveLength(2);
+  expect(parts[1].passages.flatMap(p => p.lines).some(l => l.text.includes('quickset'))).toBe(true);
+});
+
+test('a follow-up with another subject still looks outside the list', () => {
+  const box = '<aside><p>Workshop</p><ul><li>900 g putty</li></ul>' +
+    '<p>Field kit</p><ul><li>35 g putty*</li></ul>' +
+    '<p>*Substitute quickset putty on damp ground.</p></aside>';
+  const outside = '<h2>Storage</h2><p>For storage, substitute a canvas bag for the plastic cover.</p>';
+  const reply = read(box + outside, 'How many grams of putty go into the field kit and what substitute is allowed for storage?');
+  expect(reply).toContain('canvas bag');
+});
