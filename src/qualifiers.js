@@ -55,7 +55,8 @@ export function footnotes(B, i, prices) {
   if (b.label && !b.notes?.length) for (const n of littles(b.label)) numbers.add(n);
   for (let j = end + 1; (marks.size || numbers.size) && j < B.length && j <= end + 60; j++) {
     const x = B[j];
-    if (x.table || x.page !== b.page || x.by !== b.by || x.kind === 'h' && !noteHeading.test(x.text)) break;
+    if (x.table || x.page !== b.page || x.by !== b.by || x.enclosure && x.enclosure !== b.enclosure ||
+        x.kind === 'h' && !noteHeading.test(x.text)) break;
     if (!printed(b, x) || x.kind === 'h' || x.kind === 'pre' || x.text.length >= 900 || CITES.test(x.text)) continue;
     const mark = /^[*†‡§¹²³⁴⁵⁶⁷⁸⁹]+/u.exec(x.text)?.[0];
     if (mark && x.text.length > mark.length && marks.delete(mark)) out.add(j);
@@ -190,7 +191,7 @@ function restrictions(B, i, hit) {
   if (!priced) {
     const next = B[i + 1], title = b.path?.at(-1);
     if (b.kind !== 'p' || !title || title.length < 6 || !next || next.kind !== 'p' || next.home !== b.home || next.page !== b.page ||
-        next.text.length > 300 || !printed(b, next) || next.edge !== b.edge || !RESTRICTS.test(next.text) || !textKey(next.text).startsWith(textKey(title))) return [];
+        next.text.length > 300 || !sameScope(b, next) || !printed(b, next) || !RESTRICTS.test(next.text) || !textKey(next.text).startsWith(textKey(title))) return [];
     return [{ at: i + 1, role: 'qualified' }];
   }
   const names = new Map();
@@ -216,7 +217,7 @@ function restrictions(B, i, hit) {
   };
   for (const { j, h, name, label, blanket } of rulesFor(b, heads.length)) {
     const x = B[j];
-    if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
+    if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || x.enclosure && x.enclosure !== b.enclosure || !printed(b, x)) continue;
     if (x.notice && heads.length && b.page && b.cells) {
       // a page-wide notice needs a subject from the column that actually contains the price.
       const offered = new Set(rateTerms(x.text));

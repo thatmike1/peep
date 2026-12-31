@@ -74,7 +74,11 @@ export function fromHtml(html, known) {
   const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
   let panels; const opens = () => panels ||= panelsOf(html); const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; if (b.kind !== 'h') past(); if (figure && (b.cells || b.kind === 'figcaption')) b.figure = figure; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
     // a term listed inside the definition of another keeps both names
-    if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > '); else if (s && b.kind !== 'summary') b.label = b.option ? s.label + ' > ' + b.label : s.label;
+    if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > ');
+    else if (s && b.kind !== 'summary') {
+      b.label = b.option ? s.label + ' > ' + b.label : s.label;
+      b.enclosure = s.enclosure;
+    }
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
     const own = holds.findLast(h => h.aside); if (own) { b.aside = own.aside; b.box = own.no; } if (inside.length) { const z = inside.findLast(x => x.label && !x.edge), q = inside.findLast(x => x.aside); if (z) b.zoned = z.label; if (q) { b.aside = q.aside; b.box = q.no; } if (inside.some(x => x.byline)) b.byline = true; } const sheet = boxes.findLast(x => x.page); if (sheet) b.page = sheet.page;
@@ -122,8 +126,12 @@ export function fromHtml(html, known) {
     if (kind === 'dt') { const d = terms.at(-1); if (d) { d.names.push(text); } }
     if (kind === 'summary' && boxes.at(-1)?.tag === 'details' || kind === 'legend' && boxes.at(-1)?.tag === 'fieldset') {
       kind = 'summary';
-      const owner = push({ kind, text });
-      if (!owner.hidden) boxes.at(-1).label = text.slice(0, 200);
+      const position = blocks.length + 1, owner = push({ kind, text });
+      if (!owner.hidden) {
+        const box = boxes.at(-1);
+        box.label = text.slice(0, 200);
+        owner.enclosure = box.enclosure = position;
+      }
       return;
     }
     // a whole document inside one <pre> (an rfc) is really many paragraphs
@@ -406,6 +414,11 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   // where a button says which part it opens, the question on it goes with that part and with nothing after it
   let ask = null, asker = null, left = 0, room = null;
   for (const b of blocks) {
+    // a summary may only have turned out to be offstage after its box closed.
+    if (b.enclosure && b.label && !b.unseen && blocks[b.enclosure - 1]?.unseen) {
+      if (b.option) b.label = b.label.slice(Math.min(200, blocks[b.enclosure - 1].text.length) + 3);
+      else delete b.label;
+    }
     if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; asker = b; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
     else if (ask && room && b.pos > room.end) ask = null;
     else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) {

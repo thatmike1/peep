@@ -1,7 +1,7 @@
 // read ownership once, in source order. use the page's original positions, even when a search has skipped hundreds of rows.
 import { RATE, RESTRICTS } from './price-cards.js';
 const flat = s => s.replace(/\s+/g, ' ').trim();
-export const sameScope = (a, b) => a && a.home === b.home && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
+export const sameScope = (a, b) => a && a.home === b.home && a.enclosure === b.enclosure && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
   !a.main === !b.main && a.page === b.page && a.box === b.box && !a.unseen === !b.unseen;
 // a label in the table head covers the table. a label in a body ends with that body.
 export const coversRow = (label, b) => label.table === b.table && (label.rowGroup === 0 || label.rowGroup === b.rowGroup);
@@ -204,6 +204,7 @@ export function subheadings(items) {
   const children = new Map(), names = new Map();
   for (const { B, j } of items) {
     const b = B[j];
+    if (b.enclosure && b.kind === 'summary' && !b.by && b.text.length <= 200) names.set(b, b);
     if (!(b.list || b.cells || b.dl && b.label) || b.data || b.offer || b.by) continue;
     const owner = layoutOf(B).above(j), intro = b.cells ? owner.caption : owner.intro;
     if (!intro || !shown.has(key(intro)) || intro.kind !== 'dt' && intro.text.length > 72) continue;
@@ -224,7 +225,8 @@ const restated = (caption, heading) => heading && caption?.startsWith(heading) &
 
 // when a field is selected on its own, the card name still belongs above it, including after a gap.
 export function passagePath(b, path = b.path, label) {
-  const here = b.kind === 'h' ? [...path, b.text] : path;
+  const place = b.enclosure && b.label && !b.option && !b.by && !path.includes(b.label) ? [...path, b.label] : path;
+  const here = b.kind === 'h' ? [...place, b.text] : place;
   if (label?.kind === 'caption' && restated(label.text, here.at(-1))) return [...here.slice(0, -1), label.text];
   if (label && !here.includes(label.text)) return [...here, label.text];
   const author = b.by?.author;

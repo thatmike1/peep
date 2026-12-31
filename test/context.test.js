@@ -113,6 +113,11 @@ test('a hidden prompt or summary cannot supply a visible label', () => {
   const labels = hits(box, '€9').map(m => m.label);
   expect(labels).toEqual([undefined, undefined, 'Tickets']);
   expect(search(box, '€9')).not.toMatch(/family|Old zone/);
+  expect(search(box.replace('summary hidden', 'summary aria-hidden="true"'), '€9')).not.toContain('Old zone');
+  const banks = '<details open><summary>North bank</summary><p>€12*</p></details>' +
+    '<details><summary>South bank</summary><p>* Available only at night.</p></details>';
+  expect(search(banks, '€12')).not.toContain('night');
+  expect(search(banks.replace('€12*', '€12<a href="#late">1</a>').replace('<p>*', '<p id="late">1.'), '€12')).toContain('night');
 });
 
 test('a question in a side menu or a quotation cannot name the following price', () => {

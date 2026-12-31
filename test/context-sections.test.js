@@ -195,3 +195,20 @@ test('a follow-up answered by the first passage’s own restriction stays with i
   expect(data.parts).toHaveLength(2);
   expect(data.parts[1].passages.flatMap(p => p.lines).some(l => l.text.includes('trained'))).toBe(true);
 });
+
+test('two expandable sections or fieldsets cannot qualify each other in a focused answer', () => {
+  for (const [box, label] of [['details', 'summary'], ['fieldset', 'legend']]) {
+    const group = (name, price, limit) => '<' + box + ' open><' + label + '>' + name + ' ferry</' + label + '>' +
+      '<p>Reduced tickets cost €' + price + ' each.</p><p>Reduced entry only ' + limit + '.</p></' + box + '>';
+    const page = '<h2>Fares</h2>' + group('North', 10, 'on Tuesdays') + group('South', 15, 'at sunset') +
+      '<p>Reduced tickets sold at the kiosk.</p>';
+    const q = 'How much are reduced tickets on the North ferry?';
+    const out = read(page, q);
+    expect(out).toContain('North ferry');
+    expect(out).toContain('€10');
+    expect(out).toContain('on Tuesdays');
+    expect(out).not.toContain('at sunset');
+    const both = read(page, 'When is reduced entry allowed on each ferry?');
+    expect(both).toMatch(/North ferry[^]*on Tuesdays[^]*South ferry[^]*at sunset/);
+  }
+});

@@ -116,6 +116,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep a matching follow-up with the statement it qualifies | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Index note targets and reject duplicate fragments | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Link a note hit back to its sole source | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Keep conditions within disclosure panels and fieldsets | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -266,3 +267,5 @@ Reword 40/40, 41,719 bytes, median 961.5. Both readers picked the same two adjoi
 A repeated HTML ID selected the first of two different conditions. Encoded and plain references now both fail closed. 4,000 independently linked rows retained 4,000 correct notes. Lookup took 30 ms, down from 298 ms. The first test used an invalid space in an HTML ID, then a valid URL-encoded accented ID.
 
 Both reverse lookups originally gave the condition alone. Direct links and a labelled list now name the right ferry, the marked price and its column. Shared, removed and hidden references stay unassigned. On the saved zoo page, searching for the vaccination certificate points back to the dog row.
+
+Reword 40/40, 41,719 bytes. In two synthetic price panels, asking about the north ferry also returned the south ferry’s sunset rule. Both details and fieldset variants now keep only the correct condition. A bare asterisk stops at these boundaries and a real link still works across them.

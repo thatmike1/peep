@@ -69,6 +69,7 @@ export function conditions(B, i) {
   const b = B[i], out = [], starts = (a, z) => a.length <= z.length && a.every((p, k) => p === z[k]);
   for (let j = 0; j < B.length && out.length < 3; j++) {
     const x = B[j]; if (j === i || !plain(x) || x.table || x.hidden || x.data || x.edge !== b.edge || x.by !== b.by || x.text.length > 400 || b.list !== undefined && x.list === b.list) continue; const S = sentences(x.text), near = x.under === b.under, box = near && b.under >= 0 && !b.cells && x.text.length < 160 && Math.abs(j - i) < 6 && j > i && LATER.test(x.text) && (PRICE.test(x.text) || !/[.!?]\s/.test(x.text));
+    if (x.enclosure && x.enclosure !== b.enclosure) continue;
     if (b.offer && b.offer !== x.offer && (x.offer || PRICE.test(x.text) && !EVERY.test(x.text))) continue;
     const s = S.find(s => COUNTED.test(s)); if (!s) { if (box && !B.slice(Math.min(i, j) + 1, Math.max(i, j)).some(y => y.kind === 'h')) out.push(j); continue; }
     if (near || starts(x.path || [], b.path || [])) { out.push(j); continue; } if (!MANY_PRICES.test(s)) continue;

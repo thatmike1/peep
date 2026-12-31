@@ -333,7 +333,8 @@ export function rivals(key) { for (const g of RIVALS) { const i = g.findIndex(s 
 
 // whether two blocks stand in one place of the page: under the same headings, and both in the text or both beside it. a table that was
 // moved to where it belongs, and the page number in front of it, are neighbours by order alone
-export const together = (a, b) => !!a.edge === !!b.edge && (a.path === b.path || (a.path || []).join('\n') === (b.path || []).join('\n'));
+export const together = (a, b) => !!a.edge === !!b.edge && a.enclosure === b.enclosure &&
+  (a.path === b.path || (a.path || []).join('\n') === (b.path || []).join('\n'));
 // a cost that is not told in money: "in FLOPs", "in GPU hours", "the memory cost". what it is told in then
 const COST = /(?<!\p{L})(?:costs?|price)(?!\p{L})/iu, IN_UNIT = /(?<!\p{L})in\s+(?:terms of\s+)?(?:(?:gpu|cpu|tpu|core|compute|computing|machine|human|man|person)[- ]?)?(?:([tgmk]?flops?|operations|steps|cycles|tokens?|parameters|params|compute|computation|requests|queries|gpus?|lives|calories|energy|joules?|[km]?wh|kilowatt[- ]hours?|watts?|carbon|co2|emissions)|(hours?|minutes?|seconds?|milliseconds?|ms|days?|weeks?|months?|years?|time)|(bytes?|memory|ram|[kmgt]i?b|storage|disk space))(?!\p{L})/iu, OF_WORK = /(?<!\p{L})(?:(comput\p{L}+|algorithmic|asymptotic|carbon|environmental)|(time|runtime|latency)|(memory|space))[- ]costs?(?!\p{L})/iu;
 // "what does an hour of GPU time cost" asks for a price: there the cost is what the thing does, and no noun of its own
