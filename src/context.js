@@ -247,6 +247,23 @@ function rowExcerpt(b, columns, what, excerpt, info) {
     (take.at(-1) < fields.length - 1 ? ' | …' : '');
 }
 
+// the final words of a long heading often give its date or location.
+export function shortHeading(s, width = 140) {
+  if (s.length <= width) return s;
+  const tail = Math.floor(width / 3);
+  const start = s.slice(0, width - tail - 3).replace(/[\uD800-\uDBFF]$/, '').replace(/\s\S{0,12}$/, '');
+  const end = s.slice(-tail).replace(/^[\uDC00-\uDFFF]/, '').replace(/^\S{0,10}\s/, '');
+  return start.trimEnd() + ' … ' + end.trimStart();
+}
+
+// a season or region in the middle may be the only difference between two
+// otherwise identical prices. share the space across all the levels.
+function shortPath(path) {
+  const steps = path.length > 12 ? [...path.slice(0, 5), '…', ...path.slice(-6)] : path;
+  const width = Math.min(150, Math.floor(600 / steps.length));
+  return steps.map(s => shortHeading(s, width)).join(' > ');
+}
+
 export function headingOf(b, info, title) {
   const { caption, part_of: part, label, quote, page, comment } = info;
   const people = comment && new Set([...(b.speakers || []), comment.author, comment.reply_to]);
@@ -257,7 +274,7 @@ export function headingOf(b, info, title) {
   });
   const where = [...new Set([info.panel, ...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
-  return [page && 'p. ' + page, where.length && '# ' + (where.length > 4 ? [where[0], '…', ...where.slice(-3)] : where).map(s => clip(s, 150)).join(' > '), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
+  return [page && 'p. ' + page, where.length && '# ' + shortPath(where), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
 }
 
 // the excerpt remains literal in JSON. the terminal can pair a cell with its own heading when doing so keeps the whole match.

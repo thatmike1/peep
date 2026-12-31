@@ -90,6 +90,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Warn when the named combination has a different quantity | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Match a buyer and admission column before looking for proof | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep the notes marked on the named price or channel | 40 | 40 | 80 / 80 | 63,984 | 614 |
+| Keep short middle headings and both ends of a long heading | 40 | 40 | 80 / 80 | 63,984 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -196,3 +197,5 @@ Same alternate score and bytes. A missing pack size now shows the actual quantit
 Alternate prompts 39/40, 46,456 bytes, median 1,105.5. The Czech zoo price and proof replace guidance about a dog. Three English variants that asserted a pet vaccination requirement for a student now show that student’s own card requirement. A season-pass note still came too.
 
 Alternate prompts 39/40, 46,032 bytes, median 1,101.5. The student e-ticket answer went from 1,384 to 799 bytes. In a split price field the first try fixed literal hits but not confident focused answers. Reusing the column when both readers pick the row fixed desk, e-ticket and season-pass replies. The 744-case comparison still has precisely the original 130 known misses.
+
+Same alternate score and bytes. Two deep fares recover their season in search and records. The first attempt still cut December off during parsing. The HTML and Markdown paths now preserve the suffix inside the existing limit, with the original title available in full text.

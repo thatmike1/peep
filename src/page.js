@@ -1,5 +1,5 @@
 import { priceCards } from './price-cards.js';
-import { sameScope } from './context.js';
+import { sameScope, shortHeading } from './context.js';
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
@@ -115,7 +115,7 @@ export function fromHtml(html, known) {
       const level = +kind[1], restart = level === 1 && main && path.length && !blocks[path.at(-1).at].main;
       const floor = restart ? 0 : Math.min(boxes.at(-1)?.depth || 0, wall < boxes.length - 1 ? wall >= 0 ? boxes[wall].depth : 0 : Infinity);
       while (path.length > floor && path.at(-1).level >= level) path.pop(); for (const b of boxes) b.depth = Math.min(b.depth, path.length);
-      const up = path.map(p => p.text), home = path.at(-1)?.at ?? -1; path.push({ level, text: text.slice(0, 140), at: blocks.length });
+      const up = path.map(p => p.text), home = path.at(-1)?.at ?? -1; path.push({ level, text: shortHeading(text), at: blocks.length });
       push({ kind: 'h', level, text, path: up, home }); headed = said;
       return;
     }
@@ -679,7 +679,7 @@ function fromMarkdown(text) {
   for (let i = 0; i < L.length; i++) {
     const l = L[i], h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(l), li = /^\s*(?:[-*+]|\d+[.)])\s+(.*)/.exec(l); if (!list) deep.length = 0;
     if (/^\s*(?:```|~~~)/.test(l)) { flush(); const from = i + 1, code = /^\s*(?:```|~~~)\s*([\w+#-]+)/.exec(l)?.[1]?.toLowerCase(); while (++i < L.length && !/^\s*(?:```|~~~)/.test(L[i])); push({ kind: 'pre', text: L.slice(from, i).join('\n'), ...(code ? { lang: code } : {}) }); continue; }
-    if (h) { flush(); list = 0; const level = h[1].length; while (path.length && path.at(-1).level >= level) path.pop(); push({ kind: 'h', level, text: h[2], path: path.map(p => p.text) }); path.push({ level, text: bare(h[2]).slice(0, 140) }); title ||= bare(h[2]); continue; }
+    if (h) { flush(); list = 0; const level = h[1].length; while (path.length && path.at(-1).level >= level) path.pop(); push({ kind: 'h', level, text: h[2], path: path.map(p => p.text) }); path.push({ level, text: shortHeading(bare(h[2])) }); title ||= bare(h[2]); continue; }
     if (/^\s*\|.*\|\s*$/.test(l)) { flush(); const table = 'm' + ++ids, from = i; while (/^\s*\|.*\|\s*$/.test(L[i + 1] || '')) i++; for (let j = from; j <= i; j++) { const cells = L[j].trim().slice(1, -1).split('|').map(c => c.trim()); if (cells.every(c => /^:?-+:?$/.test(c))) continue; push({ kind: 'tr', cells, text: cells.join(' | '), table, head: j === from }); } continue; }
     if (li) { flush(); list ||= ++ids; let t = li[1]; while (/^\s{2,}\S/.test(L[i + 1] || '') && !/^\s*(?:[-*+]|\d+[.)])\s/.test(L[i + 1])) t += ' ' + L[++i].trim(); push({ kind: 'li', text: t, list, ...nest(l) }); continue; }
     if (/^\[\^[^\]\s]+\]:/.test(l)) { flush(); list = 0; buf.push(l); while (/^\s{2,}\S/.test(L[i + 1] || '') || L[i + 1]?.trim() && !/^(?:\[\^|#|\s*(?:[-*+]|\d+[.)])\s|\s*[|`~])/.test(L[i + 1])) buf.push(L[++i]); flush(); continue; }

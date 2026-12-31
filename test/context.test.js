@@ -1519,3 +1519,24 @@ test('proof marked only on another price cannot answer a follow-up', async () =>
   expect(pick('How much is student admission?')).toBeNull();
   expect(pick('How much is a student season pass?')?.at).toHaveLength(1);
 });
+
+test('the only distinguishing section survives even between many repeated labels', async () => {
+  const part = (season, rate) => '<h2>' + season + '</h2><h3>Island</h3><h4>Ferry</h4><h5>Tickets</h5><h6>Weekdays</h6>' +
+    '<table><caption>One way</caption><tr><th>Class<th>Fare</tr><tr><td>Students<td>' + rate + '</tr></table>';
+  const page = '<h1>Reservations</h1>' + part('Winter', '€41') + part('Summer', '€53');
+  const results = search(page, 'Students').split('\n').filter(l => l.includes('Students'));
+  expect(results[0]).toMatch(/Reservations > Winter > Island > Ferry > Tickets > Weekdays > One way .*€41/);
+  expect(results[1]).toMatch(/Reservations > Summer > Island > Ferry > Tickets > Weekdays > One way .*€53/);
+  expect(read(page, '--records')).toMatch(/Winter[^]*€41[^]*Summer[^]*€53/);
+  const title = 'Tickets for ' + 'the outlying regions '.repeat(20) + 'in December';
+  const big = part(title, '€52');
+  const hit = search(big, '€52').split('\n').find(l => l.includes('€52'));
+  expect(hit).toMatch(/Tickets for .*….*in December > Island/);
+  expect(hit.length).toBeLessThan(350);
+  expect(hits(big, '€52')[0].path[0]).toMatch(/Tickets for .*….*in December$/);
+  expect(read(big, '--text')).toContain(title);
+  const { fromPlain } = await import('../src/page.js');
+  const md = fromPlain('## ' + title + '\n\nLast ferry.', false, true);
+  expect(md.blocks.at(-1).path[0]).toMatch(/Tickets for .*….*in December$/);
+  expect(md.blocks[0].text).toBe(title);
+});
