@@ -172,3 +172,27 @@ test('the same amount in an ordinary column does not acquire a student condition
   expect(qualifiers(B, 2, '£30')).toEqual([]);
   expect(qualifiers(B, 2, 'Coast circuit')).toEqual([{ at: 3, role: 'qualified', label: 'Discount' }]);
 });
+
+describe('price rows inside a list of specifications', () => {
+  const overview = [
+    [50, 90, 'Battery life'], [200, 90, '10 hours'],
+    [50, 117, 'Dimensions'], [200, 117, '19 by 17 centimetres'],
+    [50, 144, 'Materials'], [200, 144, 'Aluminium enclosure and'],
+    [200, 159, 'glass screen'],
+  ];
+  const pairs = [[50, 186, 'List price'], [200, 186, '8GB'], [265, 186, '$109'],
+    [200, 201, '16GB'], [265, 201, '$155'], [200, 216, '32GB'], [265, 216, '$175'],
+    [200, 231, '64GB'], [265, 231, '$226'], [200, 246, '128GB'], [265, 246, '$394']];
+  test('a shared label and aligned size and price columns form one row per item', () => {
+    const d = read([...overview, ...pairs]);
+    expect(rows(d).slice(-5)).toEqual([['8GB', '$109'], ['16GB', '$155'], ['32GB', '$175'], ['64GB', '$226'], ['128GB', '$394']]);
+    const b = d.blocks.find(b => b.text.includes('$175'));
+    expect(d.blocks.find(x => x.of === b.table)?.text).toBe('List price');
+    expect(d.blocks.filter(x => x.text.includes('List price'))).toHaveLength(1);
+  });
+  test('one missing price never shifts an amount to the row above', () => {
+    const d = read([...overview, ...pairs.filter(([, , s]) => s !== '$155')]);
+    expect(d.blocks.map(b => b.text).join(' ')).toContain('$175');
+    expect(rows(d)).not.toContainEqual(['16GB', '$175']);
+  });
+});

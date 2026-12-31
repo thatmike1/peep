@@ -52,6 +52,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Recognise duration plus a second unit on a price card | 40 | 40 | 80 / 80 | 73,225 | 676.5 |
 | Match panels to the actual control and carry the outer filter | 40 | 40 | 80 / 80 | 75,794 | 677.5 |
 | Rank each matched filter level independently | 40 | 40 | 80 / 80 | 73,702 | 676.5 |
+| Split a wrapped PDF price column by printed baselines | 40 | 39 | 79 / 80 | 73,797 | 676.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -88,3 +89,5 @@ The previous change broke three existing FAQ checks. An explicit control can lab
 Checking every Prague 90-minute hit found six with a second dimension between duration and price. All 14 now give named fares, up from 8. The first implementation failed four of seven focused card tests with a variable shadowing the rank map. After renaming it, one still mixed restrictions from adjacent zones. Excluding the neighbouring card from supporting evidence fixed that one too.
 
 Matching control text anywhere on the page could expose a hidden filter. Using the source position prevents that. A panel name can include both an area and an audience. Counting a match against either equally grew one reply from 407 to 2,526 bytes by admitting other audiences. Preferring a match to both brought it down to 434 bytes. All 14 Prague hits now identify the area. A fare class behind a hidden control can still be missing.
+
+One PDF had five memory sizes in a cell and five prices in the next. Even the old “complete” reply required counting to find the corresponding price. The baselines now give `8GB | $175` as one row. The focused answer still showed five separate rows. Its caption moved four lines away and the proximity check failed.

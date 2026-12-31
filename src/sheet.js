@@ -121,13 +121,40 @@ function build({ cols, at, top, rows, keyed }) {
   const rest = res.filter(r => !r.head && !r.over), odd = rest.filter(r => { const full = r.c.filter(t => t && t !== MARK.same); return (!r.c[0] || full.length < 2 && n > 2) && !full.some(t => FIGURE.test(t)); }).length; if (rest.length < 2 || odd > rest.length * .15 || median(rest.flatMap(r => r.c.slice(1).filter(t => t && t !== MARK.same).map(t => t.length))) > 110 || rest.filter(r => r.c.some((t, i) => i && /^\p{Ll}/u.test(t) && t.includes(' ') && !r.c[0])).length > 1) return null;
   return res;
 }
+// a list of specifications can end with prices for several variants. when the line spacing
+// made them one wrapped value, recover the original pairs only from the same printed baselines.
+function pricePairs({ rows, cols, at }, built) {
+  if (cols?.length !== 3 || built.some(r => r.head || r.over)) return;
+  const [title, names, prices] = built.at(-1)?.c || [];
+  if (!title || !/\p{L}/u.test(title) || title.length > 100 || !prices || !PRICE.test(prices)) return;
+  const pairs = [];
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const { P } = rows[k];
+    if (P.length !== 2 && P.length !== 3) return;
+    const item = P.at(-2), price = P.at(-1);
+    if (at(item).join() !== '1' || at(price).join() !== '2' || !PRICE.test(price.text) || item.text.length > 70) return;
+    pairs.push({ c: [item.text, price.text] });
+    if (P.length === 2) continue;
+    if (P[0].text !== title || pairs.length < 2) return;
+    pairs.reverse();
+    if (pairs.map(r => r.c[0]).join(' ') !== names || pairs.map(r => r.c[1]).join(' ') !== prices) return;
+    built.splice(-1, 1, { over: title, c: [] }, ...pairs);
+    return;
+  }
+}
+
 // the tables of a page, each with the lines it is made of
 function tablesOf(page) {
   const P = page.lines.filter(l => !l.edge && !l.turned && l.right - l.x > 0).flatMap(pieces), rows = rowsOf(P), out = []; let run = [], single = 0;
   const end = () => { const every = run.slice(); while (run.length && run.at(-1).P.length < 2) run.pop(); while (run.length && run[0].P.length < 2) run.shift(); let L = run; run = []; single = 0; if (L.length < 3) return;
     // what is no table as a whole may have one in it, below some lines that only look like its head
     for (let from = 0; from <= Math.min(12, L.length - 3); from++) { let t = L[from].P.length > 1 && tableOf(L.slice(from)); if (t?.keyed) t = labels(every.slice(every.indexOf(L[from]))); if (t) { // names over several columns, alone on their line above the head
-      for (let k = 0; k < 3 && !t.keyed; k++) { const first = t.rows[0], over = rows[rows.indexOf(first) - 1], q = over?.P[0]; if (over?.P.length !== 1 || /\d|[.:;,]$/.test(q.text) || first.y - over.end >= over.h * .8 || q.x <= t.cols[0].right || over_(t.cols, t.at)(q).length < 2) break; t.rows = [over, ...t.rows]; t.top++; } const built = build(t); if (built) out.push({ ...t, built }); return; } } };
+      for (let k = 0; k < 3 && !t.keyed; k++) { const first = t.rows[0], over = rows[rows.indexOf(first) - 1], q = over?.P[0]; if (over?.P.length !== 1 || /\d|[.:;,]$/.test(q.text) || first.y - over.end >= over.h * .8 || q.x <= t.cols[0].right || over_(t.cols, t.at)(q).length < 2) break; t.rows = [over, ...t.rows]; t.top++; }
+      const built = build(t);
+      if (built) { pricePairs(t, built); out.push({ ...t, built }); }
+      return;
+    } }
+  };
   rows.forEach((r, i) => { const p = rows[i - 1]; if (run.length && r.y - p.end > Math.max(r.h, p.h) * 1.9) end(); if (r.P.length > 1) { run.push(r); single = 0; } else if (run.length) { if (++single > 2) end(); else run.push(r); } }); end(); return out;
 }
 const CAPTION = /^(?:table|tab|tabulka|tabelle|tableau|tabla|tabela|tabel|exhibit)\.?\s+\S{0,4}\d/i;
