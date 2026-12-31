@@ -4,7 +4,7 @@
 // them worse on two others
 import { termsOf, wordsOf, kindOf, gives, degree, headsOf, namesKind } from './seek.js';
 import { otherEntry } from './owner.js';
-import { surroundings } from './context.js';
+import { sameScope, surroundings } from './context.js';
 import { isLight } from './doubts.js';
 import { sentences } from './lex.js';
 import { elsewhere, passed } from './turns.js';
@@ -35,6 +35,21 @@ export function second(ix, question, most = 8) {
 // beside it has such a word makes it no place to look
 export function distant(ix, question, x) {
   const kind = kindOf(question), b = ix.B[x.i]; if (!kind || gives(kind, b.text)) return false; const C = around(ix, x.i), near = [ix.bag(x.i), C[0], C[1], C[3], C[4]]; return !termsOf(ix, question).some(t => !t.kind && near.some(w => degree(t, y => w.has(y)) > .5));
+}
+// keep a second section when at least one of its own words or labels
+// identifies the topic. "over" plus a loose synonym for "hardware" could
+// otherwise attach a display specification to a network requirement.
+export function sameTopic(ix, question, matches) {
+  if (matches.length < 2) return matches;
+  const T = termsOf(ix, question).filter(t => !t.kind), kind = kindOf(question);
+  const primary = matches[0], light = T.map(t => isLight(t.word));
+  if (!light.some(Boolean) || !primary.has.some((v, j) => v >= .85 && !light[j])) return matches;
+  return matches.filter(x => {
+    if (!x.has.some((v, j) => v >= .85 && light[j]) || sameScope(ix.B[primary.i], ix.B[x.i])) return true;
+    if (kind && gives(kind, ix.B[x.i].text)) return true;
+    const C = around(ix, x.i), local = [ix.bag(x.i), C[0], C[1], C[3], C[4]];
+    return T.some((t, j) => !light[j] && local.some(bag => degree(t, w => bag.has(w)) >= .85));
+  });
 }
 // a long block is given as the statement that was found and what stands right around it, and as a second place in it that fits nearly as well
 export function excerpt(ix, x, most = 700) {

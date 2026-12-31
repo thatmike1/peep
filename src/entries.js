@@ -2,6 +2,7 @@
 // option, and the part whose heading tells the same trouble as the question. they are looked for where the search came back with nothing
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
+import { isLight } from './doubts.js';
 import { line } from './view.js';
 import { sameScope, surroundings } from './context.js';
 import { proofLists } from './qualifiers.js';
@@ -246,9 +247,15 @@ export function fuller(ix, q, given, skip = new Set()) {
 // a word that only says what sort of thing is asked for leads to that of anything: "a tent costs 9 euros" is no help with a canoe
 const ASKING = /^(?:costs?|prices?|fees?|charges?|pay|much|many|long|often|times?|hours?|dates?|days?|open\p{L}*|clos\p{L}*|years?|old|cena|ceny|stojí|preis\p{L}*|kostet|kosten|prix|coûte\p{L}*|precio|cuesta\p{L}*)$/iu;
 export function lacking(ix, q, missing, given, skip = new Set()) {
-  const { B, S } = ix, gone = new Set(missing.map(w => w.toLowerCase())), kind = kindOf(q), T = termsOf(ix, q).filter(t => gone.has(t.word.toLowerCase()) && t.n && !t.kind && !(kind && namesKind(kind, t.key)) && !ASKING.test(t.word) && t.word.length > 2 && !/^\d/.test(t.word)).sort((a, b) => b.idf - a.idf), has = new Set(given);
+  const { B, S } = ix, gone = new Set(missing.map(w => w.toLowerCase())), kind = kindOf(q), has = new Set(given);
+  const words = termsOf(ix, q).filter(t => t.n && !t.kind && !(kind && namesKind(kind, t.key)) && !ASKING.test(t.word));
+  const T = words.filter(t => gone.has(t.word.toLowerCase()) && t.word.length > 2 && !/^\d/.test(t.word)).sort((a, b) => b.idf - a.idf);
+  // a word like "over" can be rare without telling us what the other
+  // passage is about. require a subject in common before crossing sections.
+  const relevant = i => given.some(j => sameScope(B[i], B[j])) ||
+    words.some(t => !isLight(t.word) && degree(t, w => ix.bag(i).has(w)) >= .85);
   for (const t of T) { const at = new Map(); for (const s of S) { const b = B[s.i]; if (!shown(b) || b.by || s.nav || s.ref || b.head || skip.has(s.i)) continue; const bag = new Set(wordsOf(s.text)); if (degree(t, w => bag.has(w)) >= .9 && !at.has(s.i)) at.set(s.i, b.text.length > 420 ? `… ${s.text} …` : line(b)); }
-    const L = [...at].filter(([i]) => !has.has(i)); if (!L.length || at.size > 2 || L.some(([, x]) => x.length > 460)) continue; const H = L.filter(([i]) => B[i].kind === 'h'), P = L.filter(([i]) => B[i].kind !== 'h'); if (H.length && !P.length) { const own = under(B, H[0][0], 500); if (own.cut || own.at.length < 2 || own.at.some(i => has.has(i))) continue; return { word: t.word, at: own.at.slice(1), lines: all(B, own.at) }; } return { word: t.word, at: P.map(([i]) => i), lines: new Map(P) }; } return null;
+    const L = [...at].filter(([i]) => !has.has(i) && (!isLight(t.word) || relevant(i))); if (!L.length || at.size > 2 || L.some(([, x]) => x.length > 460)) continue; const H = L.filter(([i]) => B[i].kind === 'h'), P = L.filter(([i]) => B[i].kind !== 'h'); if (H.length && !P.length) { const own = under(B, H[0][0], 500); if (own.cut || own.at.length < 2 || own.at.some(i => has.has(i))) continue; return { word: t.word, at: own.at.slice(1), lines: all(B, own.at) }; } return { word: t.word, at: P.map(([i]) => i), lines: new Map(P) }; } return null;
 }
 // asked about a day that the hours of the page do not name, "monday" where it says "wednesday to saturday": the hours are the answer to that
 const DAYWORDS = /(?<!\p{L})(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|pondělí|úterý|střed[aeuy]|čtvrt\p{L}{1,2}|pát\p{L}{1,2}|sobot\p{L}|neděl\p{L}|(?:mon|diens|donners|frei|sams|sonn)tags?|mittwochs?|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|lunes|martes|miércoles|jueves|viernes|sábados?|domingos?)(?!\p{L})/giu, OPENS = /(?<!\p{L})(?:open\p{L}*|clos(?:e|es|ed|ing)|shut|hours|there|otev[řr]\p{L}*|zav[řr]\p{L}*|geöffnet|geschlossen|offen|zu|auf|ouvert\p{L}*|fermé\p{L}*|abiert[oa]s?|cerrad[oa]s?|abre\p{L}*)(?!\p{L})/iu;

@@ -351,3 +351,24 @@ test('an inflected item with several possible fees stays under its own row group
   expect(pick(q.replace('periodického', 'barevného'))).toBeFalsy();
   expect(pick(q.replace('nahradím za ztrátu', 'máte kusů'))).toBeFalsy();
 });
+
+test('a shared preposition and a loose synonym cannot add an unrelated section', async () => {
+  const fact = '<h2>Specifications</h2><p>Gigabit Ethernet with power support (requires an extra cable).</p>';
+  const screen = '<h2>Monitors</h2><p>GPU driving a display over its blue port.</p>';
+  const rule = '<h2>Ethernet adapter</h2><p>The adapter only works over 10 metres with this processor.</p>';
+  const q = 'Is additional hardware needed for power over Gigabit Ethernet?';
+  for (const html of [screen + fact, fact + screen]) {
+    const ask = await saved(html);
+    for (const o of [{}, { all: true }]) {
+      const r = ask(q, o);
+      expect(r.text).toContain('requires an extra cable');
+      expect(r.text).not.toContain('display over');
+      expect(r.text).not.toContain('“over” stands');
+    }
+  }
+  for (const html of [rule + fact, fact + rule]) {
+    const r = (await saved(html))(q);
+    expect(r.text).toContain('requires an extra cable');
+    expect(r.text).toContain('only works over 10 metres');
+  }
+});

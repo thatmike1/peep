@@ -3,7 +3,7 @@
 import { includeOwners, passagePath, reserve, saidWhen, sameScope, subheadings, wideRows } from './context.js';
 import { fitItems, includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
-import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
+import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, sameTopic, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
 import { asksProof, columnOfAnswer, intersection, withTableFollowUp } from './intersection.js';
@@ -742,7 +742,12 @@ function pointed(doc, question, r, o = {}) {
   if (!r.units?.length || r.exit === 1 || r.exit === 2 || o.scope || o.all || o.lost || r.scope === 'section' || r.units.some(u => u.plans || u.position)) return r;
   const ix = indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()), at = new Map(ix.B.map((b, i) => [b.id, i]).filter(([id]) => id !== undefined)), many = r.units.length > 1, whole = u => u.passages.flatMap(p => p.lines), lines = u => whole(u).filter(l => at.has(l.id));
   // what the page says of itself in its head has no place among its lines. it goes where there are lines
-  if (r.units.some(u => whole(u).some(l => l.quoted || l.id !== undefined && !at.has(l.id)) || whole(u).length && !lines(u).length)) return r; const found = r.units.map(u => second(ix, many ? u.part : question, SHORT * 2).filter(x => !foreign(ix, question, x.i) && !distant(ix, many ? u.part : question, x)).slice(0, SHORT));
+  if (r.units.some(u => whole(u).some(l => l.quoted || l.id !== undefined && !at.has(l.id)) || whole(u).length && !lines(u).length)) return r;
+  const found = r.units.map(u => {
+    const q = many ? u.part : question;
+    const matches = second(ix, q, SHORT * 2).filter(x => !foreign(ix, question, x.i) && !distant(ix, q, x)).slice(0, SHORT);
+    return sameTopic(ix, q, matches);
+  });
   if (r.exit === 0) return { ...r, units: r.units.map((u, k) => { const it = lines(u).find(l => at.get(l.id) === found[k][0]?.i); return !it || it.role === 'qualified' || !beside(ix, many ? u.part : question, lines(u).filter(l => l.role === 'answer').map(l => at.get(l.id)), at.get(it.id)) ? u : { ...u, passages: u.passages.map(p => ({ ...p, lines: p.lines.map(l => l === it ? { ...l, role: 'answer' } : l) })) }; }) };
   // a doubt that is about more than words, "5 kg fits two of these lines", chose its lines for that reason, and so did a reply of parts that found some of them. there
   // the likeliest line is marked and nothing else is touched

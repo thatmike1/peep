@@ -136,6 +136,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match a measured size and named field with the model and test conditions | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Match a named price list and its item regardless of item order | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Keep parallel fees for the named item when the group remains uncertain | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Require evidence for missing filler words across sections | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Keep weak words from attracting unrelated secondary passages | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -326,3 +328,7 @@ Reword 40/40, 34,647 bytes. The public rope answer keeps the right model, units 
 Reword 40/40, 34,647 bytes. Eight offices with two orderings gave the right price in 8/16 replies before, often alongside other offices. Now 16/16 show just the right rate. Duplicate matches remain uncertain. 321 tests passed.
 
 Reword 40/40, 34,174 bytes. The Prague library answer went from 927 to 454 bytes. It retains all three fees under their proper groups, rather than claiming the wording uniquely identifies the fee. JSON primary or closest 37/40. 322 tests passed.
+
+Reword 40/40, 34,166 bytes. JSON primary or closest 38/40, but the second pass still added an unrelated display sentence to an Ethernet answer. 24/48 variations also added it.
+
+Reword 40/40, 34,071 bytes. The display line now stays out in 48/48 variations. A separate range condition named by a matching heading still survives. 323 tests passed.
