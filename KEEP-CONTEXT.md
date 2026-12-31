@@ -12,11 +12,14 @@ The keys in `context-check/dev.json` and `context-check/hold.json` include URLs,
 
 ```sh
 bun context-check/run.js dev trial
+bun context-check/run.js dev passages --json
 bun context-check/run.js hold check
 bun context-check/benchmark.js
 ```
 
 The last command needs no private copies. It replays the 23 public questions against the original evidence checks and reports changed bytes, missing or added evidence, exit changes and differences on absent questions. The original benchmark record stays available for comparison.
+
+I added a separate check after the development score reached 80. With `--json`, owner and conditions need to appear in the same hit or passage as the fact. A note printed separately only counts when it explicitly names the fact's source line in `applies_to`. `primary` counts whether a complete result has the value on an answer or closest line, which can still be uncertain. The first scoring rule stays unchanged.
 
 ## Attempts on the 20 development pages
 

@@ -28,7 +28,42 @@ export function summary(rows) {
   return ['find', 'question', 'both'].map(v => {
     const list = rows.filter(r => v === 'both' || r.view === v), count = k => list.filter(r => r[k]).length;
     const bytes = list.map(r => r.bytes).sort((a, b) => a - b);
-    return [v, list.length, 'fact', count('fact'), 'owned', count('owned'), 'complete', count('complete'), 'review', count('review'),
+    return [v, list.length, 'fact', count('fact'), 'owned', count('owned'), 'complete', count('complete'),
+      ...('primary' in (list[0] || {}) ? ['primary', count('primary')] : []), 'review', count('review'),
       'bytes', bytes.reduce((a, b) => a + b, 0), 'median', (bytes[Math.floor((bytes.length - 1) / 2)] + bytes[Math.floor(bytes.length / 2)]) / 2].join(' ');
   }).join('\n');
+}
+
+// a separate, stricter check. one hit or passage must contain the fact and its scope.
+// only a direct source id can link a condition from a different passage or part.
+const flatten = x => !x ? '' : typeof x === 'object' ? Object.values(x).map(flatten).join(' ') : String(x);
+const evidenceText = x => flatten([x.path, x.caption, x.panel, x.part_of, x.label, x.detail, x.columns, x.fields, x.text,
+  x.comment, x.by, x.author, x.date, x.at]);
+
+export function gradeEvidence(reply, key, view) {
+  const title = reply.source?.title || '', matches = view === 'find';
+  const passages = matches ? reply.matches || [] : (reply.parts || []).flatMap(p => p.passages || []);
+  const notes = new Map();
+  if (!matches) for (const p of passages) for (const l of p.lines) for (const target of l.applies_to || []) {
+    if (!notes.has(target)) notes.set(target, []);
+    notes.get(target).push(l);
+  }
+  let fact = false, owned = false, complete = false, primary = false, review = false;
+  for (const p of passages) {
+    const lines = matches ? [p] : p.lines;
+    const values = lines.filter(l => all(words(evidenceText(l)), key.fact));
+    if (!values.length) continue;
+    fact = true;
+    const linked = matches ? p.context || [] : values.flatMap(l => notes.get(l.id) || []);
+    const context = words([title, evidenceText(p), ...lines.map(evidenceText), ...linked.map(evidenceText)].join(' '));
+    if (!all(context, key.owner)) {
+      review ||= key.rivals.some(w => has(context, w));
+      continue;
+    }
+    owned = true;
+    if (!all(context, key.conditions)) continue;
+    complete = true;
+    primary ||= matches || values.some(l => l.role === 'answer' || l.role === 'closest');
+  }
+  return { fact, owned, complete, primary, review };
 }
