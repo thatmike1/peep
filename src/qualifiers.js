@@ -299,9 +299,10 @@ export function qualifiers(B, i, what) {
 export function includeQualifiers(B, lines, primary, bound, { first, attach, prices } = {}) {
   let left = 900;
   const seen = new Set();
+  const limit = primary.length <= 5 && primary.every(i => B[i]?.offer) ? 5 : 3;
   for (const i of [...primary, ...lines.keys()]) {
     const b = B[i], card = b?.offer;
-    if (!card || !lines.has(i) || seen.has(card) || seen.size >= 3) continue;
+    if (!card || !lines.has(i) || seen.has(card) || seen.size >= limit) continue;
     seen.add(card);
     const start = i - b.offsetInOffer, fieldStart = start + card.firstField, stop = fieldStart + 2 * card.fields.length;
     const end = card.condition ? start + card.condition : stop - 1;
@@ -318,7 +319,7 @@ export function includeQualifiers(B, lines, primary, bound, { first, attach, pri
       left -= B[j].text.length + 1;
     }
   }
-  for (const i of primary.slice(0, 3)) {
+  for (const i of primary.slice(0, limit)) {
     if (!lines.has(i)) continue;
     for (const { at, role } of qualifiers(B, i, prices)) {
       if (lines.has(at)) { if (bound.has(at)) attach?.(at, i); continue; }

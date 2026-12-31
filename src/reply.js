@@ -20,7 +20,7 @@ import { sentences, together, closed, rivals, KINDS } from './lex.js';
 import { narrows } from './concepts.js';
 import { between, fromTo, ordered, partFor } from './order.js';
 import { casesOf, inCase, besides, onDay, onDate, sinceVersion, forFree, offDate } from './cases.js';
-import { offered, priceless, PRICE } from './offers.js';
+import { offered, priceless, PRICE, rateWithRule } from './offers.js';
 import { elsewhere, strangers } from './namesake.js';
 import { further, READ_ON } from './further.js';
 import { clauses, traits, usage, spelled, sinceRead, views, ideas, code, suits, leadsOn, linkTo } from './facets.js';
@@ -350,9 +350,9 @@ function reply(doc, question, o = {}, heard = null) {
       return told(compose(doc, question, { ...o, cut }));
     }
   }
-  if (quantity || texts.length === 2 && (/^(?:when|kdy)\s/iu.test(texts[1]) || asksProof(texts[1]))) {
+  if (quantity || texts.length === 2 && (/^(?:when|kdy|is|does|platí)\s/iu.test(texts[1]) || asksProof(texts[1]))) {
     const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
-    const lookup = withTableFollowUp(ix, texts), item = lookup || quantity && listedMeasure(ix, texts[0]), detail = lookup || item && detailOfMeasure(ix, item, texts[1]);
+    const lookup = withTableFollowUp(ix, texts) || rateWithRule(ix, texts), item = lookup || quantity && listedMeasure(ix, texts[0]), detail = lookup || item && detailOfMeasure(ix, item, texts[1]);
     if (detail) return told(compose(doc, question, { ...o, cut: texts.map((text, i) => ({ text, part: made(ix, text, i ? detail : item) })) }));
   }
   if (/^(?:when|kdy|who|kdo)\b/iu.test(question) && doc.blocks.some(b => b.by)) {

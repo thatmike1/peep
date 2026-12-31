@@ -1622,3 +1622,47 @@ test('two explicitly named measurements cannot be borrowed from two different ca
   expect(spelled).toMatch(/60 minutes[^]*3 zones[^]*€15[^]*trams only/);
   expect(spelled).not.toContain('€11');
 });
+
+test('a duration inside a Czech adjective and a declined channel still identify the right price and rule', () => {
+  const box = (time, cash, app, rule) => '<article><p>' + time + '</p><p>Papírová jízdenka</p><p>' + cash +
+    ' Kč</p><p>Jízdenka v aplikaci</p><p>' + app + ' Kč</p><p>Loď</p><p>' + rule + '</p></article>';
+  const grid = '<h2>Krátkodobé</h2>' + box('30 minut', 24, 20, 'Neplatí na lodi') +
+    box('60 minut', 48, 39, 'Platí pouze na lodi') + box('2 hodiny', 95, 78, 'Neplatí o víkendu');
+  const short = read(grid, 'Kolik stojí třicetiminutová jízdenka z aplikace?');
+  expect(short).toMatch(/30 minut[^]*Jízdenka v aplikaci[^]*20 Kč[^]*Neplatí na lodi/);
+  expect(short).not.toMatch(/24 Kč|48 Kč|39 Kč|60 minut|2 hodiny/);
+  const longer = read(grid, 'Kolik stojí 60minutová jízdenka z aplikace?');
+  expect(longer).toMatch(/60 minut[^]*Jízdenka v aplikaci[^]*39 Kč[^]*Platí pouze na lodi/);
+  expect(longer).not.toMatch(/20 Kč|48 Kč|30 minut|2 hodiny/);
+  const hours = read(grid, 'Kolik stojí dvouhodinová jízdenka z aplikace?');
+  expect(hours).toMatch(/2 hodiny[^]*78 Kč[^]*Neplatí o víkendu/);
+  expect(hours).not.toContain('minut');
+});
+
+test('one question about a restriction can fit several audiences without losing any of their labels', async () => {
+  const names = ['Students', 'Seniors', 'Visitors', 'Residents', 'Juniors'];
+  const tab = (a, text) => '<p><a href="#" data-id="' + a + '">' + text + '</a></p>';
+  const body = names.map((_, k) => '<div data-id="group' + k + '">' +
+    pass('20 minutes', 7, 5, 'Only valid after 10 am') + pass('60 minutes', 32, 24 - k, 'Not valid on sleeper trains') + '</div>').join('');
+  const page = names.map((t, k) => tab('group' + k, t)).join('') + body;
+  const question = 'How much is the sixty-minute pass in the mobile app and is it valid on trains?';
+  const parts = read(page, question, '--json').parts;
+  const by = parts[0].passages.map(p => p.lines);
+  expect(by).toHaveLength(5);
+  expect(parts).toHaveLength(2);
+  expect(parts[1].passages.map(p => p.id)).toEqual(parts[0].passages.map(p => p.id));
+  for (const [k, l] of by.entries()) {
+    expect(l.every(c => c.panel === names[k])).toBe(true);
+    expect(l.map(c => c.text)).toEqual(['60 minutes', 'Mobile app', '£' + (24 - k), 'Trains', 'Not valid on sleeper trains']);
+  }
+  expect(parts[0].state).toBe('partial');
+  const answer = read(page, 'How much is the sixty-minute mobile app pass for seniors?');
+  expect(answer).toMatch(/Seniors[^]*£23[^]*Not valid on sleeper trains/);
+  expect(answer).not.toMatch(/Students|Juniors|Residents|Visitors|£24|£5/);
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { rateWithRule } = await import('../src/offers.js');
+  const ix = indexOf(fromHtml('<main>' + page + '</main>'));
+  expect(rateWithRule(ix, [parts[0].question, 'Is it valid on ferries?'])).toBeNull();
+  expect(rateWithRule(ix, [parts[0].question, 'Is it valid on trains for adults?'])).toBeNull();
+});

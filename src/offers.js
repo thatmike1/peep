@@ -61,10 +61,22 @@ function namedRow(B, question) {
   return answer;
 }
 
+// a duration can appear inside an adjective, e.g. "dvouhodinová" for "2 hodiny".
+const lengths = new Map([
+  ...'jedno dvou tří čtyř pěti šesti sedmi osmi devíti deseti jedenácti dvanácti'.split(' ').map((s, i) => [s, i + 1]),
+  ...'dvaceti třiceti čtyřiceti padesáti šedesáti sedmdesáti osmdesáti devadesáti'.split(' ').map((s, i) => [s, 20 + i * 10]),
+  ['patnácti', 15],
+]);
+function periods(s) {
+  const normal = s.toLowerCase().replace(/(?<![\p{L}\d])(\d{1,4}|\p{L}{3,16})(minut|hodin)ov\p{L}+(?!\p{L})/gu,
+    (phrase, n, unit) => lengths.has(n) || /^\d+$/.test(n) ? (lengths.get(n) || n) + ' ' + unit : phrase);
+  return wordsOf(normal.replace(/(?<=\d\s)(minut|hodin)[ayu](?!\p{L})/gu, '$1'));
+}
+
 // keep the unit with each number. "60 minutes, 2 zones" does not name a
 // 30-minute product just because its second label says "2 zones".
 function cardNames(question) {
-  const raw = ' ' + wordsOf(question).join(' ') + ' ';
+  const raw = ' ' + periods(question).join(' ') + ' ';
   let text = raw;
   for (const { words, n, nth } of figuresOf(question)) {
     if (!nth) text = text.replace(' ' + wordsOf(words.join(' ')).join(' ') + ' ', ' ' + n + ' ');
@@ -75,7 +87,7 @@ function cardNames(question) {
   }
   return part => {
     if (!part) return 0;
-    const name = wordsOf(part), label = ' ' + name.join(' ') + ' ';
+    const name = periods(part), label = ' ' + name.join(' ') + ' ';
     if (text.includes(label) || raw.includes(label)) return 1;
     return name.length === 2 && /^\d+$/.test(name[0]) && units.has(name[1]) ? -1 : 0;
   };
@@ -83,9 +95,9 @@ function cardNames(question) {
 
 // a literal card name and a distinctive field (such as "mobile app") are stronger than words in adjacent cards.
 // keep distinct variants when the same name is used more than once. a match alone cannot establish eligibility.
-function namedRates(B, question) {
-  const q = wordsOf(question), candidates = [];
-  let match;
+function namedRates(ix, question) {
+  const { B } = ix, q = wordsOf(question), candidates = [];
+  let match, terms;
   const form = w => w.replace(/^(\p{L}{4,}?)(?:ého|ému|ých|ým|ý|á|é|ům|ů)$/u, '$1');
   const asks = new Set(q.filter(w => /\p{L}{3}/u.test(w)).map(form));
   for (const [i, b] of B.entries()) {
@@ -93,38 +105,57 @@ function namedRates(B, question) {
     match ||= cardNames(question);
     const title = match(b.offer.title), detail = match(b.offer.detail);
     if (title !== 1 && detail !== 1) continue;
+    terms ||= termsOf(ix, question);
+    const on = b.offer.on && wordsOf(b.offer.on).some(w => w.length >= 4 &&
+      terms.some(t => t.forms.get(w) >= .85 || t.forms.get(w) >= .75 && w.length >= 5 && t.key.startsWith(w.slice(0, 5))));
     for (const [k, f] of b.offer.fields.entries()) {
       const j = i + b.offer.firstField + 2 * k + 1;
       if (B[j]?.offer !== b.offer || B[j].text !== f.value) continue;
-      const terms = wordsOf(f.name).filter(w => w.length >= 3 && !WORDS.test(w) && q.includes(w));
-      if (!terms.length) continue;
+      const field = wordsOf(f.name).filter(w => w.length >= 3 && !WORDS.test(w) &&
+        (q.includes(w) || w.length >= 5 && terms.some(t => t.forms.get(w) >= .85)));
+      if (!field.length) continue;
       const code = f.name.split(/\s+/).some(w => /^[A-Z]{3,8}$/.test(w) && q.includes(w.toLowerCase()));
       const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, b.offer.detail, f, b.offer.on, B[i + b.offer.condition]?.text]);
       const groups = b.offer.scope?.split(' > ') || [];
       const named = groups.filter(s => wordsOf(s).some(w => asks.has(form(w)))).length;
-      candidates.push({ i, j, key, conflict: title < 0 || detail < 0,
-        score: terms.length + (code ? 2 : 0) + (title > 0 && detail > 0 ? 2 : 0) + named });
+      candidates.push({ i, j, key, conflict: title < 0 || detail < 0, on,
+        score: field.length + (code ? 2 : 0) + (title > 0 && detail > 0 ? 2 : 0) + named });
     }
   }
   if (!candidates.length) return null;
   const fits = candidates.filter(c => !c.conflict), choices = fits.length ? fits : candidates;
   const best = Math.max(...choices.map(c => c.score)), at = [], lines = new Map(), seen = new Set();
+  const specific = choices.some(c => c.score === best && c.on);
   for (const c of choices) {
-    if (c.score !== best || seen.has(c.key)) continue;
+    if (c.score !== best || specific && !c.on || seen.has(c.key)) continue;
     seen.add(c.key);
     at.push(c.j);
     for (const j of [c.i, c.j - 1, c.j]) lines.set(j, line(B[j]));
   }
-  if (at.length > 3) return null;
+  if (at.length > 3 && !(specific && at.length <= 5 && at.every(i => B[i].offer.scope))) return null;
   if (!fits.length) return { at, lines, sure: false, near: true, doubt: 'no single option shown matches both requested quantities' };
   return { at, lines, sure: false, near: true, doubt: at.length > 1 ? 'more than one price matches the name' : 'check which conditions apply to this price' };
 }
+
+// "is it valid on trains?" refers to the same ticket. the whole subject
+// of the follow-up must be a field inside each of the selected cards.
+export function rateWithRule(ix, [first, second]) {
+  const field = /^(?:(?:is (?:it|this|that) valid|does (?:it|this|that) (?:apply|work)) (?:on|in|for)|platí (?:to )?(?:v|ve|na|pro)) ([\p{L} -]{3,48})\??$/iu.exec(second);
+  if (!field || kindOf(first) !== 'money') return null;
+  const terms = termsOf(ix, field[1]), prices = terms.length && namedRates(ix, first + ' ' + second);
+  if (!prices || !prices.at.every(i => {
+    const name = ix.B[i].offer.on;
+    return name && terms.every(t => wordsOf(name).some(w => t.forms.get(w) >= .85));
+  })) return null;
+  return prices;
+}
+
 // what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
 export function offered(ix, q) {
   const s = q.trim().replace(/[?？.!\s]+$/u, ''), ends = ENDS.test(q), bare = /^(?:the )?(?:pricing|prices?|costs?|plans?(?: and pric\p{L}+)?|pric\p{L}+ (?:and )?plans?|price list|ceník|ceny|cena|preise?|kosten|tarifs?|prix|precios?)$/iu.test(s), kind = kindOf(q), about = PLANS.test(q) && (WHOLE.test(q) || /^\W*(?:what|which|list|show|jaké|welche|quels?|quelles?)(?:['’]s)?\s+(?:(?:are|is|me|the|your|their|all|different|available)\s+)*(?:\p{L}+\s+)?(?:plans?|tiers?|packages?|editions?|subscriptions?)(?:\s+(?:are|do|does|is|there|have|you|they|available|offered?).*)?$/iu.test(s));
   if (!bare && !about && kind !== 'money' && !(ends && (PLANS.test(q) || HEAD.test(q))) || /(?<!\p{L})(?:free|refund\p{L}*|save|discount\p{L}*|why|difference in price|more than|less than|cheaper|when)(?!\p{L})/iu.test(q)) return null;
   const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]), T = termsOf(ix, q.replace(ENDS, ' ')).filter(t => !t.kind && !WORDS.test(t.word)), hit = (t, text) => { const w = new Set(wordsOf(text)); return degree(t, x => w.has(x)) >= .7; };
-  const cards = kind === 'money' && (namedRates(B, q) || namedRow(B, q));
+  const cards = kind === 'money' && (namedRates(ix, q) || namedRow(B, q));
   if (cards) return cards;
   const L = sets(ix), found = L.map(set => {
     const names = T.filter(t => set.members.some(m => hit(t, m.name))), rest = T.filter(t => !names.includes(t)), over = [...(set.path || []), set.about || ''].join('\n'), lost = rest.filter(t => !known.has(t.key) && !hit(t, over)); if (lost.length) return null;
