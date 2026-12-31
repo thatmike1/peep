@@ -60,16 +60,30 @@ function byCode(ix, question) {
   const { B } = ix, codes = codesOf(question);
   if (!codes.size) return null;
   const q = ' ' + key(question) + ' ', fields = new Map();
+  // sometimes the code identifies a measurement column, and the row is identified by
+  // a proper name. allow an inflected name only if it occurs in a single block.
+  const measures = [...codes].filter(s => /\d/.test(s)), locations = new Set();
+  if (measures.length) for (const t of termsOf(ix, question)) {
+    if (t.n !== 1 || !/^\p{Lu}\p{L}{3,}$/u.test(t.word)) continue;
+    for (const [w, weight] of t.forms) if (weight >= .9) locations.add(w);
+  }
   let answer;
   for (const [i, b] of B.entries()) {
     if (!visible(b) || b.cells.length < 3) continue;
-    const row = b.cells.findIndex(s => codes.has(s));
-    if (row < 0) continue;
+    let row = b.cells.findIndex(s => codes.has(s));
+    if (row < 0 && !locations.size) continue;
     const { heads } = surroundings(B, i);
     if (heads?.length !== 1) continue;
-    const h = heads[0], code = key(b.cells[row]);
-    if (!fields.has(h)) fields.set(h, h.cells.map(s => key((s || '').replace(/\s*\(.*/, ''))));
-    const named = fields.get(h).map((name, k) => k !== row && name !== code && name.length >= 2 && present(q, name));
+    const h = heads[0];
+    if (!fields.has(h)) fields.set(h, h.cells.map(s => (s || '').replace(/\s*\(.*/, '').trim()));
+    const labels = fields.get(h), reading = row < 0;
+    if (reading) {
+      if (!labels.some(s => measures.includes(s))) continue;
+      row = b.cells.findIndex(s => s && wordsOf(s).some(w => locations.has(w)));
+      if (row < 0) continue;
+    }
+    const code = key(b.cells[row]);
+    const named = labels.map((s, k) => k !== row && (reading ? measures.includes(s) : s.length >= 2 && key(s) !== code && present(q, key(s))));
     if (!named.some(Boolean)) continue;
     // a blank in one period is not a request for the value from another.
     if (answer || !named.some((yes, k) => yes && /\d/.test(b.cells[k]))) return null;
@@ -78,11 +92,18 @@ function byCode(ix, question) {
   return answer || null;
 }
 
-// a quantity follow-up refers back to the row just asked about. require the table to show
-// both a quantity and the other requested measure. keep both questions in the JSON reply.
-export function withQuantity(ix, [first, second]) {
-  if (!ix.table.size || !/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second)) return null;
-  return namedFields(ix, first, true);
+// a quantity or measurement time can refer back to the row just asked about. require
+// evidence for both values in that row. keep both questions in the JSON reply.
+export function withTableFollowUp(ix, [first, second]) {
+  if (!ix.table.size) return null;
+  if (/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second))
+    return namedFields(ix, first, true);
+  if (!/^(?:when was (?:it|that|this) (?:measured|recorded|observed)|kdy byl[ao]? (?:na)?měřen[ao]?)\s*\??$/iu.test(second)) return null;
+  const found = byCode(ix, first);
+  if (!found) return null;
+  const i = found.at[0], { heads } = surroundings(ix.B, i);
+  return heads[0].cells.some((s, k) => /(?:time|measur|recorded|observ|čas|měření)/iu.test(s) &&
+    /\b\d{1,2}:\d{2}\b/.test(ix.B[i].cells[k])) ? found : null;
 }
 
 export function intersection(ix, question) {

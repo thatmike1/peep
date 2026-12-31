@@ -6,7 +6,7 @@ import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
-import { intersection, withQuantity } from './intersection.js';
+import { intersection, withTableFollowUp } from './intersection.js';
 import { days, months } from './agree.js';
 import { beside, defaultOf, lostWith, ofElse, ofOthers, otherTime, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
@@ -312,9 +312,10 @@ function reply(doc, question, o = {}, heard = null) {
   // no page knows when somebody was here last. the copy that was kept then does
   if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
-  if (texts.length === 2 && (/^(?:how (?:many|much)|kolik)\s/iu.test(question) || /^(?:how many|kolik)\s/iu.test(texts[1]))) {
+  const quantity = texts.length === 2 && (/^(?:how (?:many|much)|kolik)\s/iu.test(question) || /^(?:how many|kolik)\s/iu.test(texts[1]));
+  if (quantity || texts.length === 2 && /^(?:when|kdy)\s/iu.test(texts[1])) {
     const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
-    const quantity = withQuantity(ix, texts), item = quantity || listedMeasure(ix, texts[0]), detail = quantity || item && detailOfMeasure(ix, item, texts[1]);
+    const lookup = withTableFollowUp(ix, texts), item = lookup || quantity && listedMeasure(ix, texts[0]), detail = lookup || item && detailOfMeasure(ix, item, texts[1]);
     if (detail) return told(compose(doc, question, { ...o, cut: texts.map((text, i) => ({ text, part: made(ix, text, i ? detail : item) })) }));
   }
   if (/^(?:when|kdy|who|kdo)\b/iu.test(question) && doc.blocks.some(b => b.by)) {

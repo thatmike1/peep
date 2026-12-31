@@ -753,3 +753,36 @@ test('one code in two tables, or two codes in one question, cannot choose a sing
   expect(intersection(ix(table), 'Compare the score for ELM and OAK.')).toBeNull();
   expect(intersection(ix(table), 'What was ELM revenue?')).toBeNull();
 });
+
+test('a named location and a coded column keep their observation time in both parts', () => {
+  const page = '<h2>Readings</h2><p>All measurements are provisional.</p>' +
+    '<table><tr><th>Rating<th>Sensor<th>Last measurement<th>PM10 (1H)<th>PM10 (24H)</tr>' +
+    Array.from({ length: 60 }, (_, i) => '<tr><td>A<td>East ' + i + '<td>06:30<td>7<td>17</tr>').join('') +
+    '<tr><td>A<td>West Marston<td>08:45<td>11<td>23</tr></table>';
+  const question = 'What was the 24 hour PM10 reading at Marston and when was it measured?';
+  const reply = read(page, question);
+  expect(reply).toContain('West Marston | 08:45 | 11 | 23');
+  expect(reply).toContain('PM10 (1H) | PM10 (24H)');
+  expect(reply).not.toContain('East ');
+  const { parts } = read(page, question, '--json');
+  expect(parts).toHaveLength(2);
+  for (const p of parts) {
+    const lines = p.passages.flatMap(g => g.lines);
+    expect(lines.some(l => l.text.includes('West Marston | 08:45'))).toBe(true);
+    expect(lines.some(l => l.text.includes('provisional'))).toBe(true);
+  }
+});
+
+test('a follow-up about a measurement time needs that time and a unique named observation', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { withTableFollowUp } = await import('../src/intersection.js');
+  const grid = (stamp, repeat) => indexOf(fromHtml('<main><table><tr><th>Dock<th>Time<th>NO2 (1H)</tr>' +
+    '<tr><td>Bay Marston<td>' + stamp + '<td>12</tr><tr><td>Bay ' + (repeat ? 'Marston' : 'Lee') +
+    '<td>18:05<td>24</tr></table></main>'));
+  const questions = ['What is the NO2 reading at Marston', 'when was it observed?'];
+  expect(withTableFollowUp(grid('12:04'), questions)?.at).toHaveLength(1);
+  expect(withTableFollowUp(grid('unknown'), questions)).toBeNull();
+  expect(withTableFollowUp(grid('12:04', true), questions)).toBeNull();
+  expect(withTableFollowUp(grid('12:04'), [questions[0], 'when was Lee measured?'])).toBeNull();
+});
