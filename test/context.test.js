@@ -1146,6 +1146,23 @@ test('a named route and fare pick their own table and take local conditions and 
   expect(pick(page, 'How much are the student and adult fares on the West ferry?')).toBeFalsy();
 });
 
+test('a series of prices can share one list, but a second table and list start over', () => {
+  const table = (name, amount) => '<table><caption>' + name + ' ferry</caption>' +
+    '<tr><td>Standard<td>€41</tr><tr><td>Reduced<td>€' + amount + '</tr></table>';
+  const rule = note => '<p>Reduced fares:</p><ul><li>' + note + '</li></ul>';
+  const west = '<h2>Fares</h2>' + table('West', 30), east = table('East', 23);
+  const a = rule('Students under 25 with valid ID.'), b = rule('Residents must show their island pass.');
+  const page = west + a + east + b;
+  for (const result of [search(page, '€30'), read(page, 'How much is a reduced ticket on the West ferry?')]) {
+    expect(result).toContain('valid ID');
+    expect(result).not.toContain('island pass');
+  }
+  const [first, second] = hits(page, 'Reduced |');
+  expect(first.context.map(x => x.text)).toEqual(['Students under 25 with valid ID.']);
+  expect(second.context.map(x => x.text)).toEqual(['Residents must show their island pass.']);
+  expect(search(west + east + b, '€30')).toContain('island pass');
+});
+
 test('a blanket rule on combining discounts travels with the reduced fare only', () => {
   const page = '<h2>Fares</h2><table><tr><th>Class<th>Charge</tr><tr><td>Standard<td>€105</tr>' +
     '<tr><td>Reduced fare<td>€85</tr></table><h2>Discounts</h2>' +

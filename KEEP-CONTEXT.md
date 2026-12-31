@@ -109,6 +109,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep the list finishing a requirement or naming the preceding fare | 40 | 40 | 80 / 80 | 61,533 | 597 |
 | Restore the parent after leaving a named group | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Skip link-only navigation and share the rule with --more | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Stop at a new table after an eligibility list | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -245,3 +246,5 @@ Both new checks failed at first. With an explicit reference, a hidden label’s 
 Both new checks failed before and passed after. The student-card lead now brings its six fields and each field links back to the label. Of six unmarked candidate labels on development pages this picked up one real instruction. No checkbox, navigation or footer was added. Alternate prompts 40/40, 42,558 bytes. Extended retrieval has the same 130 misses.
 
 Both passes returned 40/40 reworded, 42,804 bytes. A side panel no longer acquires the next regular departure. The first pass added two titles to navigation-only lines in absent replies. I removed those changes and used the same separator for extra passages. With that fix the benchmark is 13 full, 4 partial, 3 misses and 3 unchanged absent replies, 19,050 bytes.
+
+Reword 40/40, 42,804 bytes. A repeated pair of tariff/list sections had one spurious rule in each of search and focus. Both now show one correct rule. Five saved seasonal prices still share one list.

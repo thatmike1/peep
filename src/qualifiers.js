@@ -130,6 +130,20 @@ function policyIndex(B) {
   return index;
 }
 
+// several tariffs can share a final eligibility list. if a new table
+// follows the list, its conditions belong to a new group of prices.
+function sameTariffs(B, end, j) {
+  if (j <= end || j - end >= 60) return false;
+  let list = false;
+  for (let k = end + 1; k < j; k++) {
+    const b = B[k];
+    if (b.hidden || b.unseen || b.aside || b.data) continue;
+    if (b.kind === 'h' || list && b.table) return false;
+    if (b.list) list = true;
+  }
+  return true;
+}
+
 function restrictions(B, i, hit) {
   const b = B[i];
   if (!b || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.kind === 'pre' || b.kind === 'h') return [];
@@ -177,7 +191,7 @@ function restrictions(B, i, hit) {
       continue;
     }
     if (!named || !local && !(shared && (parent(B[h]) === home || parent(B[h]) === root))) continue;
-    if (local && !beside && !((allReduced || label && x.list) && j > end && j - end < 60)) continue;
+    if (local && !beside && !((allReduced || label && x.list) && sameTariffs(B, end, j))) continue;
     if (elsewhere(x, h)) continue;
     out.push({ at: j, role: 'qualified', ...(label ? { label } : {}) });
   }
