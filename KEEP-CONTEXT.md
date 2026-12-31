@@ -114,6 +114,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Index local and shared rules by section | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Let a marked note give a price column a second name | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Keep a matching follow-up with the statement it qualifies | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Index note targets and reject duplicate fragments | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -260,3 +261,5 @@ Reword 40/40, 42,804 bytes. Matching 1,200 tariffs took 35 ms with the section i
 Reword 40/40, 42,576 bytes. The dog annual pass dropped from 1,554 to 1,326 bytes. It now includes only that pass and dog’s footnotes and goes from answered to closest. The first alias probe passed 11 checks, then I excluded repeated audience words and a count with no price question, 13 checks. The extra 744 retrieval cases stayed at 614 passes.
 
 Reword 40/40, 41,719 bytes, median 961.5. Both readers picked the same two adjoining statements. Keeping just that passage cut the theatre reply from 1,580 to 723 bytes. It retains the training and insurance conditions. Both parts remain available and are marked uncertain.
+
+A repeated HTML ID selected the first of two different conditions. Encoded and plain references now both fail closed. 4,000 independently linked rows retained 4,000 correct notes. Lookup took 30 ms, down from 298 ms. The first test used an invalid space in an HTML ID, then a valid URL-encoded accented ID.

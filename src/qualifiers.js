@@ -1,6 +1,5 @@
 // conditions travel as separate evidence, with positions in the original page. they are never literal matches themselves.
-import { spotOf } from './page.js';
-import { introducesRule, sameScope, surroundings } from './context.js';
+import { introducesRule, sameScope, surroundings, uniqueTarget } from './context.js';
 import { line } from './view.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
@@ -34,7 +33,11 @@ export function footnotes(B, i, prices) {
       for (const name of refs) {
         if (links.has(name) || links.size >= 12) continue;
         links.add(name);
-        const j = spotOf(B, name), x = B[j];
+        let j = uniqueTarget(B, name);
+        if (j === undefined && name.includes('%')) {
+          try { j = uniqueTarget(B, decodeURIComponent(name)); } catch {}
+        }
+        const x = B[j];
         if (j !== i && printed(b, x) && x.kind !== 'h' && !CITES.test(x.text) && x.text.length < 900) out.add(j);
       }
       return;

@@ -25,17 +25,26 @@ function namedRate(B, { lead, start, end }) {
   return false;
 }
 
+// a repeated fragment target is ambiguous for both labels and notes. keep
+// positions in this particular view of the page, including its hidden blocks.
+const ids = new WeakMap();
+export function uniqueTarget(B, name) {
+  let index = ids.get(B);
+  if (index?.length !== B.length) {
+    const names = new Map();
+    for (const [j, b] of B.entries()) for (const id of b.ids || []) names.set(id, names.has(id) ? -1 : j);
+    index = { length: B.length, names };
+    ids.set(B, index);
+  }
+  return index.names.get(name);
+}
+
 // a short paragraph can introduce a series of lists or tables, each with a separate name. a lone sentence is not a caption.
 const rootKey = b => b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
 function leadIns(B) {
   const starts = new Map(), repeated = new Map();
-  let names;
   const referenced = (name, i) => {
-    if (!names) {
-      names = new Map();
-      for (const [j, b] of B.entries()) for (const id of b.ids || []) names.set(id, names.has(id) ? -1 : j);
-    }
-    const j = names.get(name);
+    const j = uniqueTarget(B, name);
     if (j >= 0 && j < i && i - j <= 12) return B[j];
   };
   for (const [i, b] of B.entries()) {

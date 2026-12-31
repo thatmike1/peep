@@ -27,6 +27,15 @@ test('a footnote link beats a nearby matching number and hidden targets stay hid
   }
 });
 
+test('a fragment for a condition can be encoded but cannot select one of two targets', () => {
+  const page = '<h2>Winter</h2><p>West ferry fare<a href="#j%C3%ADzda">1</a>.</p>' +
+    '<h2>Notes</h2><p id="jízda">Only available after 10am.</p>';
+  expect(search(page, 'West ferry')).toContain('after 10am');
+  const other = '<p id="jízda">Available to the East ferry only.</p>';
+  expect(hits(page + other, 'West ferry')[0].context).toBeUndefined();
+  expect(hits(page.replace('j%C3%ADzda', 'jízda') + other, 'West ferry')[0].context).toBeUndefined();
+});
+
 test('a missing note never borrows a marker from a different tour or table', () => {
   const html = '<h2>First</h2><table><tr><td>Basic*<td>5 euros</tr></table>' +
     '<table><tr><td>Night*<td>8 euros</tr></table><p>* Reserve ahead.</p>' +
