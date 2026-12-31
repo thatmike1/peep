@@ -299,9 +299,14 @@ function groupedPairs(B, i, fields, pairs) {
 }
 
 // the normal search window may start halfway through a row. expand by whole cells, favouring the row key and the match.
-function rowExcerpt(B, i, columns, what, excerpt, info) {
+function rowExcerpt(B, i, columns, what, excerpt, info, column) {
   const b = B[i];
   const fields = b.cells.map((value, k) => ({ name: columns[k] || null, value, ...(!value ? { empty: true } : {}) }));
+  if (column) {
+    info.fields = [0, column].map(k => ({ ...fields[k], column: k + 1 }));
+    info.partial_fields = true;
+    return info.fields.map(pair).join(column === 1 ? ' | ' : ' | … | ') + (column < fields.length - 1 ? ' | …' : '');
+  }
   const needle = squeeze(what), pairs = fields.map(pair);
   const whole = (fields.length <= 32 ? groupedPairs(B, i, fields, pairs) : pairs).join(' | ');
   if (fields.length <= 32 && whole.length <= 540) {
@@ -373,7 +378,7 @@ export function headingOf(b, info, title) {
 export function describeHit(B, h, owner, title, what) {
   const b = B[h.at];
   const { columns, ...info } = owner, prefix = headingOf(b, info, title);
-  let text = columns && !h.through ? rowExcerpt(B, h.at, columns, what, h.text, info) : h.text;
+  let text = (columns || h.column) && !h.through ? rowExcerpt(B, h.at, columns || [], what, h.text, info, h.column) : h.text;
   if (b.offer && info.fields && !h.through) {
     const offset = b.offsetInOffer - b.offer.firstField;
     if (offset < 0) text += ' | ' + [info.detail, ...info.fields.map(pair)].filter(Boolean).join(' | ');

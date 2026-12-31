@@ -350,6 +350,44 @@ export function qualifiers(B, i, what) {
   return out;
 }
 
+// reverse only links that the forward lookup would accept. several rows
+// can share a note, so finding one reference is not enough to name its owner.
+export function noteSources(B, hits) {
+  const targets = new Set(), sources = new Map();
+  let lists = false;
+  for (const { at, through } of hits) {
+    const b = B[at];
+    if (through || b.cells || b.hidden || b.unseen || b.data || b.by || b.aside || b.kind === 'h') continue;
+    if (b.ids?.length || /^(?:[*†‡§¹²³⁴⁵⁶⁷⁸⁹]|(?:\d{1,2}[.)]?|\[[a-z\d]{1,2}\]|\([a-z\d]{1,2}\))\s)/u.test(b.text)) targets.add(at);
+    if (b.list && surroundings(B, at).intro && RESTRICTS.test(b.text)) {
+      targets.add(at);
+      lists = true;
+    }
+  }
+  if (!targets.size) return sources;
+  for (const [i, b] of B.entries()) {
+    if (b.head || b.group || b.hidden || b.unseen || b.data || b.by || b.aside || b.kind === 'h') continue;
+    const link = j => {
+      if (!targets.has(j) || i === j) return;
+      if (!sources.has(j)) sources.set(j, i);
+      else if (sources.get(j) !== i) sources.set(j, -1);
+    };
+    for (const at of footnotes(B, i)) link(at);
+    if (lists && b.cells) for (const { at, label } of restrictions(B, i)) if (label && B[at].list) link(at);
+  }
+  return sources;
+}
+
+// retain just the marked price if the other prices carry different terms.
+export function markedColumn(B, i, note) {
+  const cells = B[i].cells;
+  if (!cells || cells.length > 12) return;
+  const columns = cells.flatMap((c, k) => k && RATE.test(c) ? [k] : []);
+  if (columns.length < 2) return;
+  const marked = columns.filter(k => footnotes(B, i, new Map([[k, null]])).includes(note));
+  if (marked.length === 1) return marked[0];
+}
+
 // a rule can win its own passage, even in a different part of a question.
 // link only lines already present in the answer, using their original page IDs.
 // leave selected columns to the row lookup, which knows which price was asked for.

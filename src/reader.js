@@ -18,7 +18,7 @@ import { about, headOf, leaves } from './about.js';
 import { source as sourceOf, cleaned, slice } from './source.js';
 import { recordsOf } from './rows.js';
 import { describeHit, headingOf, ownersOf, saidWhen } from './context.js';
-import { acrossPassages, qualifiers } from './qualifiers.js';
+import { acrossPassages, markedColumn, noteSources, qualifiers } from './qualifiers.js';
 import { told as toldWhy, outsideSheets } from './why.js';
 import { withheldOf, toldOf, hinges } from './withheld.js';
 import { feedsOf, meantFeed } from './feeds.js';
@@ -490,7 +490,7 @@ export async function read(request, priv = {}) {
     };
     if (what === 'find') {
       const hits = find(B, every, r.find), total = hits.reduce((a, h) => a + h.count, 0), squash = s => s.replace(/\s+/g, ' ').toLowerCase(), raw = !hits.length && squash(page.body || '').includes(squash(r.find.trim()));
-      const owner = ownersOf(B), seen = new Set(), direct = new Set();
+      const owner = ownersOf(B), seen = new Set(), direct = new Set(), sources = noteSources(B, hits);
       // reserve room for each condition once. only a complete match on this page can stand in for it.
       const onPage = fit => {
         for (const h of fit) if (!h.through && h.text === B[h.at].text.normalize('NFC').replace(/\s+/g, ' ')) direct.add(h.at);
@@ -499,6 +499,17 @@ export async function read(request, priv = {}) {
         if (h.description) return h.description;
         const result = describeHit(B, h, owner(h.at), title, r.find);
         const { context, extra } = support([h.at], seen, r.find);
+        const at = sources.get(h.at), b = B[at];
+        if (b && b.text.length <= 420 && !context.length) {
+          const row = { at, text: b.text, column: markedColumn(B, at, h.at) };
+          const source = describeHit(B, row, owner(at), title, b.cells?.find(Boolean) || b.text);
+          if (source.text.length <= 540) {
+            result.info.applies_to = [id(at)];
+            context.push({ id: id(at), role: 'source', text: b.text, ...source.info, ...spot(at), ...shown(b) });
+            if (!seen.has(at)) extra.push({ at, text: '\n    ↳ for ' + pre(at) + tag(b) + guard(source.text) });
+            seen.add(at);
+          }
+        }
         if (context.length) result.info.context = context;
         return h.description = { ...result, extra };
       };

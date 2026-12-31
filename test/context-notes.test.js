@@ -196,3 +196,39 @@ test('proof marked only on another price cannot answer a follow-up', async () =>
   expect(pick('How much is student admission?')).toBeNull();
   expect(pick('How much is a student season pass?')?.at).toHaveLength(1);
 });
+
+test('searching the condition itself identifies its source, down to the marked fare', () => {
+  const page = '<h2>Fares</h2>' +
+    '<table><caption>West ferry</caption><tr><th>Class<th>Single<th>Return</tr>' +
+    '<tr><td>Standard<td>€41<td>€60</tr><tr><td>Reduced<td>€30<a href="#late"><sup>1</sup></a><td>€48</tr></table>' +
+    '<table><caption>East ferry</caption><tr><th>Class<th>Single<th>Return</tr>' +
+    '<tr><td>Standard<td>€34<td>€67</tr><tr><td>Reduced<td>€23<td>€39</tr></table>' +
+    '<h2>Notes</h2><p id="late">Only available after 10am.</p>';
+  const result = search(page, '10am');
+  expect(result).toContain('# Notes | Only available after 10am.');
+  expect(result).toMatch(/West ferry.*Reduced.*Single: €30/);
+  expect(result).not.toMatch(/East ferry|€48/);
+  const found = search(page, '10am', '--json');
+  expect(found.count).toBe(1);
+  const [note] = found.matches;
+  expect(note.text).toBe('Only available after 10am.');
+  expect(note.applies_to).toEqual([hits(page, '€30')[0].id]);
+  expect(note.context[0]).toMatchObject({ role: 'source', caption: 'West ferry', path: ['Fares'] });
+  expect(note.context[0].fields.map(f => [f.column, f.value])).toEqual([[1, 'Reduced'], [2, '€30[1]']]);
+  expect(note.context[0].partial_fields).toBe(true);
+  const shared = page.replace('€23', '€23<a href="#late"><sup>1</sup></a>');
+  expect(hits(shared, '10am')[0].applies_to).toBeUndefined();
+  expect(search(page.replace('<a href="#late"><sup>1</sup></a>', ''), '10am')).not.toContain('West ferry');
+});
+
+test('a labelled restriction is searchable from its own tariff and stops at a second tariff', () => {
+  const west = '<table><caption>West ferry</caption><tr><td>Reduced<td>€30</tr></table>';
+  const east = '<table><caption>East ferry</caption><tr><td>Reduced<td>€23</tr></table>';
+  const rule = copy => '<p>Reduced fares:</p><ul><li>' + copy + '</li></ul>';
+  const cards = rule('Students must show a valid card.');
+  const result = search(west + cards + east + rule('Residents must have proof of address.'), 'valid card');
+  expect(result).toMatch(/West ferry.*Reduced.*€30/);
+  expect(result).not.toContain('East ferry');
+  expect(hits(west + east + cards, 'valid card')[0].applies_to).toBeUndefined();
+  expect(hits(west.replace('<table>', '<table hidden>') + cards, 'valid card')[0].applies_to).toBeUndefined();
+});

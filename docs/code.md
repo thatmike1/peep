@@ -31,6 +31,8 @@ One object for every question and view. This is the first example of the README,
 
 For `--find`, `matches[].text` is the literal excerpt. Only occurrences in the source text count. A match can also have a `label`, `panel` (the control naming this group), `caption`, `part_of` (row group), `page`, `comment` or `quote: true`. The comment is the enclosing post, so quoted words may be someone else's. A row with column headings can include `fields` in column order. Each field has a `name` (null if unnamed), a `value`, and `empty: true` for an empty cell. A shortened row has `partial_fields: true` and one-based `column` numbers. A field with a shortened name or value has `partial: true`. Repeated price boxes can also have named fields. An optional `context` array contains supporting lines, each with its own `id`, `role`, `text`, `section`, `path` and `address`. The match ID still opens the original block.
 
+When the literal match is a note with one known source, `matches[].applies_to` can give that source's ID. The corresponding `context` entry has role `source`. Its `text` is the original line. A subset of the fields can identify the marked price, with `partial_fields` and one-based column numbers as above.
+
 In `--thread`, a comment can have a `topic` taken from the headings outside the post. The visible date is in `date` and an exact time, where supplied, in `time`.
 
 In a focused answer, the lines inside each passage can carry the same labels, page, comment and quotation marker. On a table row, `columns` lists the headings in cell order, with an empty string for an unnamed column. The text and ID still refer to that row. Resolve `applies_to` on a supporting line against line IDs across the answer, including its other parts.
