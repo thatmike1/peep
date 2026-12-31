@@ -1,0 +1,182 @@
+import { test, expect } from 'bun:test';
+import { read } from './context-kit.js';
+
+test('a group, row and column name together select just that intersection', () => {
+  const block = (name, value) => '<tr><th colspan="3">' + name + '</tr>' +
+    '<tr><td>1 berth<td>30<td>17</tr><tr><td>2 berth<td>14<td>' + value + '</tr>';
+  const grid = '<h2>Trips</h2><table><caption>Availability</caption><tr><th><th>Tents<th>Cabins</tr>' +
+    block('Creek', 51) + block('Bay', 81) + '</table>';
+  const reply = read(grid, 'How many two berth cabins are available in Bay?');
+  expect(reply).toMatch(/Availability[^]*Tents \| Cabins[^]*Bay[^]*2 berth \| 14 \| 81/);
+  expect(reply).not.toContain('Creek');
+  expect(reply).not.toContain('1 berth');
+});
+
+test('different rows with the same word do not acquire a neighbouring caption', () => {
+  const t = (name, n) => '<table><caption>' + name + '</caption><tr><th>Class<th>Cabins<th>Sheds</tr>' +
+    '<tr><td>Gold<td>' + n + '<td>8</tr><tr><td>Silver<td>12<td>17</tr></table>';
+  const reply = read(t('East', 18) + t('West', 32), 'How many Gold cabins in West?');
+  expect(reply).toMatch(/West[^]*Class \| Cabins \| Sheds[^]*Gold \| 32/);
+  expect(reply).not.toContain('Gold | 18');
+});
+
+test('inflected row and column names pick one price strip and its marked rule', () => {
+  const box = '<h2>Vstupné</h2><table><tr><th>Návštěvník<th>Denní vstupenka<th>Sezónní vstupenka</tr>' +
+    '<tr><td>Rodina<td>420 Kč<td>960 Kč</tr><tr><td>Dospělí<td>140 Kč<td>890 Kč</tr>' +
+    '<tr><td>Psi* (v doprovodu)<td>60 Kč<td>245 Kč</tr></table><p>*Vždy na vodítku. Majitel musí mít u sebe doklady.</p>' +
+    '<h2>Parkování</h2><table><tr><th>Typ<th>Parkovné</tr><tr><td>Osobní auto<td>300 Kč</tr></table>';
+  const answer = read(box, 'Kolik zaplatím za sezónní vstupenku pro psa, co musí mít majitel?');
+  expect(answer).toMatch(/Sezónní vstupenka[^]*Psi[^]*245 Kč[^]*Vždy na vodítku/);
+  expect(answer).toContain('u sebe doklady');
+  expect(answer).not.toContain('960 Kč');
+});
+
+test('a follow-up count in a table with a quantity column keeps the same composite key', () => {
+  const box = '<p>Effective 1 May 2026</p><table><tr><th>Depot<th>Product<th>Quantity<th>Weight</tr>' +
+    '<tr><td>South<td>Copper<td>700<td>16 kg</tr><tr><td>South<td>Aluminium<td>620<td>18 kg</tr>' +
+    '<tr><td>North<td>Copper<td>400<td>12 kg</tr></table>';
+  const answer = read(box, 'What is the weight for South copper and how many is that?');
+  expect(answer).toMatch(/Effective 1 May 2026[^]*Quantity \| Weight[^]*South \| Copper \| 700 \| 16 kg/);
+  expect(answer).not.toContain('Aluminium');
+  expect(answer).not.toContain('North | Copper');
+});
+
+test('a count follow-up cannot change from one row with a shared unit to another', () => {
+  const box = '<table><tr><th>stát<th>zboží<th>množství<th>sazba</tr>' +
+    '<tr><td>Polsko<td>prkna<td>30<td>47,32</tr><tr><td>Polsko<td>dřevo<td>100<td>88,40</tr>' +
+    '<tr><td>Slovensko<td>dřevo<td>10<td>14,60</tr></table>';
+  const answer = read(box, 'Jakou sazbu uvádí tabulka pro polské dřevo a kolik jich to je?');
+  expect(answer).toMatch(/množství \| sazba[^]*Polsko \| dřevo \| 100 \| 88,40/);
+  expect(answer).not.toContain('47,32');
+  expect(answer).not.toContain('14,60');
+});
+
+const rankings = (event = 'South', other = '') => '<h1>Results</h1>' +
+  ['2023', '2024', '2025', '4x4', '6x6x6'].map(year =>
+    '<h2>' + year + ' ranking</h2><table><tr><th>Type<th>Name<th>Result<th>Region<th>Competition<th colspan=3>Attempts</tr>' +
+    '<tr><td>Single<td>Don Wright<td>17.15<td>Ireland<td>North' + year + '<td>18.99<td>20.34<td>16.22</tr>' +
+    '<tr><td>Average<td>Clara Nelson<td>17.92<td>Spain<td>' + (event && event + year) +
+    '<td>17.8<td>16.21<td>19.12</tr>' + other + '</table>').join('');
+
+test('a follow-up naming a column keeps the selected event and player in both answers', () => {
+  for (const year of ['2024', '4x4', '6x6x6']) {
+    const question = "What is Clara Nelson's " + year + ' average, and at which competition?';
+    const out = read(rankings(), question, '--json');
+    expect(out.parts).toHaveLength(2);
+    for (const part of out.parts) {
+      const answers = part.passages.flatMap(p => p.lines).filter(l => l.role === 'answer');
+      expect(answers).toHaveLength(1);
+      expect(answers[0].text).toContain('Clara Nelson | 17.92 | Spain | South' + year);
+    }
+    const text = read(rankings(), question);
+    expect(text).toContain('South' + year);
+    expect(text).not.toContain('Don Wright');
+    expect(text.match(/South/g)).toHaveLength(1);
+  }
+});
+
+test('a blank follow-up field never gets another player’s competition', () => {
+  const page = rankings('');
+  const question = "What is Clara Nelson's 2024 average, and at which competition?";
+  const out = read(page, question, '--json');
+  expect(out.parts[0].state).toBe('answered');
+  expect(out.parts[1].state).not.toBe('answered');
+  expect(JSON.stringify(out.parts[1].passages)).not.toContain('North2024');
+  expect(read(page, question)).toContain('empty');
+});
+
+test('a change of subject, duplicate name or conflicting first answer rules out a column follow-up', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { columnOfAnswer } = await import('../src/intersection.js');
+  const pick = (page, follow = 'at which competition?', who = 'Clara Nelson') => {
+    const d = fromHtml('<main>' + page + '</main>');
+    d.blocks.forEach((b, i) => { b.id = i; });
+    const ix = indexOf(d), row = ix.B.find(b => b.cells && b.text.includes(who) && b.path.includes('2024 ranking'));
+    return columnOfAnswer(ix, ["What is Clara Nelson's 2024 average?", follow], row.id);
+  };
+  expect(pick(rankings())?.value).toBe(true);
+  expect(pick(rankings(), 'at which competition for Don Wright?')).toBeNull();
+  expect(pick(rankings(), 'where was it?')).toBeNull();
+  expect(pick(rankings(), undefined, 'Don Wright')).toBeNull();
+  expect(pick(rankings().replaceAll('<th>Region', '<th>Competition'))).toBeNull();
+  expect(pick(rankings('South', '<tr><td>Average<td>Clara Nelson<td>17.11<td>Spain<td>Lake</tr>'))).toBeNull();
+});
+
+test('two parts naming one paragraph keep the alternative without unrelated sections about visitors', () => {
+  const rooms = Array.from({ length: 42 }, (_, i) => '<h2>Lobby ' + i + '</h2><p>Visitors can collect their tickets ' +
+    'and speak to our friendly staff in the lobby near exit ' + i + '.</p>').join('');
+  const page = rooms + '<h2>Accessibility</h2><h3>Ramp facilities</h3>' +
+    '<p>The Alder Hall does not have a ramp. Customers can request a portable ramp at reception.</p>' +
+    '<h2>Facilities</h2><p>Our visitors can enjoy lunch in the Alder Hall cafeteria.</p>';
+  const question = 'Is there a ramp in the Alder Hall and what can visitors request instead?';
+  const reply = read(page, question);
+  expect(reply).toContain('Accessibility > Ramp facilities');
+  expect(reply).toContain('does not have a ramp');
+  expect(reply).toContain('request a portable ramp at reception');
+  expect(reply).not.toContain('in the lobby');
+  const extra = page + '<h2>Loans</h2><p>Visitors must request the ramp in advance.</p>';
+  expect(read(extra, question)).toContain('in advance');
+  expect(read(extra, question, '--more')).toContain('in advance');
+  const rule = page + '<h2>Loans</h2><p>Visitors must book the portable ramp at least a day ahead.</p>';
+  expect(read(rule, question)).toContain('a day ahead');
+});
+
+const sailing = (region, year, day) => '<table><caption>' + region + ' schedule ' + year + '</caption>' +
+  '<tr><th>Date<th>Weekday<th>Departure</tr><tr><td>12 January<td>Monday<td>Winter sailing</tr>' +
+  '<tr><td>' + day + ' August<td>Sunday<td>Summer sailing</tr></table>';
+
+const calendar = sailing('Northern', 2027, 15) + sailing('Northern', 2026, 16) + sailing('Southern', 2027, 8);
+
+test('the calendar date and the requested year and region come from the same table', () => {
+  for (const q of ['Which day is the Northern August sailing in 2027?', 'When is the Northern summer sailing in 2027?']) {
+    const reply = read(calendar, q);
+    expect(reply).toContain('Northern schedule 2027');
+    expect(reply).toContain('15 August | Sunday | Summer sailing');
+    expect(reply).not.toContain('16 August');
+    expect(reply).not.toContain('Southern schedule');
+    expect(reply).not.toContain('Winter sailing');
+    const data = read(calendar, q, '--json');
+    const lines = data.parts[0].passages.flatMap(p => p.lines);
+    expect(lines.filter(l => ['answer', 'closest'].includes(l.role)).map(l => l.text)).toEqual(['15 August | Sunday | Summer sailing']);
+  }
+  expect(read(calendar, 'When is the Northern summer sailing in 2032?', '--json').parts[0].state).not.toBe('answered');
+});
+
+test('a calendar lookup cannot borrow a region from another caption or choose a conflicting year', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const match = (page, q) => intersection(indexOf(fromHtml('<main>' + page + '</main>')), q);
+  const q = 'When is the Northern summer sailing in 2027?';
+  expect(match(calendar, q)?.at).toHaveLength(1);
+  expect(match(calendar, q.replace('Northern', 'Eastern'))).toBeNull();
+  expect(match(calendar, q.replace('2027', '2027 and 2026'))).toBeNull();
+  expect(match(calendar.replace('15 August', '15 August 2026'), q)).toBeNull();
+  expect(match(calendar.replace('Northern schedule 2027', 'Northern schedule 2027/28'), q)).toBeNull();
+  expect(match(calendar.replace('Northern schedule 2027', 'Northern schedule 2026'), q)).toBeNull();
+  expect(match(calendar + sailing('Northern', 2027, 22), q)?.sure).not.toBe(true);
+});
+
+test('checking who a fact is about cannot replace a matched row by its caption', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { unheld } = await import('../src/asked.js');
+  const table = '<table><caption>Regional branches</caption><tr><td><th>Oak House<th>North Hall</tr>' +
+    '<tr><th>Manager<td>Kai Reed<td>Sara Stone</tr><tr><td><th>Civic One<th>East Wing</tr>' +
+    '<tr><th>Manager<td>Amy West<td>Raya White</tr></table>';
+  const q = 'Which branch has Raya White as manager?';
+  const inspect = (html, row) => {
+    const ix = indexOf(fromHtml('<main>' + html + '</main>'));
+    return unheld(ix, q, [row], [0, row - 1, row]);
+  };
+  expect(inspect(table, 4)?.at).toEqual([4]);
+  expect(inspect(table, 4)?.sure).toBe(false);
+  expect(inspect(table, 2)?.at).not.toContain(2);
+  expect(inspect(table.replace('Amy West<td>Raya White', 'Amy White<td>Raya West'), 4)?.at).not.toContain(4);
+  expect(inspect(table.replace('East Wing', ''), 4)?.at).not.toContain(4);
+  expect(inspect(table.replace('Manager<td>Amy', 'Client<td>Amy'), 4)?.at).not.toContain(4);
+  const out = read(table, q);
+  expect(out).toContain('Civic One | East Wing');
+  expect(out).toContain('Manager | Amy West | Raya White');
+});

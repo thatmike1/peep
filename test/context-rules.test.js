@@ -1,0 +1,203 @@
+import { test, expect } from 'bun:test';
+import { read, search, hits } from './context-kit.js';
+
+test('the cave answer includes the ID requirement in its own section, with the original IDs', async () => {
+  const page = import.meta.dir + '/../benchmark/pages/havrani-komora.html';
+  const ask = (...args) => Bun.spawnSync([process.execPath, import.meta.dir + '/../peep.js', '--file', page, ...args],
+    { env: { ...process.env, WEB_READER_NO_MODEL: '1' } }).stdout.toString();
+  const question = 'Kolik stojí vstupné na dlouhý okruh pro studenty?', answer = ask(question);
+  expect(answer).toMatch(/Dlouhý okruh[^]*Studenti a senioři \| 430 Kč[^]*Slevy a příplatky[^]*jen s platným průkazem/);
+  expect(answer).not.toContain('140 Kč');
+  expect(answer).not.toContain('Skupiny nad');
+  const data = JSON.parse(ask(question, '--json')), found = JSON.parse(ask('--find', 'student', '--json'));
+  expect(data.exit).toBe(0);
+  expect(found.count).toBe(3);
+  const rule = data.parts[0].passages.flatMap(p => p.lines).find(l => l.text.includes('průkazem'));
+  expect(rule).toMatchObject({ role: 'qualified', id: found.matches[2].id, path: ['Vstupné a prohlídky', 'Slevy a příplatky'] });
+  expect(found.matches[1].context.some(c => c.id === rule.id)).toBe(true);
+  expect(ask('--find', '430 Kč')).toContain('průkazem');
+  expect(ask('--find', 'student').match(/Studentskou cenu/g)).toHaveLength(1);
+  expect(ask('--section', found.matches[1].section)).not.toContain('průkazem');
+});
+
+test('eligibility follows a named rate without crossing to another tour or pass', () => {
+  const html = '<h1>Prices</h1><h2>West crossing</h2><table><tr><th>Ticket<th>Price</tr><tr><td>Students<td>€18</tr><tr><td>Adults<td>€32</tr></table>' +
+    '<h2>East crossing</h2><p>Students must book the east boat in advance.</p>' +
+    '<h2>Discounts</h2><p>Students must carry a valid college card.</p><p>Pensioners must show proof of age.</p>'+
+    '<p>Students on the East crossing must buy a day pass.</p><p hidden>Students must wear blue.</p>';
+  const west = search(html, '€18');
+  expect(west).toContain('valid college card');
+  expect(west).not.toMatch(/east boat|day pass|Pensioners|wear blue/);
+  expect(search(html, '€32')).not.toContain('card');
+  expect(search(html, '€32')).not.toContain('proof of age');
+});
+
+test('a condition under another product with its own heading is not a shared rule', () => {
+  const html = '<h2>Product One</h2><h3>Prices</h3><table><tr><td>Members<td>$23</tr></table>' +
+    '<h2>Product Two</h2><h3>Discounts</h3><p>Members need a valid card.</p>';
+  expect(search(html, '$23')).not.toContain('valid card');
+});
+
+test('a reduced-price row and its separately labelled list stay together', () => {
+  const html = '<h2>Vstupné</h2><table><tr><td>Plné<td>580 Kč</tr><tr><td>Snížené<td>430 Kč</tr></table>' +
+    '<p>SNÍŽENÉ VSTUPNÉ</p><ul><li>Hosté do 26 let po předložení dokladu.</li></ul>' +
+    '<p>DĚTSKÉ VSTUPNÉ</p><ul><li>Děti do 15 let.</li></ul>';
+  const low = search(html, '430');
+  expect(low).toMatch(/SNÍŽENÉ VSTUPNÉ.*do 26 let/);
+  expect(low).not.toContain('do 15 let');
+  expect(search(html, '580')).not.toContain('dokladu');
+  const single = html.split('<p>DĚTSKÉ')[0];
+  expect(search(single, '430')).toMatch(/SNÍŽENÉ VSTUPNÉ.*do 26 let/);
+  expect(hits(single, 'dokladu')[0].label).toBe('SNÍŽENÉ VSTUPNÉ');
+  const wrong = single.replace('SNÍŽENÉ VSTUPNÉ', 'SNÍŽENÉ PARKOVNÉ');
+  expect(search(wrong, '430')).not.toContain('dokladu');
+  expect(hits(wrong, 'dokladu')[0].label).toBeUndefined();
+});
+
+test('a list can finish an explicit requirement without a colon', () => {
+  const intro = '<h2>Student card</h2><p>The card must include</p>';
+  const fields = '<ul><li>Full name</li><li>A recent photograph</li><li>Expiry date</li></ul>';
+  expect(hits(intro + fields, 'Expiry date')[0].label).toBe('The card must include');
+  expect(search(intro + fields, 'card must include')).toContain('A recent photograph');
+  const czech = '<h2>Průkaz</h2><p>Průkaz <strong>musí obsahovat</strong></p><ul><li>Jméno žáka</li><li>Datum narození</li></ul>';
+  expect(hits(czech, 'Datum narození')[0].label).toBe('Průkaz musí obsahovat');
+  expect(search(czech, 'musí obsahovat')).toContain('Jméno žáka');
+  expect(search(intro + '<h3>Elsewhere</h3>' + fields, 'Expiry date')).not.toContain('must include');
+  expect(hits('<p>The card must include a photo</p>' + fields, 'Expiry date')[0].label).toBeUndefined();
+  expect(search(intro + fields.replace('ul>', 'ul hidden>'), 'card must include')).not.toContain('Expiry date');
+});
+
+test('a budget can drop a condition but cannot silently turn a partial answer into a sure one', () => {
+  const html = '<h2>Fares</h2><table><tr><th>Ticket<th>Price</tr><tr><td>Students<td>€18</tr></table>' +
+    '<h2>Discounts</h2><p>Students must carry a valid college card and present it at the counter before starting their return journey.</p>';
+  const result = read(html, 'How much do students pay?', '--max', '100', '--json');
+  expect(result.exit).toBe(3);
+  expect(result.parts[0].cut).toBeTruthy();
+});
+
+test('a shared first word does not move a permit requirement onto a different product', () => {
+  const page = '<h1>Tickets</h1><h2>Fares</h2><table><tr><th>Class<th>Charge</tr>' +
+    '<tr><td>Student day pass<td>€105</tr><tr><td>Student parking permit<td>€127</tr></table>' +
+    '<h2>Discounts</h2><p>Student parking permit must be purchased by phone.</p>' +
+    '<p>Student day pass requires a seat reservation.</p><p>Students must carry valid ID.</p>';
+  const pass = search(page, '€105'), permit = search(page, '€127');
+  expect(pass).toContain('seat reservation');
+  expect(pass).not.toContain('by phone');
+  expect(permit).toContain('by phone');
+  expect(permit).not.toContain('seat reservation');
+  for (const text of [pass, permit]) expect(text).toContain('carry valid ID');
+});
+
+test('a product absent from the table cannot claim its only price through an adjective', () => {
+  const page = '<h1>Entrance</h1><table><tr><td>Reduced admission<td>35 Kč</tr></table>' +
+    '<h2>Conditions</h2><p>Reduced equipment rental requires advance notice.</p>';
+  expect(hits(page, '35 Kč')[0].context).toBeUndefined();
+});
+
+test('a student rule belongs only to the student column when a particular price matches', () => {
+  const page = '<h1>Lift prices</h1><h2>High season</h2><table><tr><th>Class<th>Adult<th>Students</tr>' +
+    '<tr><th>One way</th><td>€42<td>€17</tr></table><h2>Discounts</h2><p>Students must carry valid ID.</p>';
+  expect(search(page, '€42')).not.toContain('carry valid ID');
+  expect(search(page, '€17')).toContain('carry valid ID');
+  expect(search(page, 'One way')).toContain('carry valid ID');
+});
+
+test('a price introducing alternative proofs of eligibility includes each option and the consequence', () => {
+  const page = '<h2>Riverside</h2><p>Travel for €0 requires one of these documents:</p>' +
+    '<ul><li>A blue card</li><li>A local school certificate</li></ul>' +
+    '<p>Without one of these documents you must pay the full fare.</p><h2>Hill</h2>' +
+    '<p>Without proof you must pay a €2 supplement.</p>';
+  const terms = hits(page, '€0')[0].context;
+  expect(terms?.map(l => l.text)).toEqual([
+    'A blue card', 'A local school certificate', 'Without one of these documents you must pay the full fare.']);
+  const card = hits(page, 'blue card')[0];
+  expect(card.label).toContain('Travel for €0');
+  expect(card.context?.map(l => l.text)).toEqual(['Without one of these documents you must pay the full fare.']);
+  const answer = read(page, 'What documents are required for travel for €0?');
+  expect(answer).toContain('full fare');
+});
+
+test('a list of ordinary destinations or a hidden requirement is not a list of conditions', () => {
+  const trips = '<p>Tickets cost €7 to:</p><ul><li>Elm</li><li>Oak</li></ul><p>If you visit you must register.</p>';
+  const secret = '<p>Travel for €0 requires one of these documents:</p><ul hidden><li>A hidden code</li></ul>';
+  expect(hits(trips, '€7')[0].context).toBeUndefined();
+  expect(search(secret, '€0')).not.toContain('hidden code');
+});
+
+test('a series of prices can share one list, but a second table and list start over', () => {
+  const table = (name, amount) => '<table><caption>' + name + ' ferry</caption>' +
+    '<tr><td>Standard<td>€41</tr><tr><td>Reduced<td>€' + amount + '</tr></table>';
+  const rule = note => '<p>Reduced fares:</p><ul><li>' + note + '</li></ul>';
+  const west = '<h2>Fares</h2>' + table('West', 30), east = table('East', 23);
+  const a = rule('Students under 25 with valid ID.'), b = rule('Residents must show their island pass.');
+  const page = west + a + east + b;
+  for (const result of [search(page, '€30'), read(page, 'How much is a reduced ticket on the West ferry?')]) {
+    expect(result).toContain('valid ID');
+    expect(result).not.toContain('island pass');
+  }
+  const [first, second] = hits(page, 'Reduced |');
+  expect(first.context.map(x => x.text)).toEqual(['Students under 25 with valid ID.']);
+  expect(second.context.map(x => x.text)).toEqual(['Residents must show their island pass.']);
+  expect(search(west + east + b, '€30')).toContain('island pass');
+});
+
+test('a blanket rule on combining discounts travels with the reduced fare only', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Charge</tr><tr><td>Standard<td>€105</tr>' +
+    '<tr><td>Reduced fare<td>€85</tr></table><h2>Discounts</h2>' +
+    '<p>Discounts cannot be combined.</p><p>Parking discounts cannot be combined with vouchers.</p>';
+  const reduced = search(page, '€85');
+  expect(reduced).toContain('Discounts cannot be combined.');
+  expect(reduced).not.toContain('vouchers');
+  expect(search(page, '€105')).not.toContain('combined');
+  const cs = '<h2>Tarif</h2><table><tr><td>Plné<td>380 Kč</tr><tr><td>Snížené<td>240 Kč</tr></table>' +
+    '<p>Skupiny nad 25 lidí mají slevu. Jednotlivé slevy nelze kombinovat.</p>';
+  expect(search(cs, '240 Kč')).toContain('slevy nelze kombinovat');
+  expect(search(cs, '380 Kč')).not.toContain('kombinovat');
+});
+
+test('a short eligibility list does not lose the exception between two recognised rules', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Price</tr><tr><td>Standard<td>€41</tr>' +
+    '<tr><td>Reduced<td>€15</tr></table><p>Reduced fares:</p>' +
+    '<ul><li>Travellers under 20;</li><li>Local apprentices;</li><li>Visiting researchers with valid ID.</li></ul>' +
+    '<p>Standard fares:</p><ul><li>Members aged 25 or older.</li></ul>';
+  const terms = hits(page, '€15')[0].context;
+  expect(terms.map(c => c.text)).toEqual(['Travellers under 20;', 'Local apprentices;', 'Visiting researchers with valid ID.']);
+  expect(terms.every(c => c.label === 'Reduced fares:')).toBe(true);
+  expect(search(page, '€41')).not.toContain('apprentices');
+  expect(search(page.replace('Local apprentices;', 'Private hire €28;'), '€15')).not.toContain('Private hire');
+  const other = page.replace('Local apprentices;', 'Hillside applicants must carry work papers;') +
+    '<h2>Hillside</h2><p>Another area</p>';
+  expect(search(other, '€15')).not.toContain('work papers');
+  expect(search(page.replace('<li>Local apprentices;', '<li hidden>Local apprentices;'), '€15')).not.toContain('apprentices');
+  expect(search(page.replace('Local apprentices;', 'A different venue. '.repeat(30)), '€15')).not.toContain('different venue');
+});
+
+test('a shared restriction naming a table or row group stays with that service', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { qualifiers } = await import('../src/qualifiers.js');
+  const rules = '<h2>Discounts</h2><p>Students must carry an island pass for the East ferry.</p>' +
+    '<p>Students must show valid ID on the West ferry.</p><p>Students must book in advance.</p>';
+  const west = '<tr><td>Students<td>€30</tr>', east = '<tr><td>Students<td>€23</tr>';
+  const section = '<h2>Fares</h2>';
+  for (const service of [
+    '<table><caption>West ferry</caption>' + west + '</table><table><caption>East ferry</caption>' + east + '</table>',
+    '<p>West ferry</p><table>' + west + '</table><p>East ferry</p><table>' + east + '</table>',
+    '<table><tr><th colspan="2">West ferry</tr>' + west + '<tr><th colspan="2">East ferry</tr>' + east + '</table>',
+    '<h2>Dock A</h2><table><caption>West ferry</caption>' + west + '</table>' +
+      '<h2>Dock B</h2><table><caption>East ferry</caption>' + east + '</table>',
+  ]) {
+    const prices = html => {
+      const B = fromHtml('<main>' + html + '</main>').blocks;
+      return B.flatMap((b, i) => b.cells?.[0] === 'Students' ? [qualifiers(B, i).map(x => B[x.at].text).join(' ')] : []);
+    };
+    const page = section + service + rules;
+    const [a, b] = prices(page);
+    expect(a).toMatch(/valid ID.*book in advance/);
+    expect(a).not.toContain('island pass');
+    expect(b).toMatch(/island pass.*book in advance/);
+    expect(b).not.toContain('valid ID');
+    const [express, regular] = prices(page.replaceAll('West ferry', 'East ferry express'));
+    expect(express).toBe(a.replace('West ferry', 'East ferry express'));
+    expect(regular).toBe(b);
+  }
+});
