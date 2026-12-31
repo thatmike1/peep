@@ -470,7 +470,7 @@ export async function read(request, priv = {}) {
         if (h.description) return h.description;
         const result = describeHit(B[h.at], h, owner(h.at), title, r.find), context = [], extra = [];
         let left = 900;
-        for (const { at, role, label } of qualifiers(B, h.at)) {
+        for (const { at, role, label } of qualifiers(B, h.at, r.find)) {
           const b = B[at], t = b.text.replace(/\s+/g, ' ');
           if (t.length > left) continue;
           context.push({ id: id(at), role, text: t, ...(label ? { label } : {}), ...spot(at), ...shown(b) });

@@ -5,6 +5,8 @@ const LEVEL = 0, PAGE = 1, FLOW = 2, BLOCK = 3, LINE = 4, LEFT = 6, TOP = 7, WID
 // how the text is marked for the parser: a row of a table and its head, the border of two cells, a cell that is the one before it reaching on,
 // a line that repeats on every page, a heading with its rank, a line that is none, the title over the table that follows
 export const MARK = { row: '\x1e', head: '\x1d', cell: '\x1f', same: '\x1a', edge: '\x0e', title: '\x01', plain: '\x0f', over: '\x10' };
+// plain text at the foot of the page, outside the last section
+export const NOTICE = MARK.plain + MARK.edge;
 const median = L => { const s = [...L].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
 const CROWD = 2500, WORK = 4e7;
@@ -182,6 +184,34 @@ function supplements(page, taken) {
     taken.set(above[0], pair);
   }
 }
+// a pair of bulleted notes may have been merged into one block, alternating left and right on each line.
+// use the second bullet as a divider only where it runs through a clear gutter to the bottom of the block.
+function noticeColumns(page, taken) {
+  const bullet = /^[•▪●]$/, blocks = new Map();
+  for (const l of page.lines) {
+    if (!blocks.has(l.block)) blocks.set(l.block, []);
+    blocks.get(l.block).push(l);
+  }
+  for (const L of blocks.values()) {
+    const first = L[0], marks = first.words.filter(w => bullet.test(w.text));
+    if (L.length < 5 || marks.length !== 2 || first.words[0] !== marks[0] || first.y < page.high * .6 ||
+        L.some(l => l.turned || l.edge || taken.has(l))) continue;
+    const x = marks[1].x, columns = [[], []];
+    if (x < page.wide * .35 || x > page.wide * .7 || L.some(l => l.words.some(w => w.x < x - 2 && w.x + w.w > x - 3))) continue;
+    for (const l of L) for (const side of [0, 1]) {
+      const words = l.words.filter(w => (w.x < x - 2 ? 0 : 1) === side);
+      if (words.length) columns[side].push({ y: l.y, words });
+    }
+    if (columns.some(c => c.length < 3 || c.filter(l => bullet.test(l.words[0].text)).length < 2)) continue;
+    const notes = [];
+    for (const c of columns) for (const l of c.sort((a, b) => a.y - b.y)) {
+      if (bullet.test(l.words[0].text)) notes.push(NOTICE + join(l.words));
+      else notes[notes.length - 1] = glue(notes.at(-1), join(l.words));
+    }
+    const group = { prose: notes.join('\n\n') };
+    for (const l of L) taken.set(l, group);
+  }
+}
 // a table whose cells are paragraphs. its lines do not stand at one height, but each cell comes as a block of its own, and the blocks of a row
 // lie beside each other. it needs a head of short names, a cell for nearly every place, and cells that do have several lines or a caption
 function wrapped(page, taken) {
@@ -227,7 +257,7 @@ export function sheets(tsv) {
   const sizes = new Map(); for (const p of pages) for (const l of p.lines) if (!l.edge) { const h = Math.round(l.h * 2) / 2; sizes.set(h, (sizes.get(h) || 0) + l.words.length); } const usual = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] || 0, bold = faces(pages, usual), large = l => !l.edge && !l.turned && l.h >= usual * 1.12, all = pages.reduce((n, p) => n + p.lines.length, 0), big = pages.reduce((n, p) => n + p.lines.filter(large).length, 0);
   // the sizes that headings come in, those that hardly differ taken as one
   const ranks = []; for (const h of [...new Set(pages.flatMap(p => p.lines.filter(large).map(l => l.h)))].sort((a, b) => b - a)) if (!ranks.length || h < ranks.at(-1) * .93) ranks.push(h); const rank = h => h < usual * 1.12 ? Math.min(4, ranks.length + 1) : Math.min(4, 1 + Math.max(0, ranks.findLastIndex(r => h <= r * 1.001)));
-  let tables = 0; const out = pages.map(p => { const T = p.crowded ? [] : tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); if (!p.crowded) for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); if (!p.crowded) supplements(p, of); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
+  let tables = 0; const out = pages.map(p => { const T = p.crowded ? [] : tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); if (!p.crowded) for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); if (!p.crowded) { supplements(p, of); noticeColumns(p, of); } const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
     for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); if (t.prose) { L.push(t.prose); continue; } tables++; L.push(t.built.map((r, i) => (r.over ? (i ? '\n' : '') + MARK.over + r.over + '\n' : (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `))).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
       const how = large(l) && big < all * .3 || bold.has(l) ? 'title' : l.turned || l.h < usual * .94 ? 'plain' : ''; if (part && l.block === block && how === part.how) { part.L.push(l); continue; } close(); block = l.block; part = { how, L: [l], h: l.h }; } close();
     // a table of contents is made of headings that head nothing there

@@ -2,6 +2,8 @@
 // cost" names none of them, so one alone is no answer to it, however well its words fit. all that the question fits equally are shown
 import { wordsOf, termsOf, degree, gives, kindOf } from './seek.js';
 import { line } from './view.js';
+import { surroundings } from './context.js';
+import { rateTerms } from './qualifiers.js';
 
 export const PRICE = /\p{Sc}\s?\d|\d\s?(?:\p{Sc}|Kč|CZK|USD|EUR|GBP|CHF|zł)(?!\p{L})/u;
 // what stands where a price would
@@ -38,6 +40,26 @@ export function priceless(ix, q) {
 }
 const PLANS = /(?<!\p{L})(?:plans?|tiers?|packages?|subscriptions?|editions?|options?|tariffs?|tarif\p{L}*|balíč\p{L}*)(?!\p{L})/iu, WHOLE = /(?<!\p{L})(?:includ\p{L}*|contain\p{L}*|offer\p{L}*|differ\p{L}*|compar\p{L}*|get|features?|come with|obsahuj\p{L}*|liší|porovn\p{L}*)(?!\p{L})/iu;
 const WORDS = /^(?:cost\p{L}*|pric\p{L}*|pay\p{L}*|fees?|rates?|charg\p{L}*|fares?|money|much|expensive|start|entry|per|each|every|all|month|months|monthly|year|years|yearly|annual\p{L}*|plans?|tiers?|packages?|subscriptions?|editions?|options?|offers?|product|item|service|tool|app|company|have|there|different|list|show|give|me|you|they|available|current|include\p{L}*|contain\p{L}*|compare|difference\p{L}*|differ|features?|stoj\p{L}*|cen\p{L}*|platí\p{L}*|kosten|kostet|preis\p{L}*|coûte|prix|cuesta|precio\p{L}*)$/iu, ENDS = /(?<!\p{L})(?:cheapest|lowest|least expensive|most expensive|dearest|priciest|highest|best|nejlevnějš\p{L}*|nejdražš\p{L}*|günstigst\p{L}*|teuerst\p{L}*|moins cher|plus cher)(?!\p{L})/iu;
+// the name in the first column and a term over just one priced column can meet only in their shared row.
+function namedRow(B, question) {
+  const q = ' ' + wordsOf(question).join(' ') + ' ', asked = new Set(rateTerms(question));
+  let answer = null;
+  for (const [i, b] of B.entries()) {
+    if (!shown(b) || !b.cells || b.head || b.group || b.cells.length < 3 || !PRICE.test(b.text)) continue;
+    const name = wordsOf(b.cells[0]);
+    if (name.length < 2 || !q.includes(' ' + name.join(' ') + ' ')) continue;
+    const { heads } = surroundings(B, i);
+    if (!heads?.length) continue;
+    const fields = b.cells.filter((c, k) => k && PRICE.test(c) && heads.some(h =>
+      rateTerms(h.cells[k] || '').some(t => asked.has(t) && !WORDS.test(t) && !rateTerms(b.cells[0]).includes(t))));
+    if (!fields.length) continue;
+    if (answer || fields.length !== 1) return null;
+    answer = { at: [i], lines: new Map([[i, line(b)]]), sure: false, near: true, weak: true,
+      doubt: 'check the conditions for the named row and column' };
+  }
+  return answer;
+}
+
 // a literal card name and a distinctive field (such as "mobile app") are stronger than words in adjacent cards.
 // keep distinct variants when the same name is used more than once. a match alone cannot establish eligibility.
 function namedRates(B, question) {
@@ -75,7 +97,7 @@ export function offered(ix, q) {
   const s = q.trim().replace(/[?？.!\s]+$/u, ''), ends = ENDS.test(q), bare = /^(?:the )?(?:pricing|prices?|costs?|plans?(?: and pric\p{L}+)?|pric\p{L}+ (?:and )?plans?|price list|ceník|ceny|cena|preise?|kosten|tarifs?|prix|precios?)$/iu.test(s), kind = kindOf(q), about = PLANS.test(q) && (WHOLE.test(q) || /^\W*(?:what|which|list|show|jaké|welche|quels?|quelles?)(?:['’]s)?\s+(?:(?:are|is|me|the|your|their|all|different|available)\s+)*(?:\p{L}+\s+)?(?:plans?|tiers?|packages?|editions?|subscriptions?)(?:\s+(?:are|do|does|is|there|have|you|they|available|offered?).*)?$/iu.test(s));
   if (!bare && !about && kind !== 'money' && !(ends && (PLANS.test(q) || HEAD.test(q))) || /(?<!\p{L})(?:free|refund\p{L}*|save|discount\p{L}*|why|difference in price|more than|less than|cheaper|when)(?!\p{L})/iu.test(q)) return null;
   const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]), T = termsOf(ix, q.replace(ENDS, ' ')).filter(t => !t.kind && !WORDS.test(t.word)), hit = (t, text) => { const w = new Set(wordsOf(text)); return degree(t, x => w.has(x)) >= .7; };
-  const cards = kind === 'money' && namedRates(B, q);
+  const cards = kind === 'money' && (namedRates(B, q) || namedRow(B, q));
   if (cards) return cards;
   const L = sets(ix), found = L.map(set => {
     const names = T.filter(t => set.members.some(m => hit(t, m.name))), rest = T.filter(t => !names.includes(t)), over = [...(set.path || []), set.about || ''].join('\n'), lost = rest.filter(t => !known.has(t.key) && !hit(t, over)); if (lost.length) return null;

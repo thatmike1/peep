@@ -53,6 +53,7 @@ const keyOf = s => {
   return name ? stem(name.replace(/^(\p{L}{4,}?)(?:sk(?:ou|é|á|ý|ých|ým|ého|ém)|i|ům|ů)$/u, '$1')) : '';
 };
 const namesOf = s => s.split(/\s+(?:and|or|a|nebo)\s+|[,/&]/i).map(t => keyOf(t.trim())).filter(Boolean);
+export const rateTerms = s => (s.match(/\p{L}{5,}/gu) || []).map(w => keyOf(w).replace(/^(\p{L}{5,})y$/u, '$1'));
 const textKey = s => ' ' + (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ') + ' ';
 const pages = new WeakMap();
 function policyIndex(B) {
@@ -74,7 +75,7 @@ function policyIndex(B) {
   return index;
 }
 
-function restrictions(B, i) {
+function restrictions(B, i, what) {
   const b = B[i];
   if (!b || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.kind === 'pre' || b.kind === 'h') return [];
   const { start, end, heads = [] } = surroundings(B, i);
@@ -92,6 +93,14 @@ function restrictions(B, i) {
   for (const { j, h, name, shared, label } of rules) {
     const x = B[j];
     if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
+    if (x.notice && heads.length && b.page && b.cells) {
+      // a page-wide notice needs a subject from the column that actually contains the price.
+      const offered = new Set(rateTerms(x.text)), hit = what && b.cells.some(c => RATE.test(c) && textKey(c).includes(textKey(what)));
+      const labels = heads.flatMap(head => head.cells.filter((c, k) => b.cells[k] && RATE.test(b.cells[k]) &&
+        (!hit || textKey(b.cells[k]).includes(textKey(what))) && rateTerms(c).some(t => offered.has(t))));
+      if (labels.length === 1) out.push({ at: j, role: 'qualified', label: labels[0].split(' (')[0] });
+      continue;
+    }
     const local = h === home, beside = local && (j === start - 1 || j > end && j <= end + 4 && !B.slice(end + 1, j).some(s => s.table || s.kind === 'h'));
     const named = names.has(name);
     if (beside && b.cells && !label && WHOLE.test(x.text)) {
@@ -128,9 +137,9 @@ function cardRules(B, i) {
   return out.slice(0, 3);
 }
 
-export function qualifiers(B, i) {
+export function qualifiers(B, i, what) {
   const notes = footnotes(B, i);
-  const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i);
+  const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, what);
   return [...notes.map(at => ({ at, role: 'footnote' })), ...limits.filter(x => !notes.includes(x.at))];
 }
 

@@ -38,6 +38,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Join a dated forum post to its adjacent profile | 37 | 30 | 76 / 70 | 85,653 | 714 |
 | Treat the speaker, date and clarification as one question | 37 | 31 | 77 / 71 | 79,333 | 691 |
 | Align PDF price columns, legends and supplements | 38 | 31 | 77 / 72 | 78,756 | 691 |
+| Separate columns of notices, match a named row and column | 39 | 32 | 78 / 73 | 79,672 | 699 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -50,3 +51,5 @@ The card pass put the 90-minute ticket and its exclusions together. Naming the c
 The forum profile pass gained one search and lengthened two responses. Matching a distinctive phrase in the original speaker’s words and keeping a named clarification together brought the Hacker News answer down from 3,562 to 1,310 bytes and recovered the missing word. An indirect link between a claim and a clarification is still marked uncertain.
 
 The new castle collision is real repetition. On page 1, 300 Kč is both the main circuit’s discounted fare and the adult fare for the permanent exhibitions. Checking the coordinates confirmed both labels. The deposit was below the rental on the page but after all the guided tours in the text stream.
+
+The PDF reader initially needed a ninth internal marker for the notices, which failed the marker-count test. Encoding ordinary text at the page edge with the two existing marks fixed it. The notice about student status is now attached to the discounted 300 Kč, with its own ID. The other 300 Kč occurrence has no such attachment.

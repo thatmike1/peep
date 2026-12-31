@@ -1,7 +1,7 @@
 // what the place of the words on a printed page tells: columns of figures, heads over them, what comes back on every page, headings by
 // their size. the pages here are made up, word by word, in the form pdftotext gives them
 import { test, expect, describe } from 'bun:test';
-import { sheets, MARK } from '../src/sheet.js';
+import { sheets, MARK, NOTICE } from '../src/sheet.js';
 import { fromPlain } from '../src/page.js';
 import { pdfText } from '../src/pdf.js';
 import { mkdtempSync, writeFileSync, chmodSync, rmSync } from 'fs';
@@ -134,4 +134,41 @@ describe('price sheets', () => {
     expect(rate.text).not.toContain('£40');
     expect(d.blocks.filter(b => b.text.includes('£35'))).toHaveLength(1);
   });
+});
+
+test('two columns of notices at the foot of the page read down each column, also when the first baselines merged', () => {
+  const lines = [
+    [20, 45, 'SPRING VISITS', 19],
+    [20, 650, '• Students must'], [313, 650, '• Guides need'],
+    [30, 664, 'show a current pass'], [323, 664, 'a valid licence.'],
+    [30, 678, 'before boarding.'], [313, 678, '• No luggage.'],
+    [20, 692, '• No refunds.'], [323, 692, 'Small bags excepted.'],
+  ];
+  const flat = tsv(lines).split('\n').map(s => {
+    const row = s.split('\t');
+    if (row[0] === '5' && +row[3] > 0) {
+      row[4] = Math.max(2, Number(row[3]));
+      row[3] = 1;
+    }
+    return row.join('\t');
+  }).join('\n');
+  const doc = fromPlain(sheets(flat).body, true);
+  const notices = doc.blocks.filter(b => b.notice);
+  expect(notices.map(b => b.text)).toEqual(['• Students must show a current pass before boarding.', '• No refunds.', '• Guides need a valid licence.', '• No luggage. Small bags excepted.']);
+  expect(notices.every(b => b.home === -1)).toBe(true);
+});
+
+test('the same amount in an ordinary column does not acquire a student condition', async () => {
+  const { qualifiers } = await import('../src/qualifiers.js');
+  const source = [
+    MARK.head + ['Route', 'Regular', 'Discount (Students)'].join(MARK.cell) + '\n' +
+    MARK.row + ['Island circuit', '£45', '£30'].join(MARK.cell) + '\n' +
+    MARK.row + ['Coast circuit', '£30', '£20'].join(MARK.cell),
+    NOTICE + '• Students must present a current school ID.',
+    NOTICE + '• Guides must present a licence.',
+  ].join('\n\n') + '\f';
+  const B = fromPlain(source, true).blocks;
+  expect(qualifiers(B, 1, '£30')).toEqual([{ at: 3, role: 'qualified', label: 'Discount' }]);
+  expect(qualifiers(B, 2, '£30')).toEqual([]);
+  expect(qualifiers(B, 2, 'Coast circuit')).toEqual([{ at: 3, role: 'qualified', label: 'Discount' }]);
 });
