@@ -68,6 +68,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep the key and column when a single cell exceeds the excerpt | 40 | 40 | 80 / 80 | 71,209 | 671 |
 | Narrow a fare by a repeated table label and price class | 40 | 39 | 80 / 79 | 69,213 | 648 |
 | Keep the caption over the gap and a blanket discount exclusion | 40 | 40 | 80 / 80 | 69,410 | 648 |
+| Keep discussion subjects and precise times through a continuation | 40 | 40 | 80 / 80 | 69,410 | 648 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -134,3 +135,5 @@ Two tests with a very long cell or row name went from 0/2 to 2/2. Neither occurs
 The two real cave questions lost 1,996 bytes of other rates and disclaimers. The first had an ellipsis between the route and the price, so it lost an owner in the score. It also lost a sentence about combining discounts outside the original rubric. I kept neither omission as a saving.
 
 The two real cave replies are now 602 and 409 bytes, down from 1,349 and 1,562. The reduced price has the April–October season, eligibility, proof and the rule on combining offers. The other price has the high-water condition. The annual ticket note on the zoo row still shows.
+
+In a four-hit discussion with two topics, all four hits had lost their subject. They now keep it. A continuation starting at the nested reply still shows its topic. The original book and hobby questions have only one page topic each and did not grow.

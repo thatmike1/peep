@@ -63,6 +63,8 @@ peep URL --cards --as csv --out cards.csv
 
 These go by tags, not by meaning. Check the first rows against the page. An empty cell is `(empty)` and moves nothing. `--form` never prints what is typed in, hidden fields or where the form goes. Import CSV cells as text: the page wrote them, and one that begins with `=` would run as a formula.
 
+When there is a heading above the discussion, `--thread` shows it again on a continuation. A timestamp supplied by the page can distinguish two replies on the same day.
+
 Each page of `--records` starts with its heading path, caption and group where available. Rows keep their column names. A list introduced by a short label can keep that name too. The indented `↳` lines are supporting notes, printed once in a group. In JSON, `context` belongs to the individual record and each note has its own source ID. CSV keeps the original fields.
 
 This is what the table in [examples/fees.html](../examples/fees.html) gives. It is an excerpt, without the first lines, which name the page, the full path of the file and the time:

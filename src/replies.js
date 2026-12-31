@@ -18,6 +18,15 @@ export function threadOf(html) {
   const boxes = new Set(said.map(v => at.get(v.from)).filter(Boolean)), known = said.some(v => v.known), doc = fromHtml(html, { url: '', said }), notes = [], L = [], own = new Map(said.map(v => [v.by, []])); let shut = 0; for (const b of doc.blocks) if (b.by && !b.hidden) own.get(b.by)?.push(b);
   // a line such as "42" is what somebody wrote where it is a paragraph of the text, and a count of votes where it is not
   const written = b => (b.link || 0) < .5 && b.para;
+  // step out of author headings and subheadings inside a reply. only an
+  // enclosing page heading can name the discussion that several posts share.
+  const topicOf = b => {
+    let h = doc.blocks[b?.home];
+    for (let n = 0; h?.by && n < 40; n++) h = doc.blocks[h.home];
+    if (!h || h.by || h.hidden || h.kind !== 'h' || h.edge && !h.main) return;
+    const subject = [...h.path, h.text].filter(s => s !== doc.title).join(' > ');
+    if (subject && subject.length <= 240) return subject;
+  };
   const inner = e => { for (let u = e.up; u; u = u.up) { if (boxes.has(u)) return u; if (u.tag === 'blockquote') return null; } return null; }, marked = new Map(); for (const e of all) if (e.tag === 'q' && !e.shut) { const u = inner(e), q = u && lines(words(html, e)); if (q) marked.set(u, [...(marked.get(u) || []), q]); }
   for (const v of said) {
     const e = at.get(v.from); if (!e) continue; if (e.shut) { shut++; continue; } const mine = own.get(v.by), plain = mine.some(b => !b.edge && !b.byline), parts = []; let box = null, named = false;
@@ -28,7 +37,7 @@ export function threadOf(html) {
       let text = b.text; const who = v.by.author; if (who && !named && !parts.length && text.startsWith(who) && !/^[\p{L}\p{N}'’]/u.test(text.slice(who.length))) { text = text.slice(who.length); if (v.by.date) text = text.replace(v.by.date, ' '); text = text.replace(SAYS, ''); } named = true;
       text = text.split('\n').filter(l => l.trim() && !MORE.test(l) && (!DOES.test(l) || written(b))).join('\n').trim(); if (text) add(text, false);
     }
-    const quotes = [...parts.filter(p => p.quote).map(p => p.text), ...(marked.get(e) || [])]; L.push({ at: v.from, by: v.by, up: v.up, typed: v.typed, lost: v.lost, turn: v.turn, text: parts.filter(p => !p.quote).map(p => p.text).join('\n'), quotes, parts });
+    const quotes = [...parts.filter(p => p.quote).map(p => p.text), ...(marked.get(e) || [])]; L.push({ at: v.from, by: v.by, topic: topicOf(mine[0]), up: v.up, typed: v.typed, lost: v.lost, turn: v.turn, text: parts.filter(p => !p.quote).map(p => p.text).join('\n'), quotes, parts });
   }
   const n = new Map(L.map((x, i) => [x.at, i + 1])); for (const x of L) { x.n = n.get(x.at); x.to = x.up !== undefined && n.has(x.up) ? n.get(x.up) : null; }
   const deep = x => { let d = 0; for (let u = x; u?.to && d < 40; u = L[u.to - 1]) d++; return d; }; for (const x of L) { x.depth = deep(x); x.kind = x.to || x.by.reply_to || x.lost ? 'reply' : x.typed ? 'post' : 'comment'; }

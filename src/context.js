@@ -109,8 +109,9 @@ export function includeOwners(B, lines, first) {
   }
 }
 
-// a relative time such as "yesterday" only means something if the saved day is known
-export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by.date;
+// a machine timestamp can resolve "yesterday", or distinguish two replies on the same day.
+export const saidWhen = by => by.at && (!/\d{4}/.test(by.date || '') ||
+  /T\d\d:\d\d/.test(by.at) && !/\d:\d\d/.test(by.date)) ? by.at : by.date;
 
 // a label before an ellipsis can look as if it belongs to a different passage. show a selected term,
 // list introduction or caption as a subheading. keep the original lines in evidence.
@@ -235,9 +236,11 @@ function rowExcerpt(b, columns, what, excerpt, info) {
 
 export function headingOf(b, info, title) {
   const { caption, part_of: part, label, quote, page, comment } = info;
+  const people = comment && new Set([...(b.speakers || []), comment.author, comment.reply_to]);
   const path = (b.path || []).filter((p, k, all) => {
     if (!k && title.startsWith(p) && /^\s*(?:[|–—:·•,(\/-]|$)/.test(title.slice(p.length))) return false;
-    return !(restated(caption, p) || p === all[k - 1] || comment && k <= all.lastIndexOf(comment.author));
+    if (people && (people.has(p) || /^re:/i.test(p) && all.slice(0, k).includes(p.replace(/^re:\s*/i, '')))) return false;
+    return !(restated(caption, p) || p === all[k - 1]);
   });
   const where = [...new Set([info.panel, ...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');

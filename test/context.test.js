@@ -993,3 +993,30 @@ test('a blanket rule on combining discounts travels with the reduced fare only',
   expect(search(cs, '240 Kč')).toContain('slevy nelze kombinovat');
   expect(search(cs, '380 Kč')).not.toContain('kombinovat');
 });
+
+test('two topics with the same author keep their subject, precise time and reply target', () => {
+  const page = '<h2>East expedition</h2>' +
+    '<article class="comment"><h3 class="author">Ann</h3><time datetime="2026-02-01T10:01:00Z">1 February 2026</time>' +
+    '<p>Bring red tape.</p><article class="reply"><h4 class="author">Bob</h4>' +
+    '<time datetime="2026-02-01T11:53:00Z">1 February 2026</time><p>The red tape stays here.</p></article>' +
+    '<p>Leave the red tape in my rucksack.</p></article><h2>West expedition</h2>' +
+    '<article class="comment"><h3 class="author">Ann</h3><time datetime="2026-02-02T18:01:00Z">2 February 2026</time>' +
+    '<p>No red tape needed!</p></article>';
+  const lines = search(page, 'red tape').split('\n').filter(l => l.includes('red tape'));
+  expect(lines).toHaveLength(4);
+  expect(lines[0]).toContain('# East expedition | Ann, 2026-02-01T10:01:00Z | Bring');
+  expect(lines[1]).toContain('# East expedition | Bob, 2026-02-01T11:53:00Z, to Ann | The');
+  expect(lines[2]).toContain('# East expedition | Ann, 2026-02-01T10:01:00Z | Leave');
+  expect(lines[3]).toContain('# West expedition | Ann, 2026-02-02T18:01:00Z | No');
+  expect(hits(page, 'red tape')[1].comment).toMatchObject({ date: '1 February 2026', at: '2026-02-01T11:53:00Z' });
+  const thread = read(page, '--thread');
+  expect(thread).toMatch(/# East expedition\n1  Ann \(2026-02-01T10:01:00Z\)/);
+  expect(thread).toMatch(/Bob .*to 1 Ann[^]*# West expedition\n3  Ann/);
+  const items = read(page, '--thread', '--json').comments;
+  expect(items.map(x => x.topic)).toEqual(['East expedition', 'East expedition', 'West expedition']);
+  expect(items[1].reply_to).toEqual({ n: 1, author: 'Ann' });
+  const long = page.replace('Bring red tape.', 'Bring red tape. '.repeat(11));
+  const first = read(long, '--thread', '--json', '--limit', '200');
+  expect(first.comments).toHaveLength(1);
+  expect(read(long, '--thread', '--from', first.next)).toMatch(/# East expedition\n +2  Bob/);
+});
