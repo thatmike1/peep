@@ -290,3 +290,30 @@ test('a ticket named with its channel does not get the restrictions from the adj
     expect(text).not.toMatch(/ferries|buses/);
   }
 });
+
+test('controls distinguish prices inside panels with identical headings and rows', () => {
+  const panel = (id, price) => `<section id="${id}"><h2>Fares</h2>` +
+    pass('One day', price + 1, price, 'Valid on local lines only') + pass('One week', price + 2, price + 3, 'Only valid after 7 am') + '</section>';
+  const html = '<button aria-controls="a">Residents</button><button aria-controls="b">Visitors</button>' +
+    panel('a', 8) + panel('b', 14);
+  const out = search(html, 'One day');
+  expect(out).toMatch(/Residents.*One day.*Mobile app: £8/);
+  expect(out).toMatch(/Visitors.*One day.*Mobile app: £14/);
+  const reply = read(html, 'How much is a one day pass in the mobile app for visitors?');
+  expect(reply).toContain('Visitors');
+  expect(reply).toContain('£14');
+  expect(reply).not.toContain('£8');
+});
+
+test('composite panel keys need visible labels for the exact group', () => {
+  const html = '<p><a href="#" data-city="lake" data-id="adult">Adults</a></p>' +
+    '<p><a href="#" data-city="lake" data-id="junior">Juniors</a></p>' +
+    '<p hidden><a href="#" data-city="lake" data-id="hidden">Other group</a></p>' +
+    '<div data-id="lake-adult">' + passes + '</div>' +
+    '<div data-id="lake-junior">' + passes + '</div>' +
+    '<div data-id="lake-hidden">' + passes + '</div>';
+  const lines = search(html, '£11').split('\n').filter(l => l.includes('£11'));
+  expect(lines[0]).toContain('Adults');
+  expect(lines[1]).toContain('Juniors');
+  expect(lines[2]).not.toMatch(/Adults|Juniors|Other group/);
+});

@@ -322,7 +322,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) { b.label = ask; b.asker = asker; }
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
-  offers.mark();
+  offers.mark(html, sheet?.all, flatText);
   for (const b of blocks) if (b.asker) { if (b.asker.by !== b.by && b.by) delete b.label; delete b.asker; }
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;

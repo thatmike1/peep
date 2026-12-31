@@ -42,6 +42,8 @@ const WORDS = /^(?:cost\p{L}*|pric\p{L}*|pay\p{L}*|fees?|rates?|charg\p{L}*|fare
 // keep distinct variants when the same name is used more than once. a match alone cannot establish eligibility.
 function namedRates(B, question) {
   const q = wordsOf(question), text = ' ' + q.join(' ') + ' ', candidates = [];
+  const form = w => w.replace(/^(\p{L}{4,}?)(?:ého|ému|ých|ým|ý|á|é|ům|ů)$/u, '$1');
+  const asks = new Set(q.filter(w => /\p{L}{3}/u.test(w)).map(form));
   for (const [i, b] of B.entries()) {
     if (!b.offer || b.offsetInOffer !== 0 || !shown(b)) continue;
     const title = wordsOf(b.offer.title);
@@ -52,8 +54,9 @@ function namedRates(B, question) {
       const terms = wordsOf(f.name).filter(w => w.length >= 3 && !WORDS.test(w) && q.includes(w));
       if (!terms.length) continue;
       const code = f.name.split(/\s+/).some(w => /^[A-Z]{3,8}$/.test(w) && q.includes(w.toLowerCase()));
-      const key = JSON.stringify([b.path, b.offer.title, f, b.offer.on, B[i + b.offer.condition]?.text]);
-      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) });
+      const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, f, b.offer.on, B[i + b.offer.condition]?.text]);
+      const audience = b.offer.scope && wordsOf(b.offer.scope).some(w => asks.has(form(w)));
+      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (audience ? 1 : 0) });
     }
   }
   if (!candidates.length) return null;

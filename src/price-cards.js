@@ -1,9 +1,43 @@
 // repeated price cards in divs have no th or tr. require two neighbouring boxes under the same parent with the
 // same sequence of labels and prices. keep offsets into the original blocks so searches still see only literal text.
+import { elements } from './select.js';
 export const RATE = /\p{Sc}\s*\d|\d[.,\s–-]*(?:\p{Sc}|Kč|CZK|USD|EUR|GBP)(?!\p{L})|(?<!\p{L})(?:free|zdarma)(?!\p{L})/iu;
 export const RESTRICTS = /(?<!\p{L})(?:only|except|unless|must|need(?:s|ed)?|required?|requires|valid|eligible|subject to|proof of|on presentation|are expected to|not valid|prohibited|at least|under \d+|up to (?:age )?\d+|pouze|jen|nelze|nutn\p{L}*|povinn\p{L}*|musí\p{L}*|platn\p{L}*|neplatí|předložen\p{L}*|s dokladem|průkaz\p{L}*|(?:od|do) \d+ let)(?!\p{L})/iu;
 const amount = /^(?:\p{Sc}\s*\d[\d.,\s]*|\d[\d.,\s]*\s*(?:\p{Sc}|Kč|CZK|USD|EUR|GBP)|free|zdarma)(?:\s*\/\s*\p{L}+)?[*†‡]?$/iu;
 const label = b => b && b.text.length <= 90 && /\p{L}/u.test(b.text) && !RATE.test(b.text) && !/[.!?;]$/.test(b.text);
+
+// put a filter name back only where a visible control names this panel. data keys are less definite than ARIA,
+// so require multiple panels with distinct labels and reject collisions. never print the attribute values.
+function panels(B, cards, html, all, flatText) {
+  if (!cards.size || !/\s(?:aria-controls|data-id)\s*=/i.test(html)) return;
+  const tight = s => s.replace(/\s/g, ''), visible = new Set(B.filter(b => !b.hidden && !b.unseen && !b.by && b.text.length < 120).map(b => tight(b.text)));
+  const byId = new Map(), keys = new Map(), at = new Map();
+  function set(map, k, text) {
+    if (k) map.set(k, map.has(k) && map.get(k) !== text ? null : text);
+  }
+  for (const e of all || elements(html)) {
+    at.set(e.at, e);
+    if (!/^(?:a|button)$/.test(e.tag) || e.inside - e.start > 2000) continue;
+    const text = flatText(html.slice(e.start, e.inside)), a = e.a;
+    if (!text || text.length > 100 || !visible.has(tight(text))) continue;
+    set(byId, a['aria-controls'], text);
+    const id = a['data-id'];
+    if (!id || !/^[\w-]{2,40}$/.test(id)) continue;
+    set(keys, id, text);
+    for (const [k, v] of Object.entries(a)) {
+      if (k.startsWith('data-') && k !== 'data-id' && /^[\w-]{2,40}$/.test(v) && v !== id) set(keys, v + '-' + id, text);
+    }
+  }
+  const names = new Set();
+  for (const card of cards) {
+    for (let e = at.get(card.from)?.up; e; e = e.up) {
+      if (byId.get(e.a.id)) { card.scope = byId.get(e.a.id); break; }
+      const name = keys.get(e.a['data-id']);
+      if (name) { card.choice = name; names.add(name); break; }
+    }
+  }
+  if (names.size > 1) for (const card of cards) card.scope ||= card.choice;
+}
 
 export function priceCards(B) {
   const last = new WeakMap(), paired = new Set();
@@ -17,7 +51,7 @@ export function priceCards(B) {
       fields.push({ name: B[j].text, value: B[j + 1].text });
       j += 2;
     }
-    const card = { start, end, stop: j, fields, title: B[start].text, tag: h.tag }, prev = last.get(parent);
+    const card = { start, end, stop: j, fields, title: B[start].text, tag: h.tag, from: h.from }, prev = last.get(parent);
     if (prev && prev.tag === h.tag && prev.end === start && prev.title !== card.title &&
         fields.length === prev.fields.length && fields.every((f, k) => prev.fields[k].name === f.name)) {
       paired.add(prev);
@@ -25,13 +59,14 @@ export function priceCards(B) {
     }
     last.set(parent, card);
   }
-  function mark() {
-    for (const { start, stop, end, fields, title } of paired) {
+  function mark(html, all, flatText) {
+    panels(B, paired, html, all, flatText);
+    for (const { start, stop, end, fields, title, scope } of paired) {
       const first = B[start], home = first.kind === 'h' ? start : first.home;
       const valid = b => b && !b.data && !b.hidden && !b.unseen && !b.edge && !b.by && !b.aside &&
         (b === first || b.kind === 'p' && b.home === home) && b.main === first.main;
       if (!B.slice(start, stop).every(valid) || first.offer) continue;
-      const offer = { title, fields };
+      const offer = { title, fields, ...(scope ? { scope } : {}) };
       // only a short restriction in this box. never reach into another price or the checkout links.
       for (let j = stop; j < Math.min(end, stop + 3); j++) {
         const b = B[j];

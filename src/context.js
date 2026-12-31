@@ -72,6 +72,7 @@ export function ownersOf(B) {
     const offers = b.offer?.fields, at = b.offsetInOffer;
     return {
       ...(label ? { label } : {}),
+      ...(b.offer?.scope ? { panel: b.offer.scope } : {}),
       ...(offers && at <= 2 * offers.length ? { fields: at ? [offers[Math.floor((at - 1) / 2)]] : offers } : {}),
       ...(caption ? { caption: caption.text } : {}),
       ...(part ? { part_of: part.cells[0] } : {}),
@@ -103,6 +104,13 @@ export function includeOwners(B, lines, first) {
 
 // a relative time such as "yesterday" only means something if the saved day is known
 export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by.date;
+
+// when a field is selected on its own, the card name still belongs above it, including after a gap.
+export function passagePath(b, path = b.path) {
+  const here = b.kind === 'h' ? [...path, b.text] : path;
+  if (!b.offer) return here;
+  return [...new Set([b.offer.scope, ...here, b.offer.title].filter(Boolean))];
+}
 
 const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).trimEnd() + ' …';
 const squeeze = s => flat(s.normalize('NFC')).toLowerCase();
@@ -142,7 +150,7 @@ export function describeHit(b, h, owner, title, what) {
     if (!k && title.startsWith(p) && /^\s*(?:[|–—:·•,(\/-]|$)/.test(title.slice(p.length))) return false;
     return !(caption && caption.includes(p) || p === all[k - 1] || comment && k <= all.lastIndexOf(comment.author));
   });
-  const where = [...new Set([...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
+  const where = [...new Set([info.panel, ...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
   const prefix = [page && 'p. ' + page, where.length && '# ' + (where.length > 4 ? [where[0], '…', ...where.slice(-3)] : where).map(s => clip(s, 150)).join(' > '), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
   let text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;

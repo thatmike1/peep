@@ -1,6 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
-import { includeOwners, saidWhen } from './context.js';
+import { includeOwners, passagePath, saidWhen } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
@@ -219,10 +219,10 @@ function print(doc, parts) {
   const title = short(doc.title || ''), all = new Map(); for (const p of parts) if (p.g && p.state !== 'none') for (const [j, t] of p.g.lines) { const b = p.g.ix.B[j], key = b.id ?? 'x' + p.g.ix.B.length + ':' + j, had = all.get(key); if (!had || had.t.length < t.length) all.set(key, { b, t, j, B: p.g.ix.B, path: p.g.over?.get(j) }); }
   const first = parts.find(p => p.first)?.first, turn = x => first?.get(x.b.id) ?? 99, L = [...all.values()].sort((a, b) => (first ? turn(a) - turn(b) : 0) || a.j - b.j), top = new Set(L.map(x => [...x.b.path, ...(x.b.kind === 'h' ? [x.b.text] : [])][0])), twice = (h, k) => { const t = doc.title || ''; return !k && top.size < 2 && (t === h || t.startsWith(h) && /^\s*(?:[|–—:·•,(/-]|$)/.test(t.slice(h.length))); };
   let text = doc.named ? '' : guard(title), place = null, prev = null, by = null;
-  for (const x of L) { const { b, t, j } = x, here = [...(x.path || b.path), ...(b.kind === 'h' ? [b.text] : [])].filter((h, k) => !twice(h, k)).join(' > ');
+  for (const x of L) { const { b, t, j } = x, here = passagePath(b, x.path).filter((h, k) => !twice(h, k)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && (j > prev.j + 1 || j < prev.j) && !(b.table && b.table === prev.b.table)) text += '\n…';
     if (b.by !== by && b.by && (saidWhen(b.by) || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(b.by) ? ', ' + short(saidWhen(b.by)) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
-    place = here; prev = x; if (b.kind !== 'h') text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
+    place = here; prev = x; if (b.kind !== 'h' && b.offsetInOffer !== 0) text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
   return text;
 }
 // an answer that stands somewhere, but maybe not where it was looked for
