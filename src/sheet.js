@@ -129,6 +129,59 @@ function tablesOf(page) {
   rows.forEach((r, i) => { const p = rows[i - 1]; if (run.length && r.y - p.end > Math.max(r.h, p.h) * 1.9) end(); if (r.P.length > 1) { run.push(r); single = 0; } else if (run.length) { if (++single > 2) end(); else run.push(r); } }); end(); return out;
 }
 const CAPTION = /^(?:table|tab|tabulka|tabelle|tableau|tabla|tabela|tabel|exhibit)\.?\s+\S{0,4}\d/i;
+const PRICE = /^(?:\p{Sc}\s*\d[\d., ]*|\d[\d., ]*\s*(?:\p{Sc}|Kč|CZK|EUR|GBP|USD))(?!\p{L})/iu;
+// a price sheet can leave the first one or two columns unnamed. the short names over the prices, the prices
+// themselves and any smaller print over those names must all agree on where the columns start.
+function tariffs(bands) {
+  const out = [], sorted = band => [...band.B].sort((a, b) => a.x - b.x);
+  for (let i = 0; i + 2 < bands.length; i++) {
+    const header = sorted(bands[i]), n = header.length;
+    if (n < 2 || n > 10 || !header.every(b => b.text.length <= 48 && /\p{L}/u.test(b.text) && !PRICE.test(b.text))) continue;
+    const rows = [], matches = (b, h) => Math.abs(b.x - h.x) <= Math.max(3, h.h * .24);
+    for (let j = i + 1; j < bands.length; j++) {
+      const body = sorted(bands[j]), terms = body.slice(0, -n), costs = body.slice(-n);
+      if (bands[j].top - bands[j - 1].low > header[0].h * 3 || !terms.length || terms.length > 2 ||
+          terms.at(-1).right >= costs[0].x || !terms.every(b => /\p{L}/u.test(b.text) && !PRICE.test(b.text)) ||
+          !costs.every((b, k) => matches(b, header[k]) && PRICE.test(b.text) && b.text.length < 36)) break;
+      rows.push({ terms, costs });
+    }
+    if (rows.length < 2) continue;
+    const names = header.map(b => b.text), used = [...header], above = bands[i - 1];
+    if (above && above.top < bands[i].top && bands[i].top - above.low < header[0].h && above.B.length <= n) {
+      const assigned = new Set(), notes = above.B.map(b => header.findIndex(h => matches(b, h)));
+      if (above.B.every((b, k) => {
+        const col = notes[k];
+        if (col < 0 || assigned.has(col) || b.h >= header[col].h * .95 || b.right > (header[col + 1]?.x ?? Infinity) ||
+            b.text.length > 140 || PRICE.test(b.text)) return false;
+        assigned.add(col);
+        return true;
+      })) above.B.forEach((b, k) => { names[notes[k]] += ' (' + b.text + ')'; used.push(b); });
+    }
+    const width = Math.max(...rows.map(r => r.terms.length)), built = [{ head: true, c: [...Array(width).fill(''), ...names] }];
+    for (const { terms, costs } of rows) {
+      used.push(...terms, ...costs);
+      built.push({ c: [...terms.map(b => b.text), ...Array(width - terms.length).fill(''), ...costs.map(b => b.text)] });
+    }
+    out.push({ lines: used.flatMap(b => b.L), built });
+    i += rows.length;
+  }
+  return out;
+}
+
+// small print with a plus sign can be last in the text stream but immediately below the price on paper.
+function supplements(page, taken) {
+  const lines = page.lines.filter(l => !l.edge && !l.turned && !taken.has(l));
+  for (const l of lines) {
+    const note = textOf(l);
+    if (!/^\+\s+/.test(note) || note.length > 140 || !/(?:\p{Sc}|Kč|CZK|EUR|GBP|USD)/iu.test(note)) continue;
+    const above = lines.filter(p => p.h > l.h && Math.abs(p.x - l.x) <= 3 &&
+      l.y - p.y >= p.h * .75 && l.y - p.y < p.h * 1.65 && PRICE.test(textOf(p)));
+    if (above.length !== 1 || taken.has(above[0])) continue;
+    const pair = { prose: MARK.plain + textOf(above[0]) + ' ' + note };
+    taken.set(l, pair);
+    taken.set(above[0], pair);
+  }
+}
 // a table whose cells are paragraphs. its lines do not stand at one height, but each cell comes as a block of its own, and the blocks of a row
 // lie beside each other. it needs a head of short names, a cell for nearly every place, and cells that do have several lines or a caption
 function wrapped(page, taken) {
@@ -137,8 +190,10 @@ function wrapped(page, taken) {
   for (const b of all.sort((a, z) => a.y - z.y)) { const p = bands.at(-1), top = b.y + b.h * .15, low = b.end - b.h * .15; if (p && top < p.low) { p.B.push(b); p.low = Math.max(p.low, low); } else bands.push({ B: [b], top, low }); }
   // a short name set in the middle of its two rows lies beside neither of them
   for (let i = bands.length - 2; i > 0; i--) { const [up, own, down] = bands.slice(i - 1, i + 2), b = own.B[0]; if (own.B.length === 1 && up.B.length > 1 && down.B.length > 1 && [...up.B, ...down.B].every(x => x.x > b.right) && down.top - up.low < b.h * 4) { up.B.unshift(b); down.B.unshift(b); bands.splice(i, 1); } }
+  const priced = tariffs(bands), used = new Set(priced.flatMap(t => t.lines));
+  out.push(...priced);
   let run = []; const end = i => { const R = run; run = []; for (let from = 0; from + 1 < R.length; from++) { const at = bands.indexOf(R[from]), over = bands[at - 1], under = bands[i], told = [over, under].some(x => x?.B.length === 1 && CAPTION.test(x.B[0].text)), t = blocked(R.slice(from), told); if (t) { out.push(t); return; } } };
-  bands.forEach((b, i) => { const p = run.at(-1); if (p && (b.B.length < 2 || b.top - p.low > b.B[0].h * 3)) end(i); if (b.B.length > 1) run.push(b); }); end(bands.length); return out;
+  bands.forEach((b, i) => { if (b.B.some(x => used.has(x.L[0]))) { end(i); return; } const p = run.at(-1); if (p && (b.B.length < 2 || b.top - p.low > b.B[0].h * 3)) end(i); if (b.B.length > 1) run.push(b); }); end(bands.length); return out;
 }
 function blocked(bands, told) {
   const cols = []; for (const b of bands.flatMap(x => x.B).sort((a, z) => a.x - z.x)) { const c = cols.at(-1); if (c && b.x < c.right + 4) c.right = Math.max(c.right, b.right); else cols.push({ x: b.x, right: b.right }); } const n = cols.length; if (n < (told ? 2 : 3) || n > 12) return null; const colOf = b => cols.findIndex(c => b.x >= c.x - .1 && b.right <= c.right + .1), rows = [];
@@ -172,8 +227,8 @@ export function sheets(tsv) {
   const sizes = new Map(); for (const p of pages) for (const l of p.lines) if (!l.edge) { const h = Math.round(l.h * 2) / 2; sizes.set(h, (sizes.get(h) || 0) + l.words.length); } const usual = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] || 0, bold = faces(pages, usual), large = l => !l.edge && !l.turned && l.h >= usual * 1.12, all = pages.reduce((n, p) => n + p.lines.length, 0), big = pages.reduce((n, p) => n + p.lines.filter(large).length, 0);
   // the sizes that headings come in, those that hardly differ taken as one
   const ranks = []; for (const h of [...new Set(pages.flatMap(p => p.lines.filter(large).map(l => l.h)))].sort((a, b) => b - a)) if (!ranks.length || h < ranks.at(-1) * .93) ranks.push(h); const rank = h => h < usual * 1.12 ? Math.min(4, ranks.length + 1) : Math.min(4, 1 + Math.max(0, ranks.findLastIndex(r => h <= r * 1.001)));
-  let tables = 0; const out = pages.map(p => { const T = p.crowded ? [] : tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); if (!p.crowded) for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
-    for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); tables++; L.push(t.built.map((r, i) => (r.over ? (i ? '\n' : '') + MARK.over + r.over + '\n' : (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `))).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
+  let tables = 0; const out = pages.map(p => { const T = p.crowded ? [] : tablesOf(p), of = new Map(); T.forEach(t => { for (const r of t.rows) for (const q of r.P) of.set(q.line, t); }); if (!p.crowded) for (const t of wrapped(p, of)) for (const l of t.lines) of.set(l, t); if (!p.crowded) supplements(p, of); const done = new Set(), L = []; let block = null, part = null; const close = () => { if (part) L.push(part); part = null; block = null; };
+    for (const l of p.lines) { const t = of.get(l); if (t) { if (!done.has(t)) { close(); done.add(t); if (t.prose) { L.push(t.prose); continue; } tables++; L.push(t.built.map((r, i) => (r.over ? (i ? '\n' : '') + MARK.over + r.over + '\n' : (r.head ? MARK.head : MARK.row) + r.c.join(` ${MARK.cell} `))).join('\n')); } continue; } const text = textOf(l); if (l.edge) { close(); L.push(MARK.edge + text); continue; }
       const how = large(l) && big < all * .3 || bold.has(l) ? 'title' : l.turned || l.h < usual * .94 ? 'plain' : ''; if (part && l.block === block && how === part.how) { part.L.push(l); continue; } close(); block = l.block; part = { how, L: [l], h: l.h }; } close();
     // a table of contents is made of headings that head nothing there
     const near = x => typeof x !== 'string' && (x.how === 'title' || x.L.every(l => /^(?:Appendix\s)?(?:\d+|[A-Z])(?:\.\d+)*\.?\s+\S/.test(textOf(l)) && textOf(l).length < 100)), own = L.filter(x => typeof x !== 'string' || !x.startsWith(MARK.edge)), many = own.filter(near); if (many.reduce((n, x) => n + x.L.length, 0) >= 8 && many.length >= own.length * .6) return L.flatMap(x => typeof x === 'string' ? x : x.how === 'title' && many.filter(y => y.how === 'title').length < many.length * .4 ? MARK.title + rank(x.h) + x.L.map(textOf).join(' ') : near(x) ? x.L.map(l => MARK.plain + textOf(l)) : x.L.map(textOf).join('\n')).join('\n\n');

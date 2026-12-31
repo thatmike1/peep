@@ -104,3 +104,34 @@ describe('a real file', () => {
   test.skipIf(!has)('where the tool does not give places, the plain text stands', async () => { const dir = mkdtempSync(join(tmpdir(), 'pdf-')); try { writeFileSync(join(dir, 'pdftotext'), `#!/bin/sh\ncase "$*" in *-tsv*) exit 99;; esac\nexec ${Bun.which('pdftotext')} "$@"\n`); chmodSync(join(dir, 'pdftotext'), 0o755); writeFileSync(join(dir, 'a.pdf'), file);
     const p = Bun.spawnSync([process.execPath, '-e', `const { pdfText } = await import(${JSON.stringify(import.meta.dir + '/../src/pdf.js')}); console.log(JSON.stringify(await pdfText(new Uint8Array(await Bun.file(${JSON.stringify(join(dir, 'a.pdf'))}).arrayBuffer()))));`], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } }), r = JSON.parse(p.stdout.toString()); expect(r.body).toContain('Ferry'); expect(r.body).not.toMatch(/[\x01\x1d\x1e]/); } finally { rmSync(dir, { recursive: true, force: true }); } });
 });
+
+describe('price sheets', () => {
+  const tariffs = [
+    [270, 42, 'Students under 25'], [400, 42, 'Two adults'],
+    [170, 55, 'Ordinary', 14], [270, 55, 'Reduced', 14], [400, 55, 'Family', 14],
+    [20, 78, 'Bay', 14], [76, 80, 'Round trip'], [170, 78, '310 Kč', 14], [270, 78, '260 Kč', 14], [400, 78, '540 Kč', 14],
+    [20, 110, 'Quay', 14], [76, 112, 'One way'], [170, 110, '260 Kč', 14], [270, 110, '190 Kč', 14], [400, 110, '440 Kč', 14],
+    [20, 144, 'Museum entrance', 14], [170, 144, '180 Kč', 14], [270, 144, '90 Kč', 14], [400, 144, '290 Kč', 14],
+    [20, 177, 'Free admission'], [103, 177, 'Preschool children and their guardians.'],
+  ];
+  test('a narrow legend belongs to its own price column, not to the next title', () => {
+    const d = read([...tariffs, ...PROSE]);
+    const [head, ...rs] = rows(d);
+    expect(head?.at(-2)).toMatch(/Reduced.*Students under 25/);
+    expect(head.at(-1)).toMatch(/Family.*Two adults/);
+    expect(rs[0].at(-2)).toBe('260 Kč');
+    expect(rs[0][0]).toContain('Bay');
+    expect(rs[1].at(-3)).toBe('260 Kč');
+    expect(rs[2].at(-1)).toBe('290 Kč');
+    expect(d.blocks.find(b => b.text.includes('Preschool')).cells).toBeUndefined();
+  });
+
+  test('an out-of-order supplement just below the price stays with the rental, not the next service', () => {
+    const d = read([[20, 55, 'RENTALS', 17], [250, 55, '£9 / day', 14], [20, 98, 'LESSONS', 17],
+      [250, 98, '£40 per hour', 14], [250, 69, '+ refundable deposit £35', 9], ...PROSE]);
+    const rate = d.blocks.find(b => b.text.includes('£9'));
+    expect(rate.text).toContain('+ refundable deposit £35');
+    expect(rate.text).not.toContain('£40');
+    expect(d.blocks.filter(b => b.text.includes('£35'))).toHaveLength(1);
+  });
+});
