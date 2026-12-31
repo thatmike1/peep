@@ -43,6 +43,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Use the selected definition or list label as a subheading across a gap | 39 | 36 | 80 / 77 | 78,026 | 699 |
 | Answer a follow-up from the item and its matching note | 39 | 36 | 80 / 77 | 74,517 | 680.5 |
 | Match dated introductions to a named table column | 40 | 37 | 80 / 77 | 75,326 | 680.5 |
+| Match the requested row, column and group or caption together | 40 | 38 | 80 / 78 | 73,895 | 677.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -63,3 +64,5 @@ Measured list items recovered the two ingredient amounts. The label on the last 
 Two Python definitions and one list now carry their names across a cut. A paragraph introducing a Czech list cost another 132 bytes as a heading. Long introductions stay in the body in subsequent runs.
 
 The population date lives above a subheading and hundreds of rows away. I carry that dated statement with the table row when it names a column. This also costs a little space on a query about another column in the same row.
+
+Two versions of the same accommodation table have the same prices. Keeping both matching Rome rows while dropping Paris and the tutorial text cut the focused reply from 1,895 to 464 bytes.

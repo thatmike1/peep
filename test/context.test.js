@@ -461,3 +461,22 @@ test('two competing date notes stay unassigned', () => {
     '<table><tr><th>Town<th>Population</tr><tr><td>Port<td>78</tr></table>';
   expect(hits(two, 'Port')[0].context).toBeUndefined();
 });
+
+test('a group, row and column name together select just that intersection', () => {
+  const block = (name, value) => '<tr><th colspan="3">' + name + '</tr>' +
+    '<tr><td>1 berth<td>30<td>17</tr><tr><td>2 berth<td>14<td>' + value + '</tr>';
+  const grid = '<h2>Trips</h2><table><caption>Availability</caption><tr><th><th>Tents<th>Cabins</tr>' +
+    block('Creek', 51) + block('Bay', 81) + '</table>';
+  const reply = read(grid, 'How many two berth cabins are available in Bay?');
+  expect(reply).toMatch(/Availability[^]*Tents \| Cabins[^]*Bay[^]*2 berth \| 14 \| 81/);
+  expect(reply).not.toContain('Creek');
+  expect(reply).not.toContain('1 berth');
+});
+
+test('different rows with the same word do not acquire a neighbouring caption', () => {
+  const t = (name, n) => '<table><caption>' + name + '</caption><tr><th>Class<th>Cabins<th>Sheds</tr>' +
+    '<tr><td>Gold<td>' + n + '<td>8</tr><tr><td>Silver<td>12<td>17</tr></table>';
+  const reply = read(t('East', 18) + t('West', 32), 'How many Gold cabins in West?');
+  expect(reply).toMatch(/West[^]*Class \| Cabins \| Sheds[^]*Gold \| 32/);
+  expect(reply).not.toContain('Gold | 18');
+});
