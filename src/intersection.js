@@ -279,6 +279,9 @@ export function intersection(ix, question) {
     if (row) return row;
   }
   const { B } = ix, q = ' ' + key(question) + ' ', at = [], fares = [], options = [];
+  let terms;
+  const namedGroup = label => label.includes(' ') && (present(q, label) ||
+    labelMatch(terms ||= termsOf(ix, question), label));
   for (const [i, b] of B.entries()) {
     if (!visible(b)) continue;
     const { heads, part, caption } = surroundings(B, i);
@@ -288,7 +291,7 @@ export function intersection(ix, question) {
     // axis. keep the full caption, including any dates or restrictions on it.
     if (kind === 'money' && b.cells.length === 2 && row.length >= 3) {
       const owner = (part || caption).text.split(/\s+[-–—|]\s+/).map(key);
-      if (owner.some(s => s.includes(' ') && present(q, s) && !present(' ' + s + ' ', row))) {
+      if (owner.some(s => namedGroup(s) && !present(' ' + s + ' ', row))) {
         if (!named) { if (!heads?.length && options.length < 4) options.push(i); continue; }
         if (fares.length || !RATE.test(b.cells[1])) return null;
         fares.push(i);

@@ -97,6 +97,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match inflected durations and keep a named restriction on every eligible card | 40 | 40 | 80 / 80 | 62,073 | 597 |
 | Reserve space for each alternative and all its own conditions | 40 | 40 | 80 / 80 | 62,073 | 597 |
 | Check the other answer path when just one fare has a footnote | 40 | 40 | 80 / 80 | 62,073 | 597 |
+| Match inflected names in a two-column tariff, requiring every word | 40 | 40 | 80 / 80 | 62,073 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -217,3 +218,5 @@ Alternate prompts 40/40, 42,629 bytes, median 1,002. The last fare question went
 Ten limits from 100 to 400 on a five-price page kept 30 complete groups but showed 20 more without their rules. Reserving them together kept 30 complete and 0 detached. Alternate prompts 40/40, 42,629 bytes, median 1,002.
 
 Same alternate scores and sizes. Dropping the requirement for a note on every fare alone failed the one-note ferry test. After passing row links to both limiters it and the two-note test pass.
+
+Alternate prompts 40/40, 42,558 bytes, median 1,002. One tour went from 942 to 871 bytes. The earlier tariff lookup missed the inflected name. A single unmarked paragraph before a list still failed to introduce it, unlike one ending in a colon.

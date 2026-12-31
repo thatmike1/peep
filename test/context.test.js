@@ -1364,6 +1364,28 @@ test('a short tariff can show both choices under the requested label without sil
   expect(pick(page, 'What is the reduced price for the West ferry?')?.at).toHaveLength(1);
 });
 
+test('a declined Czech fare label needs the entire name, even if it is only part of the caption', async () => {
+  const tariff = (route, fee) => '<p>červen až září – ' + route + '</p><table><tr><td>Plné<td>380 Kč</tr>' +
+    '<tr><td>Snížené<td>' + fee + ' Kč</tr><tr><td>Dětské<td>75 Kč</tr></table>';
+  const east = tariff('Východní okruh', 160), west = tariff('Západní okruh', 230);
+  const html = '<h2>Vstupné</h2>' + east + west +
+    '<p>Snížené vstupné:</p><ul><li>Studující do 25 let po předložení dokladu.</li></ul>';
+  const q = 'Jaká je studentská cena na Západním okruhu, v jaké sezóně a s jakým dokladem?';
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const choose = (page, query) => intersection(indexOf(fromHtml('<main>' + page + '</main>')), query);
+  expect(choose(html, q)?.at).toHaveLength(3);
+  expect(choose(html + west, q)).toBeNull();
+  expect(choose(html, q.replace('Západním ', ''))).toBeNull();
+  expect(choose(html, q.replace('okruhu', 'nábřeží'))).toBeNull();
+  const reply = read(html, q, '--json');
+  expect(reply.exit).toBe(3);
+  const lines = reply.parts[0].passages.find(p => p.lines.some(l => l.text.includes('230 Kč'))).lines;
+  expect(lines.map(l => l.text).join(' ')).toContain('po předložení dokladu');
+  expect(JSON.stringify(reply.parts)).not.toContain('160 Kč');
+});
+
 test('each focused passage gets the footnote printed on its fare and shared terms point to both rows', () => {
   const page = '<h2>Fares</h2><table><caption>West ferry</caption><tr><td>Standard<td>€35*</tr>' +
     '<tr><td>Reduced<td>€21†</tr></table><p>* Includes a meal.</p><p>† Valid student card required.</p>';
