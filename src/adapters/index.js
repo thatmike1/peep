@@ -23,7 +23,7 @@ const ALL = [typed, github, ...papers, ...docs, ...shops, ...media];
 //   space    where two words touch that are not one             struck   prices crossed out by style alone
 //   rows     facts of its data, as { name, rows } or { name, text }      taken    the scripts those came from
 export function adapt(html, L = ALL) {
-  if (html.length < 200 || html.length > 2e7) return null; let page; const out = { names: [], zones: [], loose: new Set(), skip: new Map(), lift: new Map(), gaps: [], rows: [], space: new Set(), as: new Map(), first: new Set(), struck: new Map(), taken: new Set() };
+  if (html.length > 2e7 || html.length < 200 && !/\saria-level\s*=/i.test(html)) return null; let page; const out = { names: [], zones: [], loose: new Set(), skip: new Map(), lift: new Map(), gaps: [], rows: [], space: new Set(), as: new Map(), first: new Set(), struck: new Map(), taken: new Set() };
   const add = (name, r) => { if (!r || !Object.values(r).some(x => Array.isArray(x) && x.length)) return; out.names.push(name); out.zones.push(...(r.zones || [])); for (const e of r.loose || []) out.loose.add(e.at); for (const s of r.skip || []) out.skip.set(s.at, s.end); for (const s of r.lift || []) out.lift.set(s.at, s); out.gaps.push(...(r.gaps || [])); out.rows.push(...(r.rows || []));
     for (const n of r.space || []) out.space.add(n); for (const e of r.struck || []) out.struck.set(e.at, e.end); for (const e of r.taken || []) out.taken.add(e.at); for (const [e, as, first] of r.as || []) { out.as.set(e.at, as); if (e.end > e.inside) out.as.set(e.inside, as); if (first) out.first.add(e.at); } };
   const talk = talkOf(html); if (talk) add(talk.name, talk);

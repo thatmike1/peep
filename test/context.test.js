@@ -823,6 +823,41 @@ test('one wide row reads as field and value pairs without losing the source row 
   expect(read(page, '--text')).toContain(row.text);
 });
 
+test('a rendered grid carries its declared heading levels, spans and section boundary', () => {
+  const page = '<div role="heading" aria-level="1">Fares</div><p role="heading" aria-level="2">West Pier</p>' +
+    '<div role="grid"><div role="rowgroup"><div role="row"><span role="columnheader" aria-rowspan="2">Class</span>' +
+    '<span role="columnheader" aria-colspan="2">Return</span><span role="columnheader" aria-colspan="2">Single</span></div>' +
+    '<div role="row"><span role="columnheader">Web</span><span role="columnheader">Desk</span>' +
+    '<span role="columnheader">Web</span><span role="columnheader">Desk</span></div></div>' +
+    '<div role="rowgroup"><div role="row"><span role="rowheader">Junior</span><span role="gridcell">€13</span>' +
+    '<span role="gridcell">€16</span><span role="gridcell">€7</span><span role="gridcell">€10</span></div></div></div>' +
+    '<div role="heading" aria-level="2"><em>East</em> Pier</div><p>Junior tickets are unavailable.</p>';
+  const [west, east] = hits(page, 'Junior');
+  expect(west.path).toEqual(['Fares', 'West Pier']);
+  expect(west.fields.map(f => f.name)).toEqual(['Class', 'Return / Web', 'Return / Desk', 'Single / Web', 'Single / Desk']);
+  expect(east.path).toEqual(['Fares', 'East Pier']);
+  expect(read(page, '--records')).toContain('Return / Web: €13 | Return / Desk: €16 | Single / Web: €7 | Single / Desk: €10');
+  expect(read(page, 'How much is a Junior return on the Web at West Pier?')).toContain('Fares > West Pier');
+});
+
+test('a hidden or unranked control cannot replace an explicit heading', () => {
+  const page = '<h1>Islands</h1><span role="heading" aria-level="2">Elm</span><p>Blue harbour</p>' +
+    '<div role="heading" aria-level="2" hidden>Oriel</div><div role="heading">More options</div>' +
+    '<button role="heading" aria-level="2">Change route</button><div role="heading" aria-level="0">Invalid</div><p>Green harbour</p>';
+  expect(hits(page, 'harbour').map(h => h.path)).toEqual([['Islands', 'Elm'], ['Islands', 'Elm']]);
+  const tiny = '<div role="heading" aria-level="2">Adults</div><p>€16</p><div role="heading" aria-level="2">Children</div><p>€9</p>';
+  expect(hits(tiny, '€').map(h => h.path)).toEqual([['Adults'], ['Children']]);
+});
+
+test('a heading in an inserted panel stays there when the article continues', () => {
+  const page = '<h1>Islands</h1><h2>Harbour</h2><ins><div role="heading" aria-level="2">Discover</div>' +
+    '<p>Bay guide</p></ins><button><span role="heading" aria-level="2">Switch</span></button>' +
+    '<h3>Tickets</h3><p>Bay tickets cost €18.</p>';
+  const [panel, article] = hits(page, 'Bay');
+  expect(panel.path.at(-1)).toBe('Discover');
+  expect(article.path).toEqual(['Islands', 'Harbour', 'Tickets']);
+});
+
 test('a cell can name its column explicitly even when an earlier cell is missing or the order changes', () => {
   const table = '<h2>Fares</h2><table><caption>West ferry</caption>' +
     '<tr><th>Class<th id="d">Desk<th id="w">Web</tr>' +

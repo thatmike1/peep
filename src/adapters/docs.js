@@ -25,15 +25,32 @@ const tabs = { name: 'tabs', might: h => /role=["']?tabpanel|class=["'][^"']*(?<
   for (const e of p.pick('.sd-tab-content')) { const l = e.row[e.i - 1]; if (l?.tag === 'label') put(e, words(p, l)); }
   return out.length ? { zones: out } : null; } };
 
+// a rendered heading can stand on a plain box. a level establishes how it
+// nests, while a button or an unranked label does not start a new section.
+const headings = { name: 'heading by role', might: h => /\saria-level\s*=/i.test(h) && /\srole\s*=\s*["']?heading\b/i.test(h), read(p) {
+  const as = [], panels = new Set(), inserts = new Set(p.pick('ins, [role="dialog"], [role="complementary"]'));
+  const controls = new Set(p.pick('button, [role="button"], [role="tab"], h1, h2, h3, h4, h5, h6'));
+  for (const e of p.pick('[role="heading"]')) {
+    const level = e.a['aria-level'];
+    if (!/^[1-6]$/.test(level) || !/^(?:div|p|span|b|strong)$/.test(e.tag) || e.end <= e.inside ||
+        p.around(e, controls) || e.inside - e.start > 2000 || !p.text(e)) continue;
+    const panel = p.around(e, inserts);
+    if (panel) panels.add(panel);
+    as.push([e, 'h' + level]);
+  }
+  return as.length ? { as, zones: zones([...panels], { wall: true }) } : null;
+} };
+
 // a table by its roles, whatever its tags are
 const ROLES = { table: 'table', grid: 'table', treegrid: 'table', row: 'tr', cell: 'td', gridcell: 'td', columnheader: 'th', rowheader: 'th' };
-const grid = { name: 'table by roles', might: h => /role=["']?(?:cell|gridcell)\b/.test(h) && /role=["']?row\b/.test(h), read(p) {
+const grid = { name: 'table by roles', might: h => /role\s*=\s*["']?(?:cell|gridcell)\b/i.test(h) && /role\s*=\s*["']?row\b/i.test(h), read(p) {
   const as = []; for (const t of p.pick('[role="table"], [role="grid"], [role="treegrid"]')) { if (t.tag === 'table') continue; const rows = p.inside(t, '[role="row"]'), cells = p.inside(t, '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]'); if (rows.length < 2 || cells.length < rows.length * 2 || [...rows, ...cells].some(e => /^(?:table|tr|td|th|tbody|thead)$/.test(e.tag))) continue;
-    as.push([t, 'table'], ...rows.map(e => [e, 'tr']), ...cells.map(e => [e, ROLES[e.a.role]])); }
+    const groups = p.inside(t, '[role="rowgroup"]');
+    as.push([t, 'table'], ...groups.map(e => [e, 'tbody']), ...rows.map(e => [e, 'tr']), ...cells.map(e => [e, ROLES[e.a.role]])); }
   return as.length ? { as } : null; } };
 
 // numbers beside the lines of a listing. only where there is nothing but numbers
 const lines = { name: 'line numbers', might: h => /class=["'][^"']*(?<![\w-])(?:linenos?|gutter|line-numbers-rows|linenodiv|hljs-ln-numbers|blob-num|lineno|react-line-number|rouge-gutter)(?![\w-])/.test(h), read(p) {
   const skip = p.pick('.linenos, .lineno, .gutter, .line-numbers-rows, .linenodiv, .hljs-ln-numbers, .blob-num, .react-line-number, .rouge-gutter').filter(e => /^[\d\s]*$/.test(p.text(e)) && e.inside - e.start < 200000).map(e => ({ at: e.at, end: e.end })); return skip.length ? { skip } : null; } };
 
-export const docs = [javadoc, rustdoc, tabs, grid, lines];
+export const docs = [javadoc, rustdoc, tabs, headings, grid, lines];

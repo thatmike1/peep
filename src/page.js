@@ -360,7 +360,9 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
           (role === 'columnheader' ? 'col' : role === 'rowheader' ? 'row' : '');
         const num = s => +(s?.trim().match(/^\+?\d+/)?.[0] ?? 1);
         // zero extends to the end of this row group. no span crosses a group boundary.
-        const span = Math.min(60, num(field?.colspan) || 1), rows = Math.min(65534, num(field?.rowspan) || 65534);
+        const colSpan = field?.colspan ?? (tag !== own ? field?.['aria-colspan'] : undefined);
+        const rowSpan = field?.rowspan ?? (tag !== own ? field?.['aria-rowspan'] : undefined);
+        const span = Math.min(60, num(colSpan) || 1), rows = Math.min(65534, num(rowSpan) || 65534);
         t.cell = { th: tag === 'th' || role === 'columnheader' || role === 'rowheader', scope, bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)),
           id: field?.id, headers: field?.headers, span, rows, noteStart: notes.length }; t.from = buf.length; continue;
       }
