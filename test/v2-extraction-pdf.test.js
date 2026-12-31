@@ -196,3 +196,31 @@ describe('price rows inside a list of specifications', () => {
     expect(rows(d)).not.toContainEqual(['16GB', '$175']);
   });
 });
+
+test('a capitalised word broken across a printed heading can be asked for in one piece', async () => {
+  const { answer } = await import('../src/reply.js');
+  const { find } = await import('../src/view.js');
+  const d = fromPlain('PRONÁJEM\n\nAUDIO-\nPRŮVODCE\n\n350 Kč / 3 hod. + vratná záloha 500 Kč / 1 ks\n\nRODINNÝ OKRUH\n\n400 Kč / 90 min.', true);
+  d.blocks.forEach((b, i) => { b.id = i; });
+  const reply = answer({ ...d, page: d.blocks, data: [], site: '', size: 180 },
+    'Na jak dlouho je audioprůvodce za 350 Kč a je k němu potřeba záloha?', {});
+  expect(reply.units).toHaveLength(2);
+  expect(reply.units[0].state).toBe('full');
+  for (const part of reply.units) {
+    expect(part.state).not.toBe('none');
+    expect(part.passages.flatMap(p => p.lines).some(l => l.text.includes('3 hod. + vratná záloha 500 Kč'))).toBe(true);
+  }
+  expect(reply.text).toContain('# AUDIO-PRŮVODCE');
+  expect(find(d.blocks, d.blocks.map(b => b.id), 'audioprůvodce')).toHaveLength(0);
+});
+
+test('a rental interval abbreviated in hours is separate from the time of day', async () => {
+  const { gives } = await import('../src/seek.js');
+  for (const s of ['€12 / 3 hod.', 'Na 2 hod.', 'Pronájem trvá 3,5 hod.']) expect(gives('duration', s)).toBe(true);
+  for (const s of ['Začátek v 8 hod.', 'Začátek představení v 19 hod.']) {
+    expect(gives('duration', s)).toBe(false);
+    expect(gives('time', s)).toBe(true);
+  }
+  const text = fromPlain('WEST- EAST\n\nWEST-\nEAST\n\nWEST-\n\nEAST', true).blocks.map(b => b.text);
+  expect(text).toEqual(['WEST- EAST', 'WEST-EAST', 'WEST-', 'EAST']);
+});

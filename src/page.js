@@ -562,6 +562,9 @@ export function fromPlain(text, pdf, marked) {
   // markdown keeps its headings, code and bullets
   if (marked && /^(?:#{1,6} |[-*] |\d+\. |```|> |\|)/m.test(text) || /^#{1,6} \S/m.test(text) && /^(?:```|[-*] |#{2,6} |\[\^[^\]\s]+\]:)/m.test(text)) return fromMarkdown(text);
   text = unprinted(text);
+  // a hyphen between two lines of capitals stays on the page. keep its two
+  // halves together so the usual hyphenated-word lookup can find it too.
+  if (pdf) text = text.replace(/(?<=\p{Lu}{2})[-‐][ \t]*\r?\n[ \t]*(?=\p{Lu}{2})/gu, '-');
   // a form feed ends a page
   // a word cut at the end of a line
   const mend = mender(() => text), CUT = /(\p{L}+)-\n\s*(?=(\p{Ll}\p{L}*))/gu, mended = (_, a, b, at, all) => a + mend(all.slice(Math.max(0, at - 300), at) + a, b);
