@@ -434,3 +434,30 @@ test('a follow-up with another subject still looks outside the list', () => {
   const reply = read(box + outside, 'How many grams of putty go into the field kit and what substitute is allowed for storage?');
   expect(reply).toContain('canvas bag');
 });
+
+test('a date naming a column qualifies rows even after introductory prose and a subheading', () => {
+  const box = '<h1>Islands</h1><p>Population data are current as of 1 January 2026.</p>' +
+    '<p>The first count happened in 1908.</p><h2>Counts</h2>' +
+    '<table><tr><th>Island<th>Population</tr><tr><td>Oriel<td>514</tr><tr><td>Elm<td>331</tr></table>';
+  const context = hits(box, '514')[0].context;
+  expect(context).toHaveLength(1);
+  expect(context[0]).toMatchObject({ role: 'qualified', text: 'Population data are current as of 1 January 2026.' });
+  expect(read(box, 'What is the population of Oriel?')).toContain('1 January 2026');
+  expect(search(box, 'Elm')).not.toContain('1908');
+});
+
+test('a date from a different subject or table cannot date this value', () => {
+  const table = (name, col) => '<table><tr><th>Island<th>' + col + '</tr><tr><td>' + name + '<td>901</tr></table>';
+  const html = '<h2>History</h2><p>Population as of 1 January 2018.</p><h2>Current</h2>' +
+    '<p>Elevation data as of 1 May 2023.</p><p hidden>Population as of 2015.</p>' +
+    table('Alder', 'Population') + table('Maple', 'Elevation');
+  expect(hits(html, 'Alder')[0].context).toBeUndefined();
+  expect(hits(html, 'Maple')[0].context).toBeUndefined();
+  expect(hits('<p>Population counts as of 2018.</p>' + table('Elm', 'Population (2026)'), 'Elm')[0].context).toBeUndefined();
+});
+
+test('two competing date notes stay unassigned', () => {
+  const two = '<h2>Estimates</h2><p>Coastal population as of 2022.</p><p>Inland population as of 2021.</p>' +
+    '<table><tr><th>Town<th>Population</tr><tr><td>Port<td>78</tr></table>';
+  expect(hits(two, 'Port')[0].context).toBeUndefined();
+});

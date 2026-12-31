@@ -137,9 +137,45 @@ function cardRules(B, i) {
   return out.slice(0, 3);
 }
 
+// a table of observations is sometimes dated in the introduction, several hundred rows before
+// the match. require an explicit date and a column named in that same statement.
+const AT_DATE = /(?<!\p{L})(?:as (?:of|at)|effective (?:from|on)|current (?:on|through)|platn\p{L}* (?:od|k)|aktuální (?:k|ke dni)|stav k|ke dni|k datu)\s+[^;!?\n]{0,42}?\b(?:1[5-9]|20|21)\d\d\b/iu;
+const subjectWords = s => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).filter(w =>
+  !/^(?:table|this|that|data|date|number|total|value|count|name|current|údaje|údajů|počet|počtu|datum|hodnota|celkem|stav|název|tabulka)$/u.test(w)).map(stem);
+function tableDate(B, i) {
+  const b = B[i];
+  if (!b?.cells || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.page) return;
+  const { start, heads, caption } = surroundings(B, i);
+  if (!heads?.length || !/\d/.test(b.text)) return;
+  const columns = heads.map(h => h.text).join(' ');
+  if (/\b(?:1[5-9]|20|21)\d\d\b/.test(columns) || caption && AT_DATE.test(caption.text)) return;
+  let home = b.home, crossed = false, date;
+  for (let j = start - 1; j >= 0 && j >= start - 6; j--) {
+    const x = B[j];
+    if (x.table || !printed(b, x) || b.main !== x.main || b.edge !== x.edge || x.box !== b.box) break;
+    if (x.kind === 'h') {
+      if (crossed || x.text !== b.path.at(-1)) break;
+      crossed = true;
+      home = x.home;
+      continue;
+    }
+    if (x.home !== home) break;
+    if (x.kind !== 'p' || x.text.length > 360 || x.link > .5) continue;
+    const when = AT_DATE.exec(x.text);
+    if (!when) continue;
+    const words = new Set(subjectWords(x.text.slice(0, when.index).split(/[.!?]\s+/u).at(-1)));
+    if (!subjectWords(columns).some(w => words.has(w))) continue;
+    if (date || AT_DATE.test(x.text.slice(when.index + when[0].length))) return;
+    date = { at: j, role: 'qualified' };
+  }
+  return date;
+}
+
 export function qualifiers(B, i, what) {
   const notes = footnotes(B, i);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, what);
+  const date = tableDate(B, i);
+  if (date && !limits.some(x => x.at === date.at)) limits.push(date);
   return [...notes.map(at => ({ at, role: 'footnote' })), ...limits.filter(x => !notes.includes(x.at))];
 }
 
