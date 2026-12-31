@@ -113,6 +113,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match other service names in shared restrictions | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Index local and shared rules by section | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Let a marked note give a price column a second name | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Keep a matching follow-up with the statement it qualifies | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -257,3 +258,5 @@ Four layouts with two ferries each wrongly attached both service-specific rules 
 Reword 40/40, 42,804 bytes. Matching 1,200 tariffs took 35 ms with the section index. Full CLI search for € over all 1,200, median of three unpinned trials on the shared machine, 1.687 s with name indexing alone vs 0.358 s with section indexing. Same 1,200 lines with the same 1,200 conditions. This is a stress case, not a latency promise.
 
 Reword 40/40, 42,576 bytes. The dog annual pass dropped from 1,554 to 1,326 bytes. It now includes only that pass and dog’s footnotes and goes from answered to closest. The first alias probe passed 11 checks, then I excluded repeated audience words and a count with no price question, 13 checks. The extra 744 retrieval cases stayed at 614 passes.
+
+Reword 40/40, 41,719 bytes, median 961.5. Both readers picked the same two adjoining statements. Keeping just that passage cut the theatre reply from 1,580 to 723 bytes. It retains the training and insurance conditions. Both parts remain available and are marked uncertain.

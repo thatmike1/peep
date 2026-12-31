@@ -257,22 +257,29 @@ function print(doc, parts) {
 }
 // an answer that stands somewhere, but maybe not where it was looked for
 const unsure = (r, why) => r.exit === 0 ? { ...r, exit: 3, status: 'uncertain', text: `${r.text}\n[UNCERTAIN: ${why}]`, units: r.units.map(u => ({ ...u, state: u.state === 'none' ? 'none' : 'partial', why: [...u.why, why] })) } : r.exit === 3 ? { ...r, text: r.text.replace(/\]$/, `; ${why}]`), units: r.units.map(u => ({ ...u, why: [...u.why, why] })) } : r;
-// both readers give the same one paragraph for both questions. an extra set
-// of keyword hits in other sections is useful only when it adds evidence.
-function sameParagraph(doc, texts, simple, wide) {
+// both readers agree on one paragraph or a paragraph and its own restriction.
+// extra keyword hits in other sections are useful only when they add evidence.
+function samePassage(doc, texts, simple, wide) {
   if (texts.length !== 2 || simple.exit !== 3 || wide.exit !== 3 || simple.units?.length !== 2 ||
     wide.units?.length !== 2 || simple.text.length >= wide.text.length || texts.some(t => BROAD.test(t))) return false;
-  const ids = new Set();
-  for (const u of [...simple.units, ...wide.units]) {
+  const ids = [];
+  for (const r of [simple, wide]) for (const [k, u] of r.units.entries()) {
     const answers = linesIn(u).filter(l => l.role === 'answer');
     if (u.state === 'none' || answers.length !== 1 || answers[0].cut || answers[0].id == null) return false;
-    ids.add(answers[0].id);
+    if (r === simple) ids.push(answers[0].id);
+    else if (ids[k] !== answers[0].id) return false;
   }
-  if (ids.size !== 1) return false;
-  const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), i = ix.B.findIndex(b => ids.has(b.id)), b = ix.B[i];
+  const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), i = ix.B.findIndex(b => b.id === ids[0]), b = ix.B[i];
   if (!b || b.kind !== 'p' || b.by || b.hidden || b.aside || b.data || b.edge || !b.path.length) return false;
   const own = ix.bag(i), terms = texts.map(t => termsOf(ix, t).filter(x => x.n));
-  if (!terms[1].some(t => t.n === 1 && own.has(t.key)) || terms.flat().some(t => t.n <= 3 && !own.has(t.key))) return false;
+  if (ids[0] === ids[1]) {
+    if (!terms[1].some(t => t.n === 1 && own.has(t.key)) || terms.flat().some(t => t.n <= 3 && !own.has(t.key))) return false;
+  } else {
+    const next = ix.B[i + 1];
+    if (next?.id !== ids[1] || next.home !== b.home || next.kind !== 'p' || next.by || next.aside ||
+        !linesIn(simple.units[0]).some(l => l.id === ids[1] && l.role === 'qualified') ||
+        !terms.every((T, k) => T.some(t => t.n === 1 && ix.bag(i + k).has(t.key)))) return false;
+  }
   const kept = simple.units.flatMap(linesIn), byId = new Map(ix.B.map((s, j) => [s.id, j]));
   return wide.units.flatMap(linesIn).every(l => {
     if (kept.some(k => k.id === l.id && !k.cut && k.text === l.text)) return true;
@@ -419,7 +426,7 @@ function reply(doc, question, o = {}, heard = null) {
   if (slow.exit === 0 && slow.units.some(u => u.position) && NTH.test(question)) return told(said()); if (!set && slow.exit !== 1 && indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()).N < FEW && !doc.blocks.some(b => b.stated === 2) && !inOrder(doc, question)) return told(said());
   const mine = compose(doc, question, { ...o, slow }); // with little room the one line both point at is worth more than a cut through several
   if (set) return told(mine);
-  if (!max && !o.more && sameParagraph(doc, texts, slow, mine)) return told(slow);
+  if (!max && !o.more && samePassage(doc, texts, slow, mine)) return told(slow);
   const variant = !max && !o.more && slow.exit === 0 && mine.exit === 0 && !mine.agreed && sameVariant(doc, question, slow, mine);
   if (slow.exit === 0 && (mine.exit === 0 || max) && (mine.agreed || variant || max < 1200 && mine.shared) || mine.exit === 1) { const r = said(); return told({ ...r, debug: { ...r.debug, search: mine.debug.parts } }); } return told(mine);
 }

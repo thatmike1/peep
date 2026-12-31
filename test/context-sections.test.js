@@ -176,3 +176,22 @@ test('the place in a heading and a month from another town cannot make a single 
   expect(ix.B[match.at[0]].path).toEqual(['Bath', 'South Gardens']);
   expect(repeatedSection(ix, question.replace('Bath', 'Parma and Bath'))).toBeNull();
 });
+
+test('a follow-up answered by the first passage’s own restriction stays with it', () => {
+  const extra = Array.from({ length: 25 }, (_, k) => '<h3>Route ' + k + '</h3>' +
+    '<p>We sail from the east pier to Redland island on the ' + k + ' of every month.</p>').join('');
+  const page = '<h2>Day visits</h2><h3>Accessible tours</h3><p>We can offer tours for people who need assistance with mobility.</p>' +
+    '<h3>Trainee sailors</h3><p>We welcome trainee sailors.</p>' +
+    '<p>We can offer the foredeck to your crew, and let you know about any special equipment they might need for the voyage.</p>' +
+    '<p>Trainee sailors are expected to be suitably trained and appropriately insured.</p>' +
+    '<h3>Other events</h3><p>We are sorry about the impact of the suspension of this December sailing, the Captain will write to all visitors.</p>' +
+    extra + '<h2>This website uses cookies</h2><p>We use cookies on our site to improve your experience, analyse usage, and show you relevant content.</p>';
+  const question = 'If I am bringing a trainee crew where can they sit, and are there insurance or training rules?';
+  const out = read(page, question);
+  expect(out).toContain('foredeck');
+  expect(out).toContain('appropriately insured');
+  expect(out).not.toMatch(/cookies|Redland island/);
+  const data = read(page, question, '--json');
+  expect(data.parts).toHaveLength(2);
+  expect(data.parts[1].passages.flatMap(p => p.lines).some(l => l.text.includes('trained'))).toBe(true);
+});
