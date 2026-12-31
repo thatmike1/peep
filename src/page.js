@@ -1,4 +1,5 @@
 import { priceCards } from './price-cards.js';
+import { sameScope } from './context.js';
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
@@ -119,7 +120,12 @@ export function fromHtml(html, known) {
       return;
     }
     if (kind === 'dt') { const d = terms.at(-1); if (d) { d.names.push(text); } }
-    if (kind === 'summary' && boxes.at(-1)?.tag === 'details' || kind === 'legend' && boxes.at(-1)?.tag === 'fieldset') { kind = 'summary'; push({ kind, text }); boxes.at(-1).label = text.slice(0, 200); return; }
+    if (kind === 'summary' && boxes.at(-1)?.tag === 'details' || kind === 'legend' && boxes.at(-1)?.tag === 'fieldset') {
+      kind = 'summary';
+      const owner = push({ kind, text });
+      if (!owner.hidden) boxes.at(-1).label = text.slice(0, 200);
+      return;
+    }
     // a whole document inside one <pre> (an rfc) is really many paragraphs
     if (kind === 'pre' && text.length > 1500 && /\n\s*\n/.test(text) && !codeLike(text)) {
       // in a manual page an option stands on its own line and what it does is set further in
@@ -323,13 +329,19 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   offers.mark(html, sheet?.all, flatText);
-  for (const b of blocks) if (b.asker) { if (b.asker.by !== b.by && b.by) delete b.label; delete b.asker; }
+  for (const b of blocks) if (b.asker) { if (!sameScope(b.asker, b)) delete b.label; delete b.asker; }
   // "not allowed: / drones": an item is read under the items above it
-  for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
+  for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && sameScope(blocks[b.parent], b) && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
   // the name of a tab or of a card stands behind every name that the text gives itself
   if (plan) for (const b of blocks) { if (b.zoned && !b.label && b.text !== b.zoned) b.label = b.zoned; delete b.zoned; }
   // reference pages that open every entry with a small table: "Syntax: | proxy_buffering on | off;"
-  let entry = ''; for (const b of blocks) { if (b.kind === 'h') entry = ''; const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || ''); if (s) entry = s[0]; if (entry && !b.label) b.label = entry; }
+  let entry;
+  for (const b of blocks) {
+    if (b.kind === 'h' || entry && !sameScope(entry.owner, b)) entry = null;
+    const s = b.cells && /^syntax\W*$/i.test(b.cells[0] || '') && /[\p{L}_][\p{L}\p{N}_-]+/u.exec(b.cells[1] || '');
+    if (s) entry = { owner: b, text: s[0] };
+    if (entry && !b.label) b.label = entry.text;
+  }
   for (const x of loose) x.after = blocks.length - 1; settle(false, -1, true); for (const m of media) delete m.open;
   // a table that breaks off may lack rows as well as cells
   if (cut && blocks.length) { const z = blocks.at(-1); for (const b of blocks) if (b === z || z.table && b.table === z.table) b.torn = true; }
@@ -361,10 +373,10 @@ function nameTerms(blocks) {
   let name = null, list = 0;
   blocks.forEach((b, i) => { const n = blocks[i + 1];
     if (b.kind === 'h' || b.kind === 'dt') { name = null; return; }
-    if (many && term(b) && n && !term(n)) { b.kind = 'dt'; name = b.text; list = 0; return; }
-    if (b.kind === 'li' && n?.kind === 'p' && n.list === b.list && b.text.length < 120 && !/[.!?:;,]$/.test(b.text)) { b.asks = true; name = b.text; list = b.list; return; }
+    if (many && term(b) && n && !term(n)) { b.kind = 'dt'; name = b; list = 0; return; }
+    if (b.kind === 'li' && n?.kind === 'p' && n.list === b.list && b.text.length < 120 && !/[.!?:;,]$/.test(b.text)) { b.asks = true; name = b; list = b.list; return; }
     if (list && (b.list !== list || b.kind === 'li')) name = null;
-    if (name && !b.label && b.kind !== 'tr') b.label = name; });
+    if (name && !b.label && b.kind !== 'tr' && sameScope(name, b)) { b.label = name.text; b.asker = name; } });
 }
 // where an element ends: at its own closing tag, or where html closes it by itself. [the end of its content, the place after it]
 const ENDS = { li: ['li', 'ul|ol|menu'], dt: ['dt|dd', 'dl'], dd: ['dt|dd', 'dl'], tr: ['tr|tbody|tfoot|thead', 'table'], td: ['td|th|tr|tbody|tfoot', 'table'], th: ['td|th|tr|tbody|tfoot', 'table'], tbody: ['tbody|tfoot|thead', 'table'], thead: ['tbody|tfoot|thead', 'table'], tfoot: ['tbody|tfoot|thead', 'table'], p: ['p|div|ul|ol|dl|table|section|article|aside|nav|header|footer|main|form|fieldset|details|pre|blockquote|figure|hr|h[1-6]', ''] }, BLOCKS = /^(?:p|div|ul|ol|li|dl|dt|dd|table|tr|td|th|section|article|aside|nav|header|footer|main|h[1-6])$/i;

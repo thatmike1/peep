@@ -581,3 +581,19 @@ test('each price group with the same condition shows it independently', () => {
   const reply = read(all, '--records');
   expect(reply.match(/valid card/g)).toHaveLength(2);
 });
+
+test('a hidden prompt or summary cannot supply a visible label', () => {
+  const box = '<h2>One</h2><p hidden>What is the price for a family?</p><p>€9</p>' +
+    '<h2>Two</h2><details open><summary hidden>Old zone</summary><p>€9</p></details>' +
+    '<h2>Three</h2><details open><summary>Tickets</summary><p>€9</p></details>';
+  const labels = hits(box, '€9').map(m => m.label);
+  expect(labels).toEqual([undefined, undefined, 'Tickets']);
+  expect(search(box, '€9')).not.toMatch(/family|Old zone/);
+});
+
+test('a question in a side menu or a quotation cannot name the following price', () => {
+  const box = '<nav><p>How much does shipping cost?</p></nav><p>Book costs €18.</p>' +
+    '<h2>Hours</h2><blockquote>How long is the trial?</blockquote><p>Open for 8 hours.</p>';
+  expect(hits(box, '€18')[0].label).toBeUndefined();
+  expect(hits(box, '8 hours')[0].label).toBeUndefined();
+});
