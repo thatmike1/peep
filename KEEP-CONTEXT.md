@@ -46,6 +46,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match the requested row, column and group or caption together | 40 | 38 | 80 / 78 | 73,895 | 677.5 |
 | Use strong existing word forms to match independent row and column names | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 | Count only conditions printed on this search page when dropping duplicates | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
+| Repeat record headers and notes per group, isolate hidden runs | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -72,3 +73,5 @@ Two versions of the same accommodation table have the same prices. Keeping both 
 The inflection index already knows that “psa” can refer to “psi” and “indonéské” to “Indonesie”. Requiring independent row and column matches recovered those two lookups without a dictionary of venues or countries. The replies stay uncertain. All 80 development trials now pass the proximity test, so further checks concentrate on false attachments, omissions under limits and cost.
 
 At a 200-character limit, a student rule could be deferred to the next page because it too matched the query. A failing two-page test now passes. Default-size practice replies did not change.
+
+Two continuations lost the outer heading or the list’s name in records. The same view could use a hidden header and mix hidden names into a visible record. Four added record checks pass, as do the existing table, grid and feed checks.

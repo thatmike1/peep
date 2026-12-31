@@ -538,3 +538,46 @@ test('one mark on several rows prints once per page and accompanies each JSON re
     expect(search(grid, 'Route', '--limit', '200', ...options).match(/Before 8 am/g)).toHaveLength(1);
   }
 });
+
+test('a continuation of records repeats its group, ancestors and price condition', () => {
+  const box = '<h1>Harbour</h1><h2>Summer</h2><h3>Fees</h3>' +
+    '<table><caption>Passes</caption><tr><th>Class<th>Weekly*</tr><tr><th colspan="2">Indoor</tr>' +
+    Array.from({ length: 10 }, (_, n) => '<tr><td>Zone ' + n + '<td>€23</tr>').join('') +
+    '</table><p>* Monday through Friday only.</p>';
+  const page = (...args) => read(box, '--records', '--limit', '200', ...args);
+  const first = page('--json');
+  expect(first.next).toBeTruthy();
+  for (const options of [[], ['--from', first.next]]) {
+    const reply = page(...options);
+    expect(reply).toContain('# Summer > Fees > Passes > Indoor');
+    expect(reply.match(/Monday through Friday/g)).toHaveLength(1);
+    const rows = page(...options, '--json').records;
+    expect(rows.every(r => r.context?.[0].text.includes('Monday through Friday'))).toBe(true);
+    expect(rows[0].part_of).toBe('Indoor');
+  }
+});
+
+test('record lists keep their separate names even when both use the same fields', () => {
+  const box = '<h2>Shifts</h2><p>Morning</p><ul><li>Name: Amy</li><li>Role: Guide</li></ul>' +
+    '<p>Evening</p><ul><li>Name: Sam</li><li>Role: Guide</li></ul>';
+  const reply = read(box, '--records');
+  expect(reply).toMatch(/Shifts > Morning[^]*Name: Amy[^]*Shifts > Evening[^]*Name: Sam/);
+  expect(read(box, '--records', '--json').records.map(r => r.label)).toEqual(['Morning', 'Evening']);
+});
+
+test('hidden table headers, names and values never label a visible record', () => {
+  const box = '<table><tr hidden><th>Previous label<th>Previous price</tr><tr><td>Bay<td>€9</tr><tr><td>East<td>€18</tr></table>' +
+    '<dl><dt>Active</dt><dd>Ada Bell</dd><dt hidden>Retired</dt><dd hidden>Bea</dd></dl>' +
+    '<ul><li>Name: Amy</li><li>Role: Guide</li><li hidden>Old: Sam</li></ul>';
+  const all = read(box, '--records', '--json').records;
+  expect(JSON.stringify(all.filter(r => !r.hidden))).not.toMatch(/Previous|Retired|Bea|Old|Sam/);
+  expect(JSON.stringify(all.filter(r => !r.hidden))).toContain('€9');
+  expect(JSON.stringify(all.filter(r => r.hidden))).toContain('Bea');
+});
+
+test('each price group with the same condition shows it independently', () => {
+  const list = name => '<h2>' + name + '</h2><table><tr><th>Class<th>Ticket</tr><tr><td>Students<td>€23</tr></table>';
+  const all = list('Canoes') + list('Cabins') + '<h2>Discounts</h2><p>Students must carry a valid card.</p>';
+  const reply = read(all, '--records');
+  expect(reply.match(/valid card/g)).toHaveLength(2);
+});

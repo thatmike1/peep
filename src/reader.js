@@ -17,7 +17,7 @@ import { formOf, isXml } from './formats.js';
 import { about, headOf, leaves } from './about.js';
 import { source as sourceOf, cleaned, slice } from './source.js';
 import { recordsOf } from './rows.js';
-import { describeHit, ownersOf } from './context.js';
+import { describeHit, headingOf, ownersOf } from './context.js';
 import { qualifiers } from './qualifiers.js';
 import { told as toldWhy, outsideSheets } from './why.js';
 import { withheldOf, toldOf, hinges } from './withheld.js';
@@ -464,6 +464,29 @@ export async function read(request, priv = {}) {
       return finish(next ? 3 : 0, { ...more, [key]: fit.map(shape), next: next?.to || null }, head + fit.map(show).join('\n') + ends);
     };
     if (what === 'outline') return listing('headings', outline(B, every.filter(i => !B[i].hidden)), h => `${pre(h.at)}${tag(B[h.at])}${'#'.repeat(h.level)} ${h.text} (${nf(h.chars)})`, h => ({ id: id(h.at), level: h.level, text: h.text, characters: h.chars, address: spot(h.at).address, ...shown(B[h.at]) }), {}, ['--outline', ...mark], `"${title}" has no headings. ${say('--text')} prints it whole`);
+    // search hits and records have the same source positions. print a shared note once, keeping the
+    // association in each JSON record. a whole list can make up one record.
+    const support = (positions, seen, needle) => {
+      const context = [], extra = [], included = new Set();
+      let left = 900;
+      for (const i of positions) {
+        for (const { at, role, label } of qualifiers(B, i, needle)) {
+          const b = B[at], t = b.text.replace(/\s+/g, ' ');
+          if (included.has(at) || t.length > left) continue;
+          included.add(at);
+          context.push({ id: id(at), role, text: t, ...(label ? { label } : {}), ...spot(at), ...shown(b) });
+          if (!seen.has(at)) {
+            const path = [...(b.home !== B[i].home ? b.path || [] : []), ...(label ? [label] : [])];
+            const heading = path.length ? '# ' + path.join(' > ') + ' | ' : '';
+            extra.push({ at, text: '\n    ↳ ' + pre(at) + tag(b) + guard(heading + t) });
+            seen.add(at);
+          }
+          left -= t.length + 1;
+        }
+        if (left <= 0) break;
+      }
+      return { context, extra };
+    };
     if (what === 'find') {
       const hits = find(B, every, r.find), total = hits.reduce((a, h) => a + h.count, 0), squash = s => s.replace(/\s+/g, ' ').toLowerCase(), raw = !hits.length && squash(page.body || '').includes(squash(r.find.trim()));
       const owner = ownersOf(B), seen = new Set(), direct = new Set();
@@ -473,20 +496,8 @@ export async function read(request, priv = {}) {
       };
       const describe = h => {
         if (h.description) return h.description;
-        const result = describeHit(B[h.at], h, owner(h.at), title, r.find), context = [], extra = [];
-        let left = 900;
-        for (const { at, role, label } of qualifiers(B, h.at, r.find)) {
-          const b = B[at], t = b.text.replace(/\s+/g, ' ');
-          if (t.length > left) continue;
-          context.push({ id: id(at), role, text: t, ...(label ? { label } : {}), ...spot(at), ...shown(b) });
-          if (!seen.has(at)) {
-            const path = [...(b.home !== B[h.at].home ? b.path || [] : []), ...(label ? [label] : [])];
-            const heading = path.length ? '# ' + path.join(' > ') + ' | ' : '';
-            extra.push({ at, text: '\n    ↳ ' + pre(at) + tag(b) + guard(heading + t) });
-            seen.add(at);
-          }
-          left -= t.length + 1;
-        }
+        const result = describeHit(B[h.at], h, owner(h.at), title, r.find);
+        const { context, extra } = support([h.at], seen, r.find);
         if (context.length) result.info.context = context;
         return h.description = { ...result, extra };
       };
@@ -497,8 +508,27 @@ export async function read(request, priv = {}) {
       return listing('matches', hits, show, h => ({ id: id(h.at), ...(h.through ? { through: id(h.through) } : {}), count: h.count, text: h.text, ...describe(h).info, ...spot(h.at), ...shown(B[h.at]) }), { find: r.find, count: total, in_source: raw || !!hits.length }, ['--find', quote(r.find), ...mark], `"${r.find}" is not in the text of "${title}".${raw ? ' It does stand in the source of the page, in its markup, an attribute or a script.' : ''}`, limit < Infinity ? limit : 6000, onPage);
     }
     if (what === 'records') {
-      const all = recordsOf(B, doc.form === 'feed'), show = x => { const g = B[x.at], h = g.path?.at(-1), where = [h, x.group.caption, x.part].filter(Boolean).join(' | '); return `${x.first ? `# ${where || title}\n` : ''}${pre(x.at)}${tag(g)}${x.fields.map(f => `${f.name ? f.name + ': ' : ''}${f.value || '(empty)'}`).join(' | ').replace(/\n/g, ' ')}`; }; let last = ''; for (const x of all) { const k = JSON.stringify([x.group, x.part, B[x.at].path, B[x.at].table || B[x.at].list || 0]); x.first = k !== last; last = k; }
-      return listing('records', all, show, x => ({ id: id(x.at), kind: { table: 'row', terms: 'terms', list: 'list' }[x.group.kind], ...spot(x.at), ...(x.group.caption ? { caption: x.group.caption } : {}), ...(x.part ? { part_of: x.part } : {}), fields: x.fields.map(f => ({ name: f.name, value: f.value, ...(f.value ? {} : { empty: true }) })), ...shown(B[x.at]) }), {}, ['--records', ...mark], `"${title}" has no table, no list of terms and no list of names with values`, limit < Infinity ? limit : 12000); }
+      const all = recordsOf(B, doc.form === 'feed'), owner = ownersOf(B), seen = new Set();
+      let last;
+      const describe = x => {
+        if (x.description) return x.description;
+        const b = B[x.at], { columns, fields, ...info } = owner(x.at);
+        const key = JSON.stringify([b.path, b.table || b.list || 0, info]), first = key !== last;
+        last = key;
+        if (first) seen.clear();
+        const where = first ? guard(headingOf(b, info, title) || '# ' + title) + '\n' : '';
+        const positions = new Set([x.at, ...x.fields.flatMap(f => f.at == null ? [] : [f.at])]);
+        const { context, extra } = support(positions, seen);
+        if (context.length) info.context = context;
+        const row = x.fields.map(f => (f.name ? f.name + ': ' : '') + (f.value || '(empty)')).join(' | ').replace(/\n/g, ' ');
+        const text = where + pre(x.at) + tag(b) + guard(row) + extra.map(y => y.text).join('');
+        return x.description = { text, info };
+      };
+      return listing('records', all, x => describe(x).text, x => ({
+        id: id(x.at), kind: x.group.kind === 'table' ? 'row' : x.group.kind, ...spot(x.at), ...describe(x).info,
+        fields: x.fields.map(f => ({ name: f.name, value: f.value, ...(f.value ? {} : { empty: true }) })), ...shown(B[x.at]),
+      }), {}, ['--records', ...mark], `"${title}" has no table, no list of terms and no list of names with values`, limit < Infinity ? limit : 12000);
+    }
     // what is taken from the markup itself. each has a number on the page, and says so when a browser built what it was taken from
     if (/^(?:cards|form|thread|regions)$/.test(what)) {
       if (page.type !== 'html' || doc.json) wrong(`--${what} is about html, and this page is ${doc.json ? 'json' : page.type}`); const body = page.body || '', html = what !== 'regions' && r.chosen ? select(body, r.chosen).html : body, base = (() => { try { return new URL(doc.base || '', final).href; } catch { return final; } })(), room = limit < Infinity ? limit : 12000, num = x => secret ? '' : `${x.at + 1}  `, built = page.via === 'browser' ? 'taken from the page as the browser built it, not from what the server sent' : '';
