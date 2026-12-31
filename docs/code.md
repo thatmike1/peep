@@ -29,7 +29,7 @@ One object for every question and view. This is the first example of the README,
 | `usage` | 64 |
 | `mixed`, for several pages that differ | 3 |
 
-For `--find`, `matches[].text` is the literal excerpt. Only occurrences in the source text count. A match can also have a `label`, `caption`, `part_of` (row group), `page`, `comment` or `quote: true`. The comment is the enclosing post, so quoted words may be someone else's. A row with column headings can include `fields` in column order. Each field has a `name` (null if unnamed), a `value`, and `empty: true` for an empty cell. The match ID still opens the original block.
+For `--find`, `matches[].text` is the literal excerpt. Only occurrences in the source text count. A match can also have a `label`, `caption`, `part_of` (row group), `page`, `comment` or `quote: true`. The comment is the enclosing post, so quoted words may be someone else's. A row with column headings can include `fields` in column order. Each field has a `name` (null if unnamed), a `value`, and `empty: true` for an empty cell. An optional `context` array contains supporting lines, each with its own `id`, `role`, `text`, `section`, `path` and `address`. The match ID still opens the original block.
 
 In a focused answer, the lines inside each passage can carry the same labels, page, comment and quotation marker. On a table row, `columns` lists the headings in cell order, with an empty string for an unnamed column. The text and ID still refer to that row.
 

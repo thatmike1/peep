@@ -7,20 +7,23 @@ const labelLike = b => b.kind === 'p' && !b.list && !b.cells && !b.byline && !b.
 const explicit = s => /:$/.test(s) || /^(?:as of|effective|valid|platnost|platné? od|stav k)\s/iu.test(s);
 
 // a short paragraph can introduce a series of lists or tables, each with a separate name. a lone sentence is not a caption.
+const rootKey = b => b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
 function leadIns(B) {
   const starts = new Map(), repeated = new Map();
   for (const [i, b] of B.entries()) {
-    const key = b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
-    if (!key || starts.has(key)) continue;
+    const key = rootKey(b);
+    if (!key) continue;
+    if (starts.has(key)) { starts.get(key).end = i; continue; }
     const prev = B[i - 1], lead = same(prev, b) && labelLike(prev) && (b.id === undefined || prev.id === b.id - 1) ? prev : null;
     const group = key[0] + b.home;
-    starts.set(key, { lead, group });
+    starts.set(key, { lead, group, start: i, end: i });
     if (lead) repeated.set(group, (repeated.get(group) || 0) + 1);
   }
-  return (key, b) => {
-    const { lead, group } = starts.get(key) || {};
-    return lead && same(lead, b) && (explicit(lead.text) || repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14) ? lead : null;
-  };
+  for (const range of starts.values()) {
+    const { lead, group } = range;
+    if (lead && !explicit(lead.text) && !(repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14)) range.lead = null;
+  }
+  return starts;
 }
 
 const layouts = new WeakMap();
@@ -28,7 +31,7 @@ function layoutOf(B) {
   const saved = layouts.get(B);
   if (saved && saved.length === B.length) return saved;
   const position = new Map(B.map((b, i) => [b, i]));
-  const captions = new Map(), tables = new Map(), rows = new Map(), lead = leadIns(B);
+  const captions = new Map(), tables = new Map(), rows = new Map(), ranges = leadIns(B);
   for (const [i, b] of B.entries()) {
     if (b.of) captions.set(b.of, b);
     if (!b.table || !b.cells) continue;
@@ -48,14 +51,17 @@ function layoutOf(B) {
   }
   const above = i => {
     const b = B[i], { heads, part } = rows.get(i) || {}, t = b.root || b.table;
-    const cap = t && captions.get(t), caption = cap && same(cap, b) ? cap : t && lead('t' + t, b);
-    const intro = b.lists?.length && lead('l' + b.lists[0], b);
-    return { caption, part, heads, intro };
+    const range = ranges.get(rootKey(b)), lead = same(range?.lead, b) ? range.lead : null;
+    const cap = t && captions.get(t), caption = cap && same(cap, b) ? cap : t && lead;
+    const intro = !t && lead;
+    return { caption, part, heads, intro, start: range?.start ?? i, end: range?.end ?? i };
   };
   const layout = { above, position, length: B.length };
   layouts.set(B, layout);
   return layout;
 }
+
+export const surroundings = (B, i) => B[i].table || B[i].list ? layoutOf(B).above(i) : { start: i, end: i };
 
 export function ownersOf(B) {
   let layout;

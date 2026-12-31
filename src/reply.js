@@ -1,6 +1,7 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
 import { includeOwners, saidWhen } from './context.js';
+import { includeQualifiers } from './qualifiers.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
@@ -310,7 +311,11 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
   for (const p of parts) { if (!p.state) { Object.assign(p, weigh(doc, p.g, p.text, p.second)); if (p.state === 'none' && p.second?.[0] === 0) { const f = formed(doc, p.text, false); if (f && f.state !== 'none') { Object.assign(p, f); continue; } } if (p.state === 'full' && !p.g.pinned && !BROAD.test(p.text)) neighbours(p.g); if (p.state === 'full' && !p.g.pinned) for (const j of besides(p.g.ix, p.text, [...p.g.lines.keys()])) p.g.lines.set(j, line(p.g.ix.B[j])); if (p.state === 'full') { const must = mustSay(p.g.ix, p.text, [...p.g.lines.keys()].filter(j => p.g.ix.B[j].kind !== 'h')); for (const j of must?.more || []) p.g.lines.set(j, line(p.g.ix.B[j])); if (must?.open) { p.state = 'partial'; p.doubts = [UNTOLD]; } } if (p.state === 'full') speakers(p.g, p.text); if (p.second?.[0] === 3 && p.state === 'partial') { // what only its own lines lacked is not said of the lines of the search
     const text = [...p.g.lines].filter(([j]) => p.g.ix.B[j].kind !== 'h').map(([, t]) => t).join('\n'), fine = !lacks(p.text, text, [...p.g.lines.keys()].some(j => p.g.ix.B[j].by)); p.doubts = [...new Set([...p.doubts, ...p.second[3]])].filter(w => !fine || !LACKING.test(w) || WHERE.test(p.text)); if (!p.doubts.length) p.doubts = ['it is close to the question and may not settle it']; } } if (p.open && !p.g.pinned && p.state !== 'none') { p.state = 'partial'; p.doubts = [...p.doubts, `the page lists several, and which one is meant was not settled${p.open.length ? `: none is said to be “${p.open.join(' ')}”` : ''}`]; p.g.same = false; p.g.f = { ...p.g.f, oldSame: 0 }; } if (more && p.state !== 'none') widen(p.g.ix.B, p.g); }
   for (const p of parts) if (p.loose?.length && p.state === 'full') { p.state = 'partial'; p.doubts = [`it does not mention ${JOIN(p.loose)}`]; }
-  for (const p of parts) if (p.g && p.state !== 'none' && !p.listed) includeOwners(p.g.ix.B, p.g.lines, p.first);
+  for (const p of parts) if (p.g && p.state !== 'none' && !p.listed) {
+    const { g } = p;
+    includeQualifiers(g.ix.B, g.lines, g.used.map(r => r.i), g.bound ||= new Map(), p.first);
+    includeOwners(g.ix.B, g.lines, p.first);
+  }
   if (max) fit(parts, max);
   // one long list or one endless sentence is cut like the rest
   if (!max && !all) for (const p of parts) if (p.g && p.state !== 'none' && [...p.g.lines.values()].reduce((a, t) => a + t.length, 0) > limit + 400) { fit([p], limit); if (p.trimmed) p.trimmed = `cut to ${limit} characters${limit >= READ_ON ? ', --text prints all' : ', --more prints more'}`; }

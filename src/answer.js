@@ -1,6 +1,7 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
 import { includeOwners, saidWhen } from './context.js';
+import { includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
 import { imprint, tells, forWhom } from './imprint.js';
@@ -487,7 +488,10 @@ function write(doc, ix, found, more, all, room, max) {
   for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && together(B[a], B[j]) && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
-  for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) includeOwners(B, e.lines);
+  for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) {
+    includeQualifiers(B, e.lines, [e.at], e.bound ||= new Map());
+    includeOwners(B, e.lines);
+  }
   if (max) fitted(B, hits, max);
   const cap = all || max ? Infinity : more ? 14000 : room || 3400; let used = 0; const late = [];
   for (const f of hits) { const add = [...f.ev.lines].filter(([j]) => !lines.has(j) || lines.get(j).length < f.ev.lines.get(j).length), n = add.reduce((a, [, l]) => a + l.length, 0); if (used && used + n > cap) { late.push(f); continue; } used += n; for (const [j, l] of add) lines.set(j, l); }

@@ -127,3 +127,34 @@ test('a saved discussion keeps an exact date in place of a relative time', () =>
   const answer = read(html, 'When did Ada say the north quay reopens?');
   expect(answer).toMatch(/Ada, 2026-04-04[^]*north quay reopens/);
 });
+
+test('footnotes match the entire mark, stay searchable by ID and do not inflate hit counts', () => {
+  const html = '<h2>Fares</h2><table><tr><th>Ticket<th>Cost</tr><tr><td>Dog*****<td>5 euros******</tr>' +
+    '<tr><td>Child**<td>2 euros</tr></table><p>** Ages 6-12.</p><p>***** One adult per animal.</p><p>****** Weekend supplement.</p>';
+  const result = search(html, 'Dog', '--json'), [hit] = result.matches;
+  expect(result.count).toBe(1);
+  expect(hit.text).toBe('Dog***** | 5 euros******');
+  expect(hit.context.map(c => c.text)).toEqual(['***** One adult per animal.', '****** Weekend supplement.']);
+  expect(hit.context[0].id).toBe(hits(html, 'One adult')[0].id);
+  expect(search(html, 'Dog')).not.toContain('Ages 6-12');
+  const answer = read(html, 'How much does a dog ticket cost?');
+  expect(answer).toContain('One adult per animal');
+  expect(answer).toContain('Weekend supplement');
+});
+
+test('a footnote link beats a nearby matching number and hidden targets stay hidden', () => {
+  const html = '<p>Guests enter free<a href="#conditions">1</a>.</p><p>1. A separate numbered step.</p>' +
+    '<h2>Details</h2><p id="conditions">Before noon only.</p><p>Pets welcome<a href="#later">2</a>.</p><p hidden id="later">Retired rule.</p>';
+  expect(hits(html, 'Guests')[0].context.map(c => c.text)).toEqual(['Before noon only.']);
+  expect(search(html, 'Guests')).toContain('Before noon only');
+  expect(search(html, 'Pets')).not.toContain('Retired rule');
+});
+
+test('a missing note never borrows a marker from a different tour or table', () => {
+  const html = '<h2>First</h2><table><tr><td>Basic*<td>5 euros</tr></table>' +
+    '<table><tr><td>Night*<td>8 euros</tr></table><p>* Reserve ahead.</p>' +
+    '<h2>Second</h2><p>* Only on Fridays.</p>';
+  expect(hits(html, 'Basic')[0].context).toBeUndefined();
+  expect(search(html, 'Night')).toContain('Reserve ahead');
+  expect(search(html, 'Night')).not.toContain('Fridays');
+});

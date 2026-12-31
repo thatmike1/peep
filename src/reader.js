@@ -18,6 +18,7 @@ import { about, headOf, leaves } from './about.js';
 import { source as sourceOf, cleaned, slice } from './source.js';
 import { recordsOf } from './rows.js';
 import { describeHit, ownersOf } from './context.js';
+import { qualifiers } from './qualifiers.js';
 import { told as toldWhy, outsideSheets } from './why.js';
 import { withheldOf, toldOf, hinges } from './withheld.js';
 import { feedsOf, meantFeed } from './feeds.js';
@@ -464,8 +465,26 @@ export async function read(request, priv = {}) {
     if (what === 'outline') return listing('headings', outline(B, every.filter(i => !B[i].hidden)), h => `${pre(h.at)}${tag(B[h.at])}${'#'.repeat(h.level)} ${h.text} (${nf(h.chars)})`, h => ({ id: id(h.at), level: h.level, text: h.text, characters: h.chars, address: spot(h.at).address, ...shown(B[h.at]) }), {}, ['--outline', ...mark], `"${title}" has no headings. ${say('--text')} prints it whole`);
     if (what === 'find') {
       const hits = find(B, every, r.find), total = hits.reduce((a, h) => a + h.count, 0), squash = s => s.replace(/\s+/g, ' ').toLowerCase(), raw = !hits.length && squash(page.body || '').includes(squash(r.find.trim()));
-      const owner = ownersOf(B), describe = h => h.description ||= describeHit(B[h.at], h, owner(h.at), title, r.find);
-      const show = h => `${pre(h.at)}${tag(B[h.at])}${guard(describe(h).text)}${h.through ? ` (runs on to ${id(h.through)})` : ''}${h.count > 1 ? ` (${h.count} times)` : ''}`;
+      const owner = ownersOf(B), seen = new Set(hits.filter(h => h.at >= from).map(h => h.at));
+      const describe = h => {
+        if (h.description) return h.description;
+        const result = describeHit(B[h.at], h, owner(h.at), title, r.find), context = [], extra = [];
+        let left = 900;
+        for (const { at, role } of qualifiers(B, h.at)) {
+          const b = B[at], t = b.text.replace(/\s+/g, ' ');
+          if (t.length > left) continue;
+          context.push({ id: id(at), role, text: t, ...spot(at), ...shown(b) });
+          if (!seen.has(at)) {
+            const heading = b.home !== B[h.at].home && b.path?.length ? '# ' + b.path.join(' > ') + ' | ' : '';
+            extra.push('    ↳ ' + pre(at) + tag(b) + heading + t);
+            seen.add(at);
+          }
+          left -= t.length + 1;
+        }
+        if (context.length) result.info.context = context;
+        return h.description = { ...result, more: extra.length ? '\n' + extra.join('\n') : '' };
+      };
+      const show = h => `${pre(h.at)}${tag(B[h.at])}${guard(describe(h).text)}${h.through ? ` (runs on to ${id(h.through)})` : ''}${h.count > 1 ? ` (${h.count} times)` : ''}${describe(h).more}`;
       return listing('matches', hits, show, h => ({ id: id(h.at), ...(h.through ? { through: id(h.through) } : {}), count: h.count, text: h.text, ...describe(h).info, ...spot(h.at), ...shown(B[h.at]) }), { find: r.find, count: total, in_source: raw || !!hits.length }, ['--find', quote(r.find), ...mark], `"${r.find}" is not in the text of "${title}".${raw ? ' It does stand in the source of the page, in its markup, an attribute or a script.' : ''}`, limit < Infinity ? limit : 6000);
     }
     if (what === 'records') {

@@ -2,7 +2,7 @@
 // alone, without looking at the question, so every way of printing an answer can share it. a unit knows its statement, where it
 // stands, and what belongs to it: a line that announces it, a correction, a condition, an exception, a footnote.
 import { sentences, together, WORD, stem } from './lex.js';
-import { spotOf } from './page.js';
+import { footnotes } from './qualifiers.js';
 
 // a sentence that cannot be read without the one before it
 export const LEANS = /^\W*(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they|you do)|in (?:this|that|such|these) cases?|then|here|for (?:this|that)|(?:default|maximum|minimum)(?:s|ed)?(?= (?:is|are|to|value)\b|:)|the (?:latter|former|same|above|reasons?|causes?|aim|purpose|result|default|maximum|minimum|limit|value|price|cost|fee|exceptions?|rest|others?|remaining|total)(?! (?:limit|size|of the|for the|weight|price|\p{L}+ (?:limit|size)))|also|to (?:this|do (?:this|so|that))|doing (?:so|this|that)|both|neither|either way|however|but|except|excluding|unless|only|although|though|yet|instead|provided|as long as|subject to|not (?:valid|applicable|available|included|for|on|in|during)|excludes?|applies|does not|toto|tato|tento|tyto|tím|tím to|to|ten|ta|v tom|však|ale|avšak|pouze|jen|kromě|s výjimkou|neplatí|jinak|pokud)(?![\p{L}])/iu;
@@ -27,13 +27,6 @@ const DENIES = /(?<!\p{L})(?:false|untrue|incorrect|wrong|not true|myths?|miscon
 const APART = /^\W*(?:the )?(?:important |some |other |known )?(?:exceptions?|exclusions?|restrictions?|limitations?|conditions?|caveats?|requirements|corrections?|errat(?:a|um)|important(?: notes?)?|please note|notes?|warnings?|fine print|small print|terms(?: and conditions)?|výjimk[ay]|omezení|podmínky|upozornění|opravy?|pozor)(?:\s+(?:to|and|&|a)\s+[\p{L} ]{3,30})?\W*$/iu;
 // "this permission does not apply during ...", a few lines further down
 const POINTS = /^\W*(?:this|these|those|such|the (?:above|same)|tat[oy]|tento|tyto|toto)\s+\p{L}{3,}/iu;
-const MARK = /(?:(?<=[\p{L}\p{N}).,%€$£”"’'])|^)(\*{1,4}|[†‡§¹²³⁴⁵⁶⁷⁸⁹]+)(?=$|[\s|.,;:)])/gu;
-// a digit or a letter set small behind a figure or a word: "€15 1", "Forever2", "£45 (a)". it is taken for a mark only where a line begins
-// with the same one. "3 m2" is a measure
-const LITTLE = /(?<=(?:\p{Sc}\s?\d[\d.,]*|\d\s?\p{Sc})) \^?(\d{1,2})(?=$|[\s|.,;:)])|(?<=\p{L}{2}|[%”")])\^?(\d{1,2})(?=$|[\s|.,;:)])|(?<=\S)\s?(\(\p{Ll}\)|\[(?:\d{1,2}|\p{Ll})\])(?=$|[\s|.,;:)])/gu, POWER = /(?<!\p{L})(?:mm|cm|dm|km|m|ft|in|yd|mi|μm|nm)$/iu;
-const littles = t => { const out = new Set(); for (const m of t.matchAll(LITTLE)) { const k = m[1] || m[2] || m[3]; if (m[2] && /^[23]$/.test(k) && POWER.test(t.slice(0, m.index))) continue; out.add(k); } return out; };
-const noted = (b, k) => b.kind !== 'h' && b.kind !== 'tr' && b.kind !== 'pre' && b.text.length < 700 && (/^\d/.test(k) ? new RegExp(`^(?:${k}[.)]?|\\[${k}\\]|\\(${k}\\))\\s+[\\p{Lu}“"(]`, 'u').test(b.text) : b.text.startsWith(k + ' '));
-const CITES = /^\W*↑|\b(?:doi|isbn|retrieved|archived from|et al|pp?\.\s?\d|vol\.|dostupné|cit\. \d)\b/i;
 
 const fragment = b => b.kind !== 'pre' && b.text.length < 90 && !/[.!?…:]["”’')\]]*$/.test(b.text);
 const plain = b => b && b.kind !== 'h' && b.kind !== 'tr' && b.kind !== 'pre';
@@ -136,10 +129,7 @@ export function belongings(B, i) {
     for (let j = z + 1; j < B.length && j < z + 60 && n < 3; j++) { const x = B[j]; if (x.kind === 'h') { if ((x.path?.length ?? 0) < root || (b.under >= 0 && (x.path?.length ?? 0) === root && root === 0)) break; continue; } if (x.under === b.under && j <= z + 2 || found.has(j) || x.data || x.edge !== b.edge || !!x.hidden !== !!b.hidden || x.kind === 'pre' || x.text.length > 400) continue;
       const s = sentences(x.text).find(s => (AMOUNT.test(s) || DENIED.test(s)) && !BLANKET.test(s.replace(/(?<!\p{L})(?:no|never)(?!\p{L})/giu, ' ')) && mine.some(m => { const o = core(s); return m.size > 0 && [...m].filter(w => o.has(w)).length >= Math.min(2, m.size); })); if (s) { add(j, 'qualified'); n++; } } }
   // "free*": the note under the same mark, or the one the mark links to
-  const own = [b.text, ...(b.table ? B.filter(x => x.table === b.table && x.head).map(x => x.text) : [])].join('\n');
-  for (const m of own.matchAll(MARK)) { const mark = m[1]; for (let j = z + 1; j < B.length && j < z + 400; j++) if (B[j].kind !== 'h' && B[j].text.startsWith(mark) && !/^[*†‡§¹²³⁴-⁹]/u.test(B[j].text.slice(mark.length)) && B[j].text.length < 900) { add(j, 'footnote'); break; } }
-  for (const k of littles([own, b.label || ''].join('\n'))) for (let j = z + 1; j < B.length && j < z + 400; j++) if (!found.has(j) && noted(B[j], k)) { add(j, 'footnote'); break; }
-  for (const id of b.notes || []) { const j = spotOf(B, id); if (j >= 0 && !CITES.test(B[j].text) && B[j].text.length < 900) add(j, 'footnote'); }
+  for (const j of footnotes(B, i)) add(j, 'footnote');
   // what belongs to it may itself be taken back
   for (const j of [...found.keys()]) if (found.get(j) === 'qualified' && same(j + 1) && plain(B[j + 1]) && TAKES_BACK.test(B[j + 1].text)) add(j + 1, 'corrected');
   return [...found].map(([at, how]) => ({ at, how })).sort((x, y) => x.at - y.at);
