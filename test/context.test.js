@@ -899,6 +899,17 @@ test('a hidden or unranked control cannot replace an explicit heading', () => {
   expect(hits(tiny, '€').map(h => h.path)).toEqual([['Adults'], ['Children']]);
 });
 
+test('a focused reply leaves a side panel before printing the page-wide time', () => {
+  const page = '<h1>Harbour</h1><aside><h2>Winter service</h2><p>Oriel sails at 09:00.</p></aside><p>Oriel sails at 14:00.</p>';
+  const q = 'When does Oriel sail?';
+  for (const flags of [[], ['--more'], ['--max', '120']]) {
+    expect(read(page, q, ...flags)).toContain('# Winter service\nOriel sails at 09:00.\n# Harbour\nOriel sails at 14:00.');
+  }
+  const hitsByTime = hits(page, 'Oriel');
+  expect(hitsByTime[0].path).toEqual(['Harbour', 'Winter service']);
+  expect(hitsByTime[1].path).toEqual(['Harbour']);
+});
+
 test('a heading in an inserted panel stays there when the article continues', () => {
   const page = '<h1>Islands</h1><h2>Harbour</h2><ins><div role="heading" aria-level="2">Discover</div>' +
     '<p>Bay guide</p></ins><button><span role="heading" aria-level="2">Switch</span></button>' +

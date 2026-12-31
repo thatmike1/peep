@@ -1,6 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
-import { includeOwners, leavesGroup, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
@@ -25,7 +25,7 @@ import { elsewhere, strangers } from './namesake.js';
 import { further, READ_ON } from './further.js';
 import { clauses, traits, usage, spelled, sinceRead, views, ideas, code, suits, leadsOn, linkTo } from './facets.js';
 import { KIND_NAME, personal } from './evidence.js';
-import { line, bullet, guard } from './view.js';
+import { line, bullet, guard, passageBreak } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
 import { detailOfMeasure, eaten, listedMeasure, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
 import { whys } from './why.js';
@@ -250,8 +250,7 @@ function print(doc, parts) {
     const { b, j } = x;
     if (paired.get(b) === null) continue;
     const t = paired.get(b) ?? x.t, here = passagePath(b, x.path, labels.get(b)).filter((h, k) => !twice(h, k)).join(' > ');
-    if (leavesGroup(prev?.B, prev?.j, b)) text += here || title ? '\n# ' + (here || guard(title)) : '\n…';
-    else if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && (j > prev.j + 1 || j < prev.j) && !(b.table && b.table === prev.b.table)) text += '\n…';
+    text += passageBreak(prev?.B, prev?.j, b, j, place, here, title);
     if (b.by !== by && b.by && (saidWhen(b.by) || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(b.by) ? ', ' + short(saidWhen(b.by)) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
     place = here; prev = x; if (b.kind !== 'h' && b.offsetInOffer !== 0 && labels.get(b) !== b) text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
   return text;
@@ -600,7 +599,12 @@ function unknown(doc, question, r, o) {
 // a reply that is printed in a way of its own gets further lines at its end, each place under its headings
 function appended(ix, r, more, note) {
   const { B } = ix, set = new Map(more.flat().filter(x => x.was).map(x => [B[x.i].id, x])); let text = r.text.slice(0, r.text.length - note.length), place = ''; for (const { was, cut } of set.values()) text = text.replace(was, () => cut); more = more.map(L => L.filter(x => !x.was));
-  for (const { i, cut } of more.flat()) { const here = (B[i].path || []).filter((h, k) => k || h !== ix.doc?.title && !B.some(b => b.kind === 'h' && b.level === 1 && b.text === h)).join(' > '); if (here !== place) text += here ? `\n# ${here}` : '\n…'; place = here; text += `\n${cut || line(B[i])}`; }
+  for (const { i, cut } of more.flat()) {
+    const here = (B[i].path || []).filter((h, k) => k || h !== ix.doc?.title && !B.some(b => b.kind === 'h' && b.level === 1 && b.text === h)).join(' > ');
+    if (here !== place) text += passageBreak(B, -1, B[i], i, place, here, short(ix.doc?.title || ''));
+    place = here;
+    text += `\n${cut || line(B[i])}`;
+  }
   const own = u => u.passages.map(p => ({ ...p, lines: p.lines.map(l => set.has(l.id) ? { ...l, text: set.get(l.id).cut } : l) }));
   return { ...r, text, units: r.units.map((u, k) => ({ ...u, passages: [...own(u), ...more[k].map(({ i, its, cut, shows }) => ({ at: i, id: B[i].id, place: B[i].path, lines: [{ block: i, id: B[i].id, from: 'text', role: shows ? 'answer' : its === false ? 'context' : 'qualified', text: cut || B[i].text, cut: !!cut }] }))] })) };
 }

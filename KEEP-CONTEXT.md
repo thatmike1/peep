@@ -107,6 +107,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Read declared heading levels, grid spans and the boundary of an inserted panel | 40 | 40 | 80 / 80 | 61,533 | 597 |
 | Honour a lone bold or referenced label, keep hidden IDs with their text | 40 | 40 | 80 / 80 | 61,533 | 597 |
 | Keep the list finishing a requirement or naming the preceding fare | 40 | 40 | 80 / 80 | 61,533 | 597 |
+| Restore the parent after leaving a named group | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Skip link-only navigation and share the rule with --more | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -241,3 +243,5 @@ Alternate prompts unchanged. First grid check 0/2 before, 2/2 after. Two harder 
 Both new checks failed at first. With an explicit reference, a hidden label’s ID migrated to the next visible label. This also put an unrelated restriction on a price in 2/2 footnote probes. Isolating hidden anchors fixed both, along with a direct bold label inside main. Three related tests passed. Alternate questions 40/40, 42,558 bytes.
 
 Both new checks failed before and passed after. The student-card lead now brings its six fields and each field links back to the label. Of six unmarked candidate labels on development pages this picked up one real instruction. No checkbox, navigation or footer was added. Alternate prompts 40/40, 42,558 bytes. Extended retrieval has the same 130 misses.
+
+Both passes returned 40/40 reworded, 42,804 bytes. A side panel no longer acquires the next regular departure. The first pass added two titles to navigation-only lines in absent replies. I removed those changes and used the same separator for extra passages. With that fix the benchmark is 13 full, 4 partial, 3 misses and 3 unchanged absent replies, 19,050 bytes.

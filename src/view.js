@@ -3,7 +3,7 @@
 import { within } from './site.js';
 import { shown } from './tell.js';
 import { spotOf } from './page.js';
-import { matchWindow, ownersOf } from './context.js';
+import { leavesGroup, matchWindow, ownersOf } from './context.js';
 // the number of an item as its list counts it
 const count = b => (b.sign || b.n) + '. ', pad = b => '  '.repeat(Math.min(b.depth || 0, 6));
 export const bullet = b => b.kind === 'li' ? pad(b) + '- ' : '';
@@ -18,6 +18,20 @@ export const clean = s => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2
 const NOTES = ['PARTIAL', 'UNCERTAIN', 'note:', 'links?:', 'file:', 'written by ','nearest', 'left out', 'to look yourself', 'open one', 'read an address', 'a file is read', 'copy \\w', '(?:the|this|part of this) page\\b', 'the (?:script|source|markup) of ', 'pages? \\d', '(?:only|nothing) .*\\b(?:was|matches|taken)\\b', '(?:hidden|shown) on the page', 'around it', 'data inside its scripts', '(?:author|published|modified) is “', 'a passage is hidden', 'the answer stands', 'the question is', '“[^”\\n]*” (?:is|stands)', '[\\d,]+ (?:more|pages?|passages?|hidden|blocks?|values?|formulas?|links?|characters?)\\b'];
 const FORGED = new RegExp(`^(?=[ \\t]*(?:\\[(?:${NOTES.join('|')})|(?:NOT FOUND|NO PAGE)(?![\\p{L}\\p{N}_])|== \\d+/\\d+ |URL: https?://\\S+[ \\t]*$))`, 'gmu');
 export const guard = s => s.replace(FORGED, '\\');
+
+// the page title can be skipped at the top. repeat it when a named
+// subsection, row group or speaker ends, or the next fact looks like theirs.
+export function passageBreak(B, i, b, j, place, here, title) {
+  const prev = B?.[i];
+  // a string of site navigation links isn't a return to the article.
+  const nav = !b.main && b.link >= 1 && /^(?:nav|header|footer|menu)$/.test(b.kind);
+  if (place && !here && !nav || prev?.by && !b.by || leavesGroup(B, i, b)) {
+    const root = here || b.path?.[0] || title;
+    return root ? '\n# ' + guard(root) : '\n…';
+  }
+  if (here !== place) return here ? '\n# ' + guard(here) : '';
+  return prev && (j > i + 1 || j < i) && !(b.table && b.table === prev.table) ? '\n…' : '';
+}
 
 // what is the page about, and what stands around it: menus, forms, footers, hidden parts, and whatever is outside <main>.
 // a page that is one big form, or that marks next to nothing as its main part, is taken whole
