@@ -100,3 +100,30 @@ test('a block with two matching excerpts can be paged past', () => {
   expect(rest.matches.map(m => m.text)).toEqual(['High water at six']);
   expect(rest.next).toBeNull();
 });
+
+test('focused table evidence names the columns, section of the table and caption', () => {
+  const question = 'What does a junior return cost in the south in July?';
+  const lines = read(fares, question, '--json').parts.flatMap(p => p.passages.flatMap(g => g.lines));
+  const row = lines.find(l => l.text.includes('22 | 12 | 30'));
+  expect(row).toMatchObject({ caption: 'July', part_of: 'South', columns: ['Pass', 'Day / Adult', 'Day / Junior', 'Night / Adult'] });
+  const answer = read(fares, question);
+  expect(answer).toMatch(/July[^]*South[^]*Return \| 22 \| 12 \| 30/);
+  expect(lines.find(l => l.text === 'South').id).toBe(hits(fares, 'South')[0].id);
+});
+
+test('a ranked answer puts each row after its own label even when the groups are far apart', () => {
+  const group = (name, fee) => `<tr><th colspan="2">${name}</tr><tr><td>Book<td>${fee} euros</tr>` +
+    Array.from({ length: 10 }, (_, n) => `<tr><td>Printed poster number ${n}<td>2 euros</tr>`).join('');
+  const html = '<h2>Fees</h2><table><tr><th>Item<th>Cost</tr>' + group('Replacement', 25) + group('Repair', 12) + '</table>';
+  const answer = read(html, 'How much is a book repair?');
+  expect(answer).toMatch(/Repair[^]*Book \| 12 euros/);
+  const rows = read(html, '--records', '--json').records.filter(r => r.fields[0].value === 'Book');
+  expect(rows.map(r => r.part_of)).toEqual(['Replacement', 'Repair']);
+});
+
+test('a saved discussion keeps an exact date in place of a relative time', () => {
+  const html = '<div class="comment"><span class="author">Ada</span><time datetime="2026-04-04">yesterday</time>' +
+    '<p>The north quay reopens in May.</p></div><div class="comment"><span class="author">Bob</span><p>I was there.</p></div>';
+  const answer = read(html, 'When did Ada say the north quay reopens?');
+  expect(answer).toMatch(/Ada, 2026-04-04[^]*north quay reopens/);
+});

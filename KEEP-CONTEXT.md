@@ -27,7 +27,11 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Original `1433767` | 7 | 24 | 70 / 35 | 76,994 | 580.5 |
 | Owners, table fields, list and post labels | 26 | 25 | 70 / 60 | 82,498 | 679 |
 | Stop at main title, drop duplicate labels, accept blank table corner | 27 | 25 | 70 / 61 | 81,652 | 654 |
+| Bring missing structural lines into both answer paths | 27 | 27 | 70 / 62 | 82,607 | 654 |
+| Give the added labels their section's display order | 27 | 27 | 70 / 62 | 82,399 | 654 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
 Showing every ancestor extended the navigation error to both currency searches (four affected replies, up from two). Restarting the outline at the main title fixed all four. That pass also put the W3C contact under the second set of company names. The four remaining collision flags were two holiday searches, two different cells containing 43 on the W3C page, and the Python reference. I found no wrong assignments among them.
+
+The first focused pass gained the exchange-rate date and the precise date of a book recommendation. On replies ordered by relevance it could leave a caption at the end of the answer. Giving it the rank of the section put it back above the row and saved 208 bytes. The two-row scoring window still misses a correct but more distant column heading in the Rome example. The extra flag there is the Paris apartment count, also 43.

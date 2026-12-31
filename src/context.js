@@ -12,7 +12,7 @@ function leadIns(B) {
   for (const [i, b] of B.entries()) {
     const key = b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
     if (!key || starts.has(key)) continue;
-    const prev = B[i - 1], lead = same(prev, b) && labelLike(prev) ? prev : null;
+    const prev = B[i - 1], lead = same(prev, b) && labelLike(prev) && (b.id === undefined || prev.id === b.id - 1) ? prev : null;
     const group = key[0] + b.home;
     starts.set(key, { lead, group });
     if (lead) repeated.set(group, (repeated.get(group) || 0) + 1);
@@ -23,7 +23,11 @@ function leadIns(B) {
   };
 }
 
-export function ownersOf(B) {
+const layouts = new WeakMap();
+function layoutOf(B) {
+  const saved = layouts.get(B);
+  if (saved && saved.length === B.length) return saved;
+  const position = new Map(B.map((b, i) => [b, i]));
   const captions = new Map(), tables = new Map(), rows = new Map(), lead = leadIns(B);
   for (const [i, b] of B.entries()) {
     if (b.of) captions.set(b.of, b);
@@ -42,10 +46,21 @@ export function ownersOf(B) {
     group.started = true;
     rows.set(i, { heads: group.heads, part: group.part });
   }
-  return i => {
+  const above = i => {
     const b = B[i], { heads, part } = rows.get(i) || {}, t = b.root || b.table;
     const cap = t && captions.get(t), caption = cap && same(cap, b) ? cap : t && lead('t' + t, b);
     const intro = b.lists?.length && lead('l' + b.lists[0], b);
+    return { caption, part, heads, intro };
+  };
+  const layout = { above, position, length: B.length };
+  layouts.set(B, layout);
+  return layout;
+}
+
+export function ownersOf(B) {
+  let layout;
+  return i => {
+    const b = B[i], { caption, part, heads, intro } = b.table || b.list ? (layout ||= layoutOf(B)).above(i) : {};
     const label = [...new Set([intro?.text, b.label].filter(s => s && s !== b.text && !b.path?.includes(s)))].join(' > ');
     const columns = heads?.length ? b.cells.map((_, k) => [...new Set(heads.map(h => h.cells[k]).filter(Boolean))].join(' / ')) : [];
     return {
@@ -60,6 +75,27 @@ export function ownersOf(B) {
   };
 }
 
+// put missing structural lines back before the reader fits the passage to its budget. keep their own IDs and source order.
+export function includeOwners(B, lines, first) {
+  const selected = [...lines.keys()].filter(i => (B[i]?.cells || B[i]?.list) && !B[i].data);
+  if (!selected.length) return;
+  const { above, position } = layoutOf(B);
+  let left = 900;
+  for (const i of selected) {
+    const { caption, part, heads, intro } = above(i);
+    for (const b of [caption, intro, part, ...(heads || [])]) {
+      if (!b || b.text.length > Math.min(320, left) || lines.has(position.get(b))) continue;
+      // some answers order sections by relevance. a label needs the position of its group in that order.
+      if (first?.has(B[i].id) && b.id !== undefined && !first.has(b.id)) first.set(b.id, first.get(B[i].id));
+      lines.set(position.get(b), b.text);
+      left -= b.text.length + 1;
+    }
+  }
+}
+
+// a relative time such as "yesterday" only means something if the saved day is known
+export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by.date;
+
 const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).trimEnd() + ' …';
 const squeeze = s => flat(s.normalize('NFC')).toLowerCase();
 
@@ -71,7 +107,7 @@ export function describeHit(b, h, owner, title, what) {
     return !(caption && caption.includes(p) || p === all[k - 1] || comment && k <= all.lastIndexOf(comment.author));
   });
   const where = [...new Set([...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
-  const by = comment && [comment.author || 'author unknown', comment.at || comment.date, comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
+  const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
   const prefix = [page && 'p. ' + page, where.length && '# ' + (where.length > 4 ? [where[0], '…', ...where.slice(-3)] : where).map(s => clip(s, 150)).join(' > '), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
   let text = h.text;
   if (columns && !h.through) {

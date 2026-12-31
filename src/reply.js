@@ -1,5 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
+import { includeOwners, saidWhen } from './context.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
@@ -219,7 +220,7 @@ function print(doc, parts) {
   let text = doc.named ? '' : guard(title), place = null, prev = null, by = null;
   for (const x of L) { const { b, t, j } = x, here = [...(x.path || b.path), ...(b.kind === 'h' ? [b.text] : [])].filter((h, k) => !twice(h, k)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && (j > prev.j + 1 || j < prev.j) && !(b.table && b.table === prev.b.table)) text += '\n…';
-    if (b.by !== by && b.by && (b.by.date || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (b.by.date ? ', ' + short(b.by.date) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
+    if (b.by !== by && b.by && (saidWhen(b.by) || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(b.by) ? ', ' + short(saidWhen(b.by)) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
     place = here; prev = x; if (b.kind !== 'h') text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
   return text;
 }
@@ -309,6 +310,7 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
   for (const p of parts) { if (!p.state) { Object.assign(p, weigh(doc, p.g, p.text, p.second)); if (p.state === 'none' && p.second?.[0] === 0) { const f = formed(doc, p.text, false); if (f && f.state !== 'none') { Object.assign(p, f); continue; } } if (p.state === 'full' && !p.g.pinned && !BROAD.test(p.text)) neighbours(p.g); if (p.state === 'full' && !p.g.pinned) for (const j of besides(p.g.ix, p.text, [...p.g.lines.keys()])) p.g.lines.set(j, line(p.g.ix.B[j])); if (p.state === 'full') { const must = mustSay(p.g.ix, p.text, [...p.g.lines.keys()].filter(j => p.g.ix.B[j].kind !== 'h')); for (const j of must?.more || []) p.g.lines.set(j, line(p.g.ix.B[j])); if (must?.open) { p.state = 'partial'; p.doubts = [UNTOLD]; } } if (p.state === 'full') speakers(p.g, p.text); if (p.second?.[0] === 3 && p.state === 'partial') { // what only its own lines lacked is not said of the lines of the search
     const text = [...p.g.lines].filter(([j]) => p.g.ix.B[j].kind !== 'h').map(([, t]) => t).join('\n'), fine = !lacks(p.text, text, [...p.g.lines.keys()].some(j => p.g.ix.B[j].by)); p.doubts = [...new Set([...p.doubts, ...p.second[3]])].filter(w => !fine || !LACKING.test(w) || WHERE.test(p.text)); if (!p.doubts.length) p.doubts = ['it is close to the question and may not settle it']; } } if (p.open && !p.g.pinned && p.state !== 'none') { p.state = 'partial'; p.doubts = [...p.doubts, `the page lists several, and which one is meant was not settled${p.open.length ? `: none is said to be “${p.open.join(' ')}”` : ''}`]; p.g.same = false; p.g.f = { ...p.g.f, oldSame: 0 }; } if (more && p.state !== 'none') widen(p.g.ix.B, p.g); }
   for (const p of parts) if (p.loose?.length && p.state === 'full') { p.state = 'partial'; p.doubts = [`it does not mention ${JOIN(p.loose)}`]; }
+  for (const p of parts) if (p.g && p.state !== 'none' && !p.listed) includeOwners(p.g.ix.B, p.g.lines, p.first);
   if (max) fit(parts, max);
   // one long list or one endless sentence is cut like the rest
   if (!max && !all) for (const p of parts) if (p.g && p.state !== 'none' && [...p.g.lines.values()].reduce((a, t) => a + t.length, 0) > limit + 400) { fit([p], limit); if (p.trimmed) p.trimmed = `cut to ${limit} characters${limit >= READ_ON ? ', --text prints all' : ', --more prints more'}`; }
@@ -330,7 +332,7 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
 function followed(doc, r, question, { max } = {}) {
   if (!r.units || r.exit === 1) return r; const B = doc.blocks, at = new Map(B.map((b, i) => [b.id, i])), L = r.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.id !== undefined && at.has(l.id)), shown = new Set(L.map(l => at.get(l.id))), given = L.filter(l => l.role === 'answer' || l.role === 'other').map(l => at.get(l.id)).filter(i => B[i].by?.author); if (!given.length) return r;
   const w = laterWords(B, given, question, max ? { most: max - L.reduce((n, l) => n + l.text.length, 0) } : {}), more = w.at.filter(i => !shown.has(i)), left = w.more ? `${w.more} more by the same person, --thread` : ''; if (!more.length && !left) return r;
-  let text = '', by = null; for (const i of more) { const b = B[i]; if (b.by !== by) text += `\n# ${b.path.join(' > ')}\n[written by ${[short(b.by.author) + (b.by.date ? ', ' + short(b.by.date) : ''), 'later', ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by; text += '\n' + guard(line(b)); }
+  let text = '', by = null; for (const i of more) { const b = B[i]; if (b.by !== by) text += `\n# ${b.path.join(' > ')}\n[written by ${[short(b.by.author) + (saidWhen(b.by) ? ', ' + short(saidWhen(b.by)) : ''), 'later', ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by; text += '\n' + guard(line(b)); }
   const end = /\n\[[^\n]*\]$/.exec(r.text)?.[0] || '', note = [...shown].some(i => B[i].text.trimEnd().endsWith(end.trim())) ? '' : end, head = r.text.slice(0, r.text.length - note.length); return { ...r, text: head + text + (!left ? note : note ? note.replace(/\]$/, `; ${left}]`) : `\n[note: ${left}]`),
     units: r.units.map((u, k) => k || !more.length ? u : { ...u, passages: [...u.passages, ...more.map(i => ({ at: i, id: B[i].id, place: B[i].path, lines: [{ block: i, id: B[i].id, from: 'text', role: 'qualified', text: B[i].text, cut: false }] }))] }) };
 }
