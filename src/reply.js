@@ -1,6 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
-import { includeOwners, passagePath, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, leavesGroup, passagePath, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
@@ -226,7 +226,8 @@ function print(doc, parts) {
     const { b, j } = x;
     if (paired.get(b) === null) continue;
     const t = paired.get(b) ?? x.t, here = passagePath(b, x.path, labels.get(b)).filter((h, k) => !twice(h, k)).join(' > ');
-    if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && (j > prev.j + 1 || j < prev.j) && !(b.table && b.table === prev.b.table)) text += '\n…';
+    if (leavesGroup(prev?.B, prev?.j, b)) text += here || title ? '\n# ' + (here || guard(title)) : '\n…';
+    else if (here !== place) { if (here) text += '\n# ' + here; } else if (prev && (j > prev.j + 1 || j < prev.j) && !(b.table && b.table === prev.b.table)) text += '\n…';
     if (b.by !== by && b.by && (saidWhen(b.by) || b.by.reply_to || !b.by.author)) text += `\n[written by ${[(b.by.author ? short(b.by.author) : b.by.maybe ? b.by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(b.by) ? ', ' + short(saidWhen(b.by)) : ''), ...(b.by.reply_to ? ['in reply to ' + short(b.by.reply_to)] : [])].join(', ')}]`; by = b.by;
     place = here; prev = x; if (b.kind !== 'h' && b.offsetInOffer !== 0 && labels.get(b) !== b) text += '\n' + (b.aside === 'quote' && b.by ? guard(t).replace(/^(?!>)/gm, '> ') : guard(t)); }
   return text;

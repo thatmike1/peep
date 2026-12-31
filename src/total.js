@@ -1,6 +1,7 @@
 // "how many lifts does the station have" asks for all of them. two lifts that were repaired, 14 seats that are reserved, 20 g of the
 // flour for dusting are some of them: the number is right and answers something else. where the page also says how many there are, that
 // is the answer. nothing is ever added up here
+import { coversRow } from './context.js';
 import { otherName } from './names.js';
 import { sentences, stem, WORD, KINDS } from './lex.js';
 
@@ -86,7 +87,7 @@ function counts(ix, part, b, x) {
 const numbered = (B, j) => { const b = B[j]; if (b.cells || !/^\W*\d/.test(b.text)) return false; if (/^\W*\d+(?:\.\d+)+\.?\s+\p{L}/u.test(b.text) && !/^\W*\d+\.\d+\s+\p{Ll}/u.test(b.text)) return true; if (b.list === undefined) return false;
   // "1 onion, 2 carrots" are amounts. the whole list counts up, and each number has its dot or a name with a capital after it
   let a = j, z = j; while (B[a - 1]?.list === b.list) a--; while (B[z + 1]?.list === b.list) z++; const N = B.slice(a, z + 1).filter(x => x.kind === 'li').map(x => +(/^\W*(\d+)(?:[.)]\s+|\s+(?=\p{Lu}))\p{L}/u.exec(x.text)?.[1] ?? NaN)); return N.length > 1 && N.every((n, k) => k ? n === N[k - 1] + 1 : n >= 1); };
-const over = (B, j) => { for (let k = j; k >= 0 && B[k].table === B[j].table && B[j].table; k--) if (B[k].group) return B[k].text; return ''; };
+const over = (B, j) => { for (let k = j; k >= 0 && B[k].table === B[j].table && B[j].table; k--) if (B[k].group && coversRow(B[k], B[j])) return B[k].text; return ''; };
 const limits = s => THEN.test(s) || YEAR.test(s) && PAST.test(s) || SEASON.test(s);
 // what is to be done with an answer to "how many": nothing (null), another place that says it, or a doubt
 export function totals(ix, f) {

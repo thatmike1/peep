@@ -1,6 +1,6 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
-import { includeOwners, passagePath, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, leavesGroup, passagePath, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
@@ -503,7 +503,8 @@ function write(doc, ix, found, more, all, room, max) {
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
     if (paired.get(B[j]) === null) continue;
     const here = passagePath(B[j], B[j].path, labels.get(B[j])).filter((h, k) => !twice(h, k)).join(' > ');
-    if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
+    if (leavesGroup(B, prev, B[j])) text += here || title ? '\n# ' + (here || guard(title)) : '\n…';
+    else if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
     // the names stand in the line of the place, the one replied to before the one who replies
     if (B[j].by !== by && B[j].by && (saidWhen(B[j].by) || B[j].by.reply_to || !B[j].by.author)) text += `\n[written by ${[(B[j].by.author ? short(B[j].by.author) : B[j].by.maybe ? B[j].by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(B[j].by) ? ', ' + short(saidWhen(B[j].by)) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
     place = here; prev = j; if (B[j].kind !== 'h' && B[j].offsetInOffer !== 0 && labels.get(B[j]) !== B[j]) text += '\n' + (B[j].aside === 'quote' && B[j].by ? guard(lines.get(j)).replace(/^(?!>)/gm, '> ') : guard(paired.get(B[j]) ?? lines.get(j)));

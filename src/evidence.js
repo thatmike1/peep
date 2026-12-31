@@ -1,5 +1,6 @@
 // builds the passage around a block that would answer one part of the question, then judges that passage:
 // full (says it), partial (says some of it), or none. only the text that will be printed is judged.
+import { coversRow } from './context.js';
 import { sentences, together, NEG, WORD, stem, KINDS, rivals, closed, MOST, LEAST } from './lex.js';
 import { isKind, tied, phrase, entry } from './rank.js';
 import { claim, trait, vacant } from './claim.js';
@@ -84,7 +85,7 @@ export function gather(ix, part, i, room) {
     // a timetable: every row begins with a time, and a question that names none of them is about them all
     const TIME = /^\W*(?:[01]?\d|2[0-3])[:.][0-5]\d(?!\d)/, times = h > a && z > h && TIME.test(b.cells[0]) && !TIME.test((part.text.match(/(?<![\d:.])\d{1,2}[:.]\d\d(?![\d:.])/) || [''])[0]) && /^\W*(?:when|what times?|at what times?|which|how often|kdy|v kolik)(?!\p{L})/iu.test(part.text) && B.slice(h, z + 1).every(x => x.group || TIME.test(x.cells?.[0] || '')) && !part.terms.some((t, k) => !t.soft && !t.light && !t.want && said[k] >= .7);
     if ((part.lists || times) && z - i < 400) { let left = Math.max(room, 1800), n = 0; for (let j = h; j <= z; j++) { left -= B[j].text.length + 1; if (left < 0) { n = z - j + 1; break; } put(j, row(B[j]), j !== i); } if (n) ev.cut = n + ' more rows'; }
-    for (let j = i - 1; j >= h; j--) if (B[j].group) { put(j); break; }
+    for (let j = i - 1; j >= h; j--) if (B[j].group && coversRow(B[j], b)) { put(j); break; }
     if (!ev.lines.has(i)) put(i, row(b), false);
     if (B[a - 1]?.kind === 'caption') a--;
     if (a > 0 && B[a - 1].kind === 'p' && B[a - 1].text.length < 200 && /:$/.test(B[a - 1].text) && same(a - 1)) put(a - 1);
@@ -309,7 +310,7 @@ export function judge(ix, part, ev, { near, up, label, title }) {
   function inCell() {
     const heads = ev.heads || [], over = b.cells.map((_, x) => heads.map(h => h.cells[x] || '').join(' ').trim()), hits = over.map(t => part.match(t)), rowHit = b.cells.map(c => part.match(c)), asked = terms.map((t, k) => k).filter(k => (!terms[k].soft || terms[k].implied) && !terms[k].wide);
     // another row goes by the very name that was asked for, this one only by something like it
-    const names = asked.filter(k => !terms[k].byKind && !terms[k].verb && !terms[k].want && !hits.some(h => h[k] >= .7)), near = [b.label || '', b.path.at(-1) || '', ...B.filter(x => x.table === b.table && x.group && ev.lines.has(B.indexOf(x))).map(x => x.text)].map(t => part.match(t));
+    const names = asked.filter(k => !terms[k].byKind && !terms[k].verb && !terms[k].want && !hits.some(h => h[k] >= .7)), near = [b.label || '', b.path.at(-1) || '', ...B.filter(x => x.group && coversRow(x, b) && ev.lines.has(B.indexOf(x))).map(x => x.text)].map(t => part.match(t));
     const mine = names.some(k => rowHit[0][k] >= .95), other = mine ? undefined : names.find(k => Math.max(...rowHit.map(h => h[k]), ...near.map(h => h[k])) < .85 && B.some(x => x.table === b.table && x !== b && !x.head && x.cells?.[0] && part.match(x.cells[0])[k] >= .95)); if (other !== undefined) return `“${terms[other].word}” is another row of this table`;
     const cols = (ks, from = 0) => over.map((_, x) => x).filter(x => x >= from && over[x] && ks.some(k => hits[x][k] >= .7)), fact = asked.filter(k => terms[k].want || terms[k].byKind || terms[k].verb || terms[k].role === 'verb');
     let at = cols(fact, 1); if (!at.length) at = cols(asked.filter(k => !rowHit[0]?.[k] || rowHit[0][k] < .7), 1);

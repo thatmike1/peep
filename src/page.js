@@ -194,6 +194,8 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     const band = !isHead && row[0].bold && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
     const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     if (cellNotes.some(Boolean)) b.cellNotes = cellNotes;
+    if (t.thead) b.rowGroup = 0;
+    else if (t.rowGroup) b.rowGroup = t.rowGroup;
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
   // where links lead and what pictures there are, each with the block it stands in. nothing of it is requested
   const where = () => ({ at: -1, after: blocks.length - 1, home: path.at(-1)?.at ?? -1, boxes: holds.slice(-40).filter(h => h.at === blocks.length), edge: edge > 0, main: main > 0, ...(hidden ? { hidden } : {}) }), note = (list, x) => { x = { ...x, ...where() }; list.push(x); loose.push(x); };
@@ -327,6 +329,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (t && !t.loose) {
       if (tag === 'thead' || tag === 'tbody' || tag === 'tfoot') {
         if (t.row.length || t.cell) endRow(t);
+        t.rowGroup = (t.rowGroup || 0) + 1;
         t.thead = tag === 'thead' && !close;
         t.down = [];
         continue;

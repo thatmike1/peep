@@ -1203,3 +1203,24 @@ test('a single lookup uses the section in the source language', () => {
   expect(reply).toContain('# Verze 8 > Novinky\n- Kalendářní exporty');
   expect(reply).not.toContain('Správa');
 });
+
+const bodies = '<table><caption>Island prices</caption><thead><tr><th>Class<th>Fare</tr></thead>' +
+  '<tbody><tr><th scope="rowgroup" colspan="2">Fast ferry</tr><tr><th scope="row">Students<td>12 EUR</tr></tbody>' +
+  '<tbody><tr><th scope="row">Students<td>18 EUR</tr></tbody></table>';
+
+test('a row group stops at the end of its body but the column headings continue', () => {
+  for (const html of [bodies, bodies.replace('</tbody><tbody>', '<tbody>'), bodies.replace('</tbody><tbody>', '</tbody><tfoot>').replace('</tbody></table>', '</tfoot></table>')]) {
+    const [first, next] = hits(html, 'Students');
+    expect(first.part_of).toBe('Fast ferry');
+    expect(next.part_of).toBeUndefined();
+    expect(next.fields[1]).toMatchObject({ name: 'Fare', value: '18 EUR' });
+    const [a, b] = read(html, '--records', '--json').records;
+    expect(a.part_of).toBe('Fast ferry');
+    expect(b.part_of).toBeUndefined();
+    expect(b.fields[1]).toMatchObject({ name: 'Fare', value: '18 EUR' });
+  }
+  expect(read(bodies, '--records')).toMatch(/Fast ferry[^]*12 EUR\n# Island prices\n[^\n]*18 EUR/);
+  const answer = read(bodies, 'Which class costs 18 EUR?');
+  expect(answer).toContain('Students | 18 EUR');
+  expect(answer).not.toMatch(/Fast ferry\n(?:Students \| 12 EUR\n)?Students \| 18 EUR/);
+});

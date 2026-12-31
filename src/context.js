@@ -2,6 +2,8 @@
 const flat = s => s.replace(/\s+/g, ' ').trim();
 export const sameScope = (a, b) => a && a.home === b.home && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
   !a.main === !b.main && a.page === b.page && a.box === b.box && !a.unseen === !b.unseen;
+// a label in the table head covers the table. a label in a body ends with that body.
+export const coversRow = (label, b) => label.table === b.table && (label.rowGroup === 0 || label.rowGroup === b.rowGroup);
 const labelLike = b => b.kind === 'p' && !b.list && !b.cells && !b.byline && !b.field && !b.link &&
   b.text.length <= 160 && /\p{L}/u.test(b.text) && !/[.?,;…]$/.test(b.text);
 const explicit = s => /:$/.test(s) || /^(?:as of|effective|valid|platnost|platné? od|stav k)\s/iu.test(s);
@@ -46,6 +48,7 @@ function layoutOf(B) {
       group = { first: b, heads: [] };
       tables.set(b.table, group);
     }
+    if (group.part && !coversRow(group.part, b)) group.part = null;
     if (b.group) { group.part = b; continue; }
     if (b.head) {
       if (group.started) { group.heads = []; group.started = false; }
@@ -68,6 +71,13 @@ function layoutOf(B) {
 }
 
 export const surroundings = (B, i) => B[i].table || B[i].list ? layoutOf(B).above(i) : { start: i, end: i };
+
+// when an unlabelled body follows a named one, repeat the table title as a boundary.
+export function leavesGroup(B, i, b) {
+  const prev = B?.[i];
+  return b.table && !b.head && !b.group && prev?.table === b.table && !coversRow(prev, b) &&
+    (prev.group || layoutOf(B).above(i).part);
+}
 
 export function ownersOf(B) {
   let layout;
