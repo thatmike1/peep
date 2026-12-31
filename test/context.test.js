@@ -950,3 +950,46 @@ test('a very long row name does not hide a short match, or the field in which it
   expect(hit.fields[0]).toMatchObject({ name: 'Service', partial: true });
   expect(hit.fields[1]).toEqual({ name: 'Price', value: '€145', column: 2 });
 });
+
+test('a named route and fare pick their own table and take local conditions and shared eligibility with them', async () => {
+  const page = '<h2>Fares</h2>' +
+    '<p>High season – East ferry</p><table><tr><td>Adult<td>€41</tr><tr><td>Student<td>€30</tr></table>' +
+    '<p>West ferry – only at high tide</p><table><tr><td>Adult<td>€35</tr><tr><td>Student<td>€21</tr></table>' +
+    '<p>Student fares:</p><ul><li>Only for students under 25 with valid ID.</li></ul>';
+  const question = 'How much is a student fare on the West ferry and what proof is required?';
+  const reply = read(page, question);
+  expect(reply).toContain('# Fares > West ferry – only at high tide');
+  expect(reply).toContain('Student | €21');
+  expect(reply).toContain('under 25 with valid ID');
+  expect(reply).not.toContain('€30');
+  expect(reply).not.toContain('€35');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const pick = (s, q = question) => intersection(indexOf(fromHtml('<main>' + s + '</main>')), q);
+  const { withTableFollowUp } = await import('../src/intersection.js');
+  const proof = (text, follow) => withTableFollowUp(indexOf(fromHtml('<main>' + text + '</main>')),
+    ['How much is a student fare on the West ferry?', follow]);
+  expect(proof(page, 'what proof is required?')?.at).toHaveLength(1);
+  expect(proof(page, 'what proof is required for the East ferry?')).toBeNull();
+  expect(proof(page.replace('with valid ID', ''), 'what proof is required?')).toBeNull();
+  expect(pick(page)?.at).toHaveLength(1);
+  expect(pick(page.replace('East ferry', 'West ferry'))).toBeFalsy();
+  expect(pick(page.replace('€21', 'pending'))).toBeFalsy();
+  expect(pick(page, 'How much are the student fares?')).toBeFalsy();
+  expect(pick(page, 'How much are the student and adult fares on the West ferry?')).toBeFalsy();
+});
+
+test('a blanket rule on combining discounts travels with the reduced fare only', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Charge</tr><tr><td>Standard<td>€105</tr>' +
+    '<tr><td>Reduced fare<td>€85</tr></table><h2>Discounts</h2>' +
+    '<p>Discounts cannot be combined.</p><p>Parking discounts cannot be combined with vouchers.</p>';
+  const reduced = search(page, '€85');
+  expect(reduced).toContain('Discounts cannot be combined.');
+  expect(reduced).not.toContain('vouchers');
+  expect(search(page, '€105')).not.toContain('combined');
+  const cs = '<h2>Tarif</h2><table><tr><td>Plné<td>380 Kč</tr><tr><td>Snížené<td>240 Kč</tr></table>' +
+    '<p>Skupiny nad 25 lidí mají slevu. Jednotlivé slevy nelze kombinovat.</p>';
+  expect(search(cs, '240 Kč')).toContain('slevy nelze kombinovat');
+  expect(search(cs, '380 Kč')).not.toContain('kombinovat');
+});

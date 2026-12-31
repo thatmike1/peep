@@ -3,6 +3,7 @@
 import { spell } from './cases.js';
 import { surroundings } from './context.js';
 import { RATE } from './price-cards.js';
+import { qualifiers } from './qualifiers.js';
 import { kindOf, termsOf, wordsOf } from './seek.js';
 import { line } from './view.js';
 
@@ -123,9 +124,15 @@ function byCode(ix, question) {
   return answer || null;
 }
 
-// a quantity or measurement time can refer back to the row just asked about. require
-// evidence for both values in that row. keep both questions in the JSON reply.
+// a follow-up can refer back to the row just asked about. require evidence for
+// both values in that row or its own notes. keep both questions in the JSON reply.
 export function withTableFollowUp(ix, [first, second]) {
+  if (/^(?:(?:what|which) (?:proof|id|documents?) (?:(?:is|are) (?:required|needed|accepted)|do i need)|jak[ýé] (?:doklad\p{L}*|průkaz\p{L}*) (?:je potřeba|potřebuji))\s*\??$/iu.test(second)) {
+    const row = kindOf(first) === 'money' && intersection(ix, first);
+    if (row?.at?.length !== 1) return null;
+    const proof = qualifiers(ix.B, row.at[0]).filter(n => /(?<!\p{L})(?:id|identification|passport|document\p{L}*|proof|isic|doklad\p{L}*|průkaz\p{L}*)(?!\p{L})/iu.test(ix.B[n.at].text));
+    return proof.length ? row : null;
+  }
   if (!ix.table.size) return null;
   if (/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second))
     return namedFields(ix, first, true);
@@ -138,22 +145,35 @@ export function withTableFollowUp(ix, [first, second]) {
 }
 
 export function intersection(ix, question) {
-  if (!ix.table.size) return null;
   const kind = kindOf(question);
-  if (!kind || kind === 'number' || kind === 'money') {
+  // ix.table indexes only tables that have headers.
+  if (!ix.table.size && kind !== 'money') return null;
+  if (ix.table.size && (!kind || kind === 'number' || kind === 'money')) {
     const coded = byCode(ix, question);
     if (coded) return coded;
   }
   if (!['number', 'money'].includes(kind)) return null;
-  const { B } = ix, q = ' ' + key(question) + ' ', at = [];
+  const { B } = ix, q = ' ' + key(question) + ' ', at = [], fares = [];
   for (const [i, b] of B.entries()) {
-    if (!visible(b) || !/\d/.test(b.text)) continue;
+    if (!visible(b)) continue;
     const { heads, part, caption } = surroundings(B, i);
-    if (!heads?.length || !part && !caption) continue;
+    if (!part && !caption) continue;
+    const row = key(b.cells[0]);
+    if (!present(q, row)) continue;
+    // a two-column tariff can have no header at all. the caption is its other
+    // axis. keep the full caption, including any dates or restrictions on it.
+    if (kind === 'money' && b.cells.length === 2 && row.length >= 3) {
+      const owner = (part || caption).text.split(/\s+[-–—|]\s+/).map(key);
+      if (owner.some(s => s.includes(' ') && present(q, s) && !present(' ' + s + ' ', row))) {
+        if (fares.length || !RATE.test(b.cells[1])) return null;
+        fares.push(i);
+        continue;
+      }
+    }
+    if (!heads?.length || !/\d/.test(b.text)) continue;
     const place = key((part || caption).text);
     if (!present(q, place)) continue;
-    const row = key(b.cells[0]);
-    if (row === place || !present(q, row)) continue;
+    if (row === place) continue;
     const columns = b.cells.filter((value, k) => k && /\d/.test(value) && heads.some(h => {
       const field = key(h.cells[k] || '');
       return field !== row && field !== place && present(q, field);
@@ -162,5 +182,6 @@ export function intersection(ix, question) {
     at.push(i);
     if (at.length > 3) return null;
   }
-  return at.length ? choice(B, at) : kind === 'money' ? namedFields(ix, question, false) : null;
+  if (fares.length) return at.length ? null : { ...choice(B, fares), doubt: 'check the conditions for the named fare' };
+  return at.length ? choice(B, at) : kind === 'money' && ix.table.size ? namedFields(ix, question, false) : null;
 }

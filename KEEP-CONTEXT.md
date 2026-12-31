@@ -66,6 +66,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match marks and links to cells, including spans | 40 | 40 | 80 / 80 | 72,026 | 671 |
 | Match a named audience and sales channel in a shared cell | 40 | 40 | 80 / 80 | 71,209 | 671 |
 | Keep the key and column when a single cell exceeds the excerpt | 40 | 40 | 80 / 80 | 71,209 | 671 |
+| Narrow a fare by a repeated table label and price class | 40 | 39 | 80 / 79 | 69,213 | 648 |
+| Keep the caption over the gap and a blanket discount exclusion | 40 | 40 | 80 / 80 | 69,410 | 648 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -128,3 +130,7 @@ With a shared expiry note and two different price notes, each price previously c
 The zoo’s student e-ticket reply went from 2,201 to 1,384 bytes. It lost the parking and dog rates and kept the two ticket prices, the proof requirement and the time-limited discount at the box office. The annual ticket note still comes with the whole row.
 
 Two tests with a very long cell or row name went from 0/2 to 2/2. Neither occurs in the development questions. The shortened values are marked separately from the original match text.
+
+The two real cave questions lost 1,996 bytes of other rates and disclaimers. The first had an ellipsis between the route and the price, so it lost an owner in the score. It also lost a sentence about combining discounts outside the original rubric. I kept neither omission as a saving.
+
+The two real cave replies are now 602 and 409 bytes, down from 1,349 and 1,562. The reduced price has the April–October season, eligibility, proof and the rule on combining offers. The other price has the high-water condition. The annual ticket note on the zoo row still shows.

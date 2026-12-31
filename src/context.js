@@ -121,7 +121,6 @@ export function subheadings(items) {
     const b = B[j];
     if (!(b.list || b.cells || b.dl && b.label) || b.data || b.offer || b.by) continue;
     const owner = layoutOf(B).above(j), intro = b.cells ? owner.caption : owner.intro;
-    if (b.cells && intro?.kind !== 'caption') continue;
     if (!intro || !shown.has(key(intro)) || intro.kind !== 'dt' && intro.text.length > 72) continue;
     const label = shown.get(key(intro));
     if (!children.has(label)) children.set(label, []);

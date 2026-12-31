@@ -89,6 +89,10 @@ function priceColumns(b, what) {
   return hit.size ? hit : null;
 }
 const pages = new WeakMap();
+// a blanket rule applies to concession rates. "parking discounts ..." is about
+// a particular product, so require a whole sentence beginning with the general rule.
+const NO_COMBINATION = /(?:^|[.!?]\s+)(?:discounts (?:cannot|can not|may not) be combined|(?:jednotlivé )?slevy (?:nelze|není možné) kombinovat)(?:[.!?]|$)/iu;
+const REDUCED = /^(?:reduced|discount(?:ed)?|concession(?:s|ary)?|snížen\p{L}*|zlevněn\p{L}*|sleva)(?!\p{L})/iu;
 function policyIndex(B) {
   const cached = pages.get(B);
   if (cached?.length === B.length) return cached;
@@ -98,10 +102,12 @@ function policyIndex(B) {
   for (const [j, x] of B.entries()) {
     if (x.kind === 'h') { headings.push(j); continue; }
     if (!/^(?:p|li|dd)$/.test(x.kind) || x.hidden || x.data || x.by || x.unseen || x.aside || x.link > .5 ||
-        x.text.length > 420 || RATE.test(x.text) || !RESTRICTS.test(x.text)) continue;
+        x.text.length > 420 || RATE.test(x.text)) continue;
+    const blanket = NO_COMBINATION.test(x.text);
+    if (!blanket && !RESTRICTS.test(x.text)) continue;
     const h = parent(x), intro = x.list && surroundings(B, j).intro;
     const label = intro?.text || x.label;
-    rules.push({ j, h, label, name: keyOf(label || x.text), shared: h >= 0 && TERMS.test(B[h]?.text || '') });
+    rules.push({ j, h, label, blanket, name: keyOf(label || x.text), shared: h >= 0 && TERMS.test(B[h]?.text || '') });
   }
   const index = { length: B.length, parent, headings, rules };
   pages.set(B, index);
@@ -130,7 +136,7 @@ function restrictions(B, i, hit) {
   }
   if (!names.size) return [];
   const { parent, headings, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
-  for (const { j, h, name, shared, label } of rules) {
+  for (const { j, h, name, shared, label, blanket } of rules) {
     const x = B[j];
     if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
     if (x.notice && heads.length && b.page && b.cells) {
@@ -142,13 +148,14 @@ function restrictions(B, i, hit) {
       continue;
     }
     const local = h === home, beside = local && (j === start - 1 || j > end && j <= end + 4 && !B.slice(end + 1, j).some(s => s.table || s.kind === 'h'));
-    const named = namesRate(names, name, label || x.text);
+    const allReduced = blanket && !label && b.cells && labels.some(s => REDUCED.test(s.trim()));
+    const named = allReduced || namesRate(names, name, label || x.text);
     if (beside && b.cells && !label && WHOLE.test(x.text)) {
       out.push({ at: j, role: 'qualified' });
       continue;
     }
     if (!named || !local && !(shared && (parent(B[h]) === home || parent(B[h]) === root))) continue;
-    if (local && !beside && !(label && x.list && j > end && j - end < 60)) continue;
+    if (local && !beside && !((allReduced || label && x.list) && j > end && j - end < 60)) continue;
     const text = textKey(x.text);
     if (headings.some(k => k !== home && k !== h && parent(B[k]) === root && !B[k].hidden && B[k].text.length > 2 &&
         text.includes(textKey(B[k].text)) && !text.includes(textKey(B[home]?.text || '')))) continue;
