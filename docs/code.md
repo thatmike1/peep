@@ -29,6 +29,8 @@ One object for every question and view. This is the first example of the README,
 | `usage` | 64 |
 | `mixed`, for several pages that differ | 3 |
 
+For `--find`, `matches[].text` is the literal excerpt. Only occurrences in the source text count. A match can also have a `label`, `caption`, `part_of` (row group), `page`, `comment` or `quote: true`. The comment is the enclosing post, so quoted words may be someone else's. A row with column headings can include `fields` in column order. Each field has a `name` (null if unnamed), a `value`, and `empty: true` for an empty cell. The match ID still opens the original block.
+
 **Go by the `state` of a part, not by the `role` of a line.** In a part that isn't answered no line has the role `answer`: `closest` marks the likeliest places to look, and proves nothing. `qualified` is a line that changes the answer, like a surcharge or a closure. `context` stands with it and isn't claimed to change it. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `next_step` names the linked page, the thread or the crawl to try next, if there is one. `peep --help json` and `peep --help evidence` list all fields.
 
 The format still has its old name, `web-reader/1`, so that programs that read it go on working.

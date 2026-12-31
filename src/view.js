@@ -129,7 +129,8 @@ export function find(B, ids, what) {
   const squeeze = s => s.normalize('NFC').replace(/\s+/g, ' '), w = squeeze(what.trim()), out = []; if (!w) return out;
   const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), 'giu'), words = i => squeeze(B[i].text), hits = t => [...t.matchAll(re)];
   const cut = (t, p, len) => { let a = Math.max(0, p - 100), z = Math.min(t.length, p + len + 140); if (a) a = t.indexOf(' ', a) + 1 || a; if (a > p) a = p; if (z < t.length) { const s = t.lastIndexOf(' ', z); if (s > p + len) z = s; } return (a ? '… ' : '') + t.slice(a, z) + (z < t.length ? ' …' : ''); };
-  const prose = b => /^(?:p|li|dd|blockquote)$/.test(b.kind) && !b.edge && !b.hidden, runs = (i, j) => B[j] && prose(B[i]) && prose(B[j]) && B[i].home === B[j].home && B[i].main === B[j].main && B[i].label === B[j].label;
+  const prose = b => /^(?:p|li|dd|blockquote)$/.test(b.kind) && !b.edge && !b.hidden, runs = (i, j) => B[j] && prose(B[i]) && prose(B[j]) && B[i].home === B[j].home && B[i].main === B[j].main && B[i].label === B[j].label &&
+    B[j].kind !== 'li' && B[i].list === B[j].list && B[i].by === B[j].by && B[i].box === B[j].box && B[i].page === B[j].page;
   const last = new Set(ids);
   for (const i of ids) {
     const t = words(i), own = hits(t); if (own.length) out.push({ at: i, count: own.length, text: cut(t, own[0].index, own[0][0].length) });

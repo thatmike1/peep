@@ -9,7 +9,7 @@ Leave out the question and choose one view. `peep` stands for the installed comm
 | `--text`, `--markdown` | The main part of the page. Markdown keeps headings, lists, tables, code and link addresses |
 | `--rest` | What those two leave out: menus, forms, footers, hidden text |
 | `--outline` | Headings with IDs and sizes |
-| `--find "words"` | Every place with these words, with its ID |
+| `--find "words"` | Every place with these words, with its ID and the labels that go with it |
 | `--section ID` | What stands around an ID. A question may follow |
 | `--links`, `--media` | Links, or pictures and films with their descriptions. Nothing is fetched |
 | `--meta`, `--records` | Author, dates and structured data, or table rows as `column: value` |
@@ -17,6 +17,8 @@ Leave out the question and choose one view. `peep` stands for the installed comm
 | `--fields`, `--field PATH` | For JSON: all fields, or the values of one |
 | `--source`, `--cleaned` | The markup as text. Nothing in it is run |
 | `--regions` | What was kept, cut or hidden, with word counts |
+
+A search can span two paragraphs of the same text. It stops at another list item, speaker or quotation. Where the page supplies them, a hit shows its enclosing headings, table caption and columns, group or list label, PDF page or the speaker and date. A `>` before a quotation marks words quoted in a comment. A repeated label need not mean the same thing twice. Use `--section ID` to check a match against its surroundings.
 
 **An option that peep doesn't know, alone after the address, is a question.** A page may well be about `--dry-run`, so peep looks for it there, and says so beside the reply: on standard error, or in `notes` with `--json`. If you mean the text, `peep URL -- --dry-run` asks without that note. A close misspelling of a real option is turned down with exit 64.
 

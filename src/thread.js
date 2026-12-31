@@ -2,7 +2,7 @@
 // a post keeps its author, its date and the one it replies to. that is taken from the markup around it, never guessed from the text
 import { elements } from './select.js';
 import { decode } from './page.js';
-import { talkOf } from './adapters/talk.js';
+import { talkOf, exact } from './adapters/talk.js';
 import { signedOf } from './signed.js';
 
 const HOLDS = /^(?:comment|reply|answer|post|message|response)$/i, TYPED = /schema\.org\/(?:Comment|Answer|Question|DiscussionForumPosting|SocialMediaPosting)\s*$/i, SPLIT = s => (s || '').split(/\s+/).filter(Boolean);
@@ -33,7 +33,9 @@ export function voices(html) {
   for (const [n, e] of all.entries()) { if (!/class|itemprop|rel=|datetime|<time|\bid=|href/i.test(e.text)) continue; const b = home(e); if (!b) continue; const c = SPLIT(e.a.class), p = SPLIT(e.a.itemprop);
     if (e.a.id) b.ids.add(e.a.id); if (e.tag === 'a' && /^#./.test(e.a.href || '') && /in reply to|v odpovědi|reagujte? na|odpověď na/i.test(html.slice(Math.max(0, e.at - 60), e.inside))) b.to ||= e.a.href.slice(1);
     if (!b.who && !quoted(e) && (p.includes('author') || p.includes('creator') || SPLIT(e.a.rel).includes('author') || c.some(x => WHO.test(x)))) { let own = e; for (let j = n + 1; j < all.length && all[j].at < e.end; j++) { const x = all[j]; if (SPLIT(x.a.itemprop).includes('name') || SPLIT(x.a.class).some(y => /^(?:fn|username|user-?name|name)$/i.test(y))) { own = x; break; } } const t = (own.a.content || plain(html.slice(own.start, own.inside))).replace(/\s*(?:says|said|wrote|napsal[a]?|píše)?\s*:?$/iu, ''); const by = BY.exec(t); if (by && by[1].length <= 40) { b.who = by[1]; if (by[2]) b.when ||= by[2]; } else if (t && t.length <= 60) b.who = t; }
-    if (!b.when && !quoted(e) && (e.tag === 'time' || c.some(x => WHEN.test(x)) || p.some(x => /^date(?:Created|Published)$/.test(x)))) { const t = plain(html.slice(e.start, e.inside)) || e.a.datetime || e.a.content || ''; if (t && t.length <= 60 && /\d/.test(t)) b.when = t; } }
+    if (!b.when && !quoted(e) && (e.tag === 'time' || c.some(x => WHEN.test(x)) || p.some(x => /^date(?:Created|Published)$/.test(x)))) { const stamp = exact(e.a.datetime || e.a.content || ''), t = plain(html.slice(e.start, e.inside)) || e.a.datetime || e.a.content || '';
+      if (t && t.length <= 60 && (/\d/.test(t) || stamp)) b.when = t;
+      if (stamp && b.when && stamp !== b.when) b.at = stamp; } }
   // boxes whose classes name nobody still tell in other ways that are no guess: an attribute for it, a link to somebody's profile that
   // stands by itself before the words, a picture marked as an avatar, "ann lee wrote:". a short line beside a date is not one of them: it may be a title
   for (const b of boxes.values()) if (!b.who && SPLIT(b.e.a.class).some(c => HOLDS.test(c))) { const w = signature(html, all, b, home, quoted); if (w) b.who = w; }
@@ -49,7 +51,8 @@ export function voices(html) {
   const nameless = [...boxes.values()].filter(b => !b.who).flatMap(b => { let p = home(b.e); while (p && !p.who) p = home(p.e); if (!p) return []; const first = ![...boxes.values()].some(x => x !== b && !x.who && x.e.at < b.e.at && home(x.e) === home(b.e)); return first && bare(b, p) ? [] : [{ b, p }]; });
   // one of a row of comments, the same sort of box in the same place, and nobody signed it. it is not the words of the one before it
   const alone = [...boxes.values()].filter(b => !b.who && !nameless.some(x => x.b === b) && !home(b.e) && (L.length ? L.some(x => beside(x, b)) : REMARK(b) && every.some(x => beside(x, b))) && !L.some(x => x.e.at >= b.e.start && x.e.end <= b.e.end));
-  return [...alone.map(b => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...(b.when ? { date: b.when } : {}) } })), ...nameless.map(({ b, p }) => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...(b.when ? { date: b.when } : {}), reply_to: p.who }, up: p.e.at })), ...L.map(b => { const chain = []; for (let x = b; x && !chain.includes(x) && chain.length < 40; x = x.up) chain.unshift(x); return { from: b.e.at, to: b.e.inside, chain: chain.map(x => x.who), typed: b.typed, lost: b.lost, turn: !!b.turn, ...(b.up && !b.turn ? { up: b.up.e.at } : {}), by: { author: b.who, ...(b.when ? { date: b.when } : {}), ...(b.up ? { reply_to: b.up.who } : {}) } }; })];
+  const when = b => ({ ...(b.when ? { date: b.when } : {}), ...(b.at ? { at: b.at } : {}) });
+  return [...alone.map(b => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...when(b) } })), ...nameless.map(({ b, p }) => ({ from: b.e.at, to: b.e.inside, chain: [], by: { author: null, ...when(b), reply_to: p.who }, up: p.e.at })), ...L.map(b => { const chain = []; for (let x = b; x && !chain.includes(x) && chain.length < 40; x = x.up) chain.unshift(x); return { from: b.e.at, to: b.e.inside, chain: chain.map(x => x.who), typed: b.typed, lost: b.lost, turn: !!b.turn, ...(b.up && !b.turn ? { up: b.up.e.at } : {}), by: { author: b.who, ...when(b), ...(b.up ? { reply_to: b.up.who } : {}) } }; })];
 }
 // a name in bold, and under it what may be that person's words, box after box in a section called comments. nothing in the markup says so,
 // so it is kept apart from what is known: a hand is only ever a likely one, and told as such

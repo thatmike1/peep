@@ -5,7 +5,7 @@ import { boardOf } from './board.js';
 
 const at = e => e ? (e.a.datetime || e.a.title || e.a['data-time'] || '').trim() : '';
 // an exact time beside words such as "3 hours ago", which say nothing on a copy that is kept
-const exact = s => { if (/^\d{13}$/.test(s)) return new Date(+s).toISOString(); return /^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)?/.exec(s)?.[0].replace(' ', 'T') || ''; };
+export const exact = s => { if (/^\d{13}$/.test(s)) return new Date(+s).toISOString(); return /^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:Z|[+-]\d\d:?\d\d)?)?/.exec(s)?.[0].replace(' ', 'T') || ''; };
 const last = href => { try { return decodeURIComponent((href || '').replace(/[?#].*$/, '').split('/').filter(Boolean).at(-1) || ''); } catch { return ''; } };
 const count = s => /-?\d[\d,. ]*k?/i.exec(s || '')?.[0].trim() || '';
 

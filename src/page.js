@@ -108,7 +108,9 @@ export function fromHtml(html, known) {
       // a section or an article is only a wrapper: a heading in it ends an earlier one of its own rank, as it would without it.
       // what a menu or a panel holds stays in there, and so does a first-rank heading, which many pages give to every section
       let wall = boxes.length - 1; if (kind !== 'h1') while (wall >= 0 && /^(?:section|article)$/.test(boxes[wall].tag)) wall--;
-      const level = +kind[1], floor = Math.min(boxes.at(-1)?.depth || 0, wall < boxes.length - 1 ? wall >= 0 ? boxes[wall].depth : 0 : Infinity);
+      // a main title starts its own outline even if a navigation heading stood outside <main>
+      const level = +kind[1], restart = level === 1 && main && path.length && !blocks[path.at(-1).at].main;
+      const floor = restart ? 0 : Math.min(boxes.at(-1)?.depth || 0, wall < boxes.length - 1 ? wall >= 0 ? boxes[wall].depth : 0 : Infinity);
       while (path.length > floor && path.at(-1).level >= level) path.pop(); for (const b of boxes) b.depth = Math.min(b.depth, path.length);
       const up = path.map(p => p.text), home = path.at(-1)?.at ?? -1; path.push({ level, text: text.slice(0, 140), at: blocks.length });
       push({ kind: 'h', level, text, path: up, home }); headed = said;
@@ -133,7 +135,7 @@ export function fromHtml(html, known) {
   // what one can choose stands under the name of the field
   const bounded = (tag, label) => { const L = tag && blocks.at(-1)?.field && boundsOf(tag, label); if (L) push({ kind: 'p', text: `[${['value', 'min', 'max'].filter(k => L[k]).map(k => k + ' ' + L[k]).join(', ')}]`, label, limits: L }); };
   const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
-  const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
+  const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, bold: t.cell.bold, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
@@ -142,14 +144,16 @@ export function fromHtml(html, known) {
     carry();
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
-    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || (th.every(Boolean) && cells.length > 1 && !(t.data && cells.slice(1).filter(Boolean).length && cells.slice(1).every(c => !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c)))));
+    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || ((th.every(Boolean) || cells.slice(1).some(Boolean) && th.every((v, k) => v || !cells[k])) && cells.length > 1 && !(t.data && cells.slice(1).filter(Boolean).length && cells.slice(1).every(c => !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c)))));
     // a head under rows of data opens a part of its own: "station, travel time" says nothing of the fares above it. the same head once more
     // is only repeated, and heads that follow each other belong together
     if (isHead && t.data) { const say = cells.join('\n'); if (say !== t.over) { t.root ||= t.id; t.id = ++ids; t.over = say; } t.data = false; } else if (isHead) t.over = t.over && !t.data ? t.over + '\n' + cells.join('\n') : cells.join('\n'); else if (!wide) t.data = true;
     // a cell reaching over several columns is printed once, except in a header, where the columns have to line up
 const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
     if (isHead && cells.length > 1) t.named = true;
-    const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean), ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
+    // a bold title in the first cell with the others blank can divide a price list into sections
+    const band = !isHead && row[0].bold && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
+    const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
   // where links lead and what pictures there are, each with the block it stands in. nothing of it is requested
   const where = () => ({ at: -1, after: blocks.length - 1, home: path.at(-1)?.at ?? -1, boxes: holds.slice(-40).filter(h => h.at === blocks.length), edge: edge > 0, main: main > 0, ...(hidden ? { hidden } : {}) }), note = (list, x) => { x = { ...x, ...where() }; list.push(x); loose.push(x); };
@@ -268,7 +272,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
         const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
-        t.cell = { th: tag === 'th', span: num('colspan'), rows: num('rowspan') }; t.from = buf.length; continue;
+        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span: num('colspan'), rows: num('rowspan') }; t.from = buf.length; continue;
       }
       // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }

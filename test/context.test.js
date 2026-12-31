@@ -1,0 +1,102 @@
+// read the same copy through the command an agent uses. keep the fixtures small enough to see the boundaries.
+import { test, expect } from 'bun:test';
+
+function read(html, ...args) {
+  const run = Bun.spawnSync([process.execPath, import.meta.dir + '/../peep.js', '--file', '-', ...args], {
+    stdin: Buffer.from('<!doctype html><title>Harbour</title><main>' + html + '</main>'),
+    env: { ...process.env, WEB_READER_NO_MODEL: '1' },
+  });
+  const out = run.stdout.toString();
+  expect([0, 1, 3], out + run.stderr).toContain(run.exitCode);
+  return args.includes('--json') ? JSON.parse(out) : out;
+}
+const search = (html, word, ...other) => read(html, '--find', word, ...other);
+const hits = (html, word) => search(html, word, '--json').matches;
+
+test('a repeated word keeps the nested season, definition, parent item and list lead-in', () => {
+  const html = '<h1>Harbour</h1><h2>Winter</h2><h3>Hours</h3><dl><dt>Office</dt><dd>Closes at 4.</dd></dl>' +
+    '<h2>Summer</h2><h3>Hours</h3><p>Weekdays:</p><ul><li>Office<ul><li>Closes at 5.</li></ul></li></ul>';
+  const lines = search(html, 'Closes').split('\n').filter(l => l.includes('Closes'));
+  expect(lines).toHaveLength(2);
+  expect(lines[0]).toMatch(/Winter > Hours .*Office.*Closes at 4/);
+  expect(lines[1]).toMatch(/Summer > Hours .*Weekdays:.*Office.*Closes at 5/);
+  expect(hits(html, 'Closes')[0]).toMatchObject({ label: 'Office', text: 'Closes at 4.' });
+  expect(hits(html, 'Weekdays')).toHaveLength(1);
+});
+
+const fares = '<h2>Fares</h2><table><caption>July</caption><thead><tr><th rowspan="2">Pass<th colspan="2">Day<th>Night</tr>' +
+  '<tr><th>Adult<th>Junior<th>Adult</tr></thead><tbody><tr><th colspan="4">North</tr><tr><td>Return<td>16<td><td>21</tr>' +
+  '<tr><th colspan="4">South</tr><tr><td>Return<td>22<td>12<td>30</tr></tbody></table>';
+test('table captions, row groups and stacked column headers stay aligned through empty cells', () => {
+  const lines = search(fares, 'Return').split('\n').filter(l => l.includes('Return'));
+  expect(lines[0]).toMatch(/July.*North.*Return.*Day \/ Adult: 16.*Night \/ Adult: 21/);
+  expect(lines[1]).toMatch(/July.*South.*Return.*Day \/ Junior: 12.*Night \/ Adult: 30/);
+  expect(lines[1]).not.toContain('North');
+  const [a, b] = hits(fares, 'Return');
+  expect(a).toMatchObject({ caption: 'July', part_of: 'North', text: 'Return | 16 | | 21' });
+  expect(a.fields[2]).toEqual({ name: 'Day / Junior', value: '', empty: true });
+  expect(b.fields[3]).toEqual({ name: 'Night / Adult', value: '30' });
+  expect(hits(fares, 'Night')).toHaveLength(1);
+  expect(search(fares, 'Return | 22')).toContain('Return | 22');
+});
+
+test('each header applies only to its own rows and a missing value is not a new group', () => {
+  const html = '<table><tr><th>Plan<th>Per week</tr><tr><td>Basic<td>12</tr><tr><th>Plan<th>Annual</tr>' +
+    '<tr><td>Closed<td></tr><tr><td>Basic<td>99</tr></table><table><tr><td>Basic<td>9</tr></table>';
+  const [first, second, third] = hits(html, 'Basic');
+  expect(first.fields[1].name).toBe('Per week');
+  expect(second.fields[1].name).toBe('Annual');
+  expect(second.part_of).toBeUndefined();
+  expect(third.fields).toBeUndefined();
+  expect(search(html, 'Basic')).not.toContain('Closed');
+});
+
+test('a price list can mark group names with a bold first cell followed by blanks', () => {
+  const html = '<table><tr><td><strong>Lost</strong></td><td></td></tr><tr><td>Book<td>12</tr>' +
+    '<tr><td><b>Damaged</b></td><td>&nbsp;</td></tr><tr><td>Book<td>4</tr></table>';
+  expect(hits(html, 'Book').map(x => x.part_of)).toEqual(['Lost', 'Damaged']);
+});
+
+test('an author and a precise timestamp accompany each hit, with quoted words marked separately', () => {
+  const post = (who, day, body) => `<article class="comment"><span class="author">${who}</span><time datetime="2026-02-0${day}T08:13:00Z">yesterday</time>${body}</article>`;
+  const html = post('Lin', 1, '<p>At low tide leave early.</p>') + post('Kai', 2, '<blockquote>At low tide leave early.</blockquote><p>At low tide wait.</p>');
+  const out = search(html, 'low tide'), found = hits(html, 'low tide');
+  expect(out).toMatch(/Lin.*2026-02-01.*leave early/);
+  expect(out).toMatch(/Kai.*2026-02-02.*wait/);
+  expect(found[0].comment.author).toBe('Lin');
+  expect(found[1].quote).toBe(true);
+  expect(found[2].comment.author).toBe('Kai');
+  expect(hits(html, 'early. At low')).toHaveLength(0);
+});
+
+test('a phrase spans prose but stops at a separate list item or speaker', () => {
+  expect(hits('<p>North</p><p>Quay opens at 5.</p>', 'North Quay')[0].through).toBeDefined();
+  expect(hits('<ul><li>North</li><li>Quay</li></ul>', 'North Quay')).toHaveLength(0);
+  expect(hits('<div class="comment" data-author="Ada"><p>North</p></div><div class="comment" data-author="May"><p>Quay</p></div>', 'North Quay')).toHaveLength(0);
+});
+
+test('a blank corner cell is not a reason to drop or reuse company headings', () => {
+  const html = '<table><tr><td><th>Cove<th>Inlet</tr><tr><th>Agent<td>Lee<td>Bo</tr>' +
+    '<tr><td><th>Port<th>Bay</tr><tr><th>Agent<td>Tim<td>Pia</tr></table>';
+  const [a, b] = hits(html, 'Agent');
+  expect(a.fields[2]).toEqual({ name: 'Inlet', value: 'Bo' });
+  expect(b.fields[2]).toEqual({ name: 'Bay', value: 'Pia' });
+  expect(search(html, 'Pia')).not.toContain('Inlet');
+});
+
+test('a level one heading in the main content ends earlier navigation headings', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const html = '<h2>News</h2><ul><li>Latest</li></ul><main><h1>Exchange</h1><h2>Rates</h2><p>JPY</p></main>';
+  expect(fromHtml(html).blocks.at(-1).path).toEqual(['Exchange', 'Rates']);
+});
+
+test('a block with two matching excerpts can be paged past', () => {
+  const html = '<p>High water ' + 'before noon '.repeat(16) + 'high</p><p>water in May</p><p>High water at six</p>';
+  const first = search(html, 'high water', '--limit', '200', '--json');
+  expect(first.count).toBe(3);
+  expect(first.matches).toHaveLength(2);
+  expect(first.next).toBe(first.matches[0].id.replace(/:0$/, ':2'));
+  const rest = search(html, 'high water', '--limit', '200', '--from', first.next, '--json');
+  expect(rest.matches.map(m => m.text)).toEqual(['High water at six']);
+  expect(rest.next).toBeNull();
+});
