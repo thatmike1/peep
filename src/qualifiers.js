@@ -308,7 +308,9 @@ export function includeQualifiers(B, lines, primary, bound, { first, attach, pri
     const price = i >= fieldStart && i < stop ? i + 1 - (i - fieldStart) % 2 : null;
     for (let j = start; j <= end; j++) {
       if (price && j >= fieldStart && j < stop && j !== price && j !== price - 1) continue;
-      if (lines.has(j) || B[j]?.offer !== card || B[j].text.length > left) continue;
+      if (B[j]?.offer !== card) continue;
+      if (lines.has(j)) { attach?.(j, i); continue; }
+      if (B[j].text.length > left) continue;
       if (first?.has(b.id) && B[j].id !== undefined && !first.has(B[j].id)) first.set(B[j].id, first.get(b.id));
       lines.set(j, line(B[j]));
       bound.set(j, j === end && card.condition ? 'qualified' : 'context');

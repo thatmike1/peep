@@ -1599,3 +1599,26 @@ test('the place in a heading and a month from another town cannot make a single 
   expect(ix.B[match.at[0]].path).toEqual(['Bath', 'South Gardens']);
   expect(repeatedSection(ix, question.replace('Bath', 'Parma and Bath'))).toBeNull();
 });
+
+test('two explicitly named measurements cannot be borrowed from two different cards', () => {
+  const box = (time, zones, amount, vehicle) => '<article><p>' + time + ' minutes</p><p>' + zones + ' zones</p>' +
+    '<p>Counter</p><p>€' + amount + '</p><p>Mobile app</p><p>€' + (amount - 1) + '</p><p>Valid on ' + vehicle + ' only</p></article>';
+  const grid = '<h2>Fares</h2>' + box(30, 2, 12, 'ferries') + box(60, 3, 16, 'trams');
+  const q = 'How much is a 60-minute ticket for 2 zones in the mobile app?';
+  const unavailable = read(grid, q);
+  expect(unavailable).toContain('30 minutes');
+  expect(unavailable).toContain('60 minutes');
+  expect(unavailable).toContain('no single');
+  const [unmatched] = read(grid, q, '--json').parts;
+  expect(unmatched.state).toBe('partial');
+  expect(unmatched.passages.map(p => p.lines.map(l => l.text))).toEqual([
+    ['30 minutes', '2 zones', 'Mobile app', '€11', 'Valid on ferries only'],
+    ['60 minutes', '3 zones', 'Mobile app', '€15', 'Valid on trams only'],
+  ]);
+  const exact = read(grid + box(60, 2, 19, 'buses'), q);
+  expect(exact).toMatch(/60 minutes[^]*2 zones[^]*€18[^]*buses only/);
+  expect(exact).not.toMatch(/ferries|trams|30 minutes|€11|€15|no single/);
+  const spelled = read(grid, 'How much is a sixty-minute mobile app ticket?');
+  expect(spelled).toMatch(/60 minutes[^]*3 zones[^]*€15[^]*trams only/);
+  expect(spelled).not.toContain('€11');
+});

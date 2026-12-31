@@ -93,6 +93,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep short middle headings and both ends of a long heading | 40 | 40 | 80 / 80 | 63,984 | 614 |
 | Narrow a repeated heading by group and words in its own paragraph | 40 | 40 | 80 / 80 | 62,073 | 597 |
 | Require matching ancestors even for a uniquely named month | 40 | 40 | 80 / 80 | 62,073 | 597 |
+| Match both sizes on a price card and keep its own fields | 40 | 40 | 80 / 80 | 62,073 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -205,3 +206,5 @@ Same alternate score and bytes. Two deep fares recover their season in search an
 Alternate prompts 39/40, 43,551 bytes, median 1,002. In two small examples the first pass selected 0/2 sections. Indexing the actual headings of the current view and applying the choice before adding neighbours fixed 2/2. July hours shrank from 1,109 to 500 bytes and the regional child fare from 1,858 to 556. This version could choose a month in another town.
 
 Same alternate score and bytes. A question naming Bath and a month found only in Parma no longer singles out Parma. All 121 grouping tests passed.
+
+Same alternate score and bytes. A 60-minute, two-zone request used to pick only the 30-minute fare. If there is no such combination, it shows the labelled alternatives with a warning. The first JSON result placed both durations in the second passage. Tying the existing labels to their fields fixed 2/2 card passages in the focused check.

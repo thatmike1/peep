@@ -4,6 +4,7 @@ import { wordsOf, termsOf, degree, gives, kindOf } from './seek.js';
 import { line } from './view.js';
 import { surroundings } from './context.js';
 import { rateTerms } from './qualifiers.js';
+import { figuresOf } from './doubts.js';
 
 export const PRICE = /\p{Sc}\s?\d|\d\s?(?:\p{Sc}|Kč|CZK|USD|EUR|GBP|CHF|zł)(?!\p{L})/u;
 // what stands where a price would
@@ -60,16 +61,38 @@ function namedRow(B, question) {
   return answer;
 }
 
+// keep the unit with each number. "60 minutes, 2 zones" does not name a
+// 30-minute product just because its second label says "2 zones".
+function cardNames(question) {
+  const raw = ' ' + wordsOf(question).join(' ') + ' ';
+  let text = raw;
+  for (const { words, n, nth } of figuresOf(question)) {
+    if (!nth) text = text.replace(' ' + wordsOf(words.join(' ')).join(' ') + ' ', ' ' + n + ' ');
+  }
+  const words = text.trim().split(' '), units = new Set();
+  for (const [k, w] of words.entries()) if (k && /^\d+$/.test(words[k - 1]) && /\p{L}{2}/u.test(w)) {
+    units.add(w);
+  }
+  return part => {
+    if (!part) return 0;
+    const name = wordsOf(part), label = ' ' + name.join(' ') + ' ';
+    if (text.includes(label) || raw.includes(label)) return 1;
+    return name.length === 2 && /^\d+$/.test(name[0]) && units.has(name[1]) ? -1 : 0;
+  };
+}
+
 // a literal card name and a distinctive field (such as "mobile app") are stronger than words in adjacent cards.
 // keep distinct variants when the same name is used more than once. a match alone cannot establish eligibility.
 function namedRates(B, question) {
-  const q = wordsOf(question), text = ' ' + q.join(' ') + ' ', candidates = [];
+  const q = wordsOf(question), candidates = [];
+  let match;
   const form = w => w.replace(/^(\p{L}{4,}?)(?:ého|ému|ých|ým|ý|á|é|ům|ů)$/u, '$1');
   const asks = new Set(q.filter(w => /\p{L}{3}/u.test(w)).map(form));
   for (const [i, b] of B.entries()) {
     if (!b.offer || b.offsetInOffer !== 0 || !shown(b)) continue;
-    const title = wordsOf(b.offer.title), detail = b.offer.detail && text.includes(' ' + wordsOf(b.offer.detail).join(' ') + ' ');
-    if (!detail && (!title.length || !text.includes(' ' + title.join(' ') + ' '))) continue;
+    match ||= cardNames(question);
+    const title = match(b.offer.title), detail = match(b.offer.detail);
+    if (title !== 1 && detail !== 1) continue;
     for (const [k, f] of b.offer.fields.entries()) {
       const j = i + b.offer.firstField + 2 * k + 1;
       if (B[j]?.offer !== b.offer || B[j].text !== f.value) continue;
@@ -79,18 +102,21 @@ function namedRates(B, question) {
       const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, b.offer.detail, f, b.offer.on, B[i + b.offer.condition]?.text]);
       const groups = b.offer.scope?.split(' > ') || [];
       const named = groups.filter(s => wordsOf(s).some(w => asks.has(form(w)))).length;
-      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (detail ? 2 : 0) + named });
+      candidates.push({ i, j, key, conflict: title < 0 || detail < 0,
+        score: terms.length + (code ? 2 : 0) + (title > 0 && detail > 0 ? 2 : 0) + named });
     }
   }
   if (!candidates.length) return null;
-  const best = Math.max(...candidates.map(c => c.score)), at = [], lines = new Map(), seen = new Set();
-  for (const c of candidates) {
+  const fits = candidates.filter(c => !c.conflict), choices = fits.length ? fits : candidates;
+  const best = Math.max(...choices.map(c => c.score)), at = [], lines = new Map(), seen = new Set();
+  for (const c of choices) {
     if (c.score !== best || seen.has(c.key)) continue;
     seen.add(c.key);
     at.push(c.j);
     for (const j of [c.i, c.j - 1, c.j]) lines.set(j, line(B[j]));
   }
   if (at.length > 3) return null;
+  if (!fits.length) return { at, lines, sure: false, near: true, doubt: 'no single option shown matches both requested quantities' };
   return { at, lines, sure: false, near: true, doubt: at.length > 1 ? 'more than one price matches the name' : 'check which conditions apply to this price' };
 }
 // what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
