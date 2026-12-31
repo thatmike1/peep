@@ -106,6 +106,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Use explicit cell references inside a single table header | 40 | 40 | 80 / 80 | 61,533 | 597 |
 | Read declared heading levels, grid spans and the boundary of an inserted panel | 40 | 40 | 80 / 80 | 61,533 | 597 |
 | Honour a lone bold or referenced label, keep hidden IDs with their text | 40 | 40 | 80 / 80 | 61,533 | 597 |
+| Keep the list finishing a requirement or naming the preceding fare | 40 | 40 | 80 / 80 | 61,533 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -238,3 +239,5 @@ Alternate prompts unchanged at 40/40, 42,558 bytes. Two tests went from 1/2 to 2
 Alternate prompts unchanged. First grid check 0/2 before, 2/2 after. Two harder cases failed. A panel name on the saved discussion reached 71 blocks, of which 67 were outside. With the panel boundary and short-fragment fix, just its four blocks carry the name, 0 outside. All three checks and 88 existing adapter and PDF cases passed.
 
 Both new checks failed at first. With an explicit reference, a hidden label’s ID migrated to the next visible label. This also put an unrelated restriction on a price in 2/2 footnote probes. Isolating hidden anchors fixed both, along with a direct bold label inside main. Three related tests passed. Alternate questions 40/40, 42,558 bytes.
+
+Both new checks failed before and passed after. The student-card lead now brings its six fields and each field links back to the label. Of six unmarked candidate labels on development pages this picked up one real instruction. No checkbox, navigation or footer was added. Alternate prompts 40/40, 42,558 bytes. Extended retrieval has the same 130 misses.

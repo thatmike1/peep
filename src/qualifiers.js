@@ -1,6 +1,6 @@
 // conditions travel as separate evidence, with positions in the original page. they are never literal matches themselves.
 import { spotOf } from './page.js';
-import { sameScope, surroundings } from './context.js';
+import { introducesRule, sameScope, surroundings } from './context.js';
 import { line } from './view.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
@@ -275,7 +275,8 @@ function proofs(B, i) {
   const b = B[i], first = b.list ? i : i + 1;
   if (!B[first]?.list || b.hidden || b.data || b.unseen || b.by || b.aside) return [];
   const { start, end, intro } = surroundings(B, first);
-  if (!intro || !b.list && intro !== b || !/:$/.test(intro.text) || !EVIDENCE.test(intro.text) || end - start >= 6) return [];
+  if (!intro || !b.list && intro !== b || end - start >= 6) return [];
+  if (!introducesRule(intro.text) && !(/:$/.test(intro.text) && EVIDENCE.test(intro.text))) return [];
   const items = [];
   for (let j = start; j <= end; j++) {
     if (B[j].list !== B[first].list || !sameScope(intro, B[j])) return [];

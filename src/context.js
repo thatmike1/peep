@@ -1,4 +1,5 @@
 // read ownership once, in source order. use the page's original positions, even when a search has skipped hundreds of rows.
+import { RATE, RESTRICTS } from './price-cards.js';
 const flat = s => s.replace(/\s+/g, ' ').trim();
 export const sameScope = (a, b) => a && a.home === b.home && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
   !a.main === !b.main && a.page === b.page && a.box === b.box && !a.unseen === !b.unseen;
@@ -7,6 +8,22 @@ export const coversRow = (label, b) => label.table === b.table && (label.rowGrou
 const labelLike = b => (b.kind === 'p' || b.emphatic) && !b.list && !b.cells && !b.byline && !b.field && !b.link &&
   b.text.length <= 160 && /\p{L}/u.test(b.text) && !/[.?,;…]$/.test(b.text);
 const explicit = s => /:$/.test(s) || /^(?:as of|effective|valid|platnost|platné? od|stav k)\s/iu.test(s);
+export const introducesRule = s => /(?<!\p{L})(?:must (?:include|contain|bring|show|provide|present)|(?:musí|musíte) (?:obsahovat|zahrnovat|předložit|doložit|uvést))(?:\s*[:.]?)$/iu.test(s);
+
+// a lone list just after a tariff can spell out the requirements for one
+// of its classes. match the entire class, with at most a generic price label.
+function namedRate(B, { lead, start, end }) {
+  const table = B[start - 2]?.table;
+  if (!table || !B[start].list || !B.slice(start, Math.min(end + 1, start + 3)).some(x => RESTRICTS.test(x.text))) return false;
+  const name = lead.text.trim().toLowerCase().replace(/\s+(?:prices?|fares?|rates?|admission|vstupné|jízdné|cen[ay])$/u, '');
+  if (name.length < 4) return false;
+  for (let j = start - 2; j >= 0 && j >= start - 14 && B[j].table === table; j--) {
+    const b = B[j];
+    if (!sameScope(b, lead) || b.group || b.head) break;
+    if (b.cells?.[0]?.toLowerCase() === name && b.cells.slice(1).some(value => RATE.test(value))) return true;
+  }
+  return false;
+}
 
 // a short paragraph can introduce a series of lists or tables, each with a separate name. a lone sentence is not a caption.
 const rootKey = b => b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
@@ -33,8 +50,10 @@ function leadIns(B) {
   }
   for (const range of starts.values()) {
     const { lead, group } = range;
-    if (lead && !range.named && !lead.emphatic && !explicit(lead.text) &&
-        !(repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14)) range.lead = null;
+    if (!lead || range.named || lead.emphatic || explicit(lead.text)) continue;
+    if (repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14) continue;
+    if (B[range.start].list && (introducesRule(lead.text) || namedRate(B, range))) continue;
+    range.lead = null;
   }
   return starts;
 }

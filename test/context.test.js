@@ -208,6 +208,25 @@ test('a reduced-price row and its separately labelled list stay together', () =>
   expect(low).toMatch(/SNÍŽENÉ VSTUPNÉ.*do 26 let/);
   expect(low).not.toContain('do 15 let');
   expect(search(html, '580')).not.toContain('dokladu');
+  const single = html.split('<p>DĚTSKÉ')[0];
+  expect(search(single, '430')).toMatch(/SNÍŽENÉ VSTUPNÉ.*do 26 let/);
+  expect(hits(single, 'dokladu')[0].label).toBe('SNÍŽENÉ VSTUPNÉ');
+  const wrong = single.replace('SNÍŽENÉ VSTUPNÉ', 'SNÍŽENÉ PARKOVNÉ');
+  expect(search(wrong, '430')).not.toContain('dokladu');
+  expect(hits(wrong, 'dokladu')[0].label).toBeUndefined();
+});
+
+test('a list can finish an explicit requirement without a colon', () => {
+  const intro = '<h2>Student card</h2><p>The card must include</p>';
+  const fields = '<ul><li>Full name</li><li>A recent photograph</li><li>Expiry date</li></ul>';
+  expect(hits(intro + fields, 'Expiry date')[0].label).toBe('The card must include');
+  expect(search(intro + fields, 'card must include')).toContain('A recent photograph');
+  const czech = '<h2>Průkaz</h2><p>Průkaz <strong>musí obsahovat</strong></p><ul><li>Jméno žáka</li><li>Datum narození</li></ul>';
+  expect(hits(czech, 'Datum narození')[0].label).toBe('Průkaz musí obsahovat');
+  expect(search(czech, 'musí obsahovat')).toContain('Jméno žáka');
+  expect(search(intro + '<h3>Elsewhere</h3>' + fields, 'Expiry date')).not.toContain('must include');
+  expect(hits('<p>The card must include a photo</p>' + fields, 'Expiry date')[0].label).toBeUndefined();
+  expect(search(intro + fields.replace('ul>', 'ul hidden>'), 'card must include')).not.toContain('Expiry date');
 });
 
 test('a budget can drop a condition but cannot silently turn a partial answer into a sure one', () => {
