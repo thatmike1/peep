@@ -454,18 +454,23 @@ export async function read(request, priv = {}) {
     }
     // a list of places: as many whole lines as fit
     const tag = x => x.hidden ? '[hidden] ' : isMain(x) ? '' : '[rest] ', shown = x => isMain(x) ? {} : { part: 'rest', ...(x.hidden ? { hidden: true, hidden_by: x.hidden } : {}) }, spot = i => i < 0 ? null : placeOf(B, i, id, final), pre = i => secret ? '' : id(i) + '  ';
-    const listing = (key, all, show, shape, more, opts, none, room = limit) => {
+    const listing = (key, all, show, shape, more, opts, none, room = limit, beforePrint) => {
       if (!all.length) return finish(1, { ...more, [key]: [], next: null }, `NOT FOUND: ${none}`);
       // a continuation opens a whole block. two excerpts starting in it must travel together.
       const rows = all.filter(x => x.at >= from), fit = []; let used = 0; for (const x of rows) { const n = show(x).length + 1; if (fit.length && used + n > room && x.at !== fit.at(-1).at) break; used += n; fit.push(x); }
       if (!rows.length) return finish(1, { ...more, [key]: [], next: null }, `NOT FOUND: nothing after ${r.from}`);
       const more_ = rows[fit.length], next = more_ && onward({ at: more_.at }, opts), ends = next ? `\n[PARTIAL: ${nf(rows.length - fit.length)} more, ${next.call}]` : '';
+      beforePrint?.(fit);
       return finish(next ? 3 : 0, { ...more, [key]: fit.map(shape), next: next?.to || null }, head + fit.map(show).join('\n') + ends);
     };
     if (what === 'outline') return listing('headings', outline(B, every.filter(i => !B[i].hidden)), h => `${pre(h.at)}${tag(B[h.at])}${'#'.repeat(h.level)} ${h.text} (${nf(h.chars)})`, h => ({ id: id(h.at), level: h.level, text: h.text, characters: h.chars, address: spot(h.at).address, ...shown(B[h.at]) }), {}, ['--outline', ...mark], `"${title}" has no headings. ${say('--text')} prints it whole`);
     if (what === 'find') {
       const hits = find(B, every, r.find), total = hits.reduce((a, h) => a + h.count, 0), squash = s => s.replace(/\s+/g, ' ').toLowerCase(), raw = !hits.length && squash(page.body || '').includes(squash(r.find.trim()));
-      const owner = ownersOf(B), seen = new Set(hits.filter(h => h.at >= from).map(h => h.at));
+      const owner = ownersOf(B), seen = new Set(), direct = new Set();
+      // reserve room for each condition once. only a complete match on this page can stand in for it.
+      const onPage = fit => {
+        for (const h of fit) if (!h.through && h.text === B[h.at].text.normalize('NFC').replace(/\s+/g, ' ')) direct.add(h.at);
+      };
       const describe = h => {
         if (h.description) return h.description;
         const result = describeHit(B[h.at], h, owner(h.at), title, r.find), context = [], extra = [];
@@ -477,16 +482,19 @@ export async function read(request, priv = {}) {
           if (!seen.has(at)) {
             const path = [...(b.home !== B[h.at].home ? b.path || [] : []), ...(label ? [label] : [])];
             const heading = path.length ? '# ' + path.join(' > ') + ' | ' : '';
-            extra.push('    ↳ ' + pre(at) + tag(b) + heading + t);
+            extra.push({ at, text: '\n    ↳ ' + pre(at) + tag(b) + guard(heading + t) });
             seen.add(at);
           }
           left -= t.length + 1;
         }
         if (context.length) result.info.context = context;
-        return h.description = { ...result, more: extra.length ? '\n' + extra.join('\n') : '' };
+        return h.description = { ...result, extra };
       };
-      const show = h => `${pre(h.at)}${tag(B[h.at])}${guard(describe(h).text)}${h.through ? ` (runs on to ${id(h.through)})` : ''}${h.count > 1 ? ` (${h.count} times)` : ''}${describe(h).more}`;
-      return listing('matches', hits, show, h => ({ id: id(h.at), ...(h.through ? { through: id(h.through) } : {}), count: h.count, text: h.text, ...describe(h).info, ...spot(h.at), ...shown(B[h.at]) }), { find: r.find, count: total, in_source: raw || !!hits.length }, ['--find', quote(r.find), ...mark], `"${r.find}" is not in the text of "${title}".${raw ? ' It does stand in the source of the page, in its markup, an attribute or a script.' : ''}`, limit < Infinity ? limit : 6000);
+      const show = h => {
+        const { text, extra } = describe(h), more = extra.filter(x => !direct.has(x.at)).map(x => x.text).join('');
+        return `${pre(h.at)}${tag(B[h.at])}${guard(text)}${h.through ? ` (runs on to ${id(h.through)})` : ''}${h.count > 1 ? ` (${h.count} times)` : ''}${more}`;
+      };
+      return listing('matches', hits, show, h => ({ id: id(h.at), ...(h.through ? { through: id(h.through) } : {}), count: h.count, text: h.text, ...describe(h).info, ...spot(h.at), ...shown(B[h.at]) }), { find: r.find, count: total, in_source: raw || !!hits.length }, ['--find', quote(r.find), ...mark], `"${r.find}" is not in the text of "${title}".${raw ? ' It does stand in the source of the page, in its markup, an attribute or a script.' : ''}`, limit < Infinity ? limit : 6000, onPage);
     }
     if (what === 'records') {
       const all = recordsOf(B, doc.form === 'feed'), show = x => { const g = B[x.at], h = g.path?.at(-1), where = [h, x.group.caption, x.part].filter(Boolean).join(' | '); return `${x.first ? `# ${where || title}\n` : ''}${pre(x.at)}${tag(g)}${x.fields.map(f => `${f.name ? f.name + ': ' : ''}${f.value || '(empty)'}`).join(' | ').replace(/\n/g, ' ')}`; }; let last = ''; for (const x of all) { const k = JSON.stringify([x.group, x.part, B[x.at].path, B[x.at].table || B[x.at].list || 0]); x.first = k !== last; last = k; }

@@ -511,3 +511,30 @@ test('a count follow-up cannot change from one row with a shared unit to another
   expect(answer).not.toContain('47,32');
   expect(answer).not.toContain('14,60');
 });
+
+test('a condition that also matches the search cannot vanish behind the next page', () => {
+  const box = '<table><tr><th>Class<th>Ticket</tr><tr><td>Students*<td>€23</tr></table>' +
+    '<p>Students ' + 'see the list at the entrance. '.repeat(11) + '</p><p>* Students must show their card.</p>';
+  const all = search(box, 'Students'), page = search(box, 'Students', '--limit', '200');
+  expect(all.match(/show their card/g)).toHaveLength(1);
+  expect(page).toContain('€23');
+  expect(page).toContain('show their card');
+  expect(page).toContain('PARTIAL');
+  const data = search(box, 'Students', '--limit', '200', '--json');
+  expect(data.count).toBe(3);
+  expect(data.matches).toHaveLength(1);
+  expect(data.matches[0].context[0].text).toContain('show their card');
+  expect(data.next).toBeDefined();
+});
+
+test('one mark on several rows prints once per page and accompanies each JSON reply', () => {
+  const grid = '<table><tr><th>Class<th>Ticket*</tr>' +
+    Array.from({ length: 10 }, (_, n) => '<tr><td>Route ' + n + '<td>€23</tr>').join('') +
+    '</table><p>* Before 8 am only.</p>';
+  const first = search(grid, 'Route', '--limit', '200', '--json');
+  expect(first.next).toBeTruthy();
+  expect(first.matches.every(m => m.context[0].text.includes('Before 8 am'))).toBe(true);
+  for (const options of [[], ['--from', first.next]]) {
+    expect(search(grid, 'Route', '--limit', '200', ...options).match(/Before 8 am/g)).toHaveLength(1);
+  }
+});

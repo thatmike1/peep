@@ -45,6 +45,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match dated introductions to a named table column | 40 | 37 | 80 / 77 | 75,326 | 680.5 |
 | Match the requested row, column and group or caption together | 40 | 38 | 80 / 78 | 73,895 | 677.5 |
 | Use strong existing word forms to match independent row and column names | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
+| Count only conditions printed on this search page when dropping duplicates | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -69,3 +70,5 @@ The population date lives above a subheading and hundreds of rows away. I carry 
 Two versions of the same accommodation table have the same prices. Keeping both matching Rome rows while dropping Paris and the tutorial text cut the focused reply from 1,895 to 464 bytes.
 
 The inflection index already knows that “psa” can refer to “psi” and “indonéské” to “Indonesie”. Requiring independent row and column matches recovered those two lookups without a dictionary of venues or countries. The replies stay uncertain. All 80 development trials now pass the proximity test, so further checks concentrate on false attachments, omissions under limits and cost.
+
+At a 200-character limit, a student rule could be deferred to the next page because it too matched the query. A failing two-page test now passes. Default-size practice replies did not change.
