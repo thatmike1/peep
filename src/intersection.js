@@ -303,18 +303,35 @@ function inYear(ix, question) {
 // header. spaces can differ in "8 GB". the figure and the unit must agree,
 // including case, and the product has to be named in the same scope.
 const SIZE = /^(\d+(?:[.,]\d+)?)\s*(\p{L}{1,8})$/u;
-function variantPrice(ix, question) {
+function sizedRow(ix, question, price) {
   const amounts = new Map();
   for (const m of question.matchAll(/(?<![\p{L}\d.,+–-])(\d+(?:[.,]\d+)?)\s*(\p{L}{1,8})(?![\p{L}\d])/gu))
     amounts.set(m[1] + m[2], m);
-  if (!amounts.size) return;
-  const { B } = ix;
+  if (!amounts.size || !price && amounts.size !== 1) return;
+  const { B } = ix, q = ' ' + key(question) + ' ';
   let answer;
   for (const [i, b] of B.entries()) {
-    if (!b.table || !visible(b) || b.cells.length !== 2 || !RATE.test(b.cells[1])) continue;
+    if (!b.table || !visible(b)) continue;
+    if (price ? b.cells.length !== 2 || !RATE.test(b.cells[1]) : b.cells.length < 3) continue;
     const size = SIZE.exec(b.cells[0]), match = size && amounts.get(size[1] + size[2]);
     if (!match) continue;
     const { heads, caption, part } = surroundings(B, i);
+    if (!price) {
+      // several products can have the same size, column and caption.
+      // match the model and column independently and account for every term.
+      if (heads?.length !== 1 || !caption || heads[0].cells.length !== b.cells.length) continue;
+      const owner = part?.cells[0] || b.path.at(-1), terms = match.owner ||= termsOf(ix, question.replace(match[0], ' '));
+      const named = owner && labelMatch(terms, owner);
+      if (!named) continue;
+      const fields = heads[0].cells.flatMap((s, k) =>
+        k && s && present(q, key(s)) && labelMatch(terms, s, named) ? [k] : []);
+      if (fields.length !== 1) continue;
+      const [k] = fields, scope = new Set(wordsOf([...b.path, owner, caption.text, heads[0].cells[k]].join(' ')));
+      if (terms.some(t => !scope.has(t.key))) continue;
+      if (answer || !/\d/.test(b.cells[k])) return;
+      answer = { ...choice(B, [i]), doubt: 'check the named column and its units for this size' };
+      continue;
+    }
     if (!/\b(?:price|pricing|cost|cena|ceník)\b/iu.test([caption?.text, heads?.at(-1)?.cells[1]].join(' '))) continue;
     if (![B[i - 1], B[i + 1]].some(x => x?.table === b.table && SIZE.exec(x.cells?.[0])?.[2] === size[2] && RATE.test(x.cells[1]))) continue;
     const words = new Set(wordsOf([...b.path, b.label, caption?.text, part?.text].join(' ')));
@@ -329,8 +346,9 @@ function variantPrice(ix, question) {
 
 export function intersection(ix, question) {
   const kind = kindOf(question);
-  if (kind === 'money' || !kind && /\bpricing\b/i.test(question)) {
-    const variant = variantPrice(ix, question);
+  const price = kind === 'money' || !kind && /\bpricing\b/i.test(question);
+  if (/\d/.test(question) && (price || ix.table.size && kind !== 'date')) {
+    const variant = sizedRow(ix, question, price);
     if (variant) return variant;
   }
   // ix.table indexes only tables that have headers.

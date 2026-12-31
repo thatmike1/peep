@@ -281,10 +281,21 @@ const subjectWords = s => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).filter(w 
   !/^(?:table|this|that|data|date|number|total|value|count|name|current|údaje|údajů|počet|počtu|datum|hodnota|celkem|stav|název|tabulka)$/u.test(w)).map(stem);
 const COLUMN = /(?:column|sloup(?:ec|ci|ce|cích))\s+[“„«"‘']([^"”»“’']{2,64})["”»“’']|[“„«"‘']([^"”»“’']{2,64})["”»“’']\s+column/iu;
 const PROVISIONAL = /^(?:all |these |the )?(?:measurements|results|readings|figures|values|data) (?:are|is) (?:preliminary|provisional|unverified|unconfirmed)\b|(?:^|\()(?:provisional|unverified|preliminary|neověřen[áé]|předběžn[áé]|neverifikovan[áé]) (?:data|readings|measurements|údaje|výsledky|hodnoty)\)?[.!]?$/iu;
+const MEASUREMENT = /(?<!\p{L})(?:measured|recorded|sampled|tested|calculated|(?:na|z)?měřen\p{L}*|(?:na|z)?měřil\p{L}*|vypočten\p{L}*|zaznamenán\p{L}*)(?!\p{L})/iu;
+function testCondition(heads, s) {
+  if (!MEASUREMENT.test(s)) return false;
+  const m = COLUMN.exec(s), name = m && textKey(m[1] || m[2]), words = textKey(s.replace(/^the\s+/iu, ''));
+  return heads.some(h => h.cells.some(c => {
+    if (!c || !/\p{L}/u.test(c)) return false;
+    const key = textKey(c);
+    if (name) return key === name;
+    return words.startsWith(key) && /^(?:values?|results?|readings?|measurements?|figures?|hodnot[ay]|výsledky|údaje) /u.test(words.slice(key.length));
+  }));
+}
 function tableNotes(B, i) {
   const b = B[i];
   if (!b?.cells || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.page) return [];
-  const { start, heads, caption } = surroundings(B, i);
+  const { start, end, heads, caption } = surroundings(B, i);
   if (!heads?.length || !/\d/.test(b.text)) return [];
   const columns = heads.map(h => h.text).join(' '), details = [], dates = [];
   const dated = /\b(?:1[5-9]|20|21)\d\d\b/.test(columns) || caption && AT_DATE.test(caption.text);
@@ -319,7 +330,16 @@ function tableNotes(B, i) {
     if (AT_DATE.test(x.text.slice(when.index + when[0].length))) dates.push(j);
   }
   if (dates.length === 1 && !details.includes(dates[0])) details.push(dates[0]);
-  return details.reverse().map(at => ({ at, role: 'qualified' }));
+  details.reverse();
+  // a table can end with the test conditions for one of its columns.
+  // stop at the first unrelated line, even when the heading is unchanged.
+  for (let j = end + 1; j <= end + 2; j++) {
+    const x = B[j];
+    if (!sameScope(b, x) || !printed(b, x) || x.kind !== 'p' || x.link > .5 || x.text.length > 360 ||
+        x.id !== undefined && x.id !== B[j - 1].id + 1 || !testCondition(heads, x.text)) break;
+    details.push(j);
+  }
+  return details.map(at => ({ at, role: 'qualified' }));
 }
 
 // a short list may enumerate alternative ways to qualify. dropping all but the item

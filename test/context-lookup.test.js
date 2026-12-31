@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { read, saved } from './context-kit.js';
+import { read, saved, search } from './context-kit.js';
 
 test('a group, row and column name together select just that intersection', () => {
   const block = (name, value) => '<tr><th colspan="3">' + name + '</tr>' +
@@ -232,4 +232,51 @@ test('a same-named fee in another row group does not qualify the selected fee', 
     expect(text.includes('overdue fee')).toBe(fee === '€42');
   }
   expect(ask('How much is a local journal?').text).toMatch(/lost books[^]*€42[^]*Binding[^]*€15[^]*damaged covers[^]*€18/);
+});
+
+test('a measured table row stays with its named column, units and test conditions', async () => {
+  const page = await Bun.file(import.meta.dir + '/../benchmark/pages/halden-ropes.html').text();
+  const question = 'What is the breaking load of the 10 mm Halden Classic rope when it is wet?';
+  const ask = await saved(page), reply = ask(question);
+  expect(reply.text).toMatch(/Halden Classic \(polyamide\)[^]*Breaking load in kilonewtons[^]*Diameter \| Dry \| Wet[^]*10 mm \| 20\.4 \| 17\.6/);
+  expect(reply.text).toContain('Wet values were measured after 24 hours in fresh water.');
+  expect(reply.text).not.toMatch(/Halden Dry \(polyester\)|8 mm|third of the breaking load/);
+  expect(search(page, '20.4')).toContain('Wet values were measured after 24 hours in fresh water.');
+  expect(search(page, '15.7')).not.toContain('24 hours in fresh water');
+});
+
+test('the model, size, column and value must all be local to one table', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const sheet = name => '<h2>' + name + '</h2><table><caption>Colour density in points</caption>' +
+    '<tr><th>Size<th>Pale<th>Deep</tr><tr><td>8 cm<td>9.2<td>5.5</tr><tr><td>10 cm<td>12.2<td>13.7</tr></table>' +
+    '<p>Deep values were measured under artificial light.</p>';
+  const page = sheet('Elm panel') + sheet('Fir panel');
+  const q = 'What is the deep colour density of a 10cm Elm panel?';
+  const pick = (question, html = page) => {
+    const ix = indexOf(fromHtml('<main>' + html + '</main>'));
+    const answer = intersection(ix, question);
+    return answer && answer.at.map(i => ix.B[i].path.at(-1));
+  };
+  expect(pick(q)).toEqual(['Elm panel']);
+  expect(pick(q.replace('10cm', '10 cm'))).toEqual(['Elm panel']);
+  expect(pick(q.replace('Elm', 'Fir'))).toEqual(['Fir panel']);
+  for (const [from, to] of [['10cm', '10mm'], ['10cm', '10CM'], ['10cm', '8 cm and 10 cm'],
+    ['Elm', 'Fir and Elm'], ['Elm', 'birch'], ['deep', 'pale and deep'], ['deep', 'usual']]) {
+    expect(pick(q.replace(from, to))).toBeFalsy();
+  }
+  expect(pick(q, page + sheet('Elm panel'))).toBeFalsy();
+  expect(pick(q, page.replace('13.7', ''))).toBeFalsy();
+  expect(pick(q, page.replace('Pale', 'Deep'))).toBeFalsy();
+});
+
+test('a condition below a table needs that table’s own named column and no intervening section', () => {
+  const table = '<h2>Papír</h2><table><tr><th>Velikost<th>Tmavé<th>Světlé</tr><tr><td>A3<td>15.9<td>16.2</tr></table>';
+  const note = '<p>Hodnoty ve sloupci „Tmavé“ byly naměřeny po jedné hodině.</p>';
+  expect(search(table + note, '15.9')).toContain('po jedné hodině');
+  expect(search(table + note.replace('Tmavé', 'Modré'), '15.9')).not.toContain('po jedné hodině');
+  expect(search(table + '<h3>Štítky</h3>' + note, '15.9')).not.toContain('po jedné hodině');
+  expect(search(table + '<p>Další řada</p>' + note, '15.9')).not.toContain('po jedné hodině');
+  expect(search(table + note.replace('<p>', '<p hidden>'), '15.9')).not.toContain('po jedné hodině');
 });

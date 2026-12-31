@@ -1,7 +1,7 @@
 // read ownership once, in source order. use the page's original positions, even when a search has skipped hundreds of rows.
 import { RATE, RESTRICTS } from './price-cards.js';
 const flat = s => s.replace(/\s+/g, ' ').trim();
-export const sameScope = (a, b) => a && a.home === b.home && a.enclosure === b.enclosure && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
+export const sameScope = (a, b) => a && b && a.home === b.home && a.enclosure === b.enclosure && a.by === b.by && !a.hidden === !b.hidden && !a.edge === !b.edge &&
   !a.main === !b.main && a.page === b.page && a.box === b.box && !a.unseen === !b.unseen;
 // a label in the table head covers the table. a label in a body ends with that body.
 export const coversRow = (label, b) => label.table === b.table && (label.rowGroup === 0 || label.rowGroup === b.rowGroup);
