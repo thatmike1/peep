@@ -143,7 +143,12 @@ export function fromHtml(html, known) {
   // what one can choose stands under the name of the field
   const bounded = (tag, label) => { const L = tag && blocks.at(-1)?.field && boundsOf(tag, label); if (L) push({ kind: 'p', text: `[${['value', 'min', 'max'].filter(k => L[k]).map(k => k + ' ' + L[k]).join(', ')}]`, label, limits: L }); };
   const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
-  const newTable = (thead = false) => ({ id: ++ids, row: [], down: [], cell: null, thead, rows: [] });
+  const groupLabels = new Map(), groupId = a => {
+    const id = ++ids, ref = a?.['aria-labelledby']?.trim();
+    if (ref) groupLabels.set(id, ref);
+    return id;
+  };
+  const newTable = (thead = false, a) => ({ id: groupId(a), row: [], down: [], cell: null, thead, rows: [] });
   const endCell = t => {
     if (!t.cell) return;
     const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : '';
@@ -241,12 +246,17 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (/[\p{L}\p{N}]/u.test(text)) asides.push({ text, why, loose }); else for (const x of loose) x.at = Math.max(0, blocks.length - 1); loose = before; i = after; return false; }
     if (rows) { if (t.row.length || t.cell) endRow(t); } else flush();
     veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, table: rows ? t : null, edge, main, figure };
+    // a pending anchor or footnote in a hidden part must not name the
+    // first visible paragraph that follows it, or consume its parent's id.
+    veil.anchors = { marks, coming, notes };
+    marks = []; coming = []; notes = [];
     // hidden rows form a separate grid. keep their headers and spans out of
     // the visible one, then resume the table that was open at the boundary.
     if (rows) tables[tables.length - 1] = newTable(t.thead);
     if (why === 'until found') folded = true; else hidden = why; return true;
   }
   function unveil() { while (inside.length && inside.at(-1).veil === veil) { const x = inside.pop(); if (x.one) solid--; } path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables);
+    ({ marks, coming, notes } = veil.anchors);
     if (veil.table && tables.length === veil.tables) {
       square(tables.at(-1).rows);
       tables[tables.length - 1] = veil.table;
@@ -281,6 +291,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     // a name and a time set side by side are two things, also where only the style sheet keeps them apart
     if (/[\p{L}\p{N}\])]$/u.test(buf) && (tag === 'time' ? !close || /^(?:<[^<>]*>)*[\p{L}\p{N}]/u.test(html.slice(i, i + 200)) : !close && html[lt - 1] === '>' && INLINE.has(tag) && NAMES(html.slice(lt, Math.min(i, lt + 400))) || !close && INLINE.has(tag) && (tag !== 'a' || holds.at(-1)?.tag !== 'p' && !UNSPACED.test(buf)) && beside_(tag, html, lt, i))) buf += ' ';
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) { offers.close(holds[k], holds[k - 1] || ground); carded(holds[k], holds[k - 1] || ground); holds.length = k; } shut = ''; }
+    if (coming.length) { marks.push(...coming); coming = []; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
     if ((!veil || !hidden) && !close && !SKIP.has(tag)) {
@@ -298,7 +309,6 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     }
     if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, own, i), why }); }
     if (close) shut = own; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag: own, from: lt, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
-    if (coming.length) { marks.push(...coming); coming = []; }
     if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
     // text that is struck out has been taken back
     if (plan?.struck.has(lt)) { const gone = html.slice(i, plan.struck.get(lt)).replace(/<[^>]*>/g, ' ').trim(); buf += '\ue000' + gone + '\ue001'; i = plan.struck.get(lt); continue; }
@@ -339,7 +349,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'q' && kind !== 'pre' && !hidden && !inTitle) { if (close) buf = buf.replace(/\s+$/, '') + '”'; else buf += '“'; } if (INLINE.has(tag)) { seam = tag === 'sup' ? 'sup' : seam === 'close' && !close ? 'beside' : close ? 'close' : 'open'; continue; }
     seam = ''; const t = tables.at(-1); if (solid) { buf += ' '; continue; }
     if (tag === 'table') {
-      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ ...newTable(), ...(plan?.loose.has(lt) || /\srole\s*=\s*["']?(?:presentation|none)\b/i.test(html.slice(lt, e)) ? { loose: true } : {}) }); }
+      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ ...newTable(false, /\saria-labelledby\s*=/i.test(html.slice(lt, e)) ? attrs(html.slice(lt, e)) : null), ...(plan?.loose.has(lt) || /\srole\s*=\s*["']?(?:presentation|none)\b/i.test(html.slice(lt, e)) ? { loose: true } : {}) }); }
       else if (t) { if (t.row.length || t.cell) endRow(t); square(t.rows); tables.pop(); }
       kind = 'p'; continue;
     }
@@ -377,7 +387,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (/^h[1-6]$/.test(kind) && close && tag !== kind && !BOX.has(tag)) { buf += ' '; continue; }
     flush();
     if (tag === 'main' || tag === 'article') main += close ? -1 : 1;
-    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else { const a = attrs(html.slice(lt, e)), back = 'reversed' in a && tag === 'ol'; lists.push({ id: ++ids, parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', step: back ? -1 : 1, mark: /^[aAiI]$/.test(a.type || '') ? a.type : '', n: tag === 'ol' && /^-?\d+$/.test(a.start || '') ? +a.start - (back ? -1 : 1) : back ? items(html, i) + 1 : 0 }); } }
+    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else { const a = attrs(html.slice(lt, e)), back = 'reversed' in a && tag === 'ol'; lists.push({ id: groupId(a), parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', step: back ? -1 : 1, mark: /^[aAiI]$/.test(a.type || '') ? a.type : '', n: tag === 'ol' && /^-?\d+$/.test(a.start || '') ? +a.start - (back ? -1 : 1) : back ? items(html, i) + 1 : 0 }); } }
     if (tag === 'dl') { if (close) terms.pop(); else terms.push({ id: ++ids, names: [], in: false, used: false }); }
     if (tag === 'li' && lists.length) { const l = lists.at(-1); l.item = !close; if (!close) l.n = +(/\svalue\s*=\s*["']?(\d+)/i.exec(html.slice(lt, e))?.[1] || l.n + l.step); }
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
@@ -406,7 +416,19 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   offers.mark(html, sheet?.all, flatText);
-  for (const b of blocks) delete b.pos;
+  for (const [j, b] of blocks.entries()) {
+    const ref = groupLabels.get(b.root || b.table || b.lists?.[0]);
+    if (ref) b.namedBy = ref;
+    // a paragraph in bold from start to finish can introduce a single list.
+    // a bold phrase inside a longer instruction cannot.
+    const next = blocks[j + 1];
+    if (/^(?:p|main|article)$/.test(b.kind) && b.text.length <= 160 && (next?.table || next?.list)) {
+      const end = html.slice(Math.max(0, b.pos - 640), b.pos);
+      const mark = /<(strong|b)\b[^>]*>((?:(?!<\/?(?:strong|b)\b)[^])*)<\/\1>\s*$/i.exec(end);
+      if (mark && flatText(mark[2]) === b.text) b.emphatic = true;
+    }
+    delete b.pos;
+  }
   for (const b of blocks) if (b.asker) {
     // a button can stand at the edge of its own panel. the explicit link ends at that panel.
     const linked = b.controlled && b.asker.by === b.by && b.asker.box === b.box;

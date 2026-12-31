@@ -4,7 +4,7 @@ export const sameScope = (a, b) => a && a.home === b.home && a.by === b.by && !a
   !a.main === !b.main && a.page === b.page && a.box === b.box && !a.unseen === !b.unseen;
 // a label in the table head covers the table. a label in a body ends with that body.
 export const coversRow = (label, b) => label.table === b.table && (label.rowGroup === 0 || label.rowGroup === b.rowGroup);
-const labelLike = b => b.kind === 'p' && !b.list && !b.cells && !b.byline && !b.field && !b.link &&
+const labelLike = b => (b.kind === 'p' || b.emphatic) && !b.list && !b.cells && !b.byline && !b.field && !b.link &&
   b.text.length <= 160 && /\p{L}/u.test(b.text) && !/[.?,;…]$/.test(b.text);
 const explicit = s => /:$/.test(s) || /^(?:as of|effective|valid|platnost|platné? od|stav k)\s/iu.test(s);
 
@@ -12,18 +12,29 @@ const explicit = s => /:$/.test(s) || /^(?:as of|effective|valid|platnost|platn�
 const rootKey = b => b.table ? 't' + (b.root || b.table) : b.lists?.length ? 'l' + b.lists[0] : '';
 function leadIns(B) {
   const starts = new Map(), repeated = new Map();
+  let names;
+  const referenced = (name, i) => {
+    if (!names) {
+      names = new Map();
+      for (const [j, b] of B.entries()) for (const id of b.ids || []) names.set(id, names.has(id) ? -1 : j);
+    }
+    const j = names.get(name);
+    if (j >= 0 && j < i && i - j <= 12) return B[j];
+  };
   for (const [i, b] of B.entries()) {
     const key = rootKey(b);
     if (!key) continue;
     if (starts.has(key)) { starts.get(key).end = i; continue; }
-    const prev = B[i - 1], lead = sameScope(prev, b) && labelLike(prev) && (b.id === undefined || prev.id === b.id - 1) ? prev : null;
+    const prev = b.namedBy ? referenced(b.namedBy, i) : B[i - 1];
+    const lead = sameScope(prev, b) && labelLike(prev) && (b.namedBy || b.id === undefined || prev.id === b.id - 1) ? prev : null;
     const group = key[0] + b.home;
-    starts.set(key, { lead, group, start: i, end: i });
+    starts.set(key, { lead, group, start: i, end: i, named: !!b.namedBy });
     if (lead) repeated.set(group, (repeated.get(group) || 0) + 1);
   }
   for (const range of starts.values()) {
     const { lead, group } = range;
-    if (lead && !explicit(lead.text) && !(repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14)) range.lead = null;
+    if (lead && !range.named && !lead.emphatic && !explicit(lead.text) &&
+        !(repeated.get(group) > 1 && lead.text.split(/\s+/).length <= 14)) range.lead = null;
   }
   return starts;
 }

@@ -148,6 +148,10 @@ test('a footnote link beats a nearby matching number and hidden targets stay hid
   expect(hits(html, 'Guests')[0].context.map(c => c.text)).toEqual(['Before noon only.']);
   expect(search(html, 'Guests')).toContain('Before noon only');
   expect(search(html, 'Pets')).not.toContain('Retired rule');
+  for (const before of [html, html.replace('Retired rule.', '')]) {
+    const added = before + '<p id="current">Available only for seniors.</p>';
+    expect(hits(added, 'Pets')[0].context).toBeUndefined();
+  }
 });
 
 test('a missing note never borrows a marker from a different tour or table', () => {
@@ -821,6 +825,33 @@ test('one wide row reads as field and value pairs without losing the source row 
   expect(row.columns).toEqual(['Dock', 'Time', 'NO2 (1H)', 'NO2 (24H)', 'CO', 'O3', 'Code']);
   expect(row.cells).toEqual(['Bay', '08:45', '18', '56', '', '19', 'BAQ']);
   expect(read(page, '--text')).toContain(row.text);
+});
+
+test('one marked label is enough for a list or table without taking ownership of a neighbouring paragraph', () => {
+  const list = '<ul><li>Birth certificate</li><li>Student ID</li></ul>';
+  const label = '<p><strong>Proof of age</strong></p>';
+  expect(hits(label + list, 'Birth certificate')[0].label).toBe('Proof of age');
+  expect(hits('<b>Frosting</b>' + list, 'certificate')[0].label).toBe('Frosting');
+  expect(hits('<p>Before <strong>the trip</strong></p>' + list, 'certificate')[0].label).toBeUndefined();
+  expect(hits('<p><strong>Note</strong> that the weather changes</p>' + list, 'certificate')[0].label).toBeUndefined();
+  expect(hits(label + '<p>Keep this safe.</p>' + list, 'certificate')[0].label).toBeUndefined();
+  expect(hits('<p>Keep screen from going dark</p>' + list, 'certificate')[0].label).toBeUndefined();
+  const table = '<table><tr><th>Class<th>Fare</tr><tr><td>Junior<td>€18</tr></table>';
+  expect(hits('<p><b>Evening ferry</b></p>' + table, 'Junior')[0].caption).toBe('Evening ferry');
+});
+
+test('a list or table can reference its own nearby, visible label', () => {
+  const intro = '<h2>Fares</h2><p id="w">West ferry</p><p id="e">East ferry</p><p>More options:</p>';
+  const list = '<ul aria-labelledby="w"><li>Students €15</li><li>Children €9</li></ul>';
+  const table = '<table aria-labelledby="e"><tr><th>Class<th>Price</tr><tr><td>Students<td>€30</tr></table>';
+  const [west, east] = hits(intro + list + table, 'Students');
+  expect(west.label).toBe('West ferry');
+  expect(east.caption).toBe('East ferry');
+  expect(read(intro + list + table, '--records')).toContain('East ferry');
+  for (const prefix of [intro.replace('id="w"', 'id="w" hidden'), intro + '<h2>Elsewhere</h2>',
+    intro + '<p id="w">Unrelated</p>', intro.replace('id="w"', 'id="else"')]) {
+    expect(hits(prefix + list, 'Students')[0].label).toBeUndefined();
+  }
 });
 
 test('a rendered grid carries its declared heading levels, spans and section boundary', () => {
