@@ -114,9 +114,27 @@ function policyIndex(B) {
   if (cached?.length === B.length) return cached;
   const first = Math.max(0, B.findIndex(b => b.home !== undefined));
   const parent = b => b?.home >= 0 ? b.home + first : -1;
-  const rules = [], headings = [];
+  // index the first word of peer names once. a long list of tours shouldn't
+  // need a scan of all its headings for every price and every restriction.
+  const rules = [], peers = new Map();
+  function remember(root, x) {
+    if (!x || x.hidden || x.unseen || x.data || x.by || x.text.length < 3) return;
+    const key = textKey(x.group ? x.cells[0] : x.text), word = key.split(' ')[1];
+    if (!word) return;
+    const at = root + ':' + word;
+    if (!peers.has(at)) peers.set(at, new Set());
+    peers.get(at).add(key);
+  }
   for (const [j, x] of B.entries()) {
-    if (x.kind === 'h') { headings.push(j); continue; }
+    if (x.kind === 'h') { remember(parent(x), x); continue; }
+    if (x.table) {
+      if (x.group || B[j - 1]?.table !== x.table) {
+        const root = parent(B[parent(x)]);
+        remember(root, surroundings(B, j).caption);
+        if (x.group) remember(root, x);
+      }
+      continue;
+    }
     if (!/^(?:p|li|dd)$/.test(x.kind) || x.hidden || x.data || x.by || x.unseen || x.aside || x.link > .5 ||
         x.text.length > 420 || RATE.test(x.text)) continue;
     const blanket = NO_COMBINATION.test(x.text);
@@ -125,7 +143,7 @@ function policyIndex(B) {
     const label = intro?.text || x.label;
     rules.push({ j, h, label, blanket, name: keyOf(label || x.text), shared: h >= 0 && TERMS.test(B[h]?.text || '') });
   }
-  const index = { length: B.length, parent, headings, rules };
+  const index = { length: B.length, parent, peers, rules };
   pages.set(B, index);
   return index;
 }
@@ -147,7 +165,7 @@ function sameTariffs(B, end, j) {
 function restrictions(B, i, hit) {
   const b = B[i];
   if (!b || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.kind === 'pre' || b.kind === 'h') return [];
-  const { start, end, heads = [] } = surroundings(B, i);
+  const { start, end, heads = [], caption, part } = surroundings(B, i);
   const priced = RATE.test(b.text) || b.cells && /\d/.test(b.text) && heads.some(h => /\b(?:price|cost|fare|cena|usd|eur|czk)\b|\p{Sc}/iu.test(h.text));
   // a neighbouring restriction on the exact heading of a short passage
   if (!priced) {
@@ -166,11 +184,16 @@ function restrictions(B, i, hit) {
     names.get(key).push(s);
   }
   if (!names.size) return [];
-  const { parent, headings, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
+  const { parent, peers, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
+  const own = [B[home]?.text, caption?.text, part?.cells[0]].filter(Boolean).map(textKey);
   const elsewhere = (x, h) => {
-    const text = textKey(x.text);
-    return headings.some(k => k !== home && k !== h && parent(B[k]) === root && !B[k].hidden && B[k].text.length > 2 &&
-      text.includes(textKey(B[k].text)) && !text.includes(textKey(B[home]?.text || '')));
+    const text = textKey(x.text), heading = B[h] && textKey(B[h].text);
+    for (const word of text.split(' ')) for (const name of peers.get(root + ':' + word) || []) {
+      if (name === heading || !text.includes(name)) continue;
+      // the full name wins where two labels overlap, e.g. "East ferry express".
+      if (!own.some(s => s.includes(name) && text.includes(s))) return true;
+    }
+    return false;
   };
   for (const { j, h, name, shared, label, blanket } of rules) {
     const x = B[j];

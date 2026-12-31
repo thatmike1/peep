@@ -1893,3 +1893,33 @@ test('one question about a restriction can fit several audiences without losing 
   expect(rateWithRule(ix, [parts[0].question, 'Is it valid on ferries?'])).toBeNull();
   expect(rateWithRule(ix, [parts[0].question, 'Is it valid on trains for adults?'])).toBeNull();
 });
+
+test('a shared restriction naming a table or row group stays with that service', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { qualifiers } = await import('../src/qualifiers.js');
+  const rules = '<h2>Discounts</h2><p>Students must carry an island pass for the East ferry.</p>' +
+    '<p>Students must show valid ID on the West ferry.</p><p>Students must book in advance.</p>';
+  const west = '<tr><td>Students<td>€30</tr>', east = '<tr><td>Students<td>€23</tr>';
+  const section = '<h2>Fares</h2>';
+  for (const service of [
+    '<table><caption>West ferry</caption>' + west + '</table><table><caption>East ferry</caption>' + east + '</table>',
+    '<p>West ferry</p><table>' + west + '</table><p>East ferry</p><table>' + east + '</table>',
+    '<table><tr><th colspan="2">West ferry</tr>' + west + '<tr><th colspan="2">East ferry</tr>' + east + '</table>',
+    '<h2>Dock A</h2><table><caption>West ferry</caption>' + west + '</table>' +
+      '<h2>Dock B</h2><table><caption>East ferry</caption>' + east + '</table>',
+  ]) {
+    const prices = html => {
+      const B = fromHtml('<main>' + html + '</main>').blocks;
+      return B.flatMap((b, i) => b.cells?.[0] === 'Students' ? [qualifiers(B, i).map(x => B[x.at].text).join(' ')] : []);
+    };
+    const page = section + service + rules;
+    const [a, b] = prices(page);
+    expect(a).toMatch(/valid ID.*book in advance/);
+    expect(a).not.toContain('island pass');
+    expect(b).toMatch(/island pass.*book in advance/);
+    expect(b).not.toContain('valid ID');
+    const [express, regular] = prices(page.replaceAll('West ferry', 'East ferry express'));
+    expect(express).toBe(a.replace('West ferry', 'East ferry express'));
+    expect(regular).toBe(b);
+  }
+});
