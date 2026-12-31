@@ -147,9 +147,9 @@ export function fromHtml(html, known) {
   const endCell = t => {
     if (!t.cell) return;
     const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : '';
-    const { th, scope, bold, span, rows, noteStart } = t.cell;
+    const { th, scope, bold, span, rows, noteStart, id, headers } = t.cell;
     t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th, scope, bold, span, rows,
-      notes: notes.length > noteStart ? notes.slice(noteStart) : null });
+      id, headers, notes: notes.length > noteStart ? notes.slice(noteStart) : null });
     t.cell = null;
     buf += ' ';
   };
@@ -202,6 +202,15 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     const band = !isHead && (row[0].scope === 'rowgroup' || row[0].bold && row[0].scope !== 'row') && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
     const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) && row[0].scope !== 'row' || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     if (cellNotes.some(Boolean)) b.cellNotes = cellNotes;
+    // a headers attribute may name a different column on each row.
+    // use only plain grids, where the parent cells have distinct positions.
+    if (row.length === cells.length && cells.length <= 64 && row.some(c => c.id || c.headers)) {
+      if (isHead) b.columnIds = row.map(c => c.th && c.id || '');
+      else if (row.some(c => c.headers) && row.every(c => !c.headers || c.headers.length <= 512)) {
+        const label = row[0].th && row[0].id;
+        b.references = row.map(c => c.headers?.trim().split(/\s+/).filter(id => id && id !== label) || []);
+      }
+    }
     if (t.thead) b.rowGroup = 0;
     else if (t.rowGroup) b.rowGroup = t.rowGroup;
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
@@ -346,13 +355,14 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
-        const a = html.slice(lt, e), field = /\s(?:(?:row|col)span|scope|role)\s*=/i.test(a) ? attrs(a) : null;
+        const a = html.slice(lt, e), field = /\s(?:(?:row|col)span|scope|role|id|headers)\s*=/i.test(a) ? attrs(a) : null;
         const role = field?.role?.toLowerCase(), scope = field?.scope?.trim().toLowerCase() ||
           (role === 'columnheader' ? 'col' : role === 'rowheader' ? 'row' : '');
         const num = s => +(s?.trim().match(/^\+?\d+/)?.[0] ?? 1);
         // zero extends to the end of this row group. no span crosses a group boundary.
         const span = Math.min(60, num(field?.colspan) || 1), rows = Math.min(65534, num(field?.rowspan) || 65534);
-        t.cell = { th: tag === 'th' || role === 'columnheader' || role === 'rowheader', scope, bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span, rows, noteStart: notes.length }; t.from = buf.length; continue;
+        t.cell = { th: tag === 'th' || role === 'columnheader' || role === 'rowheader', scope, bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)),
+          id: field?.id, headers: field?.headers, span, rows, noteStart: notes.length }; t.from = buf.length; continue;
       }
       // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }

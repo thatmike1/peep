@@ -28,6 +28,24 @@ function leadIns(B) {
   return starts;
 }
 
+// resolve an explicit column within the active header of this table only.
+// a missing, repeated or ambiguous reference leaves the original grid alone.
+function namedColumns(head, row) {
+  const ids = head.columnIds;
+  if (!ids || ids.length !== head.cells.length || row.references.length !== row.cells.length) return;
+  const order = [];
+  for (const [k, names] of row.references.entries()) {
+    if (!k && !names.length) { order.push(0); continue; }
+    if (names.length !== 1) return;
+    const at = ids.indexOf(names[0]);
+    if (at < 0 || !head.cells[at] || ids.lastIndexOf(names[0]) !== at || order.includes(at)) return;
+    order.push(at);
+  }
+  if (order.every((x, k) => x === k)) return;
+  return { ...head, sourceHead: head, cells: order.map(k => head.cells[k]),
+    cellNotes: head.cellNotes && order.map(k => head.cellNotes[k]) };
+}
+
 const layouts = new WeakMap();
 function layoutOf(B) {
   const saved = layouts.get(B);
@@ -56,7 +74,9 @@ function layoutOf(B) {
       continue;
     }
     group.started = true;
-    rows.set(i, { heads: group.heads, part: group.part });
+    const named = b.references && group.heads.length === 1 && namedColumns(group.heads[0], b);
+    if (named) position.set(named, position.get(named.sourceHead));
+    rows.set(i, { heads: named ? [named] : group.heads, part: group.part });
   }
   const above = i => {
     const b = B[i], { heads, part } = rows.get(i) || {}, t = b.root || b.table;
@@ -205,16 +225,19 @@ export function wideRows(items) {
     shown.set(b, t);
     if (b.head || b.group) continue;
     const { heads } = surroundings(B, j);
-    if (heads?.length === 1) rows.set(heads[0], rows.has(heads[0]) ? null : b);
+    if (heads?.length !== 1) continue;
+    const head = heads[0], printed = head.sourceHead || head;
+    if (!rows.has(printed)) rows.set(printed, []);
+    rows.get(printed).push({ head, row: b });
   }
-  for (const [head, row] of rows) {
-    if (!row || row.by || row.aside || row.cells.length < 7 || row.cells.length > 32 ||
-        shown.get(head) !== head.text || shown.get(row) !== row.text ||
-        head.cells.length !== row.cells.length || !head.cells.every(Boolean) ||
-        new Set(head.cells).size !== head.cells.length) continue;
+  for (const [printed, group] of rows) for (const { head, row } of group) {
+    if (!head.sourceHead && (group.length > 1 || row.cells.length < 7 || !head.cells.every(Boolean) ||
+        new Set(head.cells).size !== head.cells.length)) continue;
+    if (row.by || row.aside || row.cells.length > 32 || shown.get(printed) !== printed.text ||
+        shown.get(row) !== row.text || head.cells.length !== row.cells.length) continue;
     const text = row.cells.map((value, k) => pair({ name: head.cells[k], value })).join(' | ');
     if (text.length > 900 || text.length > head.text.length + row.text.length + 48) continue;
-    paired.set(head, null);
+    if (group.length === 1) paired.set(printed, null);
     paired.set(row, text);
   }
   return paired;

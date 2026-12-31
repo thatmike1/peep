@@ -823,6 +823,41 @@ test('one wide row reads as field and value pairs without losing the source row 
   expect(read(page, '--text')).toContain(row.text);
 });
 
+test('a cell can name its column explicitly even when an earlier cell is missing or the order changes', () => {
+  const table = '<h2>Fares</h2><table><caption>West ferry</caption>' +
+    '<tr><th>Class<th id="d">Desk<th id="w">Web</tr>' +
+    '<tr><th scope="row" id="a">Adult<td headers="a d">€30<td headers="a w">€26</tr>' +
+    '<tr><th scope="row" id="j">Junior<td headers="j w">€13<td headers="d j">€18</tr>' +
+    '<tr><th scope="row" id="s">Senior<td headers="s w">€19</tr></table>';
+  expect(search(table, 'Junior')).toContain('Class: Junior | Web: €13 | Desk: €18');
+  expect(search(table, 'Senior')).toContain('Class: Senior | Web: €19');
+  expect(search(table, 'Adult')).toContain('Class: Adult | Desk: €30 | Web: €26');
+  expect(read(table, '--records')).toContain('Class: Junior | Web: €13 | Desk: €18');
+  expect(read(table, '--text')).toContain('Junior | €13 | €18');
+  const ask = 'How much is a Junior ticket on the Web?';
+  const text = read(table, ask);
+  expect(text).toContain('Web: €13');
+  expect(text).not.toContain('Desk: €13');
+  const lines = read(table, ask, '--json').parts.flatMap(p => p.passages.flatMap(g => g.lines));
+  const row = lines.find(l => l.text.includes('€13'));
+  expect(row.columns).toEqual(['Class', 'Web', 'Desk']);
+  expect(row.cells).toEqual(['Junior', '€13', '€18']);
+  const notes = table.replace('Desk', 'Desk†').replace('Web', 'Web*') +
+    '<p>* Online purchase only.</p><p>† Identification required at desk.</p>';
+  expect(hits(notes, '€13')[0].context.map(c => c.text)).toEqual(['* Online purchase only.']);
+  expect(hits(notes, '€18')[0].context.map(c => c.text)).toEqual(['† Identification required at desk.']);
+});
+
+test('duplicate, missing and out-of-table header IDs cannot silently move a value', () => {
+  const table = '<h2>Fares</h2><table><tr><th>Class<th id="d">Desk<th id="w">Web</tr>' +
+    '<tr><th scope="row" id="j">Junior<td headers="j w">€13<td headers="j d">€18</tr></table>';
+  for (const html of [table.replace('id="d"', 'id="w"'), table.replace('j d', 'j w'), table.replace('j d', 'other'),
+    '<table><tr><th id="w">Airport<th id="d">River</tr></table>' + table.replace('id="w"', '').replace('id="d"', '')]) {
+    const [hit] = hits(html, 'Junior');
+    expect(hit.fields.map(f => f.name)).toEqual(['Class', 'Desk', 'Web']);
+  }
+});
+
 test('one spanning heading labels a run of results once while the fields keep their positions', () => {
   const head = '<th colspan="4">Times';
   const page = '<h2>Regatta</h2><table><tr><th>Boat' + head + '<th>Place</tr>' +
