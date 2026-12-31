@@ -326,3 +326,28 @@ test('list prices keep their conditions and a repeated price label cannot silent
   expect(pick(q, page.replace('<li>Students €4', '<li hidden>Students €4'))).toBeFalsy();
   expect(pick(q, page.replace('<p>Market', '<p hidden>Market'))).toBeFalsy();
 });
+
+test('an inflected item with several possible fees stays under its own row groups', async () => {
+  const unrelated = '<table><tr><th>Town<th>Office</tr><tr><td>Bay<td>East</tr></table>';
+  const page = '<h2>Poplatky</h2><table><tr><td colspan=2><b>Náhrada za zničené věci</b></tr>' +
+    '<tr><td>Hudební nosič<td>340 Kč</tr><tr><td>Periodický tisk<td>60 Kč*</tr>' +
+    '<tr><td colspan=2><b>Vazba a obal</b></tr><tr><td>Periodický tisk<td>25 Kč</tr>' +
+    '<tr><td colspan=2><b>Náhrada za poškození</b></tr><tr><td>Periodický tisk<td>15 Kč</tr>' +
+    '<tr><td>Jiné věci<td>125 Kč</tr></table><p>*Včetně obalu.</p>';
+  const q = 'Kolik nahradím za ztrátu periodického tisku?';
+  const ask = await saved(unrelated + page), reply = ask(q);
+  expect(reply.exit).toBe(3);
+  expect(reply.text).toMatch(/zničené věci[^]*Periodický tisk \| 60 Kč[^]*Vazba a obal[^]*25 Kč[^]*poškození[^]*15 Kč/);
+  expect(reply.text).toContain('Včetně obalu');
+  expect(reply.text).not.toMatch(/340 Kč|125 Kč/);
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const pick = (s, html = page) => intersection(indexOf(fromHtml('<main>' + html + '</main>')), s);
+  expect(pick(q)?.at).toHaveLength(3);
+  expect(pick(q, page + page)).toBeFalsy();
+  expect(pick(q, page.replace('25 Kč', ''))).toBeFalsy();
+  expect(pick(q, page.replace('Vazba a obal', 'Náhrada za poškození'))).toBeFalsy();
+  expect(pick(q.replace('periodického', 'barevného'))).toBeFalsy();
+  expect(pick(q.replace('nahradím za ztrátu', 'máte kusů'))).toBeFalsy();
+});

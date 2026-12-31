@@ -344,6 +344,29 @@ function sizedRow(ix, question, price) {
   return answer;
 }
 
+// the same item can have one fee for repair and another for replacement.
+// when the wording identifies the item but leaves the group open, show
+// just the parallel entries with their printed group labels.
+function repeatedFees(ix, q) {
+  const { B } = ix, terms = termsOf(ix, q), groups = new Set(), at = [];
+  let name, table, related = false;
+  for (const [i, b] of B.entries()) {
+    if (!visible(b) || b.cells.length !== 2 || !b.table || b.cells[0].length > 100) continue;
+    const { part, heads } = surroundings(B, i);
+    if (!part || heads?.length) continue;
+    const matched = labelMatch(terms, b.cells[0], null, true);
+    if (!matched || matched.size < 2) continue;
+    const row = key(b.cells[0]), group = key(part.cells[0]);
+    if (at.length && (table !== b.table || name !== row) || !RATE.test(b.cells[1]) || groups.has(group) || at.length >= 3) return;
+    if (group.split(' ').some(w => terms.some(t => !matched.has(t) && t.forms.get(w) >= .85))) related = true;
+    name = row;
+    table = b.table;
+    groups.add(group);
+    at.push(i);
+  }
+  if (related && at.length > 1) return { ...choice(B, at), doubt: 'the same item has several fees. check the group names' };
+}
+
 export function intersection(ix, question) {
   const kind = kindOf(question);
   const price = kind === 'money' || !kind && /\bpricing\b/i.test(question);
@@ -352,7 +375,9 @@ export function intersection(ix, question) {
     if (variant) return variant;
   }
   // ix.table indexes only tables that have headers.
-  if (!ix.table.size && kind !== 'money') return null;
+  const alternatives = () => (kind === 'money' || kind === 'number' && /^\s*(?:how much|kolik)\s/iu.test(question))
+    && repeatedFees(ix, question) || null;
+  if (!ix.table.size && kind !== 'money') return alternatives();
   if (kind === 'date' || !kind && /\b(?:date|datum) (?:for|of|pro)\b/i.test(question)) return inYear(ix, question);
   if (ix.table.size && (!kind || kind === 'number' || kind === 'money')) {
     const coded = byCode(ix, question);
@@ -405,7 +430,6 @@ export function intersection(ix, question) {
     }
   }
   if (at.length) return choice(B, at);
-  if (!ix.table.size) return null;
-  if (kind !== 'money' && !/(?<!\p{L})(?:costs?|price|pay|stojí|cen[auy]|zaplatím)(?!\p{L})/iu.test(question)) return null;
-  return (kind === 'money' && namedFields(ix, question, false)) || explainedPrice(ix, question);
+  if (!ix.table.size || kind !== 'money' && !/(?<!\p{L})(?:costs?|price|pay|stojí|cen[auy]|zaplatím)(?!\p{L})/iu.test(question)) return alternatives();
+  return (kind === 'money' && namedFields(ix, question, false)) || explainedPrice(ix, question) || alternatives();
 }
