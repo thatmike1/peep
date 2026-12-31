@@ -1126,3 +1126,22 @@ test('a change of subject, duplicate name or conflicting first answer rules out 
   expect(pick(rankings().replaceAll('<th>Region', '<th>Competition'))).toBeNull();
   expect(pick(rankings('South', '<tr><td>Average<td>Clara Nelson<td>17.11<td>Spain<td>Lake</tr>'))).toBeNull();
 });
+
+test('two parts naming one paragraph keep the alternative without unrelated sections about visitors', () => {
+  const rooms = Array.from({ length: 42 }, (_, i) => '<h2>Lobby ' + i + '</h2><p>Visitors can collect their tickets ' +
+    'and speak to our friendly staff in the lobby near exit ' + i + '.</p>').join('');
+  const page = rooms + '<h2>Accessibility</h2><h3>Ramp facilities</h3>' +
+    '<p>The Alder Hall does not have a ramp. Customers can request a portable ramp at reception.</p>' +
+    '<h2>Facilities</h2><p>Our visitors can enjoy lunch in the Alder Hall cafeteria.</p>';
+  const question = 'Is there a ramp in the Alder Hall and what can visitors request instead?';
+  const reply = read(page, question);
+  expect(reply).toContain('Accessibility > Ramp facilities');
+  expect(reply).toContain('does not have a ramp');
+  expect(reply).toContain('request a portable ramp at reception');
+  expect(reply).not.toContain('in the lobby');
+  const extra = page + '<h2>Loans</h2><p>Visitors must request the ramp in advance.</p>';
+  expect(read(extra, question)).toContain('in advance');
+  expect(read(extra, question, '--more')).toContain('in advance');
+  const rule = page + '<h2>Loans</h2><p>Visitors must book the portable ramp at least a day ahead.</p>';
+  expect(read(rule, question)).toContain('a day ahead');
+});

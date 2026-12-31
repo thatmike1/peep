@@ -233,6 +233,32 @@ function print(doc, parts) {
 }
 // an answer that stands somewhere, but maybe not where it was looked for
 const unsure = (r, why) => r.exit === 0 ? { ...r, exit: 3, status: 'uncertain', text: `${r.text}\n[UNCERTAIN: ${why}]`, units: r.units.map(u => ({ ...u, state: u.state === 'none' ? 'none' : 'partial', why: [...u.why, why] })) } : r.exit === 3 ? { ...r, text: r.text.replace(/\]$/, `; ${why}]`), units: r.units.map(u => ({ ...u, why: [...u.why, why] })) } : r;
+// both readers give the same one paragraph for both questions. an extra set
+// of keyword hits in other sections is useful only when it adds evidence.
+function sameParagraph(doc, texts, simple, wide) {
+  if (texts.length !== 2 || simple.exit !== 3 || wide.exit !== 3 || simple.units?.length !== 2 ||
+    wide.units?.length !== 2 || simple.text.length >= wide.text.length || texts.some(t => BROAD.test(t))) return false;
+  const ids = new Set();
+  for (const u of [...simple.units, ...wide.units]) {
+    const answers = linesIn(u).filter(l => l.role === 'answer');
+    if (u.state === 'none' || answers.length !== 1 || answers[0].cut || answers[0].id == null) return false;
+    ids.add(answers[0].id);
+  }
+  if (ids.size !== 1) return false;
+  const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), i = ix.B.findIndex(b => ids.has(b.id)), b = ix.B[i];
+  if (!b || b.kind !== 'p' || b.by || b.hidden || b.aside || b.data || b.edge || !b.path.length) return false;
+  const own = ix.bag(i), terms = texts.map(t => termsOf(ix, t).filter(x => x.n));
+  if (!terms[1].some(t => t.n === 1 && own.has(t.key)) || terms.flat().some(t => t.n <= 3 && !own.has(t.key))) return false;
+  const kept = simple.units.flatMap(linesIn), byId = new Map(ix.B.map((s, j) => [s.id, j]));
+  return wide.units.flatMap(linesIn).every(l => {
+    if (kept.some(k => k.id === l.id && !k.cut && k.text === l.text)) return true;
+    if (l.role !== 'other' && l.role !== 'context' || l.cut) return false;
+    const j = byId.get(l.id), other = ix.B[j];
+    if (other?.home === b.home || other?.by || /\b(?:must|unless|except|required|only|in advance|pouze|jen|nelze)\b/iu.test(l.text)) return false;
+    return !RESTRICTS.test(l.text) || other && !terms[0].some(t => t.n <= 3 && ix.bag(j).has(t.key));
+  });
+}
+
 // a list price can be a question about a single option. prefer the shorter reading if
 // both chose exactly that option, and it keeps every qualification from the longer one.
 function sameVariant(doc, question, simple, wide) {
@@ -349,6 +375,7 @@ function reply(doc, question, o = {}, heard = null) {
   if (slow.exit === 0 && slow.units.some(u => u.position) && NTH.test(question)) return told(said()); if (!set && slow.exit !== 1 && indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()).N < FEW && !doc.blocks.some(b => b.stated === 2) && !inOrder(doc, question)) return told(said());
   const mine = compose(doc, question, { ...o, slow }); // with little room the one line both point at is worth more than a cut through several
   if (set) return told(mine);
+  if (!max && !o.more && sameParagraph(doc, texts, slow, mine)) return told(slow);
   const variant = !max && !o.more && slow.exit === 0 && mine.exit === 0 && !mine.agreed && sameVariant(doc, question, slow, mine);
   if (slow.exit === 0 && (mine.exit === 0 || max) && (mine.agreed || variant || max < 1200 && mine.shared) || mine.exit === 1) { const r = said(); return told({ ...r, debug: { ...r.debug, search: mine.debug.parts } }); } return told(mine);
 }
