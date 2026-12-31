@@ -259,3 +259,40 @@ test('a measured option needs the exact amount, unit and product before it can s
   expect(lookup(page, 'Harbour 6 pricing for the 8 GB model?')).toBeFalsy();
   expect(lookup(page + grid('GB'), 'Harbour 5 pricing for the 8 GB model?')).toBeFalsy();
 });
+
+test('a switch in a named call brings the matching condition, default and version from its own definition', async () => {
+  const page = '<h2>Queue API</h2><dl><dt>Queue.take(wait=False)</dt><dd>' +
+    '<p>Take and return one element from the queue.</p>' +
+    '<p>If wait is false, EmptyQueue is raised when the queue has no pending elements.</p>' +
+    '<p>If wait is true, the caller blocks until a new element arrives.</p>' +
+    '<p>Changed in version 2.4: The wait parameter was added.</p></dd>' +
+    '<dt>Stack.take(wait=False)</dt><dd><p>If wait is true, EmptyQueue is raised instead of blocking.</p></dd>' +
+    '<dt>Queue.push(wait=True)</dt><dd><p>If wait is true, the caller blocks until a free slot appears.</p></dd></dl>';
+  const q = 'If the queue is empty, does Queue.take(wait=True) raise EmptyQueue?';
+  for (const [question, desired] of [[q, 'If wait is true'], [q.replace('True', 'False'), 'If wait is false']]) {
+    const reply = read(page, question);
+    expect(reply).toContain('Queue.take(wait=False)');
+    expect(reply).toContain('the caller blocks until a new element arrives');
+    expect(reply).toContain('version 2.4');
+    expect(reply).not.toMatch(/Stack\.take|Queue\.push|free slot/);
+    const data = read(page, question, '--json');
+    const chosen = data.parts.flatMap(p => p.passages.flatMap(x => x.lines.filter(l => ['answer', 'closest'].includes(l.role))));
+    expect(chosen.map(l => l.text.startsWith(desired))).toEqual([true]);
+  }
+  expect(read(page, '--text')).toContain('Stack.take');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { flagInCall } = await import('../src/entries.js');
+  const match = (s, query = q) => flagInCall(indexOf(fromHtml('<main>' + s + '</main>')), query);
+  expect(match(page)).toBeTruthy();
+  expect(match(page + page)).toBeFalsy();
+  expect(match(page.replace('If wait is true, the caller', 'If other_wait is true, the caller'))).toBeFalsy();
+  expect(match(page.replace('If wait is true, the caller', 'If WAIT is true, the caller'))).toBeFalsy();
+  expect(match(page.replace('take(wait=False)', "take(mode='wait')"))).toBeFalsy();
+  expect(match(page.replace('take(wait=False)', 'take(n=1, *, wait: bool=False)'))).toBeTruthy();
+  expect(match(page.replace('If wait is true, the caller', 'If wait is trueish, the caller'))).toBeFalsy();
+  expect(match(page.replace('<p>If wait is true,', '<p hidden>If wait is true,'))).toBeFalsy();
+  expect(match(page, q.replace('Queue.take', 'Missing.take'))).toBeFalsy();
+  expect(match(page, q.replace('wait=True', 'wait=True, echo=False'))).toBeFalsy();
+  expect(match(page, q + ' Compare Stack.take(wait=True).')).toBeFalsy();
+});

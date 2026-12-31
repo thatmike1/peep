@@ -3,7 +3,7 @@
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
-import { surroundings } from './context.js';
+import { sameScope, surroundings } from './context.js';
 import { casesOf, daysIn, holds, offDate, spansIn } from './cases.js';
 
 const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -99,6 +99,34 @@ export function listedUnder(ix, texts) {
   const explicit = scope && new RegExp('\\b(?:(?:for|on|in|to) (?:all|every)|pro všech\\p{L}*) (?:[\\p{L}-]+ ){0,2}' +
     name + '(?![\\p{L}\\d])', 'iu').test(B[at].text);
   return { at: [at], lines: all(B, [at]), near: true, explicit, doubt: 'check the heading of the matching list item' };
+}
+
+// a method can share its flag and exception names with several others.
+// the argument in the question selects a branch within one definition.
+const CALL = /(?<![\p{L}\p{N}_$.])([\p{L}_$][\p{L}\p{N}_$.]{1,100})\s*\(/gu;
+export function flagInCall(ix, q) {
+  if (!q.includes('(') || !q.includes('=')) return null;
+  const calls = [...q.matchAll(CALL)];
+  if (calls.length !== 1) return null;
+  const [call] = calls, name = call[1], rest = q.slice(call.index + call[0].length);
+  const arg = /^\s*([\p{L}_][\p{L}\p{N}_]{0,80})\s*=\s*(true|false)\s*\)/iu.exec(rest);
+  if (!arg) return null;
+  const { B } = ix, field = esc(arg[1]);
+  const declaration = new RegExp('^' + esc(name) + '\\s*\\((?:[^()]*,)?\\s*\\*{0,2}' + field + '\\s*(?=[,=:)]|$)');
+  const definitions = B.flatMap((b, i) => b.kind === 'dt' && b.dl && shown(b) && !b.unseen && !b.by && !b.aside &&
+    b.text.length <= 160 && declaration.test(b.text) ? [i] : []);
+  if (definitions.length !== 1) return null;
+  const [start] = definitions, term = B[start], rows = [start], at = [];
+  const clause = new RegExp('(?<![\\p{L}\\d_.])(' + field + ')\\s*(?:is\\s+|je\\s+|={1,3}\\s*)(true|false)(?![\\p{L}\\d_])', 'iu');
+  for (let j = start + 1; B[j]?.dl === term.dl && B[j].kind !== 'dt'; j++) {
+    const b = B[j];
+    if (!shown(b) || !sameScope(term, b) || b.label !== term.text || b.aside || b.cells || rows.length > 8) return null;
+    rows.push(j);
+    const match = clause.exec(b.text);
+    if (match?.[1] === arg[1] && match[2].toLowerCase() === arg[2].toLowerCase()) at.push(j);
+  }
+  if (at.length !== 1 || rows.reduce((n, j) => n + B[j].text.length, 0) > 1100) return null;
+  return { at, lines: all(B, rows), near: true, weak: true, doubt: 'check the named argument in this definition' };
 }
 
 // "what is the signature of push": the declaration itself, whole
