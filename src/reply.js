@@ -2,6 +2,7 @@
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
 import { includeOwners, passagePath, saidWhen, subheadings } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
+import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
@@ -229,6 +230,30 @@ function print(doc, parts) {
 }
 // an answer that stands somewhere, but maybe not where it was looked for
 const unsure = (r, why) => r.exit === 0 ? { ...r, exit: 3, status: 'uncertain', text: `${r.text}\n[UNCERTAIN: ${why}]`, units: r.units.map(u => ({ ...u, state: u.state === 'none' ? 'none' : 'partial', why: [...u.why, why] })) } : r.exit === 3 ? { ...r, text: r.text.replace(/\]$/, `; ${why}]`), units: r.units.map(u => ({ ...u, why: [...u.why, why] })) } : r;
+// a list price can be a question about a single option. prefer the shorter reading if
+// both chose exactly that option, and it keeps every qualification from the longer one.
+function sameVariant(doc, question, simple, wide) {
+  if (!wide.shared || simple.units?.length !== 1 || wide.units?.length !== 1 ||
+      simple.text.length >= wide.text.length || BROAD.test(question.replace(/\blist price\b/i, 'price'))) return false;
+  const lines = r => r.units[0].passages.flatMap(p => p.lines), a = lines(simple), b = lines(wide);
+  const answers = L => L.filter(l => l.role === 'answer'), x = answers(a), y = answers(b);
+  if (x.length !== 1 || y.length !== 1 || x[0].id === undefined || x[0].id !== y[0].id || x[0].cut) return false;
+  const row = doc.blocks.find(b => b.id === x[0].id);
+  if (row?.cells?.length !== 2 || row.head || !PRICE.test(row.cells[1]) || !a.some(l => l.role === 'caption')) return false;
+  const name = row.cells[0]?.trim(), unit = name?.match(/^\d+(?:[.,]\d+)?\s*(\p{L}+)$/u)?.[1];
+  if (!unit ||
+      !(' ' + wordsOf(question).join(' ') + ' ').includes(' ' + wordsOf(name).join(' ') + ' ')) return false;
+  const kept = new Set(a.map(l => l.id)), byId = new Map(doc.blocks.map(t => [t.id, t]));
+  if (doc.blocks.some(t => t !== row && t.cells?.[0] === name)) return false;
+  return b.every(l => {
+    if (kept.has(l.id)) return true;
+    const t = byId.get(l.id);
+    if (!t || l.role !== 'context' || l.cut || l.hidden || t.by || RESTRICTS.test(t.text)) return false;
+    if (t.cells) return t.table === row.table && t.cells.length === 2 && PRICE.test(t.cells[1]) &&
+      t.cells[0]?.replace(/^\d+(?:[.,]\d+)?\s*/, '') === unit;
+    return t.kind === 'p' && t.home !== row.home && t.text.length < 80 && !PRICE.test(t.text);
+  });
+}
 const UNTOLD = 'it does not say in so many words whether that is required';
 // a question that asks several things, in parts that are each answered for themselves. null where it is one thing, or where the two readers
 // have to see it whole
@@ -307,7 +332,9 @@ function reply(doc, question, o = {}, heard = null) {
   // "the last field" was counted, and what was counted is not searched for
   if (slow.exit === 0 && slow.units.some(u => u.position) && NTH.test(question)) return told(said()); if (!set && slow.exit !== 1 && indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()).N < FEW && !doc.blocks.some(b => b.stated === 2) && !inOrder(doc, question)) return told(said());
   const mine = compose(doc, question, { ...o, slow }); // with little room the one line both point at is worth more than a cut through several
-  if (set) return told(mine); if (slow.exit === 0 && (mine.exit === 0 || max) && (mine.agreed || max < 1200 && mine.shared) || mine.exit === 1) { const r = said(); return told({ ...r, debug: { ...r.debug, search: mine.debug.parts } }); } return told(mine);
+  if (set) return told(mine);
+  const variant = !max && !o.more && slow.exit === 0 && mine.exit === 0 && !mine.agreed && sameVariant(doc, question, slow, mine);
+  if (slow.exit === 0 && (mine.exit === 0 || max) && (mine.agreed || variant || max < 1200 && mine.shared) || mine.exit === 1) { const r = said(); return told({ ...r, debug: { ...r.debug, search: mine.debug.parts } }); } return told(mine);
 }
 // two questions read as one find the answer to the first again, and that says nothing to the second. it counts there where it has the words that only the second
 // has. where it has none of them, but another line of the kind that was asked for ("and when is it available": "from May to September"), it is a place to look at

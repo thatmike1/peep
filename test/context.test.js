@@ -684,3 +684,18 @@ test('a caption repeating the section once still keeps the year, and US is not p
   expect(out).not.toContain('Dock fee > Dock fee');
   expect(search(tariffs('US', 'BONUS'), '66 USD')).toContain('# US > BONUS');
 });
+
+test('two readings pointing at the same named variant do not need all the other prices', () => {
+  const page = '<p>Harbour | Harbour 5</p><h1>Harbour 5</h1><h2>Features</h2>' +
+    Array.from({ length: 55 }, (_, i) => '<p>Unrelated information number ' + i + ' from the engineering team.</p>').join('') +
+    '<table><caption>List price</caption><tr><td>1GB<td>$70</tr><tr><td>2GB<td>$96</tr>' +
+    '<tr><td>4GB<td>$125</tr><tr><td>8GB<td>$164</tr><tr><td>16GB<td>$239</tr></table>' +
+    '<h2>Harbour</h2><p>Harbour is a trademark of Harbour Ltd.</p>';
+  const question = 'What is the list price of an 8GB Harbour 5?';
+  const reply = read(page, question);
+  expect(reply).toMatch(/List price[^]*8GB \| \$164/);
+  expect(reply).not.toContain('16GB');
+  const more = read(page, question, '--more');
+  expect(more).toContain('8GB | $164');
+  expect(read(page, '--text')).toContain('16GB | $239');
+});

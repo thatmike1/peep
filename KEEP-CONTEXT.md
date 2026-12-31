@@ -55,6 +55,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Split a wrapped PDF price column by printed baselines | 40 | 39 | 79 / 80 | 73,797 | 676.5 |
 | Keep a short table caption in the heading across rows | 40 | 40 | 80 / 80 | 73,939 | 676.5 |
 | Print a restated section and year once | 40 | 40 | 80 / 80 | 73,675 | 676.5 |
+| Use one named variant when both answers agree | 40 | 40 | 80 / 80 | 73,506 | 676.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -95,3 +96,5 @@ Matching control text anywhere on the page could expose a hidden filter. Using t
 One PDF had five memory sizes in a cell and five prices in the next. Even the old “complete” reply required counting to find the corresponding price. The baselines now give `8GB | $175` as one row. The focused answer still showed five separate rows. Its caption moved four lines away and the proximity check failed.
 
 A redundant section title on UK holiday calendars cost 264 bytes over two replies. An incidental substring such as US in BONUS no longer suppresses its owner.
+
+The two existing readers already chose the same size. Taking the short one when they agree and retain the same conditions cut the PDF reply from 346 to 177 bytes. It still reports the unreadable image page.
