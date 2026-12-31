@@ -75,11 +75,12 @@ export function ownersOf(B) {
     const b = B[i], { caption, part, heads, intro } = b.table || b.list ? (layout ||= layoutOf(B)).above(i) : {};
     const label = [...new Set([intro?.text, b.label].filter(s => s && s !== b.text && !b.path?.includes(s)))].join(' > ');
     const columns = heads?.length ? Array.from({ length: heads.reduce((n, h) => Math.max(n, h.cells.length), b.cells.length) }, (_, k) => [...new Set(heads.map(h => h.cells[k]).filter(Boolean))].join(' / ')) : [];
-    const offers = b.offer?.fields, at = b.offsetInOffer;
+    const offers = b.offer?.fields, offset = b.offer && b.offsetInOffer - b.offer.firstField;
     return {
       ...(label ? { label } : {}),
       ...(b.offer?.scope ? { panel: b.offer.scope } : {}),
-      ...(offers && at <= 2 * offers.length ? { fields: at ? [offers[Math.floor((at - 1) / 2)]] : offers } : {}),
+      ...(b.offer?.detail && !b.offsetInOffer ? { detail: b.offer.detail } : {}),
+      ...(offers && offset < 2 * offers.length ? { fields: offset < 0 ? offers : [offers[Math.floor(offset / 2)]] } : {}),
       ...(caption ? { caption: caption.text } : {}),
       ...(part ? { part_of: part.cells[0] } : {}),
       ...(columns.some(Boolean) ? { columns } : {}),
@@ -193,8 +194,9 @@ export function describeHit(b, h, owner, title, what) {
   const { columns, ...info } = owner, prefix = headingOf(b, info, title);
   let text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;
   if (b.offer && info.fields && !h.through) {
-    if (!b.offsetInOffer) text += ' | ' + info.fields.map(pair).join(' | ');
-    else if (b.offsetInOffer % 2) text = pair(info.fields[0]);
+    const offset = b.offsetInOffer - b.offer.firstField;
+    if (offset < 0) text += ' | ' + [info.detail, ...info.fields.map(pair)].filter(Boolean).join(' | ');
+    else if (offset % 2 === 0) text = pair(info.fields[0]);
   }
   return { info, text: (prefix ? prefix + ' | ' : '') + (info.quote ? '> ' : '') + text };
 }

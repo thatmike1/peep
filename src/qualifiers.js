@@ -187,10 +187,11 @@ export function includeQualifiers(B, lines, primary, bound, first) {
     const b = B[i], card = b?.offer;
     if (!card || !lines.has(i) || seen.has(card) || seen.size >= 3) continue;
     seen.add(card);
-    const start = i - b.offsetInOffer, end = start + (card.condition || 2 * card.fields.length);
-    const price = b.offsetInOffer > 0 && b.offsetInOffer <= 2 * card.fields.length ? start + 2 * Math.ceil(b.offsetInOffer / 2) : null;
+    const start = i - b.offsetInOffer, fieldStart = start + card.firstField, stop = fieldStart + 2 * card.fields.length;
+    const end = card.condition ? start + card.condition : stop - 1;
+    const price = i >= fieldStart && i < stop ? i + 1 - (i - fieldStart) % 2 : null;
     for (let j = start; j <= end; j++) {
-      if (price && j > start && j <= start + 2 * card.fields.length && j !== price && j !== price - 1) continue;
+      if (price && j >= fieldStart && j < stop && j !== price && j !== price - 1) continue;
       if (lines.has(j) || B[j]?.offer !== card || B[j].text.length > left) continue;
       if (first?.has(b.id) && B[j].id !== undefined && !first.has(B[j].id)) first.set(B[j].id, first.get(b.id));
       lines.set(j, line(B[j]));

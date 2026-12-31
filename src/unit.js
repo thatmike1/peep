@@ -79,7 +79,10 @@ export function conditions(B, i) {
 }
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
-  const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && B[at] && B[at].by === b.by && !found.has(at)) found.set(at, how); };
+  const b = B[i], found = new Map(), add = (at, how) => {
+    // a restriction from a sibling price box can have exactly the same wording as this one
+    if (at !== i && B[at] && B[at].by === b.by && !(b.offer && B[at].offer && b.offer !== B[at].offer) && !found.has(at)) found.set(at, how);
+  };
   if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
   // where the run of blocks this one is part of begins and ends: a list or a table is announced and qualified as a whole
   const outer = b.lists?.[0], mate = x => b.table ? x.table === b.table : outer !== undefined && x.lists?.[0] === outer;

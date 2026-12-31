@@ -44,15 +44,21 @@ export function priceCards(B) {
   function close(h, parent) {
     const start = h.at, end = B.length;
     if (end - start < 3 || end - start > 20 || !/^(?:div|li|article|section)$/.test(h.tag) ||
-        !amount.test(B[start + 2].text) || !label(B[start + 1]) || !label(B[start])) return;
+        !label(B[start + 1]) || !label(B[start])) return;
+    // a duration can be followed by a second dimension, e.g. "3 zones", before the prices begin.
+    const firstField = amount.test(B[start + 2].text) ? 1 : 2;
+    if (firstField === 2 && (end - start < 4 || !/^\d+[\s–-]+\p{L}/u.test(B[start + 1].text) ||
+        !label(B[start + 2]) || !amount.test(B[start + 3].text))) return;
+    const detail = firstField === 2 ? B[start + 1].text : '';
     const fields = [];
-    let j = start + 1;
+    let j = start + firstField;
     while (j + 1 < end && label(B[j]) && amount.test(B[j + 1].text) && fields.length < 6) {
       fields.push({ name: B[j].text, value: B[j + 1].text });
       j += 2;
     }
-    const card = { start, end, stop: j, fields, title: B[start].text, tag: h.tag, from: h.from }, prev = last.get(parent);
-    if (prev && prev.tag === h.tag && prev.end === start && prev.title !== card.title &&
+    const card = { start, end, stop: j, fields, firstField, detail, title: B[start].text, tag: h.tag, from: h.from }, prev = last.get(parent);
+    if (prev && prev.tag === h.tag && prev.end === start && prev.firstField === firstField &&
+        (prev.title !== card.title || prev.detail !== detail) &&
         fields.length === prev.fields.length && fields.every((f, k) => prev.fields[k].name === f.name)) {
       paired.add(prev);
       paired.add(card);
@@ -61,12 +67,12 @@ export function priceCards(B) {
   }
   function mark(html, all, flatText) {
     panels(B, paired, html, all, flatText);
-    for (const { start, stop, end, fields, title, scope } of paired) {
+    for (const { start, stop, end, fields, firstField, detail, title, scope } of paired) {
       const first = B[start], home = first.kind === 'h' ? start : first.home;
       const valid = b => b && !b.data && !b.hidden && !b.unseen && !b.edge && !b.by && !b.aside &&
         (b === first || b.kind === 'p' && b.home === home) && b.main === first.main;
       if (!B.slice(start, stop).every(valid) || first.offer) continue;
-      const offer = { title, fields, ...(scope ? { scope } : {}) };
+      const offer = { title, fields, firstField, ...(detail ? { detail } : {}), ...(scope ? { scope } : {}) };
       // only a short restriction in this box. never reach into another price or the checkout links.
       for (let j = stop; j < Math.min(end, stop + 3); j++) {
         const b = B[j];
@@ -81,8 +87,8 @@ export function priceCards(B) {
         B[j].offer = offer;
         B[j].offsetInOffer = j - start;
         if (j === start || B[j].label) continue;
-        const name = j < stop && (j - start) % 2 === 0 ? B[j - 1].text : '';
-        B[j].label = name ? title + ' > ' + name : title;
+        const name = j < stop && (j - start - firstField) % 2 === 1 ? B[j - 1].text : '';
+        B[j].label = [title, j >= start + firstField && detail, name].filter(Boolean).join(' > ');
       }
     }
   }

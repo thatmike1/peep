@@ -606,3 +606,27 @@ test('a visible question can name its controlled answer even when the panel star
   expect(hits(box, 'Only on Sundays')[0].label).toBe('May I visit?');
   expect(hits(box, 'Other services')[0].label).toBeUndefined();
 });
+
+test('two dimensions on a price card survive searches by duration, bands, channel and fare', () => {
+  const box = (time, zones, amount) => '<article><p>' + time + ' minutes</p><p>' + zones + ' zones</p>' +
+    '<p>Counter</p><p>€' + amount + '</p><p>Mobile app</p><p>€' + (amount - 1) + '</p><p>Valid on ferries only</p></article>';
+  const grid = '<h2>Fares</h2>' + box(30, 2, 12) + box(60, 3, 16);
+  const a = hits(grid, '60 minutes')[0];
+  expect(a).toMatchObject({ text: '60 minutes', detail: '3 zones', fields: [{ name: 'Counter', value: '€16' }, { name: 'Mobile app', value: '€15' }] });
+  expect(search(grid, '3 zones')).toMatch(/60 minutes.*3 zones.*Mobile app: €15/);
+  expect(search(grid, '€15')).toMatch(/60 minutes.*3 zones.*Mobile app.*€15[^]*ferries only/);
+  expect(hits(grid, 'Counter')[1].fields).toEqual([{ name: 'Counter', value: '€16' }]);
+  const reply = read(grid, 'How much is a 60 minutes ticket for 3 zones in the mobile app?');
+  expect(reply).toMatch(/60 minutes[^]*3 zones[^]*Mobile app[^]*€15[^]*ferries only/);
+  expect(reply).not.toContain('€11');
+  expect(read(grid, '--text').match(/3 zones/g)).toHaveLength(1);
+});
+
+test('two different lengths of a repeated ticket have independent zone restrictions', () => {
+  const zone = (n, price) => '<article><p>Day pass</p><p>' + n + ' zones</p><p>Mobile app</p><p>€' + price + '</p>' +
+    '<p>Only on line ' + n + '</p></article>';
+  const html = '<h2>Fares</h2>' + zone(3, 26) + zone(4, 33);
+  const answer = read(html, 'How much is a day pass for 3 zones in the mobile app?');
+  expect(answer).toMatch(/3 zones[^]*€26[^]*Only on line 3/);
+  expect(answer).not.toMatch(/€33|Only on line 4/);
+});

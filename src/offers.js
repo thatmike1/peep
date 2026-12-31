@@ -68,17 +68,17 @@ function namedRates(B, question) {
   const asks = new Set(q.filter(w => /\p{L}{3}/u.test(w)).map(form));
   for (const [i, b] of B.entries()) {
     if (!b.offer || b.offsetInOffer !== 0 || !shown(b)) continue;
-    const title = wordsOf(b.offer.title);
-    if (!title.length || !text.includes(' ' + title.join(' ') + ' ')) continue;
+    const title = wordsOf(b.offer.title), detail = b.offer.detail && text.includes(' ' + wordsOf(b.offer.detail).join(' ') + ' ');
+    if (!detail && (!title.length || !text.includes(' ' + title.join(' ') + ' '))) continue;
     for (const [k, f] of b.offer.fields.entries()) {
-      const j = i + 2 * k + 2;
+      const j = i + b.offer.firstField + 2 * k + 1;
       if (B[j]?.offer !== b.offer || B[j].text !== f.value) continue;
       const terms = wordsOf(f.name).filter(w => w.length >= 3 && !WORDS.test(w) && q.includes(w));
       if (!terms.length) continue;
       const code = f.name.split(/\s+/).some(w => /^[A-Z]{3,8}$/.test(w) && q.includes(w.toLowerCase()));
-      const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, f, b.offer.on, B[i + b.offer.condition]?.text]);
+      const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, b.offer.detail, f, b.offer.on, B[i + b.offer.condition]?.text]);
       const audience = b.offer.scope && wordsOf(b.offer.scope).some(w => asks.has(form(w)));
-      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (audience ? 1 : 0) });
+      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (detail ? 2 : 0) + (audience ? 1 : 0) });
     }
   }
   if (!candidates.length) return null;
