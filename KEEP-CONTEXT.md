@@ -36,6 +36,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match a named price field and a rule about the same channel | 36 | 29 | 76 / 68 | 84,887 | 736.5 |
 | Resolve named panels and separate fares from other purchases | 36 | 30 | 76 / 69 | 84,575 | 714 |
 | Join a dated forum post to its adjacent profile | 37 | 30 | 76 / 70 | 85,653 | 714 |
+| Treat the speaker, date and clarification as one question | 37 | 31 | 77 / 71 | 79,333 | 691 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -44,3 +45,5 @@ Showing every ancestor extended the navigation error to both currency searches (
 The first focused pass gained the exchange-rate date and the precise date of a book recommendation. On replies ordered by relevance it could leave a caption at the end of the answer. Giving it the rank of the section put it back above the row and saved 208 bytes. The two-row scoring window still misses a correct but more distant column heading in the Rome example. The extra flag there is the Paris apartment count, also 43.
 
 The card pass put the 90-minute ticket and its exclusions together. Naming the channel recovered the separate SMS train restriction but still returned both discounted and adult tickets under the same heading. Matching the panels to visible controls distinguished the two. The focused adult reply fell from 1,908 bytes originally to 407 bytes. It still marks the applicability of the price as uncertain.
+
+The forum profile pass gained one search and lengthened two responses. Matching a distinctive phrase in the original speaker’s words and keeping a named clarification together brought the Hacker News answer down from 3,562 to 1,310 bytes and recovered the missing word. An indirect link between a claim and a clarification is still marked uncertain.

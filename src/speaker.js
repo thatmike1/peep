@@ -2,7 +2,7 @@
 // was said. asked for somebody's words, those words are the answer, all of them on the matter and the latest among them. asked whether a
 // piece of advice helped, the answer is with the one who had the trouble
 import { termsOf, degree, wordsOf, gives, kindOf, namesKind } from './seek.js';
-import { authorsIn } from './thread.js';
+import { authorsIn, sameConversation } from './thread.js';
 import { line } from './view.js';
 
 const w = (s, f = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, f), esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -29,6 +29,47 @@ export function opener(B) {
 }
 const line_ = (B, L) => new Map(L.map(i => [i, line(B[i])]));
 const LIMIT = 2600;
+
+const REVISED = /(?<!\p{L})(?:corrections?|to clarify|clarification|i (?:meant|should(?: have|['’]ve) (?:said|added|written|included)|was wrong|left out)|what i meant|oprava|upřesňuji|měl[a]? jsem (?:dodat|napsat)|myslel[a]? jsem)(?!\p{L})/iu;
+// a question can ask for the time of a statement and its wording. splitting it before resolving the speaker
+// lets replies about the same topic crowd out the dated post itself. use only an unambiguous run of words.
+export function datedSpeech(B, q) {
+  const correction = /^(?:when|kdy)\b/iu.test(q) && w('clarif\\p{L}*|correct(?:ed|ion)?|retract\\p{L}*|upřesn\\p{L}*|opravil\\p{L}*').test(q);
+  if (!correction && !(/^(?:who|kdo)\b/iu.test(q) && w('when|kdy').test(q) && w(SPEECH + '|označ\\p{L}*').test(q))) return null;
+  const named = correction ? authorsIn(B, q) : [];
+  if (correction && (named.length !== 1 || /^(?:guest|anonymous|deleted|host|visitor|uživatel)$/i.test(named[0]))) return null;
+  const words = wordsOf(q), phrases = new Set();
+  for (let k = 0; k + 2 < words.length; k++) {
+    const part = words.slice(k, k + 3);
+    if (part.filter(w => w.length >= 3).length >= 2 && !part.includes('who') && !part.includes('kdo')) phrases.add(part.join(' '));
+  }
+  if (!phrases.size) return null;
+  const candidates = new Map(), revisions = new Map(), omit = furniture(B);
+  for (const [i, b] of B.entries()) {
+    const by = b.by;
+    if (!WORDS(b) || omit.has(i) || b.byline || !by.date && !by.at || correction && by.author !== named[0]) continue;
+    const t = wordsOf(b.text);
+    for (let j = 0; j + 2 < t.length; j++) if (phrases.has(t[j] + ' ' + t[j + 1] + ' ' + t[j + 2])) {
+      candidates.set(by, i);
+      break;
+    }
+    if (correction && REVISED.test(b.text)) revisions.set(by, i);
+  }
+  if (candidates.size !== 1 || correction && revisions.size !== 1) return null;
+  const [by, original] = candidates.entries().next().value, at = [original];
+  if (correction) {
+    const [later, i] = revisions.entries().next().value;
+    if (later === by || !sameConversation(by, later)) return null;
+    const time = x => Date.parse((x.at || x.date).replace(/^(\d\d?)\.\s*(\d\d?)\.\s*(\d{4}),?/, '$3/$2/$1'));
+    const date = time(later) - time(by);
+    if (Number.isFinite(date) ? date <= 0 : i < original) return null;
+    at.push(i);
+  }
+  const lines = line_(B, at);
+  for (const i of at) if (B[i + 1]?.by === B[i].by && WORDS(B[i + 1]) && !omit.has(i + 1) && B[i + 1].text.length <= 420) lines.set(i + 1, line(B[i + 1]));
+  return { at, lines, sure: false, near: true, doubt: correction ? 'check that the later wording refers to this statement' : 'the wording appears in this dated post' };
+}
+
 export function saidBy(ix, q) {
   const { B } = ix; if (/^\W*(?:when|at what time|how (?:many|often|long)|where|who|kdy|kolik|kde|kdo|wann|wer|wo|quand|qui|cuándo|quién)(?!\p{L})/iu.test(q)) return null; let named = authorsIn(B, q), rest = q; const asker = ASKER.test(q) || OP.test(q);
   if (!named.length && asker) { const a = opener(B); if (a) named = [a]; rest = rest.replace(ASKER, ' ').replace(OP, ' '); } if (named.length !== 1) return null; const who = named[0]; // "what does this company offer" is no question about somebody called Company

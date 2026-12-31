@@ -120,6 +120,13 @@ export function authorsIn(B, q) {
   const all = [...new Set(B.map(b => b.by?.author).filter(Boolean))], esc = a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), whole = a => new RegExp(`(?<![\\p{L}\\p{N}_])${esc(a)}(?![\\p{L}\\p{N}_])`, 'iu').test(q), parts = a => a.match(/[\p{L}\p{N}'’-]+/gu) || [], uses = new Map(); for (const a of all) for (const w of new Set(parts(a))) uses.set(w, (uses.get(w) || 0) + 1);
   return all.filter(a => whole(a) || parts(a).length > 1 && parts(a).some(w => w.length > 2 && /^\p{Lu}/u.test(w) && uses.get(w) === 1 && new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, 'u').test(q)));
 }
+// flat comments have no reply links. in a tree, a clarification must belong to the same conversation.
+export function sameConversation(a, b) {
+  const first = tree.get(a), second = tree.get(b);
+  if (!first?.up && !second?.up) return true;
+  const root = node => { for (let i = 0; node?.up && i < 60; i++) node = node.up; return node; };
+  return root(first) === root(second);
+}
 export function laterWords(B, shown, q, { most = 900 } = {}) {
   const none = { at: [], more: 0, who: [] }, seen = new Set(shown); if (/^\W*(?:when|at what time|how many (?:times|posts|comments|replies)|kdy)(?!\p{L})|(?<!\p{L})(?:first|earliest|oldest|original(?:ly)?|initially|at first|první|původně)(?!\p{L})/iu.test(q)) return none;
   const named = authorsIn(B, q), said = i => { const b = B[i]; return b.by?.author && tree.has(b.by) && !b.byline && !b.hidden && b.kind !== 'h' && b.aside !== 'quote'; }, posts = new Map(); B.forEach((b, i) => { if (said(i)) posts.set(b.by, [...(posts.get(b.by) || []), i]); });

@@ -338,3 +338,32 @@ test('one profile next to two separate messages cannot sign both', () => {
     '<div class="post">The old passage.</div><div class="post">An unsigned correction.</div></div>';
   expect(hits(html, 'unsigned correction')[0].comment?.author).toBeFalsy();
 });
+
+const comment = (who, day, body) => `<article class="comment" data-author="${who}"><time datetime="2026-03-0${day}">yesterday</time>${body}</article>`;
+test('asking when an author corrected something keeps the dated clarification, without borrowing another reply', () => {
+  const html = comment('Noor', 1, '<p>There are trains all night from Union Square.</p>') +
+    Array.from({ length: 14 }, (_, k) => comment('Other' + k, 2, '<p>Was the claim about trains all night worded correctly for station ' + k + '?</p>')).join('') +
+    comment('Nick', 2, '<p>Correction: late trains from Union Square only run on Thursdays.</p>') +
+    comment('Noor', 3, '<p>I should have added "weekends".</p><p>On Mondays the last departure is at midnight.</p>');
+  const out = read(html, 'When did Noor clarify the trains all night claim and which word was missing?');
+  expect(out).toMatch(/Noor.*2026-03-03[^]*weekends/);
+  expect(out).not.toContain('Thursdays');
+  expect(read(html, 'When did Noor first mention trains all night?')).not.toContain('weekends');
+});
+
+test('a later quotation cannot change who made a dated statement', () => {
+  const html = comment('Ani', 1, '<p>My favourite is the midnight kayak crossing.</p>') +
+    comment('Kim', 2, '<blockquote>My favourite is the midnight kayak crossing.</blockquote><p>The last boat stops at the town pier.</p>');
+  const out = read(html, 'Who recommended the midnight kayak crossing, and when?');
+  expect(out).toMatch(/Ani.*2026-03-01[^]*midnight kayak crossing/);
+  expect(out).not.toContain('the town pier');
+});
+
+test('a correction in a different branch by the same author does not qualify the original claim', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { datedSpeech } = await import('../src/speaker.js');
+  const html = comment('Noor', 1, '<p>There are trains all night from Union Square.</p>') +
+    comment('Nick', 2, '<p>Lunch is three courses.</p>' + comment('Noor', 3, '<p>I should have added "soup".</p>'));
+  const { blocks } = fromHtml(html);
+  expect(datedSpeech(blocks, 'When did Noor clarify the trains all night claim?')).toBeNull();
+});

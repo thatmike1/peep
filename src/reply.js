@@ -34,7 +34,7 @@ import { spheresOf } from './spheres.js';
 import { nearest } from './nearest.js';
 import { astray, barred, coined, confined, counted, meets, parted, shutNow, timely, turns, unbased, unrated, unrelated } from './turns.js';
 import { around, aside, crossing, ofAnother, strays, subject, tileOf, uncoded } from './subject.js';
-import { furniture, outcome, saidBy } from './speaker.js';
+import { datedSpeech, furniture, outcome, saidBy } from './speaker.js';
 import { agesOf, dayOff, earlier, elseThere, entries, fits, fuller, lacking, nearer, signature, tooWide, trouble } from './entries.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
@@ -285,6 +285,10 @@ function reply(doc, question, o = {}, heard = null) {
   // no page knows when somebody was here last. the copy that was kept then does
   if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
+  if (/^(?:when|kdy|who|kdo)\b/iu.test(question) && doc.blocks.some(b => b.by)) {
+    const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), post = datedSpeech(ix.B, question);
+    if (post) return told(compose(doc, question, { ...o, cut: [{ text: question, part: made(ix, question, post) }] }));
+  }
   if (texts.every(views)) { const by = new Set(doc.blocks.map(b => b.by).filter(b => b?.author)); if (by.size > 2 && new Set([...by].map(b => b.author)).size > 1) return told(compose(doc, question, { ...o, cut: [{ text: question, what: 'views' }] })); }
   let first = null; const several = apart(doc, question, () => first ||= (heard || (x => careful(doc, question, x)))({})); if (several) return told(compose(doc, question, { ...o, cut: several.map(c => c.what ? c : { ...c, second: opinionOf(checked(doc, [c.text], x => careful(doc, c.text, x))({}), 0, 1) }) }));
   if (texts.length > 1 && formed(doc, question)?.plans) return told(compose(doc, question, { ...o, cut: [{ text: question }] }));

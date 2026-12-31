@@ -79,7 +79,7 @@ export function conditions(B, i) {
 }
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
 export function belongings(B, i) {
-  const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && !found.has(at)) found.set(at, how); };
+  const b = B[i], found = new Map(), add = (at, how) => { if (at !== i && B[at] && B[at].by === b.by && !found.has(at)) found.set(at, how); };
   if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);
   // where the run of blocks this one is part of begins and ends: a list or a table is announced and qualified as a whole
   const outer = b.lists?.[0], mate = x => b.table ? x.table === b.table : outer !== undefined && x.lists?.[0] === outer;
@@ -125,7 +125,7 @@ export function belongings(B, i) {
   const next = B[n]; if (next?.kind === 'h' && APART.test(next.text) && (!h || next.level >= h.level || !APART.test(h.text)) && n - z < 14) { add(n, 'heading'); for (let j = n + 1, left = 1200; B[j] && B[j].under === n; j++) { if (left < 0) break; if (B[j].kind === 'pre' && !B[j].prose) continue; left -= B[j].text.length; add(j, 'qualified'); } }
   // "all orders ship free", and under a heading of its own "international orders cost $40 to ship": what is said of all is not
   // said without the part of them that is treated otherwise
-  const flat = sentences(b.text).filter(s => s.length < 240 && BLANKET.test(s)); if (!b.table && flat.length && b.text.length < 700) {
+  const flat = sentences(b.text).filter(s => s.length < 240 && BLANKET.test(s)); if (!b.by && !b.table && flat.length && b.text.length < 700) {
     const core = s => new Set((s.match(WORD) || []).filter(w => !SMALL.test(w) && !BLANKET.test(w) && !/^(?:\d.*|is|are|was|were|be|been|can|will|may|has|have|je|jsou)$/i.test(w)).map(stem)), mine = flat.map(core), root = b.under >= 0 ? B[b.under].path?.length ?? 0 : 0; let n = 0;
     for (let j = z + 1; j < B.length && j < z + 60 && n < 3; j++) { const x = B[j]; if (x.kind === 'h') { if ((x.path?.length ?? 0) < root || (b.under >= 0 && (x.path?.length ?? 0) === root && root === 0)) break; continue; } if (x.under === b.under && j <= z + 2 || found.has(j) || x.data || x.edge !== b.edge || !!x.hidden !== !!b.hidden || x.kind === 'pre' || x.text.length > 400) continue;
       const s = sentences(x.text).find(s => (AMOUNT.test(s) || DENIED.test(s)) && !BLANKET.test(s.replace(/(?<!\p{L})(?:no|never)(?!\p{L})/giu, ' ')) && mine.some(m => { const o = core(s); return m.size > 0 && [...m].filter(w => o.has(w)).length >= Math.min(2, m.size); })); if (s) { add(j, 'qualified'); n++; } } }
