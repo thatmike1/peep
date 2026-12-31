@@ -131,6 +131,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Try combining an age heading with its proof list (too eager) | 40 | 40 | 80 / 80 | 61,452 | 597 |
 | Require the named proof list, age band and distinguishing exception together | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Keep proof options and their marked conditions together under a limit | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Try boosting local labels during ranking and same-item checks (rejected) | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Use local labels to filter extra prices only | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -311,3 +313,7 @@ Reword 40/40, 34,061 bytes. First proof-list attempt chose the River pass when t
 Reword 40/40, 34,061 bytes. The explicit Prague question fell from 1,842 to 1,266 bytes. The rewording names a country the rule does not mention, so the list stays together and the closest line introduces it. JSON primary or closest 80/80 and 36/40. All 320 targeted tests passed.
 
 Reword 40/40, 34,647 bytes. The general Prague list now includes the pilot restriction for digital certificates, costing 586 bytes. Across 41 budgets from 100 to 300 characters on a fixture with two marked options, 36 complete pairs and 24 half pairs became 40 complete and no half pairs. 333 tests passed.
+
+Reword 40/40, 34,678 bytes. The fee-group fixture improved, but the public rope question lost the 24-hour wet-test condition and acquired an 8 mm row. The automatic benchmark missed this regression. Discarded the ranking change.
+
+Reword 40/40, 34,647 bytes. Restored the measured test conditions. The three named fee groups on the fixture now each give just the price under that group, and an ambiguous question still shows all three. 316 tests passed.

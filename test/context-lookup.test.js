@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { read } from './context-kit.js';
+import { read, saved } from './context-kit.js';
 
 test('a group, row and column name together select just that intersection', () => {
   const block = (name, value) => '<tr><th colspan="3">' + name + '</tr>' +
@@ -207,4 +207,29 @@ test('a calendar keeps the requested region and year even with an unverified eve
   expect(match(dates, q.replace(' in Northern', ''))).toBeFalsy();
   expect(match(dates.replace('8 August<td>Sunday<td>Summer', "8 August<td>Sunday<td>King's Summer"), q)).toBeFalsy();
   expect(match(dates + sailing('Northern', 2027, 23), q)).toBeFalsy();
+});
+
+test('a same-named fee in another row group does not qualify the selected fee', async () => {
+  const page = '<h2>Replacement and service fees</h2><table>' +
+    '<tr><td colspan=2><strong>Replacement for lost books</strong></td></tr>' +
+    '<tr><td>Bound volume<td>€90</tr><tr><td>Local journal<td>€42*</tr><tr><td>Printed poster<td>€70</tr>' +
+    '<tr><td colspan=2><strong>Binding and reissue</strong></td></tr>' +
+    '<tr><td>Bound volume<td>€30</tr><tr><td>Local journal<td>€15</tr><tr><td>Printed poster<td>€60</tr>' +
+    '<tr><td colspan=2><strong>Replacement for damaged covers</strong></td></tr>' +
+    '<tr><td>Local journal<td>€18</tr><tr><td>Printed poster<td>€22</tr></table>' +
+    '<p>*For late returns the overdue fee is separate.</p>' +
+    '<h2>More information</h2><p>Please contact the library office to discuss the replacement fee.</p>';
+  const ask = await saved(page);
+  for (const [q, group, fee] of [
+    ['How much is a lost local journal?', 'Replacement for lost books', '€42'],
+    ['How much for a local journal with damaged covers?', 'Replacement for damaged covers', '€18'],
+    ['How much for binding a local journal?', 'Binding and reissue', '€15'],
+  ]) {
+    const { text } = ask(q);
+    expect(text).toContain(group);
+    expect(text).toContain('Local journal | ' + fee);
+    expect(text.match(/€/g)).toHaveLength(1);
+    expect(text.includes('overdue fee')).toBe(fee === '€42');
+  }
+  expect(ask('How much is a local journal?').text).toMatch(/lost books[^]*€42[^]*Binding[^]*€15[^]*damaged covers[^]*€18/);
 });

@@ -4,6 +4,7 @@
 // them worse on two others
 import { termsOf, wordsOf, kindOf, gives, degree, headsOf, namesKind } from './seek.js';
 import { otherEntry } from './owner.js';
+import { surroundings } from './context.js';
 import { isLight } from './doubts.js';
 import { sentences } from './lex.js';
 import { elsewhere, passed } from './turns.js';
@@ -53,13 +54,20 @@ export function rest(ix, i, kind = '') {
   if (b.kind === 'pre' || b.text.length > 300 || /[.!?…。)"”]\s*$/.test(b.text)) return out; if (n.kind === 'pre' && n.text.length < 700) out.push(i + 1); else if (n.kind === 'li' && b.kind !== 'li') for (let j = i + 1, size = 0; with_(j) && B[j].kind === 'li' && out.length < 8 && (size += B[j].text.length) < 500; j++) out.push(j);
   return out;
 }
+// two identically named rows can have different owners.
+function localLabel(B, i) {
+  const b = B[i];
+  if (!b.table && !b.list) return b.label || '';
+  const { caption, part, intro } = surroundings(B, i);
+  return [b.label, caption?.text, part?.cells[0], intro?.text].filter(Boolean).join('\n');
+}
 // what else the page says of the same thing and in the same measure: "the winter wash costs 15 on sundays" was found, and under its own heading stands 34. every
 // statement with such a value that has all the words of the question that the answer has, itself or over it. nothing is asked of what else it says
 const BACK = /(?<!\p{L})(?:deposit|we hold|hold back|refund\p{L}*|kauce|záloh\p{L}*|kaution|pfand|caution|fianza|dépôt)(?!\p{L})/iu;
 const COUNTED = new Set(['money', 'time', 'duration', 'number', 'length', 'weight', 'bytes']);
 export function sameThing(ix, question, given, most = 4) {
   const { B } = ix, kind = kindOf(question); if (!COUNTED.has(kind)) return []; const T = termsOf(ix, question).filter(t => !t.kind && t.n && !gives(kind, '1 ' + t.word) && ![t.key, ...t.forms.keys()].some(f => namesKind(kind, f))), all = T.reduce((a, t) => a + t.idf, 0); if (!all) return [];
-  const over = i => [B[i].label || '', ...headsOf(ix, i), B[i].cells ? B[i].cells[0] || '' : '', leadOf(B, i) >= 0 ? B[leadOf(B, i)].text : ''].join('\n'), parts = i => B[i].cells ? [B[i].text] : (ix.byBlock[i] || []).map(n => ix.S[n].text), has = (i, s) => { const bag = bagOf(s + '\n' + over(i)); return T.filter(t => degree(t, x => bag.has(x)) >= .7); }, nums = t => t.match(/\d+(?:[.,]\d+)*/g) || [];
+  const over = i => [localLabel(B, i), ...headsOf(ix, i), B[i].cells ? B[i].cells[0] || '' : '', leadOf(B, i) >= 0 ? B[leadOf(B, i)].text : ''].join('\n'), parts = i => B[i].cells ? [B[i].text] : (ix.byBlock[i] || []).map(n => ix.S[n].text), has = (i, s) => { const bag = bagOf(s + '\n' + over(i)); return T.filter(t => degree(t, x => bag.has(x)) >= .7); }, nums = t => t.match(/\d+(?:[.,]\d+)*/g) || [];
   let mine = [], top = 0; const told = new Set(); for (const i of given) if (B[i]?.text) for (const s of parts(i)) if (gives(kind, s) || B[i].cells) { nums(s).forEach(n => told.add(n)); const c = has(i, s), v = c.reduce((a, t) => a + t.idf, 0); if (v > top) { top = v; mine = c; } }
   // a heading was given and the lines under it are what it stands for
   if (!top) for (const i of given) if (B[i]?.text) { const c = has(i, B[i].text), v = c.reduce((a, t) => a + t.idf, 0); if (v > top) { top = v; mine = c; } }
