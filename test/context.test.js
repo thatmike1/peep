@@ -699,3 +699,57 @@ test('two readings pointing at the same named variant do not need all the other 
   expect(more).toContain('8GB | $164');
   expect(read(page, '--text')).toContain('16GB | $239');
 });
+
+test('a clock column keeps its time convention and the provisional status of the readings', () => {
+  const page = '<h2>Readings</h2><p>All measurements are provisional.</p>' +
+    '<p>The “Recorded at” column gives local time at the end of the interval.</p>' +
+    '<table><tr><th>Dock<th>Recorded at<th>Height</tr>' +
+    Array.from({ length: 42 }, (_, i) => '<tr><td>Dock ' + i + '<td>06:30<td>17</tr>').join('') +
+    '<tr><td>West pier<td>06:00<td>23</tr></table>';
+  const context = hits(page, 'West pier')[0].context;
+  expect(context?.map(x => x.text)).toEqual([
+    'All measurements are provisional.', 'The “Recorded at” column gives local time at the end of the interval.']);
+  const reply = read(page, 'What height at the West pier?');
+  expect(reply).toContain('end of the interval');
+  expect(reply).toContain('provisional');
+});
+
+test('column definitions stop at a different column, a different table, or a hidden boundary', () => {
+  const table = name => '<table><tr><th>Dock<th>Sample time</tr><tr><td>' + name + '<td>09:30</tr></table>';
+  const definition = '<p>The “Recorded at” column gives local time.</p>';
+  const wrong = '<p>Weather forecasts are provisional.</p>' + definition + table('Oriel');
+  expect(hits(wrong, 'Oriel')[0].context).toBeUndefined();
+  const gap = '<p>Measurements are provisional.</p>' + definition.replace('Recorded at', 'Sample time') + table('Alder');
+  expect(hits(gap + table('Elm'), 'Elm')[0].context).toBeUndefined();
+  expect(hits(gap.replace('<table>', '<p hidden>Second panel</p><table>'), 'Alder')[0].context).toBeUndefined();
+});
+
+test('a station code and a measured column keep only the row they have in common', () => {
+  const page = '<h2>Latest data</h2><p>All measurements are provisional.</p>' +
+    '<p>The “Recorded at” column gives local time at the end of the interval.</p>' +
+    '<table><tr><th>Dock<th>Recorded at<th>O3 (1H)<th>Code</tr>' +
+    Array.from({ length: 60 }, (_, i) => '<tr><td>East ' + i + '<td>06:30<td>17<td>ABC' + i + '</tr>').join('') +
+    '<tr><td>West pier<td>06:00<td>23<td>MPX</tr></table><h2>Archive</h2><p>Hourly O3 for all sites in older years is in a separate file.</p>';
+  const reply = read(page, 'What is the hourly O3 reading and time for station MPX?');
+  expect(reply).toContain('West pier | 06:00 | 23 | MPX');
+  expect(reply).toContain('Recorded at | O3 (1H) | Code');
+  expect(reply).toContain('provisional');
+  expect(reply).not.toContain('East ');
+  expect(reply).not.toContain('older years');
+});
+
+test('one code in two tables, or two codes in one question, cannot choose a single row', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const table = '<table><tr><th>Name<th>Score<th>Code</tr><tr><td>Elm<td>24<td>ELM</tr>' +
+    '<tr><td>Oak<td>82<td>OAK</tr></table>';
+  const ix = html => indexOf(fromHtml('<main>' + html + '</main>'));
+  expect(intersection(ix(table), 'What is the score for ELM?')?.at).toHaveLength(1);
+  expect(intersection(ix(table + table), 'What is the score for ELM?')).toBeNull();
+  expect(intersection(ix(table + table.replace('24', '-')), 'What is the score for ELM?')).toBeNull();
+  expect(intersection(ix(table.replace('24', '-')), 'What is the score for ELM?')).toBeNull();
+  expect(intersection(ix(table.replace('Score', 'ELM')), 'What is the score for ELM?')).toBeNull();
+  expect(intersection(ix(table), 'Compare the score for ELM and OAK.')).toBeNull();
+  expect(intersection(ix(table), 'What was ELM revenue?')).toBeNull();
+});

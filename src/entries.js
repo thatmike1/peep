@@ -3,6 +3,7 @@
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
+import { surroundings } from './context.js';
 import { casesOf, daysIn, holds, offDate, spansIn } from './cases.js';
 
 const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -98,7 +99,16 @@ export function agesOf(ix, q) {
 }
 // the statement with far more of the question in it than what was shown
 export function nearer(ix, q, given, skip = new Set()) {
-  const { B, S } = ix, T = termsOf(ix, q).filter(t => t.n && !ASKING.test(t.word) && t.word.length > 1), total = T.reduce((a, t) => a + t.idf, 0); if (T.length < 2 || !total) return null; const part = text => { const bag = new Set(wordsOf(text)); return T.reduce((a, t) => a + (degree(t, w => bag.has(w)) >= .75 ? t.idf : 0), 0) / total; }, had = Math.max(0, ...given.map(i => part(B[i].text))), has = new Set(given); let best = null;
+  const { B, S } = ix, T = termsOf(ix, q).filter(t => t.n && !ASKING.test(t.word) && t.word.length > 1), total = T.reduce((a, t) => a + t.idf, 0); if (T.length < 2 || !total) return null; const part = text => { const bag = new Set(wordsOf(text)); return T.reduce((a, t) => a + (degree(t, w => bag.has(w)) >= .75 ? t.idf : 0), 0) / total; };
+  // a table can put all the question's words in one row and its headers. comparing the
+  // two lines separately gives a stray paragraph with just the field name an advantage.
+  const has = new Set(given), seen = new Set(given.map(i => B[i]));
+  const had = Math.max(0, ...given.map(i => {
+    if (!B[i].cells || B[i].head) return part(B[i].text);
+    const { heads = [], caption, part: group } = surroundings(B, i);
+    return part([caption, group, ...heads, B[i]].filter(b => seen.has(b)).map(b => b.text).join(' '));
+  }));
+  let best = null;
   for (const s of S) { const b = B[s.i]; if (!shown(b) || b.by || b.kind === 'h' || b.kind === 'pre' || b.head || s.nav || s.ref || has.has(s.i) || skip.has(s.i) || b.text.length > 420) continue; const p = part(s.text); if (p >= .6 && p >= had + .3 && (!best || p > best.p)) best = { p, i: s.i }; }
   if (!best) return null; const head = B[best.i].table !== undefined && ix.table.get(B[best.i].table), L = [...(head !== undefined && head !== false ? [head] : []), best.i]; return { word: '', why: 'the line with most of the words stands in another place', at: [best.i], lines: all(B, L) };
 }

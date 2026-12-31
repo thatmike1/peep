@@ -56,6 +56,9 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep a short table caption in the heading across rows | 40 | 40 | 80 / 80 | 73,939 | 676.5 |
 | Print a restated section and year once | 40 | 40 | 80 / 80 | 73,675 | 676.5 |
 | Use one named variant when both answers agree | 40 | 40 | 80 / 80 | 73,506 | 676.5 |
+| Attach explicit column definitions and provisional warnings | 40 | 39 | 79 / 80 | 74,724 | 676.5 |
+| Match a literal row code and column, compare their words together | 40 | 40 | 80 / 80 | 72,933 | 671 |
+| Decline a code seen with a missing value in another table | 40 | 40 | 80 / 80 | 72,933 | 671 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -98,3 +101,9 @@ One PDF had five memory sizes in a cell and five prices in the next. Even the ol
 A redundant section title on UK holiday calendars cost 264 bytes over two replies. An incidental substring such as US in BONUS no longer suppresses its owner.
 
 The two existing readers already chose the same size. Taking the short one when they agree and retain the same conditions cut the PDF reply from 346 to 177 bytes. It still reports the unreadable image page.
+
+Both station searches now say that the readings are unverified and that the time is local and marks the end of the interval. One focused answer picked up two other rows and put the requested station too far from the headings.
+
+Matching the code and field together removed the extra stations (1,627 to 985 bytes) and unrelated currency notes and menus (1,638 to 489). The replies still ask the reader to check the selected column.
+
+A repeated code with a blank in one period used to choose the other period. The ambiguity test and six other checks on identifiers, missing fields and dates now pass.

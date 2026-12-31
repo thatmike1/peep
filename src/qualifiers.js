@@ -142,17 +142,20 @@ function cardRules(B, i) {
 const AT_DATE = /(?<!\p{L})(?:as (?:of|at)|effective (?:from|on)|current (?:on|through)|platn\p{L}* (?:od|k)|aktuální (?:k|ke dni)|stav k|ke dni|k datu)\s+[^;!?\n]{0,42}?\b(?:1[5-9]|20|21)\d\d\b/iu;
 const subjectWords = s => (s.toLowerCase().match(/\p{L}{4,}/gu) || []).filter(w =>
   !/^(?:table|this|that|data|date|number|total|value|count|name|current|údaje|údajů|počet|počtu|datum|hodnota|celkem|stav|název|tabulka)$/u.test(w)).map(stem);
-function tableDate(B, i) {
+const COLUMN = /(?:column|sloup(?:ec|ci|ce|cích))\s+[“„«"‘']([^"”»“’']{2,64})["”»“’']|[“„«"‘']([^"”»“’']{2,64})["”»“’']\s+column/iu;
+const PROVISIONAL = /^(?:all |these |the )?(?:measurements|results|readings|figures|values|data) (?:are|is) (?:preliminary|provisional|unverified|unconfirmed)\b|(?:^|\()(?:provisional|unverified|preliminary|neověřen[áé]|předběžn[áé]|neverifikovan[áé]) (?:data|readings|measurements|údaje|výsledky|hodnoty)\)?[.!]?$/iu;
+function tableNotes(B, i) {
   const b = B[i];
-  if (!b?.cells || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.page) return;
+  if (!b?.cells || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.page) return [];
   const { start, heads, caption } = surroundings(B, i);
-  if (!heads?.length || !/\d/.test(b.text)) return;
-  const columns = heads.map(h => h.text).join(' ');
-  if (/\b(?:1[5-9]|20|21)\d\d\b/.test(columns) || caption && AT_DATE.test(caption.text)) return;
-  let home = b.home, crossed = false, date;
+  if (!heads?.length || !/\d/.test(b.text)) return [];
+  const columns = heads.map(h => h.text).join(' '), details = [], dates = [];
+  const dated = /\b(?:1[5-9]|20|21)\d\d\b/.test(columns) || caption && AT_DATE.test(caption.text);
+  let home = b.home, crossed = false, adjacent = true;
   for (let j = start - 1; j >= 0 && j >= start - 6; j--) {
     const x = B[j];
     if (x.table || !printed(b, x) || b.main !== x.main || b.edge !== x.edge || x.box !== b.box) break;
+    if (x.id !== undefined && B[j + 1].id !== x.id + 1) break;
     if (x.kind === 'h') {
       if (crossed || x.text !== b.path.at(-1)) break;
       crossed = true;
@@ -160,22 +163,32 @@ function tableDate(B, i) {
       continue;
     }
     if (x.home !== home) break;
-    if (x.kind !== 'p' || x.text.length > 360 || x.link > .5) continue;
+    if (x.of === b.table) continue;
+    if (x.kind !== 'p' || x.text.length > 360 || x.link > .5) { adjacent = false; continue; }
+    // a column definition and a notice that the data are provisional can stand directly
+    // above the table. the definition must quote a column this table actually has.
+    if (adjacent && !crossed && details.length < 2) {
+      const m = COLUMN.exec(x.text), key = m && textKey(m[1] || m[2]);
+      if (key && heads.some(h => h.cells.some(c => c && textKey(c) === key)) ||
+          x.text.length < 160 && PROVISIONAL.test(x.text)) details.push(j);
+      else adjacent = false;
+    }
+    if (dated) continue;
     const when = AT_DATE.exec(x.text);
     if (!when) continue;
     const words = new Set(subjectWords(x.text.slice(0, when.index).split(/[.!?]\s+/u).at(-1)));
     if (!subjectWords(columns).some(w => words.has(w))) continue;
-    if (date || AT_DATE.test(x.text.slice(when.index + when[0].length))) return;
-    date = { at: j, role: 'qualified' };
+    dates.push(j);
+    if (AT_DATE.test(x.text.slice(when.index + when[0].length))) dates.push(j);
   }
-  return date;
+  if (dates.length === 1 && !details.includes(dates[0])) details.push(dates[0]);
+  return details.reverse().map(at => ({ at, role: 'qualified' }));
 }
 
 export function qualifiers(B, i, what) {
   const notes = footnotes(B, i);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, what);
-  const date = tableDate(B, i);
-  if (date && !limits.some(x => x.at === date.at)) limits.push(date);
+  for (const note of tableNotes(B, i)) if (!limits.some(x => x.at === note.at)) limits.push(note);
   return [...notes.map(at => ({ at, role: 'footnote' })), ...limits.filter(x => !notes.includes(x.at))];
 }
 
