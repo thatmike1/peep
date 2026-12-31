@@ -82,6 +82,7 @@ const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*
 export function belongings(B, i, prices) {
   const b = B[i], found = new Map(), add = (at, how) => {
     // a restriction from a sibling price box can have exactly the same wording as this one
+    if (B[at]?.enclosure && B[at].enclosure !== b.enclosure && !['parent', 'nested', 'caption', 'footnote'].includes(how)) return;
     if (at !== i && B[at] && B[at].by === b.by && !(b.offer && B[at].offer && b.offer !== B[at].offer) && !found.has(at)) found.set(at, how);
   };
   if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);

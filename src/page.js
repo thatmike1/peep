@@ -93,12 +93,12 @@ export function fromHtml(html, known) {
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
   const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
-  let panels; const opens = () => panels ||= panelsOf(html); const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; if (b.kind !== 'h') past(); if (figure && (b.cells || b.kind === 'figcaption')) b.figure = figure; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.label);
+  let panels; const opens = () => panels ||= panelsOf(html); const off = []; let field = 0, choice = '', choices = []; let here = 0; const push = b => { b.pos = here < 0 ? html.length : here; if (b.kind !== 'h') past(); if (figure && (b.cells || b.kind === 'figcaption')) b.figure = figure; const d = terms.filter(x => x.in && x.names.length), l = lists.at(-1), s = boxes.findLast(x => x.enclosure);
     // a term listed inside the definition of another keeps both names
     if (d.length) b.label = d.map(x => x.names.join(', ')).join(' > ');
-    else if (s && b.kind !== 'summary') {
-      b.label = b.option ? s.label + ' > ' + b.label : s.label;
-      b.enclosure = s.enclosure;
+    if (s) {
+      if (b.kind === 'summary') b.outerPanel = s.enclosure;
+      else b.enclosure = s.enclosure;
     }
     if (names && !b.enclosure && b.kind !== 'h') {
       const box = holds.findLast(h => h.region && h.at <= blocks.length);
@@ -154,7 +154,6 @@ export function fromHtml(html, known) {
       const position = blocks.length + 1, owner = push({ kind, text });
       if (!owner.hidden) {
         const box = boxes.at(-1);
-        box.label = text.slice(0, 200);
         owner.enclosure = box.enclosure = position;
       }
       return;
@@ -449,12 +448,16 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   // a question set as plain text (an accordion button, a bold line) names the answer that follows it
   for (const x of opens().values()) if (x.shut) for (const b of blocks) if (!b.hidden && b.pos >= x.at && b.pos <= x.end) b.collapsed = true;
   // where a button says which part it opens, the question on it goes with that part and with nothing after it
+  const summaries = new Map();
   let ask = null, asker = null, left = 0, room = null;
   for (const b of blocks) {
-    // a summary may only have turned out to be offstage after its box closed.
-    if (b.enclosure && b.label && !b.unseen && blocks[b.enclosure - 1]?.unseen) {
-      if (b.option) b.label = b.label.slice(Math.min(200, blocks[b.enclosure - 1].text.length) + 3);
-      else delete b.label;
+    // a summary can turn out to be offstage after its box closes. inherit
+    // only visible names, from the outermost group to the term or option.
+    const name = summaries.get(b.kind === 'summary' ? b.outerPanel : b.enclosure);
+    if (name) b.label = [name, b.label].filter(Boolean).join(' > ');
+    if (b.kind === 'summary') {
+      if (b.enclosure) summaries.set(b.enclosure, shortHeading([name, !b.unseen && shortHeading(b.text, 200)].filter(Boolean).join(' > '), 360));
+      delete b.outerPanel;
     }
     if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; asker = b; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
     else if (ask && room && b.pos > room.end) ask = null;

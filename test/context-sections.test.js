@@ -212,3 +212,24 @@ test('two expandable sections or fieldsets cannot qualify each other in a focuse
     expect(both).toMatch(/North ferry[^]*on Tuesdays[^]*South ferry[^]*at sunset/);
   }
 });
+
+test('repeated summaries and definitions keep their enclosing group in both answer modes', () => {
+  const panel = (name, week, weekend, access) => '<details open><summary>' + name + ' ferry</summary>' +
+    '<details open><summary>Weekday</summary><p>Reduced tickets cost €' + week + ' each.</p></details>' +
+    '<details open><summary>Weekend</summary><p>Reduced tickets cost €' + weekend + ' each.</p></details>' +
+    '<dl><dt>Wheelchair users</dt><dd>Tickets cost €' + access + ' with a pass.</dd></dl></details>';
+  const page = '<h2>Fares</h2>' + panel('West', 8, 12, 7) + panel('East', 10, 15, 13);
+  expect(hits(page, 'tickets cost').map(x => x.label)).toEqual([
+    'West ferry > Weekday', 'West ferry > Weekend', 'West ferry > Wheelchair users',
+    'East ferry > Weekday', 'East ferry > Weekend', 'East ferry > Wheelchair users',
+  ]);
+  const q = 'How much are reduced weekday tickets for the West ferry?';
+  const out = read(page, q);
+  expect(out).toContain('# Fares > West ferry > Weekday\nReduced tickets cost €8 each.');
+  expect(out).not.toMatch(/€(?:15|13|7)\b/);
+  const hidden = page.replace('<summary>West', '<summary aria-hidden="true">West');
+  expect(hits(hidden, '€8')[0].label).toBe('Weekday');
+  expect(hits(hidden, '€7')[0].label).toBe('Wheelchair users');
+  const prefixed = page.replace('</h2>', '</h2><p hidden>Where may I go?</p>');
+  expect(search(prefixed, '€8')).not.toContain('Where may I go?');
+});
