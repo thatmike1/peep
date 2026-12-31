@@ -123,6 +123,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Group leftover context by the section it came from | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Try Czech age forms with a global child synonym (rejected) | 40 | 40 | 80 / 80 | 62,202 | 606.5 |
 | Match inflected passenger names within age bands and check the class | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Match a measured option under its own price heading | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -287,3 +288,5 @@ Reword 40/40, 41,719 bytes. In 60 synthetic queries, 24 context lines grouped wi
 Reword 40/40, 41,719 bytes. Treating the age as years of life alone still failed the first split question. Filtering the interrogative and treating every form of “dítě” as equivalent fixed the four constructed fare queries but expanded a Prague regional answer from 556 to 1,062 bytes and added irrelevant city rules.
 
 Reword 40/40, 41,719 bytes. Restricting the normalization to age lookups restored the short Prague answer. Two conflicting class/age combinations were reported as certain. A 0.85 match cutoff caught one and 0.75 caught both. Four age lookups, four age grammar checks, four durations and both conflicts pass. No change in the 744-case retrieval run.
+
+Reword 40/40, 40,707 bytes. The 8 GB PDF question went from 1,344 bytes to 332. Treating “pricing” as a money question everywhere left only 2/8 focused variants showing the one requested price (unchanged). Reading a named product, exact figure and case-sensitive unit in a price table brought that to 8/8. Nine conflicts and ambiguities stay out of this lookup. 301 focused tests passed.

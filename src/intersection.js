@@ -281,8 +281,40 @@ function inYear(ix, question) {
     'check the date under the named year' : 'several dated rows fit the question' };
 }
 
+// a product's variants may be a short two-column price list without a
+// header. spaces can differ in "8 GB". the figure and the unit must agree,
+// including case, and the product has to be named in the same scope.
+const SIZE = /^(\d+(?:[.,]\d+)?)\s*(\p{L}{1,8})$/u;
+function variantPrice(ix, question) {
+  const amounts = new Map();
+  for (const m of question.matchAll(/(?<![\p{L}\d.,+–-])(\d+(?:[.,]\d+)?)\s*(\p{L}{1,8})(?![\p{L}\d])/gu))
+    amounts.set(m[1] + m[2], m);
+  if (!amounts.size) return;
+  const { B } = ix;
+  let answer;
+  for (const [i, b] of B.entries()) {
+    if (!b.table || !visible(b) || b.cells.length !== 2 || !RATE.test(b.cells[1])) continue;
+    const size = SIZE.exec(b.cells[0]), match = size && amounts.get(size[1] + size[2]);
+    if (!match) continue;
+    const { heads, caption, part } = surroundings(B, i);
+    if (!/\b(?:price|pricing|cost|cena|ceník)\b/iu.test([caption?.text, heads?.at(-1)?.cells[1]].join(' '))) continue;
+    if (![B[i - 1], B[i + 1]].some(x => x?.table === b.table && SIZE.exec(x.cells?.[0])?.[2] === size[2] && RATE.test(x.cells[1]))) continue;
+    const words = new Set(wordsOf([...b.path, b.label, caption?.text, part?.text].join(' ')));
+    const owner = match.owner ||= termsOf(ix, question.replace(match[0], ' ')).filter(t =>
+      !namesKind('money', t.key) && !/^(?:option|model|variant|varianta|variantu)$/iu.test(t.word));
+    if (!owner.some(t => /\p{L}/u.test(t.key)) || !owner.every(t => words.has(t.key))) continue;
+    if (answer) return;
+    answer = { ...choice(B, [i]), doubt: 'check the price for the named option' };
+  }
+  return answer;
+}
+
 export function intersection(ix, question) {
   const kind = kindOf(question);
+  if (kind === 'money' || !kind && /\bpricing\b/i.test(question)) {
+    const variant = variantPrice(ix, question);
+    if (variant) return variant;
+  }
   // ix.table indexes only tables that have headers.
   if (!ix.table.size && kind !== 'money') return null;
   if (kind === 'date') return inYear(ix, question);

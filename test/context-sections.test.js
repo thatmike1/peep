@@ -233,3 +233,29 @@ test('repeated summaries and definitions keep their enclosing group in both answ
   const prefixed = page.replace('</h2>', '</h2><p hidden>Where may I go?</p>');
   expect(search(prefixed, '€8')).not.toContain('Where may I go?');
 });
+
+test('a measured option needs the exact amount, unit and product before it can stand alone', async () => {
+  const { intersection } = await import('../src/intersection.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { fromHtml } = await import('../src/page.js');
+  const grid = unit => '<table><caption>List price</caption><tr><td>4' + unit + '<td>$125</tr>' +
+    '<tr><td>8' + unit + '<td>$164*</tr><tr><td>16' + unit + '<td>$239</tr></table><p>* Excludes tax.</p>';
+  const page = '<h1>Harbour 5</h1><h2>Features</h2><p>Choose a capacity of 4GB, 8GB, or 16GB per unit.</p>' + grid('GB');
+  for (const q of ['Harbour 5 pricing for the 8 GB model?', 'Harbour 5 price for the 8GB model?']) {
+    const reply = read(page, q);
+    expect(reply).toContain('8GB | $164');
+    expect(reply).toContain('Excludes tax.');
+    expect(reply).not.toMatch(/\$125|\$239/);
+    const matches = read(page, q, '--json').parts[0].passages.flatMap(p => p.lines);
+    expect(matches.some(l => /^(?:answer|closest)$/.test(l.role) && l.text.includes('8GB'))).toBe(true);
+  }
+  const lookup = (html, q) => intersection(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  expect(lookup(page, 'Harbour 5 pricing for the 8 GB model?')).toBeTruthy();
+  expect(lookup(page.replaceAll('8GB', '8 GB'), 'Harbour 5 pricing for the 8GB model?')).toBeTruthy();
+  expect(lookup(page.replaceAll('GB', 'kg'), 'Harbour 5 pricing for the 8 kg model?')).toBeTruthy();
+  for (const option of ['8 Gb', '8 GiB', '18 GB', '0.8 GB', '4 GB and 8 GB', '8 GB monthly']) {
+    expect(lookup(page, 'Harbour 5 pricing for the ' + option + ' model?')).toBeFalsy();
+  }
+  expect(lookup(page, 'Harbour 6 pricing for the 8 GB model?')).toBeFalsy();
+  expect(lookup(page + grid('GB'), 'Harbour 5 pricing for the 8 GB model?')).toBeFalsy();
+});
