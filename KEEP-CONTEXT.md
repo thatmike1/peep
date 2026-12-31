@@ -64,6 +64,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Require the named product or rate, and the price column actually matched | 40 | 40 | 80 / 80 | 71,821 | 671 |
 | Keep proof options and the consequence of missing documents | 40 | 40 | 80 / 80 | 72,026 | 671 |
 | Match marks and links to cells, including spans | 40 | 40 | 80 / 80 | 72,026 | 671 |
+| Match a named audience and sales channel in a shared cell | 40 | 40 | 80 / 80 | 71,209 | 671 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -122,3 +123,5 @@ Additional checks found five wrong attachments in five pairs sharing an initial 
 The transit exception is recovered by the list structure. A search for the free trip now quotes both accepted IDs and what happens without proof, once each. The student hit also carries the inspection rule.
 
 With a shared expiry note and two different price notes, each price previously carried all three. Now each has its own two. A row-spanning link survives on the next row and a linked note in one column no longer hides a plain star in another.
+
+The zoo’s student e-ticket reply went from 2,201 to 1,384 bytes. It lost the parking and dog rates and kept the two ticket prices, the proof requirement and the time-limited discount at the box office. The annual ticket note still comes with the whole row.

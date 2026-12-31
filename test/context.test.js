@@ -889,3 +889,37 @@ test('linked notes retain their cell through row spans and mixed plain marks', (
   expect(notes('$26')).toEqual(['Until September.', '* Includes parking.']);
   expect(notes('Mon')).toEqual(['Until September.', 'Show a card.', '* Includes parking.']);
 });
+
+test('a ticket channel inside a shared price cell identifies its audience and stays with the proof', async () => {
+  const page = '<h2>Vstupné</h2><table><tr><th>Typ<th>Na místě / e-vstupenka<th>Roční</tr>' +
+    '<tr><td>Studenti (s průkazem**)<td>190 Kč* / 160 Kč<td>590 Kč</tr>' +
+    '<tr><td>Dospělí<td>240 Kč / 190 Kč<td>800 Kč</tr>' +
+    '<tr><td>Skupiny<td>110 Kč / 90 Kč<td>400 Kč</tr></table>' +
+    '<p>* Platí jen při platbě v hotovosti.</p><p>** Předložte platný průkaz ISIC.</p>';
+  const question = 'Kolik stojí studentovi e-vstupenka do parku a čím prokáže nárok?';
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const ix = indexOf(fromHtml('<main>' + page + '</main>'));
+  const r = intersection(ix, question);
+  expect(r?.at).toHaveLength(1);
+  expect(ix.B[r.at[0]].text).toContain('Studenti');
+  const reply = read(page, question);
+  expect(reply).toContain('160 Kč');
+  expect(reply).toContain('průkaz ISIC');
+  expect(reply).not.toContain('Dospělí');
+});
+
+test('a joint price field cannot resolve a second table, a missing price or two named audiences', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const grid = (fee = '€20 / €18') => '<table><tr><th>Class<th>Box office / e-ticket</tr>' +
+    '<tr><td>Students<td>' + fee + '</tr><tr><td>Adults<td>€27 / €25</tr></table>';
+  const pick = (s, q = 'How much do students pay at the box office?') => intersection(indexOf(fromHtml('<main>' + s + '</main>')), q);
+  expect(pick(grid())?.at).toHaveLength(1);
+  expect(pick(grid('€20'))).toBeNull();
+  expect(pick(grid() + '<h2>Winter</h2>' + grid('-'))).toBeNull();
+  expect(pick(grid(), 'How much for adults and students at the box office?')).toBeNull();
+  expect(pick(grid(), 'How much is a box for students?')).toBeNull();
+});

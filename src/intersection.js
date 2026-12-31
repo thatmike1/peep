@@ -2,6 +2,7 @@
 // subjects are matched to the local group or caption, never just to the previous table.
 import { spell } from './cases.js';
 import { surroundings } from './context.js';
+import { RATE } from './price-cards.js';
 import { kindOf, termsOf, wordsOf } from './seek.js';
 import { line } from './view.js';
 
@@ -16,25 +17,55 @@ const choice = (B, at) => ({ at, lines: new Map(at.map(i => [i, line(B[i])])), n
 // strong matches, accounting for each word only once. a shared word alone is never a key.
 function namedFields(ix, question, count) {
   const { B } = ix, terms = termsOf(ix, question);
-  if (terms.length < 3) return null;
-  const match = (s, used) => {
+  if (terms.length < 2) return null;
+  const q = ' ' + key(question) + ' ';
+  const match = (s, used, channel) => {
     const words = wordsOf(s.replace(/\s*\(.*/, ''));
     if (!words.length || words.length > 5 || !words.some(w => /\p{L}{3}/u.test(w))) return;
     const out = new Set(used);
     for (const w of words) {
-      const t = terms.find(t => !out.has(t) && t.forms.get(w) >= .85);
+      const t = terms.find(t => !out.has(t) && (t.forms.get(w) >= .85 ||
+        channel && w.length >= 5 && t.forms.get(w) >= .75 && t.key.startsWith(w.slice(0, 5))));
       if (!t) return;
       out.add(t);
     }
     return out;
   };
-  let answer;
+  // a pair like "box office / e-ticket" can share a cell. keep the two prices in their
+  // original order. require the whole channel name and an independent audience.
+  const channels = new Map();
+  function paired(header) {
+    if (count) return;
+    if (!channels.has(header)) {
+      const labels = [];
+      header.forEach((s, k) => {
+        if (!k || !s?.includes('/')) return;
+        const titles = s.split('/');
+        for (const t of titles) {
+          const label = key(t);
+          if (label.includes(' ') && present(q, label)) labels.push({ k, size: titles.length, label });
+        }
+      });
+      channels.set(header, labels.length === 1 ? labels[0] : null);
+    }
+    return channels.get(header);
+  }
+  let answer = null;
   for (const [i, b] of B.entries()) {
-    if (!visible(b) || b.cells.length < 3 || !/\d/.test(b.text)) continue;
+    if (!visible(b)) continue;
     const { heads } = surroundings(B, i);
     if (heads?.length !== 1) continue;
-    const header = heads[0].cells, name = match(b.cells[0]);
+    const header = heads[0].cells, channel = paired(header);
+    if (!channel && b.cells.length < 3) continue;
+    const name = match(b.cells[0], null, channel);
     if (!name) continue;
+    if (channel) {
+      const prices = b.cells[channel.k]?.split('/');
+      if (answer || prices?.length !== channel.size || !prices.every(v => RATE.test(v)) ||
+        [...name].some(t => present(' ' + channel.label + ' ', key(t.word)))) return null;
+      answer = choice(B, [i]);
+      continue;
+    }
     let subject = name;
     if (count) {
       if (!header.some((s, k) => /^(?:quantity|amount|units?|count|number|množství|počet)$/iu.test(s) && /\d/.test(b.cells[k]))) continue;
