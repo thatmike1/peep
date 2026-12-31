@@ -25,6 +25,28 @@ function signature(html, all, b, home, quoted) {
   return '';
 }
 
+// a forum may put the profile in a separate column. require a single post in the same row, a linked name
+// in an author heading and a posted date immediately before the body. a quote cannot supply any of these.
+function profilesBeside(html, all, boxes) {
+  const rows = new Map(), put = (e, b) => rows.set(e, rows.has(e) ? null : b);
+  for (const b of boxes.values()) {
+    let up = b.e.up;
+    for (let k = 0; up && k < 6; k++, up = up.up) put(up, b);
+  }
+  const found = new Map();
+  for (const col of all) {
+    const b = rows.get(col.up);
+    if (!b || b.who || col.end > b.e.at || b.e.at - col.end > 4000 || !SPLIT(col.a.class).some(c => WHO.test(c))) continue;
+    const heading = col.kids.find(x => /^h[1-6]$/.test(x.tag)), profile = heading?.kids.find(x => x.tag === 'a' && x.a.href);
+    if (!profile || heading.kids.length !== 1 || /<(?:blockquote|q|aside)\b|\s(?:hidden\b|aria-hidden\s*=\s*["']?true)|display\s*:\s*none/i.test(html.slice(col.at, b.e.at))) continue;
+    const name = plain(html.slice(profile.start, profile.inside)), header = plain(html.slice(col.end, b.e.at));
+    const when = /(?<!\p{L})(?:kdy|posted|sent|on|at)\s*:?\s*(\d{1,4}[-./]\s*\d{1,2}[-./]\s*\d{1,4}(?:,?\s+\d\d?:\d\d(?::\d\d)?)?)\s*[»›]?$/iu.exec(header);
+    if (!when || !name || name.length > 60 || NOONE.test(name)) continue;
+    found.set(b, found.has(b) ? null : { name, date: when[1] });
+  }
+  for (const [b, profile] of found) if (profile) { b.who = profile.name; b.when ||= profile.date; }
+}
+
 export function voices(html) {
   const known = talkOf(html); if (known?.voices) return known.voices;
   if (!/\b(?:comment|reply|answer|post|message|response)\b/i.test(html) || !/author|user|byline|poster|commenter|nickname|display-?name|\bfn\b|class\s*=\s*["']?(?:[^"'>]*\s)?(?:comment|reply)(?=[\s"'>])/i.test(html)) return [];
@@ -39,6 +61,7 @@ export function voices(html) {
   // boxes whose classes name nobody still tell in other ways that are no guess: an attribute for it, a link to somebody's profile that
   // stands by itself before the words, a picture marked as an avatar, "ann lee wrote:". a short line beside a date is not one of them: it may be a title
   for (const b of boxes.values()) if (!b.who && SPLIT(b.e.a.class).some(c => HOLDS.test(c))) { const w = signature(html, all, b, home, quoted); if (w) b.who = w; }
+  if ([...boxes.values()].some(b => !b.who)) profilesBeside(html, all, boxes);
   const kin = b => SPLIT(b.e.a.class).filter(c => HOLDS.test(c)).join(' ').toLowerCase(), beside = (x, b) => x !== b && x.e.up === b.e.up && x.e.tag === b.e.tag && kin(x) === kin(b);
   // one name alone may be that of the page's own author. in a comment, or in a row of boxes of the same sort, it is that of who wrote there.
   // and a row of comments is one of several people even when nobody signed any

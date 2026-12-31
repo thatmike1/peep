@@ -317,3 +317,24 @@ test('composite panel keys need visible labels for the exact group', () => {
   expect(lines[1]).toContain('Juniors');
   expect(lines[2]).not.toMatch(/Adults|Juniors|Other group/);
 });
+
+test('a profile beside a post and the date above it travel with the post and each quotation', () => {
+  const post = (who, time, body) => `<div class="post-wrap">
+    <div class="poster"><h4><a href="/members/${who}">${who}</a></h4><p>114</p></div>
+    <div><h5>Re: Crossing</h5><div>« <b>Odpověď #2 kdy:</b> 18. 11. 2026, ${time} »</div>
+    <div class="post">${body}</div></div></div>`;
+  const html = '<h2>Crossing</h2>' + post('Isla', '10:08:23', '<p>The return sailing is cancelled.</p>') +
+    post('Jay', '11:40:00', '<blockquote>The return sailing is cancelled.</blockquote><p>The return sailing goes at noon.</p>');
+  const rows = hits(html, 'return sailing');
+  expect(rows.map(x => x.comment?.author)).toEqual(['Isla', 'Jay', 'Jay']);
+  expect(rows[0].comment.date).toBe('18. 11. 2026, 10:08:23');
+  expect(rows[1]).toMatchObject({ quote: true, comment: { date: '18. 11. 2026, 11:40:00' } });
+  const reply = read(html, 'Who says the return sailing goes at noon?');
+  expect(reply).toMatch(/Jay[^]*11:40:00[^]*goes at noon/);
+});
+
+test('one profile next to two separate messages cannot sign both', () => {
+  const html = '<div><div class="poster"><h4><a href="/members/Bill">Bill</a></h4></div><p>Posted: 2026-03-01</p>' +
+    '<div class="post">The old passage.</div><div class="post">An unsigned correction.</div></div>';
+  expect(hits(html, 'unsigned correction')[0].comment?.author).toBeFalsy();
+});

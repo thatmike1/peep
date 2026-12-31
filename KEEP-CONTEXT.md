@@ -35,6 +35,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Repeated price boxes and their local restrictions | 35 | 29 | 76 / 68 | 86,697 | 748 |
 | Match a named price field and a rule about the same channel | 36 | 29 | 76 / 68 | 84,887 | 736.5 |
 | Resolve named panels and separate fares from other purchases | 36 | 30 | 76 / 69 | 84,575 | 714 |
+| Join a dated forum post to its adjacent profile | 37 | 30 | 76 / 70 | 85,653 | 714 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 

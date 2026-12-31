@@ -108,6 +108,11 @@ export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by
 // when a field is selected on its own, the card name still belongs above it, including after a gap.
 export function passagePath(b, path = b.path) {
   const here = b.kind === 'h' ? [...path, b.text] : path;
+  const author = b.by?.author;
+  if (author && here.at(-1) === author && here.at(-3) === author && /^re:\s*/i.test(here.at(-2))) {
+    const topic = here.at(-2).replace(/^re:\s*/i, '');
+    return here.slice(0, -3).includes(topic) ? here.slice(0, -2) : here.slice(0, -1);
+  }
   if (!b.offer) return here;
   return [...new Set([b.offer.scope, ...here, b.offer.title].filter(Boolean))];
 }
