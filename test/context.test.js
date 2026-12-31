@@ -1481,3 +1481,41 @@ test('a later question about what to show keeps an inflected ticket class', () =
   expect(answer).toContain('Předložte průkaz ISIC.');
   expect(answer).not.toContain('očkování');
 });
+
+test('two fees in one field keep separate markers only when the header has matching labels', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Box office / e-ticket<th>Season pass*</tr>' +
+    '<tr><td>Students†<td>€23‡ / €16<td>€105</tr><tr><td>Adults<td>€27 / €25<td>€130</tr></table>' +
+    '<p>* No transfers.</p><p>† Student ID required.</p><p>‡ Cash at the desk only.</p>';
+  const notes = (price, src = page) => hits(src, price)[0].context.map(c => c.text);
+  expect(notes('€16')).toEqual(['† Student ID required.']);
+  expect(notes('€23')).toEqual(['† Student ID required.', '‡ Cash at the desk only.']);
+  expect(notes('€105')).toHaveLength(2);
+  expect(notes('Students')).toHaveLength(3);
+  expect(notes('€16', page.replace('Box office / e-ticket', 'Ticket'))).toHaveLength(2);
+  expect(notes('€16', page.replace('€23', '€16'))).toHaveLength(2);
+  const online = read(page, 'How much do students pay for an e-ticket?');
+  expect(online).toContain('€16');
+  expect(online).toContain('Student ID required.');
+  expect(online).not.toContain('No transfers.');
+  expect(online).not.toContain('Cash at the desk only.');
+  const desk = read(page, 'How much do students pay at the box office?');
+  expect(desk).toContain('Student ID required.');
+  expect(desk).toContain('Cash at the desk only.');
+  expect(desk).not.toContain('No transfers.');
+  const season = read(page, 'How much is a student season pass?');
+  expect(season).toContain('No transfers.');
+  expect(season).toContain('Student ID required.');
+  expect(season).not.toContain('Cash at the desk only.');
+});
+
+test('proof marked only on another price cannot answer a follow-up', async () => {
+  const box = '<table><tr><th>Class<th>Admission fee<th>Season pass*</tr>' +
+    '<tr><td>Students<td>€23<td>€105</tr><tr><td>Adults<td>€27<td>€131</tr></table>' +
+    '<p>* Photo ID is required for a season pass.</p>';
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { withTableFollowUp } = await import('../src/intersection.js');
+  const pick = first => withTableFollowUp(indexOf(fromHtml('<main>' + box + '</main>')), [first, 'What must I show?']);
+  expect(pick('How much is student admission?')).toBeNull();
+  expect(pick('How much is a student season pass?')?.at).toHaveLength(1);
+});

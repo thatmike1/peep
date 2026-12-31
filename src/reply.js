@@ -195,8 +195,8 @@ function inOrder(doc, text) {
 const theirs = (ix, q, given, i) => kindOf(q) === 'money' && !ix.B[i].cells && sentences(ix.B[i].text).every(s => gives('money', s) && confined(ix, q, given, i, s));
 // `near`: where it is not sure, the lines it stands on are the closest there are, and the data says so of them
 function made(ix, text, r) {
-  const { B } = ix, lines = new Map(r.lines), bound = new Map(); let spare = 900; const own = r.at.slice(0, 8).flatMap(i => B[i].kind === 'h' || B[i].kind === 'dt' ? [...lines.keys()].filter(j => j > i && B[j].kind !== 'h' && PRICE.test(B[j].text)).slice(0, 2) : [i]); for (const i of own) for (const { at, how } of belongings(B, i)) { if (lines.has(at) || B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || !/^(?:corrected|denied|footnote|unit|qualified)$/.test(how) || B[at].text.length > spare || theirs(ix, text, r.at, at)) continue; spare -= B[at].text.length; lines.set(at, line(B[at])); bound.set(at, how); }
-  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n'), ...(r.near && !r.sure ? { heard: new Map(r.at.map(i => [i, 'answer'])) } : {}) } };
+  const { B } = ix, lines = new Map(r.lines), bound = new Map(); let spare = 900; const own = r.at.slice(0, 8).flatMap(i => B[i].kind === 'h' || B[i].kind === 'dt' ? [...lines.keys()].filter(j => j > i && B[j].kind !== 'h' && PRICE.test(B[j].text)).slice(0, 2) : [i]); for (const i of own) for (const { at, how } of belongings(B, i, r.prices)) { if (lines.has(at) || B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || !/^(?:corrected|denied|footnote|unit|qualified)$/.test(how) || B[at].text.length > spare || theirs(ix, text, r.at, at)) continue; spare -= B[at].text.length; lines.set(at, line(B[at])); bound.set(at, how); }
+  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, prices: r.prices, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n'), ...(r.near && !r.sure ? { heard: new Map(r.at.map(i => [i, 'answer'])) } : {}) } };
 }
 // where the page answers by its form: the line of a scale that the asker's own figure falls on, or the prices of all it sells side by side
 const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|tarifs?|precios)(?: (?:and|&) \p{L}+)?\W*$/iu;
@@ -375,6 +375,19 @@ function reply(doc, question, o = {}, heard = null) {
       }
     }
   }
+  // both readers picked the same fare. the table lookup also knows which
+  // price was asked for, so it can leave out the other columns' footnotes.
+  if (!o.more && slow.exit === 0 && texts.length === 1 && slow.units?.length === 1 && kindOf(question) === 'money') {
+    const lines = linesIn(slow.units[0]), answers = lines.filter(l => l.role === 'answer');
+    if (answers.length === 1 && !answers[0].cut && lines.some(l => l.role === 'footnote') &&
+        lines.every(l => ['answer', 'footnote', 'context'].includes(l.role))) {
+      const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), row = intersection(ix, question);
+      if (row?.prices && ix.B[row.at[0]].id === answers[0].id) {
+        const part = made(ix, question, { ...row, sure: true });
+        return told(compose(doc, question, { ...o, cut: [{ text: question, part }] }));
+      }
+    }
+  }
   const set = texts.some(t => formed(doc, t, slow.exit === 0));
   // "low tide" beside "high tide": what is said of the other one leaves an answer that has its own
   if (!set && slow.exit === 0 && texts.length === 1) { const heard1 = opinionOf(slow, 0, 1), p = trusted(doc, texts[0], heard1, true); if (p) { const shown = [...p.g.lines.keys()], out = strangers(p.g.ix, texts[0], shown), must = mustSay(p.g.ix, texts[0], shown.filter(j => p.g.ix.B[j].kind !== 'h')), more = [...besides(p.g.ix, texts[0], shown), ...(must?.more || [])]; if (must?.open) return told(unsure(said(), UNTOLD)); if (out.length || more.length || lift(p)) return told(compose(doc, question, { ...o, cut: [{ text: texts[0], second: heard1, without: out, and: more }] })); } }
@@ -412,7 +425,7 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
       if (!g.applies.has(note)) g.applies.set(note, new Set());
       for (const owner of owners) g.applies.get(note).add(owner);
     };
-    includeQualifiers(g.ix.B, g.lines, primary, g.bound ||= new Map(), p.first, attach);
+    includeQualifiers(g.ix.B, g.lines, primary, g.bound ||= new Map(), { first: p.first, attach, prices: g.prices });
     includeOwners(g.ix.B, g.lines, p.first, attach);
   }
   if (max) fit(parts, max);

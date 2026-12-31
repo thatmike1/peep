@@ -78,7 +78,7 @@ export function conditions(B, i) {
   } return out;
 }
 const UNIT = /(?:^|[.\s])(?:units?|currency|currency_?code|jednotk[ay]|měna)\W*$/iu;
-export function belongings(B, i) {
+export function belongings(B, i, prices) {
   const b = B[i], found = new Map(), add = (at, how) => {
     // a restriction from a sibling price box can have exactly the same wording as this one
     if (at !== i && B[at] && B[at].by === b.by && !(b.offer && B[at].offer && b.offer !== B[at].offer) && !found.has(at)) found.set(at, how);
@@ -133,7 +133,7 @@ export function belongings(B, i) {
     for (let j = z + 1; j < B.length && j < z + 60 && n < 3; j++) { const x = B[j]; if (x.kind === 'h') { if ((x.path?.length ?? 0) < root || (b.under >= 0 && (x.path?.length ?? 0) === root && root === 0)) break; continue; } if (x.under === b.under && j <= z + 2 || found.has(j) || x.data || x.edge !== b.edge || !!x.hidden !== !!b.hidden || x.kind === 'pre' || x.text.length > 400) continue;
       const s = sentences(x.text).find(s => (AMOUNT.test(s) || DENIED.test(s)) && !BLANKET.test(s.replace(/(?<!\p{L})(?:no|never)(?!\p{L})/giu, ' ')) && mine.some(m => { const o = core(s); return m.size > 0 && [...m].filter(w => o.has(w)).length >= Math.min(2, m.size); })); if (s) { add(j, 'qualified'); n++; } } }
   // "free*": the note under the same mark, or the one the mark links to
-  for (const j of footnotes(B, i)) add(j, 'footnote');
+  for (const j of footnotes(B, i, prices)) add(j, 'footnote');
   // what belongs to it may itself be taken back
   for (const j of [...found.keys()]) if (found.get(j) === 'qualified' && same(j + 1) && plain(B[j + 1]) && TAKES_BACK.test(B[j + 1].text)) add(j + 1, 'corrected');
   return [...found].map(([at, how]) => ({ at, how })).sort((x, y) => x.at - y.at);

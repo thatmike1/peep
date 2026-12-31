@@ -132,7 +132,7 @@ These are characters, not tokens. What a token is depends on the model, so nothi
 
 ## With `--json`
 
-When several rows answer a question, a footnote can belong to just one of them. Look for it in that row's passage. If peep prints a single note or label for several rows in a part, `applies_to` can list the source line IDs it belongs to.
+When several rows answer a question, a footnote can belong to just one of them. Look for it in that row's passage. If peep prints a single note or label for several rows in a part, `applies_to` can list the source line IDs it belongs to. When the question identifies one price column, the reply can omit notes marked only on other prices. Use `--find` with the row name to compare all its prices and notes.
 
 Go by the `state` of each part, not by the role of a line. In a part that isn't `answered` the likeliest lines have the role `closest`: a place to look, and no proof. `path` holds the headings above a passage, and a line from another section has a `path` of its own. What to do next is in `next_step`. [The fields](code.md#what---json-holds).
 

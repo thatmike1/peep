@@ -16,6 +16,13 @@ const printed = (b, x) => x && !x.data && x.by === b.by && !x.hidden === !b.hidd
   (b.aside === 'quote' ? x.box === b.box && x.aside === 'quote' : x.aside !== 'quote');
 const noteHeading = /^(?:(?:foot)?notes?|poznámky?|vysvětlivky)\s*[:.]?$/iu;
 
+// a selected column can contain a further pair like "desk / online".
+// don't split a hyperlink spanning the cell or guess from a single slash.
+function withinPrice(s, prices, k) {
+  const slot = prices?.get(k);
+  return slot == null ? s : s.split('/')[slot]?.trim() || s;
+}
+
 // a real link identifies its target even across headings. a bare mark is local and can start over at the next table.
 export function footnotes(B, i, prices) {
   const b = B[i];
@@ -39,7 +46,7 @@ export function footnotes(B, i, prices) {
     if (!source.cellNotes && !(prices && source.cells && !source.notes?.length)) { read(source.text, source.notes); continue; }
     for (const [k, text] of source.cells.entries()) {
       if (prices && !prices.has(k) && (RATE.test(b.cells[k]) || !b.cells[k])) continue;
-      if (text) read(text, source.cellNotes?.[k]);
+      if (text) read(withinPrice(text, prices, k), source.cellNotes?.[k]);
     }
   }
   if (b.label && !b.notes?.length) for (const n of littles(b.label)) numbers.add(n);
@@ -80,11 +87,20 @@ function namesRate(names, key, rule) {
   });
 }
 
-function priceColumns(b, what) {
+function priceColumns(B, i, what) {
+  const b = B[i];
   if (!b.cells || !what || !/\d/u.test(what)) return null;
-  const needle = what.trim().toLowerCase().normalize('NFC'), hit = new Set();
+  const needle = what.trim().toLowerCase().normalize('NFC'), hit = new Map();
+  const matches = text => text.toLowerCase().normalize('NFC').includes(needle);
   for (const [k, c] of b.cells.entries()) {
-    if (RATE.test(c) && c.toLowerCase().normalize('NFC').includes(needle)) hit.add(k);
+    if (!RATE.test(c) || !matches(c)) continue;
+    hit.set(k, null);
+    if (!c.includes('/')) continue;
+    const { heads } = surroundings(B, i);
+    if (heads?.length !== 1) continue;
+    const fees = c.split('/'), labels = heads[0].cells[k]?.split('/');
+    if (fees.length !== labels?.length || !fees.every(s => RATE.test(s)) || !labels.every(s => /\p{L}/u.test(s))) continue;
+    if (fees.filter(matches).length === 1) hit.set(k, fees.findIndex(matches));
   }
   return hit.size ? hit : null;
 }
@@ -127,7 +143,8 @@ function restrictions(B, i, hit) {
     return [{ at: i + 1, role: 'qualified' }];
   }
   const names = new Map();
-  const labels = b.cells ? [b.cells[0], ...heads.flatMap(h => h.cells.filter((_, k) => !hit || hit.has(k)))].filter(Boolean).flatMap(namesOf) : [b.text];
+  const labels = b.cells ? [b.cells[0], ...heads.flatMap(h => h.cells.map((s, k) =>
+    (!hit || hit.has(k)) && withinPrice(s, hit, k)))].filter(Boolean).flatMap(namesOf) : [b.text];
   for (const s of labels) {
     const key = keyOf(s);
     if (!key) continue;
@@ -271,7 +288,7 @@ function proofs(B, i) {
 }
 
 export function qualifiers(B, i, what) {
-  const prices = priceColumns(B[i], what), notes = footnotes(B, i, prices);
+  const prices = what instanceof Map ? what : priceColumns(B, i, what), notes = footnotes(B, i, prices);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, prices);
   const out = notes.map(at => ({ at, role: 'footnote' }));
   for (const note of [...proofs(B, i), ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
@@ -279,7 +296,7 @@ export function qualifiers(B, i, what) {
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines
-export function includeQualifiers(B, lines, primary, bound, first, attach) {
+export function includeQualifiers(B, lines, primary, bound, { first, attach, prices } = {}) {
   let left = 900;
   const seen = new Set();
   for (const i of [...primary, ...lines.keys()]) {
@@ -301,7 +318,7 @@ export function includeQualifiers(B, lines, primary, bound, first, attach) {
   }
   for (const i of primary.slice(0, 3)) {
     if (!lines.has(i)) continue;
-    for (const { at, role } of qualifiers(B, i)) {
+    for (const { at, role } of qualifiers(B, i, prices)) {
       if (lines.has(at)) { if (bound.has(at)) attach?.(at, i); continue; }
       if (B[at].text.length > left) continue;
       if (first?.has(B[i].id) && B[at].id !== undefined && !first.has(B[at].id)) first.set(B[at].id, first.get(B[i].id));

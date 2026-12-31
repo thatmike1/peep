@@ -14,6 +14,7 @@ const visible = b => b.cells && !b.group && !b.head && !b.data && !b.hidden && !
   (!b.edge || b.main) && b.cells.length >= 2 && b.cells[0] && b.text.length <= 640;
 const choice = (B, at) => ({ at, lines: new Map(at.map(i => [i, line(B[i])])), near: true, weak: true,
   doubt: 'check the selected row under the named column' });
+const onePrice = (B, i, column, slot = null) => ({ ...choice(B, [i]), prices: new Map([[column, slot]]) });
 
 const QUANTITY = /^(?:quantity|amount|units?|count|number|množství|počet)$/iu;
 // only one unambiguous whole number. do not select a tier by a date, range or percentage.
@@ -57,9 +58,9 @@ function namedFields(ix, question, count, quantity) {
       header.forEach((s, k) => {
         if (!k || !s?.includes('/')) return;
         const titles = s.split('/');
-        for (const t of titles) {
+        for (const [slot, t] of titles.entries()) {
           const label = key(t);
-          if (label.includes(' ') && present(q, label)) labels.push({ k, size: titles.length, label });
+          if (label.includes(' ') && present(q, label)) labels.push({ k, size: titles.length, label, slot });
         }
       });
       channels.set(header, labels.length === 1 ? labels[0] : null);
@@ -80,7 +81,7 @@ function namedFields(ix, question, count, quantity) {
       const prices = b.cells[channel.k]?.split('/');
       if (answer || prices?.length !== channel.size || !prices.every(v => RATE.test(v)) ||
         [...name].some(t => present(' ' + channel.label + ' ', key(t.word)))) return null;
-      answer = choice(B, [i]);
+      answer = onePrice(B, i, channel.k, channel.slot);
       continue;
     }
     let subject = name;
@@ -104,14 +105,14 @@ function namedFields(ix, question, count, quantity) {
         continue;
       }
     }
-    const fields = header.filter((s, k) => {
-      if (k < (count ? 2 : 1) || !/\d/.test(b.cells[k])) return false;
+    const fields = header.flatMap((s, k) => {
+      if (k < (count ? 2 : 1) || !/\d/.test(b.cells[k])) return [];
       const all = labelMatch(terms, s, subject);
-      return all && all.size >= 3;
+      return all && all.size >= 3 ? [k] : [];
     });
     if (!fields.length) continue;
     if (answer || fields.length !== 1) return null;
-    answer = choice(B, [i]);
+    answer = !count && RATE.test(b.cells[fields[0]]) ? onePrice(B, i, fields[0]) : choice(B, [i]);
   }
   if (!answer && otherAmounts.length && otherAmounts.length <= 3)
     return { ...choice(B, otherAmounts), weak: false, doubt: 'the listed quantities differ from the one requested' };
@@ -209,7 +210,7 @@ function namedAdmission(ix, q) {
     if (!matching.length) continue;
     const [k] = matching;
     if (answer || matching.length !== 1 || !RATE.test(b.cells[k])) return null;
-    answer = choice(B, [i]);
+    answer = onePrice(B, i, k);
   }
   return answer;
 }
@@ -223,7 +224,7 @@ export function withTableFollowUp(ix, [first, second]) {
     if (row?.at?.length !== 1) return null;
     const i = row.at[0], b = ix.B[i];
     if (!RATE.test(b.text)) return null;
-    return PROOF.test(b.cells[0]) || qualifiers(ix.B, i).some(n => PROOF.test(ix.B[n.at].text)) ? row : null;
+    return PROOF.test(b.cells[0]) || qualifiers(ix.B, i, row.prices).some(n => PROOF.test(ix.B[n.at].text)) ? row : null;
   }
   if (!ix.table.size) return null;
   if (/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second))
