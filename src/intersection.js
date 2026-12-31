@@ -30,22 +30,23 @@ function quantityOf(q) {
 
 // inflected labels may not occur literally in the question. ask the existing word index for
 // strong matches, accounting for each word only once. a shared word alone is never a key.
+function labelMatch(terms, s, used, inflected) {
+  const words = wordsOf(s.replace(/\s*\(.*/, ''));
+  if (!words.length || words.length > 5 || !words.some(w => /\p{L}{3}/u.test(w))) return;
+  const out = new Set(used);
+  for (const w of words) {
+    const t = terms.find(t => !out.has(t) && (t.forms.get(w) >= .85 ||
+      inflected && w.length >= 5 && t.forms.get(w) >= .75 && t.key.startsWith(w.slice(0, 5))));
+    if (!t) return;
+    out.add(t);
+  }
+  return out;
+}
+
 function namedFields(ix, question, count, quantity) {
   const { B } = ix, terms = termsOf(ix, question);
   if (terms.length < 2) return null;
   const q = ' ' + key(question) + ' ';
-  const match = (s, used, inflected) => {
-    const words = wordsOf(s.replace(/\s*\(.*/, ''));
-    if (!words.length || words.length > 5 || !words.some(w => /\p{L}{3}/u.test(w))) return;
-    const out = new Set(used);
-    for (const w of words) {
-      const t = terms.find(t => !out.has(t) && (t.forms.get(w) >= .85 ||
-        inflected && w.length >= 5 && t.forms.get(w) >= .75 && t.key.startsWith(w.slice(0, 5))));
-      if (!t) return;
-      out.add(t);
-    }
-    return out;
-  };
   // a pair like "box office / e-ticket" can share a cell. keep the two prices in their
   // original order. require the whole channel name and an independent audience.
   const channels = new Map();
@@ -73,7 +74,7 @@ function namedFields(ix, question, count, quantity) {
     if (heads?.length !== 1) continue;
     const header = heads[0].cells, channel = paired(header);
     if (!channel && b.cells.length < 3) continue;
-    const name = match(b.cells[0], null, channel || quantity);
+    const name = labelMatch(terms, b.cells[0], null, channel || quantity);
     if (!name) continue;
     if (channel) {
       const prices = b.cells[channel.k]?.split('/');
@@ -86,7 +87,7 @@ function namedFields(ix, question, count, quantity) {
     if (count) {
       const positions = header.flatMap((s, k) => k >= 2 && QUANTITY.test(s) ? [k] : []);
       if (positions.length !== 1 || !/\d/.test(b.cells[positions[0]])) continue;
-      subject = match(b.cells[1], name);
+      subject = labelMatch(terms, b.cells[1], name);
       if (!subject) continue;
       if (quantity) {
         const k = positions[0];
@@ -105,7 +106,7 @@ function namedFields(ix, question, count, quantity) {
     }
     const fields = header.filter((s, k) => {
       if (k < (count ? 2 : 1) || !/\d/.test(b.cells[k])) return false;
-      const all = match(s, subject);
+      const all = labelMatch(terms, s, subject);
       return all && all.size >= 3;
     });
     if (!fields.length) continue;
@@ -189,14 +190,40 @@ export function columnOfAnswer(ix, [first, second], id) {
   return found || null;
 }
 
+const PROOF = /(?<!\p{L})(?:id|identification|passport|document\p{L}*|proof|isic|doklad\p{L}*|průkaz\p{L}*)(?!\p{L})/iu;
+export const asksProof = s => /^(?:(?:what|which) (?:proof|id|documents?) (?:(?:is|are) (?:required|needed|accepted)|do i need)|what (?:must i|should i|do i (?:have|need) to) (?:show|present|bring)|jak[ýé] (?:doklad\p{L}*|průkaz\p{L}*) (?:je potřeba|potřebuji)|co (?:musím|mám) (?:ukázat|předložit|doložit|přinést))\s*\??$/iu.test(s);
+
+// the second question may name no one at all. match the entire class and
+// an independent term in one priced column before consulting the row's notes.
+function namedAdmission(ix, q) {
+  const { B } = ix, terms = termsOf(ix, q);
+  let answer;
+  for (const [i, b] of B.entries()) {
+    if (!visible(b)) continue;
+    const name = labelMatch(terms, b.cells[0]);
+    if (!name) continue;
+    const { heads } = surroundings(B, i);
+    if (heads?.length !== 1) continue;
+    const matching = heads[0].cells.flatMap((s, k) => k && wordsOf(s).some(w =>
+      w.length >= 4 && terms.some(t => !name.has(t) && t.forms.get(w) >= .85)) ? [k] : []);
+    if (!matching.length) continue;
+    const [k] = matching;
+    if (answer || matching.length !== 1 || !RATE.test(b.cells[k])) return null;
+    answer = choice(B, [i]);
+  }
+  return answer;
+}
+
 // a follow-up can refer back to the row just asked about. require evidence for
 // both values in that row or its own notes. keep both questions in the JSON reply.
 export function withTableFollowUp(ix, [first, second]) {
-  if (/^(?:(?:what|which) (?:proof|id|documents?) (?:(?:is|are) (?:required|needed|accepted)|do i need)|jak[ýé] (?:doklad\p{L}*|průkaz\p{L}*) (?:je potřeba|potřebuji))\s*\??$/iu.test(second)) {
-    const row = kindOf(first) === 'money' && intersection(ix, first);
+  if (asksProof(second)) {
+    if (!['money', 'number'].includes(kindOf(first))) return null;
+    const row = intersection(ix, first) || ix.table.size && namedAdmission(ix, first);
     if (row?.at?.length !== 1) return null;
-    const proof = qualifiers(ix.B, row.at[0]).filter(n => /(?<!\p{L})(?:id|identification|passport|document\p{L}*|proof|isic|doklad\p{L}*|průkaz\p{L}*)(?!\p{L})/iu.test(ix.B[n.at].text));
-    return proof.length ? row : null;
+    const i = row.at[0], b = ix.B[i];
+    if (!RATE.test(b.text)) return null;
+    return PROOF.test(b.cells[0]) || qualifiers(ix.B, i).some(n => PROOF.test(ix.B[n.at].text)) ? row : null;
   }
   if (!ix.table.size) return null;
   if (/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second))

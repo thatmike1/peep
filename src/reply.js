@@ -6,7 +6,7 @@ import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
 import { inRow } from './ask.js';
-import { columnOfAnswer, intersection, withTableFollowUp } from './intersection.js';
+import { asksProof, columnOfAnswer, intersection, withTableFollowUp } from './intersection.js';
 import { days, months } from './agree.js';
 import { beside, defaultOf, lostWith, ofElse, ofOthers, otherTime, unheld } from './asked.js';
 import { indexOf, termsOf, wordsOf, gives, kindOf, wantsName, namesSomebody, eitherOf, degree } from './seek.js';
@@ -350,7 +350,7 @@ function reply(doc, question, o = {}, heard = null) {
       return told(compose(doc, question, { ...o, cut }));
     }
   }
-  if (quantity || texts.length === 2 && /^(?:when|kdy)\s/iu.test(texts[1])) {
+  if (quantity || texts.length === 2 && (/^(?:when|kdy)\s/iu.test(texts[1]) || asksProof(texts[1]))) {
     const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
     const lookup = withTableFollowUp(ix, texts), item = lookup || quantity && listedMeasure(ix, texts[0]), detail = lookup || item && detailOfMeasure(ix, item, texts[1]);
     if (detail) return told(compose(doc, question, { ...o, cut: texts.map((text, i) => ({ text, part: made(ix, text, i ? detail : item) })) }));

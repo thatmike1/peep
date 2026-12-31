@@ -1436,3 +1436,48 @@ test('a spelled-out quantity and two inflected labels select the dated row', () 
   expect(reply).not.toContain('Dánsko');
   expect(reply).not.toContain('6,00');
 });
+
+test('proof for a named price stays with the buyer even when another visitor must show a document', async () => {
+  const page = '<h2>Admission</h2><table><tr><th>Class<th>Admission at the desk / online<th>Season pass*</tr>' +
+    '<tr><td>Students (valid ID**)<td>€23† / €16<td>€105</tr><tr><td>Teachers<td>€27 / €25<td>€113</tr>' +
+    '<tr><td>Pets (vaccination record)<td>€7 / €6<td>-</tr></table>' +
+    '<p>* Named pass, no transfers.</p><p>** Bring a valid university card or photo ID.</p><p>† Cash required at the desk.</p>' +
+    '<h2>Pets</h2><p>You must show proof of vaccination.</p>';
+  for (const q of ['How much is student admission and what do I have to show?',
+    'How much is student admission and what proof do I need?',
+    'I am a student. How much for admission online and what must I show?']) {
+    const reply = read(page, q, '--json');
+    expect(reply.parts).toHaveLength(2);
+    for (const p of reply.parts) {
+      const shown = p.passages.flatMap(t => t.lines).map(l => l.text).join('\n');
+      expect(shown).toContain('Students');
+      expect(shown).toContain('€16');
+      expect(shown).toContain('university card');
+      expect(shown).not.toContain('vaccination');
+    }
+  }
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { withTableFollowUp } = await import('../src/intersection.js');
+  const proof = (s, first = 'How much for student admission?', second = 'What must I show?') =>
+    withTableFollowUp(indexOf(fromHtml('<main>' + s + '</main>')), [first, second]);
+  expect(proof(page)?.at).toHaveLength(1);
+  expect(proof(page + page)).toBeNull();
+  expect(proof(page, 'How much for teacher admission?')).toBeNull();
+  expect(proof(page, 'How much for student and teacher admission?')).toBeNull();
+  expect(proof(page, 'How much for students?')).toBeNull();
+  expect(proof(page, undefined, 'What must I show for my pet?')).toBeNull();
+});
+
+test('a later question about what to show keeps an inflected ticket class', () => {
+  const page = '<table><tr><th>Kdo<th>Vstupné na pokladně / elektronicky<th>Permanentka</tr>' +
+    '<tr><td>Studenti (s platným průkazem**)<td>280 Kč / 240 Kč<td>850 Kč</tr>' +
+    '<tr><td>Děti<td>110 Kč / 95 Kč<td>440 Kč</tr></table><p>** Předložte průkaz ISIC.</p>' +
+    '<h2>Zvířata</h2><p>Musíte ukázat doklad o očkování.</p>';
+  const answer = read(page, 'Jsem student. Kolik dám za vstup přes internet a co musím ukázat?');
+  expect(answer).toContain('Vstupné na pokladně / elektronicky');
+  expect(answer).toContain('Studenti');
+  expect(answer).toContain('240 Kč');
+  expect(answer).toContain('Předložte průkaz ISIC.');
+  expect(answer).not.toContain('očkování');
+});

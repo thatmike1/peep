@@ -88,6 +88,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Exclude a condition naming a different section from that list | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Match a quantity written in words to the same row as both names | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Warn when the named combination has a different quantity | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Match a buyer and admission column before looking for proof | 40 | 40 | 80 / 80 | 64,726 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -190,3 +191,5 @@ Four controls (neighbouring section, second price, hidden line, long paragraph) 
 Alternate prompts 38/40, 46,428 bytes, median 1,105.5. The JPY reply shrank from 1,274 to 483 bytes. In a separate test, “one hundred” stopped choosing 700 when the 100 row was present. Removing it still let the reader claim 700 as an answer.
 
 Same alternate score and bytes. A missing pack size now shows the actual quantities with a warning and no asserted answer. Two previous count follow-ups still pass.
+
+Alternate prompts 39/40, 46,456 bytes, median 1,105.5. The Czech zoo price and proof replace guidance about a dog. Three English variants that asserted a pet vaccination requirement for a student now show that student’s own card requirement. A season-pass note still came too.
