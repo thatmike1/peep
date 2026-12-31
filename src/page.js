@@ -334,6 +334,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   offers.mark(html, sheet?.all, flatText);
+  for (const b of blocks) delete b.pos;
   for (const b of blocks) if (b.asker) {
     // a button can stand at the edge of its own panel. the explicit link ends at that panel.
     const linked = b.controlled && b.asker.by === b.by && b.asker.box === b.box;

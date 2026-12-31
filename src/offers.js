@@ -77,8 +77,9 @@ function namedRates(B, question) {
       if (!terms.length) continue;
       const code = f.name.split(/\s+/).some(w => /^[A-Z]{3,8}$/.test(w) && q.includes(w.toLowerCase()));
       const key = JSON.stringify([b.path, b.offer.scope, b.offer.title, b.offer.detail, f, b.offer.on, B[i + b.offer.condition]?.text]);
-      const audience = b.offer.scope && wordsOf(b.offer.scope).some(w => asks.has(form(w)));
-      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (detail ? 2 : 0) + (audience ? 1 : 0) });
+      const groups = b.offer.scope?.split(' > ') || [];
+      const named = groups.filter(s => wordsOf(s).some(w => asks.has(form(w)))).length;
+      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) + (detail ? 2 : 0) + named });
     }
   }
   if (!candidates.length) return null;

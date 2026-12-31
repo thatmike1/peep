@@ -630,3 +630,34 @@ test('two different lengths of a repeated ticket have independent zone restricti
   expect(answer).toMatch(/3 zones[^]*€26[^]*Only on line 3/);
   expect(answer).not.toMatch(/€33|Only on line 4/);
 });
+
+test('two levels of controls identify the area as well as the audience', () => {
+  const tab = (a, text) => '<p><a href="#" ' + a + '>' + text + '</a></p>';
+  const grid = tab('data-id="lake"', 'Lakeside') + tab('data-id="rural"', 'Rural') +
+    tab('data-area="lake" data-id="adult"', 'Adults') + tab('data-area="rural" data-id="adult"', 'Adults') +
+    '<div data-id="lake-adult">' + passes + '</div><div data-id="rural-adult">' + passes + '</div>';
+  const out = hits(grid, '£11');
+  expect(out.map(m => m.panel)).toEqual(['Lakeside > Adults', 'Rural > Adults']);
+});
+
+test('visible words elsewhere cannot authenticate an unrelated hidden control', () => {
+  const box = '<p>Guests</p><p><a href="#" data-id="home">Residents</a></p>' +
+    '<p><a href="#" data-id="work">Workers</a></p><p hidden><a href="#" data-id="retired">Guests</a></p>' +
+    '<div data-id="home">' + passes + '</div><div data-id="work">' + passes + '</div><div data-id="retired">' + passes + '</div>';
+  const out = hits(box, '£11');
+  expect(out.map(m => m.panel)).toEqual(['Residents', 'Workers', undefined]);
+});
+
+test('asking about a region and an audience selects the price that names both', () => {
+  const tab = (a, text) => '<p><a href="#" ' + a + '>' + text + '</a></p>';
+  const grid = tab('data-id="lake"', 'Lakeside') + tab('data-id="rural"', 'Rural') +
+    tab('data-area="lake" data-id="adult"', 'Adults') + tab('data-area="lake" data-id="junior"', 'Juniors') +
+    tab('data-area="rural" data-id="junior"', 'Juniors') +
+    '<div data-id="lake-adult">' + passes + '</div>' +
+    '<div data-id="lake-junior">' + passes.replace('£11', '£9') + '</div>' +
+    '<div data-id="rural-junior">' + passes.replace('£11', '£5') + '</div>';
+  const reply = read(grid, 'How much is a one day pass in the mobile app for juniors in Lakeside?');
+  expect(reply).toContain('Lakeside > Juniors');
+  expect(reply).toContain('£9');
+  expect(reply).not.toMatch(/£11|Rural|Adults|£5/);
+});
