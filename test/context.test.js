@@ -597,3 +597,12 @@ test('a question in a side menu or a quotation cannot name the following price',
   expect(hits(box, '€18')[0].label).toBeUndefined();
   expect(hits(box, '8 hours')[0].label).toBeUndefined();
 });
+
+test('a visible question can name its controlled answer even when the panel starts folded', async () => {
+  const box = '<h2>Visits</h2><button aria-expanded="false" aria-controls="a">May I visit?</button>' +
+    '<section id="a" hidden><p>Only on Sundays.</p></section><p>Other services open any time.</p>';
+  const { fromHtml } = await import('../src/page.js');
+  expect(fromHtml(box).blocks.find(b => b.text === 'Only on Sundays.').collapsed).toBe(true);
+  expect(hits(box, 'Only on Sundays')[0].label).toBe('May I visit?');
+  expect(hits(box, 'Other services')[0].label).toBeUndefined();
+});

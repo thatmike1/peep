@@ -325,11 +325,22 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   let ask = null, asker = null, left = 0, room = null;
   for (const b of blocks) {
     if (b.kind !== 'pre' && b.text.length < 180 && /\?["”]?$/.test(b.text) && b.link < .5) { ask = b.kind === 'h' ? null : b.text; asker = b; left = 4; room = ask && [...opens().values()].find(x => x.from <= b.pos && b.pos <= x.till && x.end > b.pos) || null; b.asks = true; } else if (b.kind === 'h') ask = null;
-    else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) { b.label = ask; b.asker = asker; }
+    else if (ask && room && b.pos > room.end) ask = null;
+    else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) {
+      b.label = ask;
+      b.asker = asker;
+      if (room && !asker.hidden && !asker.unseen) b.controlled = true;
+    }
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   offers.mark(html, sheet?.all, flatText);
-  for (const b of blocks) if (b.asker) { if (!sameScope(b.asker, b)) delete b.label; delete b.asker; }
+  for (const b of blocks) if (b.asker) {
+    // a button can stand at the edge of its own panel. the explicit link ends at that panel.
+    const linked = b.controlled && b.asker.by === b.by && b.asker.box === b.box;
+    if (!linked && !sameScope(b.asker, b)) delete b.label;
+    delete b.asker;
+    delete b.controlled;
+  }
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && sameScope(blocks[b.parent], b) && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;
   // the name of a tab or of a card stands behind every name that the text gives itself

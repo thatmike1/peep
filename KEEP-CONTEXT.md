@@ -48,6 +48,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Count only conditions printed on this search page when dropping duplicates | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 | Repeat record headers and notes per group, isolate hidden runs | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 | Stop a prompt or implicit label at visibility, speaker and quotation boundaries | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
+| Restore explicit links from buttons to folded answers | 40 | 40 | 80 / 80 | 72,721 | 676.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -78,3 +79,5 @@ At a 200-character limit, a student rule could be deferred to the next page beca
 Two continuations lost the outer heading or the list’s name in records. The same view could use a hidden header and mix hidden names into a visible record. Four added record checks pass, as do the existing table, grid and feed checks.
 
 Two reproductions showed an obsolete hidden question or a question in the menu attached to a public price. Neither can now supply its label. An open details summary still can.
+
+The previous change broke three existing FAQ checks. An explicit control can label its own folded panel even when their visibility differs. All three are green again, and the new check confirms that the label ends with the panel.
