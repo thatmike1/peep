@@ -251,11 +251,13 @@ Only the command line has this. The imports and the MCP server read no files.`,
   {read} <address> --rest              what those two leave out: menus, forms,
                                      footers, hidden parts (--markdown too)
   {read} <address> --outline           headings as "id  ## heading (characters)"
-  {read} <address> --find "words"      every place with these words. Case, line
-                                     breaks and paragraph ends do not matter
+  {read} <address> --find "words"      every match, with its labels and id
   {read} <address> --section ID        the section around that id, --markdown too
   {read} <address> --section ID "question"      the answer from that section
   {read} <address> --links | --media   see --help links
+
+--find ignores case and can span paragraphs, stopping at a new list item,
+speaker or quotation. ↳ gives context. ↳ for leads from a note to its source.
 
   --limit N   stop after N characters. Exit 3, and the last line gives the
               command that goes on
@@ -368,14 +370,14 @@ came from.
              asked_for, language, frames_read: see --help request
   error      why there is no page, or what was wrong with the call
 
-What a question adds: --help evidence. A view adds view and blocks (id, kind,
-text, section, and level, label, cells, header, parent, depth, number, language,
-page or anchor where they apply; label is the term or item a passage is listed
-under), or headings, matches, links or media, or fields (path, types, count, of,
-example), or values (path, type, value, raw) with omitted, or records, or markup
-with from and of. source.chosen tells what --keep and --remove did.
-left_out counts what was not printed, hidden passages apart. next is the id for
---from, or null.
+See --help evidence for questions. A view adds view and blocks (id, kind, text,
+section, level, label, cells, header, parent, depth, number, language, page or
+anchor as applicable), headings, matches, links, media, fields (path, types,
+count, of, example), values (path, type, value, raw) with omitted, records or
+markup with from and of. A match can have a label, caption, part_of, fields,
+comment and context. applies_to links a note to the source id it qualifies.
+source.chosen records --keep and --remove. left_out counts omitted passages
+apart from hidden text. next is the id for --from, or null.
 
 JSON holds all the evidence. The printed form aims at 3,400 characters, so it
 can say PARTIAL, exit 3, where the data is complete, exit 0.
@@ -394,8 +396,8 @@ Nothing found: sections lists the main headings, nearest up to three close
 places, section_characters how long --section is there. next_step is what to
 try: follow (a link by its id), read (an address), thread or crawl. A guess.
 
-role "other" is a line about something with a longer name than was asked for, as
-"Oak Hall Annex" for Oak Hall: never the answer by itself.
+role "other" can be about a different subject. Check each line's own path,
+label, columns and comment. applies_to lists the ids a shared note qualifies.
 
 --why goes with a question and says what the answer was chosen from: the place
 taken, up to three passed over and what each does not mention, how many hidden
