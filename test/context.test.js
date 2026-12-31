@@ -1399,3 +1399,40 @@ test('a short eligibility list does not lose the exception between two recognise
   expect(search(page.replace('<li>Local apprentices;', '<li hidden>Local apprentices;'), '€15')).not.toContain('apprentices');
   expect(search(page.replace('Local apprentices;', 'A different venue. '.repeat(30)), '€15')).not.toContain('different venue');
 });
+
+test('a stated quantity belongs to the same row as both names, also when written out', async () => {
+  const page = '<p>Effective 1 May 2026</p><table><tr><th>Depot<th>Product<th>Quantity<th>Price</tr>' +
+    '<tr><td>South<td>Copper<td>700<td>16.21</tr><tr><td>South<td>Aluminium<td>100<td>18.25</tr>' +
+    '<tr><td>South<td>Copper<td>100<td>14.12</tr><tr><td>North<td>Copper<td>100<td>12.98</tr></table>';
+  for (const n of ['one hundred', '100']) {
+    const reply = read(page, 'How much for ' + n + ' South copper?');
+    expect(reply).toMatch(/Effective 1 May 2026[^]*Quantity \| Price[^]*South \| Copper \| 100 \| 14.12/);
+    expect(reply).not.toContain('16.21');
+    expect(reply).not.toContain('Aluminium');
+    expect(reply).not.toContain('North | Copper');
+  }
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const pick = (amount, src = page) => intersection(indexOf(fromHtml('<main>' + src + '</main>')), 'How much for ' + amount + ' South copper?');
+  expect(pick('one hundred')?.at).toHaveLength(1);
+  const missing = read(page.replaceAll('100', '200'), 'How much for one hundred South copper?', '--json');
+  expect(missing.parts[0].state).toBe('partial');
+  expect(missing.parts[0].why.join(' ')).toContain('quantities differ');
+  expect(missing.parts[0].passages.flatMap(p => p.lines).some(l => l.role === 'answer')).toBe(false);
+  expect(pick('two hundred')?.doubt).toContain('quantities differ');
+  expect(pick('one hundred and 700')).toBeNull();
+  expect(pick('one hundred', page.replaceAll('700', '100'))).toBeNull();
+  expect(pick('one hundred', page.replace('14.12', '-'))?.doubt).toContain('no other figure');
+  expect(pick('one hundred', page.replace('Quantity', 'Batch'))).toBeNull();
+});
+
+test('a spelled-out quantity and two inflected labels select the dated row', () => {
+  const page = '<p>Platnost pro 4. 3. 2026</p><table><tr><th>Země<th>Zboží<th>Počet<th>Hodnota</tr>' +
+    '<tr><td>Maďarsko<td>forint<td>100<td>6,00</tr><tr><td>Dánsko<td>koruna<td>1<td>3,16</tr>' +
+    '<tr><td>Japonsko<td>jen<td>100<td>14,50</tr></table>';
+  const reply = read(page, 'Kolik korun za sto japonských jenů uvádí přehled a kdy platí?');
+  expect(reply).toMatch(/Platnost pro 4. 3. 2026[^]*Počet \| Hodnota[^]*Japonsko \| jen \| 100 \| 14,50/);
+  expect(reply).not.toContain('Dánsko');
+  expect(reply).not.toContain('6,00');
+});

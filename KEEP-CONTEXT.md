@@ -86,6 +86,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep conditions in their own passages and link shared ones by ID | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep other eligibility groups in the same short list | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Exclude a condition naming a different section from that list | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Match a quantity written in words to the same row as both names | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Warn when the named combination has a different quantity | 40 | 40 | 80 / 80 | 64,726 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -184,3 +186,7 @@ Same alternate score and bytes. Four of four notes on that tariff now have the r
 The child tariff had three groups, including cardholders over 15. Only two survived the original rules. All three are now under the same price. Alternate prompts 37/40, 47,226 bytes, median 1,174. Initially a condition naming another section could also get back in.
 
 Four controls (neighbouring section, second price, hidden line, long paragraph) stay out. Alternate prompts 37/40, 47,219 bytes, median 1,174 after shortening the warning for a tariff.
+
+Alternate prompts 38/40, 46,428 bytes, median 1,105.5. The JPY reply shrank from 1,274 to 483 bytes. In a separate test, “one hundred” stopped choosing 700 when the 100 row was present. Removing it still let the reader claim 700 as an answer.
+
+Same alternate score and bytes. A missing pack size now shows the actual quantities with a warning and no asserted answer. Two previous count follow-ups still pass.

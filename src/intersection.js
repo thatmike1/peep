@@ -2,6 +2,7 @@
 // subjects are matched to the local group or caption, never just to the previous table.
 import { spell } from './cases.js';
 import { surroundings } from './context.js';
+import { figuresOf } from './doubts.js';
 import { RATE } from './price-cards.js';
 import { qualifiers } from './qualifiers.js';
 import { gives, kindOf, namesKind, termsOf, wordsOf } from './seek.js';
@@ -14,19 +15,32 @@ const visible = b => b.cells && !b.group && !b.head && !b.data && !b.hidden && !
 const choice = (B, at) => ({ at, lines: new Map(at.map(i => [i, line(B[i])])), near: true, weak: true,
   doubt: 'check the selected row under the named column' });
 
+const QUANTITY = /^(?:quantity|amount|units?|count|number|množství|počet)$/iu;
+// only one unambiguous whole number. do not select a tier by a date, range or percentage.
+function quantityOf(q) {
+  if (/\d[.,:/]\d|%/.test(q)) return;
+  const words = figuresOf(q.replace(/(?<!\p{L})sto(?!\p{L})/giu, 'one hundred')
+    .replace(/(?<!\p{L})tisíc(?!\p{L})/giu, 'one thousand'));
+  const digits = q.match(/\d+/g) || [];
+  if (words.length + digits.length !== 1 || words[0]?.nth) return;
+  const n = words[0]?.n || digits[0];
+  if (/^(?:19|20)\d\d$/.test(n)) return;
+  return { n, spelled: !digits.length };
+}
+
 // inflected labels may not occur literally in the question. ask the existing word index for
 // strong matches, accounting for each word only once. a shared word alone is never a key.
-function namedFields(ix, question, count) {
+function namedFields(ix, question, count, quantity) {
   const { B } = ix, terms = termsOf(ix, question);
   if (terms.length < 2) return null;
   const q = ' ' + key(question) + ' ';
-  const match = (s, used, channel) => {
+  const match = (s, used, inflected) => {
     const words = wordsOf(s.replace(/\s*\(.*/, ''));
     if (!words.length || words.length > 5 || !words.some(w => /\p{L}{3}/u.test(w))) return;
     const out = new Set(used);
     for (const w of words) {
       const t = terms.find(t => !out.has(t) && (t.forms.get(w) >= .85 ||
-        channel && w.length >= 5 && t.forms.get(w) >= .75 && t.key.startsWith(w.slice(0, 5))));
+        inflected && w.length >= 5 && t.forms.get(w) >= .75 && t.key.startsWith(w.slice(0, 5))));
       if (!t) return;
       out.add(t);
     }
@@ -52,13 +66,14 @@ function namedFields(ix, question, count) {
     return channels.get(header);
   }
   let answer = null;
+  const otherAmounts = [];
   for (const [i, b] of B.entries()) {
     if (!visible(b)) continue;
     const { heads } = surroundings(B, i);
     if (heads?.length !== 1) continue;
     const header = heads[0].cells, channel = paired(header);
     if (!channel && b.cells.length < 3) continue;
-    const name = match(b.cells[0], null, channel);
+    const name = match(b.cells[0], null, channel || quantity);
     if (!name) continue;
     if (channel) {
       const prices = b.cells[channel.k]?.split('/');
@@ -69,9 +84,24 @@ function namedFields(ix, question, count) {
     }
     let subject = name;
     if (count) {
-      if (!header.some((s, k) => /^(?:quantity|amount|units?|count|number|množství|počet)$/iu.test(s) && /\d/.test(b.cells[k]))) continue;
+      const positions = header.flatMap((s, k) => k >= 2 && QUANTITY.test(s) ? [k] : []);
+      if (positions.length !== 1 || !/\d/.test(b.cells[positions[0]])) continue;
       subject = match(b.cells[1], name);
       if (!subject) continue;
+      if (quantity) {
+        const k = positions[0];
+        if (b.cells[k].trim() !== quantity.n) {
+          if (otherAmounts.length < 4) otherAmounts.push(i);
+          continue;
+        }
+        if (answer) return null;
+        const given = header.some((s, n) => n > 1 && n !== k && s && /\d/.test(b.cells[n]));
+        // the general reader can match digits directly, but may treat a missing
+        // number word as optional and take a different pack size.
+        answer = { ...choice(B, [i]), weak: given && !quantity.spelled, doubt: given ?
+          'check the value for the stated quantity' : 'no other figure is given for this quantity' };
+        continue;
+      }
     }
     const fields = header.filter((s, k) => {
       if (k < (count ? 2 : 1) || !/\d/.test(b.cells[k])) return false;
@@ -82,6 +112,8 @@ function namedFields(ix, question, count) {
     if (answer || fields.length !== 1) return null;
     answer = choice(B, [i]);
   }
+  if (!answer && otherAmounts.length && otherAmounts.length <= 3)
+    return { ...choice(B, otherAmounts), weak: false, doubt: 'the listed quantities differ from the one requested' };
   return answer;
 }
 
@@ -214,6 +246,10 @@ export function intersection(ix, question) {
     if (coded) return coded;
   }
   if (!['number', 'money'].includes(kind)) return null;
+  if (ix.table.size && [...ix.table.values()].some(i => ix.B[i].cells?.some(s => QUANTITY.test(s)))) {
+    const quantity = quantityOf(question), row = quantity && namedFields(ix, question, true, quantity);
+    if (row) return row;
+  }
   const { B } = ix, q = ' ' + key(question) + ' ', at = [], fares = [], options = [];
   for (const [i, b] of B.entries()) {
     if (!visible(b)) continue;
