@@ -867,3 +867,25 @@ test('a list of ordinary destinations or a hidden requirement is not a list of c
   expect(hits(trips, '€7')[0].context).toBeUndefined();
   expect(search(secret, '€0')).not.toContain('hidden code');
 });
+
+test('a price hit carries row notes and its own rate note, never the neighbouring rate note', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Adult<th>Students**</tr>' +
+    '<tr><th>One way†</th><td>€42*<td>€17</tr></table><p>† The ticket expires at noon.</p>' +
+    '<p>* Includes free parking.</p><p>** Bring a photo ID.</p>';
+  const notes = term => hits(page, term)[0].context.map(c => c.text);
+  expect(notes('€42')).toEqual(['† The ticket expires at noon.', '* Includes free parking.']);
+  expect(notes('€17')).toEqual(['† The ticket expires at noon.', '** Bring a photo ID.']);
+  expect(notes('One way')).toHaveLength(3);
+});
+
+test('linked notes retain their cell through row spans and mixed plain marks', () => {
+  const page = '<h2>Prices</h2><table><tr><th>Season<th>Day<th>Members<th>Visitors</tr>' +
+    '<tr><td rowspan="2">Summer<a href="#end">1</a><td>Mon<td>$12<a href="#id">2</a><td>$24*</tr>' +
+    '<tr><td>Sun<td>$13<a href="#id">2</a><td>$26*</tr></table><p>* Includes parking.</p>' +
+    '<h2>Terms</h2><p id="end">Until September.</p><p id="id">Show a card.</p>';
+  const notes = term => hits(page, term)[0].context.map(c => c.text);
+  expect(notes('$24')).toEqual(['Until September.', '* Includes parking.']);
+  expect(notes('$13')).toEqual(['Until September.', 'Show a card.']);
+  expect(notes('$26')).toEqual(['Until September.', '* Includes parking.']);
+  expect(notes('Mon')).toEqual(['Until September.', 'Show a card.', '* Includes parking.']);
+});

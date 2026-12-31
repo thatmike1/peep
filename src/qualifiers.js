@@ -17,20 +17,30 @@ const printed = (b, x) => x && !x.data && x.by === b.by && !x.hidden === !b.hidd
 const noteHeading = /^(?:(?:foot)?notes?|poznámky?|vysvětlivky)\s*[:.]?$/iu;
 
 // a real link identifies its target even across headings. a bare mark is local and can start over at the next table.
-export function footnotes(B, i) {
+export function footnotes(B, i, prices) {
   const b = B[i];
   if (!b || b.kind === 'h' || b.kind === 'pre' || b.data) return [];
   const { end, heads = [] } = surroundings(B, i), out = new Set(), marks = new Set(), numbers = new Set();
-  for (const source of [b, ...heads]) {
-    if (source.notes?.length) {
-      for (const name of source.notes.slice(0, 12)) {
+  const links = new Set();
+  const read = (text, refs) => {
+    if (refs?.length) {
+      for (const name of refs) {
+        if (links.has(name) || links.size >= 12) continue;
+        links.add(name);
         const j = spotOf(B, name), x = B[j];
         if (j !== i && printed(b, x) && x.kind !== 'h' && !CITES.test(x.text) && x.text.length < 900) out.add(j);
       }
-      continue;
+      return;
     }
-    for (const m of source.text.matchAll(MARK)) if (m.index > 0) marks.add(m[1]);
-    for (const n of littles(source.text)) numbers.add(n);
+    for (const m of text.matchAll(MARK)) if (m.index > 0) marks.add(m[1]);
+    for (const n of littles(text)) numbers.add(n);
+  };
+  for (const source of [b, ...heads]) {
+    if (!source.cellNotes && !(prices && source.cells && !source.notes?.length)) { read(source.text, source.notes); continue; }
+    for (const [k, text] of source.cells.entries()) {
+      if (prices && !prices.has(k) && (RATE.test(b.cells[k]) || !b.cells[k])) continue;
+      if (text) read(text, source.cellNotes?.[k]);
+    }
   }
   if (b.label && !b.notes?.length) for (const n of littles(b.label)) numbers.add(n);
   for (let j = end + 1; (marks.size || numbers.size) && j < B.length && j <= end + 60; j++) {
@@ -98,7 +108,7 @@ function policyIndex(B) {
   return index;
 }
 
-function restrictions(B, i, what) {
+function restrictions(B, i, hit) {
   const b = B[i];
   if (!b || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.kind === 'pre' || b.kind === 'h') return [];
   const { start, end, heads = [] } = surroundings(B, i);
@@ -110,7 +120,7 @@ function restrictions(B, i, what) {
         next.text.length > 300 || !printed(b, next) || next.edge !== b.edge || !RESTRICTS.test(next.text) || !textKey(next.text).startsWith(textKey(title))) return [];
     return [{ at: i + 1, role: 'qualified' }];
   }
-  const hit = priceColumns(b, what), names = new Map();
+  const names = new Map();
   const labels = b.cells ? [b.cells[0], ...heads.flatMap(h => h.cells.filter((_, k) => !hit || hit.has(k)))].filter(Boolean).flatMap(namesOf) : [b.text];
   for (const s of labels) {
     const key = keyOf(s);
@@ -236,8 +246,8 @@ function proofs(B, i) {
 }
 
 export function qualifiers(B, i, what) {
-  const notes = footnotes(B, i);
-  const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, what);
+  const prices = priceColumns(B[i], what), notes = footnotes(B, i, prices);
+  const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, prices);
   const out = notes.map(at => ({ at, role: 'footnote' }));
   for (const note of [...proofs(B, i), ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
   return out;

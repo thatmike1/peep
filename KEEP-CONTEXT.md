@@ -63,6 +63,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Pair wide rows with their fields in focused text | 40 | 40 | 80 / 80 | 71,821 | 671 |
 | Require the named product or rate, and the price column actually matched | 40 | 40 | 80 / 80 | 71,821 | 671 |
 | Keep proof options and the consequence of missing documents | 40 | 40 | 80 / 80 | 72,026 | 671 |
+| Match marks and links to cells, including spans | 40 | 40 | 80 / 80 | 72,026 | 671 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -119,3 +120,5 @@ Both 16-column observation replies now have the label directly beside each readi
 Additional checks found five wrong attachments in five pairs sharing an initial word, such as a student day pass and student parking permit. Now 0/5. Matching an adult price also no longer attaches a student-only rule from the other column. Losing accidental matches on a word after a comma dropped a real consequence on one unscored transit example.
 
 The transit exception is recovered by the list structure. A search for the free trip now quotes both accepted IDs and what happens without proof, once each. The student hit also carries the inspection rule.
+
+With a shared expiry note and two different price notes, each price previously carried all three. Now each has its own two. A row-spanning link survives on the next row and a linked note in one column no longer hides a plain star in another.

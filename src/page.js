@@ -143,12 +143,28 @@ export function fromHtml(html, known) {
   // what one can choose stands under the name of the field
   const bounded = (tag, label) => { const L = tag && blocks.at(-1)?.field && boundsOf(tag, label); if (L) push({ kind: 'p', text: `[${['value', 'min', 'max'].filter(k => L[k]).map(k => k + ' ' + L[k]).join(', ')}]`, label, limits: L }); };
   const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
-  const endCell = t => { if (!t.cell) return; const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : ''; t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th: t.cell.th, bold: t.cell.bold, span: t.cell.span, rows: t.cell.rows }); t.cell = null; buf += ' '; };
+  const endCell = t => {
+    if (!t.cell) return;
+    const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : '';
+    const { th, bold, span, rows, noteStart } = t.cell;
+    t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th, bold, span, rows,
+      notes: notes.length > noteStart ? notes.slice(noteStart) : null });
+    t.cell = null;
+    buf += ' ';
+  };
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
-    const once = [], starts = [], carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; th.push(d.th); cells.push(d.text); once.push(null); } };
-    for (const c of row) { carry(); starts.push(cells.length); once.push(c.text, ...Array(c.span - 1).fill(null)); for (let k = 0; k < c.span; k++) { if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th }; cells.push(c.text); th.push(c.th); } }
+    const once = [], starts = [], cellNotes = [];
+    const put = c => { cells.push(c.text); th.push(c.th); cellNotes.push(c.notes); };
+    const carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; put(d); once.push(null); } };
+    for (const c of row) {
+      carry(); starts.push(cells.length); once.push(c.text, ...Array(c.span - 1).fill(null));
+      for (let k = 0; k < c.span; k++) {
+        if (c.rows > 1) t.down[cells.length] = { text: c.text, left: c.rows - 1, th: c.th, notes: c.notes };
+        put(c);
+      }
+    }
     carry();
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
@@ -162,6 +178,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     // a bold title in the first cell with the others blank can divide a price list into sections
     const band = !isHead && row[0].bold && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
     const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
+    if (cellNotes.some(Boolean)) b.cellNotes = cellNotes;
     b.text = lineUp(...t.rows.at(-1)); t.rows.at(-1)[0] = push({ ...b, link: linkChars / (dense(b.text) || 1) }); linkChars = 0; };
   // where links lead and what pictures there are, each with the block it stands in. nothing of it is requested
   const where = () => ({ at: -1, after: blocks.length - 1, home: path.at(-1)?.at ?? -1, boxes: holds.slice(-40).filter(h => h.at === blocks.length), edge: edge > 0, main: main > 0, ...(hidden ? { hidden } : {}) }), note = (list, x) => { x = { ...x, ...where() }; list.push(x); loose.push(x); };
@@ -292,7 +309,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
         const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
-        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span: num('colspan'), rows: num('rowspan') }; t.from = buf.length; continue;
+        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span: num('colspan'), rows: num('rowspan'), noteStart: notes.length }; t.from = buf.length; continue;
       }
       // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }
@@ -441,7 +458,7 @@ const lineUp = (b, how, once) => (how === 'wide' ? [b.cells[0]] : how === 'head'
 // columns that are empty from top to bottom only make room between the others
 function square(rows) {
   const n = Math.max(0, ...rows.map(r => r[0].cells.length)), bare = Array.from({ length: n }, (_, x) => x).filter(x => rows.every(([b]) => !b.cells[x])); if (!bare.length || rows.length < 2) return;
-  for (const r of rows) { const keep = (_, x) => !bare.includes(x); r[0].cells = r[0].cells.filter(keep); r[0].starts = r[0].starts?.map(s => s - bare.filter(x => x < s).length); r[0].text = lineUp(r[0], r[1], r[2].filter(keep)); }
+  for (const r of rows) { const keep = (_, x) => !bare.includes(x); r[0].cells = r[0].cells.filter(keep); if (r[0].cellNotes) r[0].cellNotes = r[0].cellNotes.filter(keep); r[0].starts = r[0].starts?.map(s => s - bare.filter(x => x < s).length); r[0].text = lineUp(r[0], r[1], r[2].filter(keep)); }
 }
 const langIn = a => (/\b(?:language|lang|highlight-source|brush:)[-\s]?([a-z][\w+#-]{0,14})/i.exec(/class\s*=\s*["']([^"']*)/i.exec(a)?.[1] || '')?.[1] || '').toLowerCase();
 function findClose(html, tag, from) {
