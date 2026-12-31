@@ -36,7 +36,7 @@ import { spheresOf } from './spheres.js';
 import { nearest } from './nearest.js';
 import { astray, barred, coined, confined, counted, meets, parted, shutNow, timely, turns, unbased, unrated, unrelated } from './turns.js';
 import { around, aside, crossing, ofAnother, strays, subject, tileOf, uncoded } from './subject.js';
-import { datedSpeech, furniture, outcome, saidBy } from './speaker.js';
+import { attributedPost, datedSpeech, furniture, outcome, saidBy } from './speaker.js';
 import { agesOf, asksSection, dayOff, earlier, elseThere, entries, fits, fuller, lacking, listedUnder, nearer, signature, tooWide, trouble } from './entries.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
@@ -661,7 +661,7 @@ function named_(doc, question, r, o) {
     const own = L.length && L.every(i => ix.B[i].table !== undefined) && fits(ix, question); if (own && own.at.every(i => ix.B[i].table === ix.B[L[0]].table) && !own.at.some(i => L.includes(i))) return compose(doc, question, { ...o, cut: [{ part: made(ix, question, own) }] });
     const x = r.units.length === 1 && !ix.B.some(b => b.by) ? fuller(ix, question, L, new Set([...(aside(ix, doc, question) || []), ...(subject(ix, doc, question)?.foreign.keys() || [])])) : null; if (!x) return r; const lines = new Map([...L, x.i].map(i => [i, line(ix.B[i])])); return compose(doc, question, { ...o, cut: [{ part: made(ix, question, { at: [x.i, ...L.slice(0, 3)], lines, sure: true }) }] }); }
   const ids = new Set(r.units.flatMap(u => u.passages.flatMap(p => p.lines)).map(l => l.id)), fresh = x => x && x.at.some(i => !ids.has(ix.B[i].id));
-  const p = [signature, ...(r.exit === 1 ? [entries, fits, dayOff, offDate, agesOf, crossing, elseThere] : []), trouble].map(f => f(ix, question, doc)).find(fresh); if (!p || r.exit === 3 && !p.sure && !(p.part >= .6)) return r.exit === 3 && r.units.length === 1 && new Set(ix.B.map(b => b.by?.author).filter(Boolean)).size < 2 ? added(doc, question, r, o, ix) : r; const one = compose(doc, question, { ...o, cut: [{ part: made(ix, question, p) }] }); return one.exit === 3 && one.units.length === 1 ? added(doc, question, one, o, ix) : one;
+  const p = [signature, ...(r.exit === 1 ? [attributedPost, entries, fits, dayOff, offDate, agesOf, crossing, elseThere] : []), trouble].map(f => f(ix, question, doc)).find(fresh); if (!p || r.exit === 3 && !p.sure && !(p.part >= .6)) return r.exit === 3 && r.units.length === 1 && new Set(ix.B.map(b => b.by?.author).filter(Boolean)).size < 2 ? added(doc, question, r, o, ix) : r; const one = compose(doc, question, { ...o, cut: [{ part: made(ix, question, p) }] }); return one.exit === 3 && one.units.length === 1 ? added(doc, question, one, o, ix) : one;
 }
 const bare = new WeakMap(), words = (doc, q) => { if (WHEN.test(q)) return doc; let d = bare.get(doc); if (!d) { const F = furniture(doc.blocks); bare.set(doc, d = F.size ? { ...doc, full: indexOf(layerOf(doc).made[0] ||= layerOf(doc).get[0]()).N, blocks: arrange(doc.blocks, (b, i) => !F.has(i)) } : doc); } return d; };
 // who wrote when, and how often, stands in the lines that are left out for every other question

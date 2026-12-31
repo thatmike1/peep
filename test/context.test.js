@@ -1313,3 +1313,30 @@ test('checking who a fact is about cannot replace a matched row by its caption',
   expect(out).toContain('Civic One | East Wing');
   expect(out).toContain('Manager | Amy West | Raya White');
 });
+
+test('a project name and a distinctive word find the dated author even when repeated in a quotation', () => {
+  const post = 'Přenosný panel ABC zatím nepovažuji za dokončený.';
+  const page = comment('Jana', 1, '<p>' + post + '</p>') +
+    comment('Pat', 2, '<blockquote>' + post + '</blockquote><p>Kde můžu ABC koupit?</p>');
+  const q = 'Jak autor hodnotí dokončenost ABC? Uveď jméno a datum příspěvku.';
+  const text = read(page, q);
+  expect(text).toContain(post);
+  expect(text).toMatch(/Jana.*2026-03-01/);
+  expect(text).not.toContain('Pat');
+  expect(text).not.toContain('2026-03-02');
+});
+
+test('a dated post fallback needs its own words and a single speaker', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { attributedPost } = await import('../src/speaker.js');
+  const q = 'What about the stability of QLD? Give the author and date of the post.';
+  const match = html => attributedPost(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  const a = comment('Jo', 1, '<p>I measured the stability of QLD this weekend.</p>');
+  const b = comment('Val', 2, '<blockquote>I measured the stability of QLD this weekend.</blockquote><p>QLD looks great.</p>');
+  expect(match(a + b)?.at).toHaveLength(1);
+  expect(match(b)).toBeNull();
+  expect(match(a + b + comment('Val', 3, '<p>QLD stability is a concern.</p>'))).toBeNull();
+  expect(match(a.replace('QLD', 'QLD2') + b)).toBeNull();
+  expect(match(a.replace('the stability', 'the quality') + b)).toBeNull();
+});

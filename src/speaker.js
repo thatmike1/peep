@@ -70,6 +70,32 @@ export function datedSpeech(B, q) {
   return { at, lines, sure: false, near: true, doubt: correction ? 'check that the later wording refers to this statement' : 'the wording appears in this dated post' };
 }
 
+// a post may be the only first-hand mention of a project and a particular
+// detail, even though several replies repeat the two together in quotations.
+const POSTER = w('who|whose|author|name|kdo|autor(?:ka)?|jméno'), POSTED = w('date|when|time|datum|čas|kdy');
+const META = w([SPEECH, LOOSE, 'příspěv\\p{L}*|přezdívk\\p{L}*|uživatel\\p{L}*'].join('|'));
+export function attributedPost(ix, q) {
+  if (!POSTER.test(q) || !POSTED.test(q)) return null;
+  const code = q.match(/(?<![\p{L}\d_-])\p{Lu}[\p{Lu}\d]{2,11}(?![\p{L}\d_-])/gu);
+  if (code?.length !== 1) return null;
+  const { B } = ix, speaker = authorsIn(B, q), match = w(esc(code[0]), 'u');
+  if (speaker.length > 1) return null;
+  const detail = termsOf(ix, q).filter(t => t.n && t.word !== code[0] && t.word.length >= 4 &&
+    !POSTER.test(t.word) && !POSTED.test(t.word) && !META.test(t.word));
+  if (!detail.length) return null;
+  const omit = furniture(B), at = [];
+  for (const [i, b] of B.entries()) {
+    if (!WORDS(b) || b.byline || omit.has(i) || b.unseen || b.data || !match.test(b.text) ||
+      speaker.length && b.by.author !== speaker[0]) continue;
+    const bag = ix.bag(i);
+    if (!detail.some(t => [...t.forms].some(([word, weight]) => bag.has(word) &&
+      (weight >= .9 || weight >= .75 && word.length > 6 && t.key.startsWith(word.slice(0, 6)))))) continue;
+    if (at.length || !b.by.date && !b.by.at || b.text.length > 900) return null;
+    at.push(i);
+  }
+  return at.length ? { at, lines: line_(B, at), sure: false, near: true, doubt: 'check the wording in the dated post' } : null;
+}
+
 export function saidBy(ix, q) {
   const { B } = ix; if (/^\W*(?:when|at what time|how (?:many|often|long)|where|who|kdy|kolik|kde|kdo|wann|wer|wo|quand|qui|cuándo|quién)(?!\p{L})/iu.test(q)) return null; let named = authorsIn(B, q), rest = q; const asker = ASKER.test(q) || OP.test(q);
   if (!named.length && asker) { const a = opener(B); if (a) named = [a]; rest = rest.replace(ASKER, ' ').replace(OP, ' '); } if (named.length !== 1) return null; const who = named[0]; // "what does this company offer" is no question about somebody called Company

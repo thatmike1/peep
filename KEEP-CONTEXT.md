@@ -81,6 +81,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Respect explicit row and column labels in HTML and ARIA grids | 40 | 40 | 80 / 80 | 65,226 | 622 |
 | Take the date and named year from the same labelled table | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep a selected table value when checking the noun in a caption | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Find a dated, unquoted statement about a named project | 40 | 40 | 80 / 80 | 64,726 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -169,3 +170,5 @@ Two tests that failed on explicit headers now pass. For instance, a strongly mar
 Added a secondary check of 40 alternate questions on development pages after the original prompts saturated. Same gold facts, owners and conditions. Original Peep got 22/40 on these (49,613 bytes, median 1,246), then 33/40 (47,197, median 1,174) on `79b51e3`. Requiring the actual date to be in the table for the requested year fixed a confident 2026 answer to a 2027 question. Now 34/40 (47,266, median 1,174), with the date marked for checking.
 
 The second wording for a supplier lookup kept the caption and lost the contact row in a late answer check. It now shows the matched cell with the current column. Alternate prompts 35/40, 47,355 bytes, median 1,174.
+
+A Czech forum question with the request for author and date at the end now finds the original comment, ignoring two later quotations. Alternate prompts 36/40, 47,257 bytes, median 1,174.
