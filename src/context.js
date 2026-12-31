@@ -112,15 +112,16 @@ export function includeOwners(B, lines, first) {
 // a relative time such as "yesterday" only means something if the saved day is known
 export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by.date;
 
-// a label before an ellipsis can look as if it belongs to a different passage. show a selected term or
-// list introduction as a subheading through the last selected child. keep the original lines in evidence.
+// a label before an ellipsis can look as if it belongs to a different passage. show a selected term,
+// list introduction or caption as a subheading. keep the original lines in evidence.
 export function subheadings(items) {
   const key = b => b.id ?? b, shown = new Map(items.map(({ B, j }) => [key(B[j]), B[j]]));
   const children = new Map(), names = new Map();
   for (const { B, j } of items) {
     const b = B[j];
-    if (!(b.list || b.dl && b.label) || b.data || b.offer || b.by) continue;
-    const { intro } = layoutOf(B).above(j);
+    if (!(b.list || b.cells || b.dl && b.label) || b.data || b.offer || b.by) continue;
+    const owner = layoutOf(B).above(j), intro = b.cells ? owner.caption : owner.intro;
+    if (b.cells && intro?.kind !== 'caption') continue;
     if (!intro || !shown.has(key(intro)) || intro.kind !== 'dt' && intro.text.length > 72) continue;
     const label = shown.get(key(intro));
     if (!children.has(label)) children.set(label, []);
@@ -134,9 +135,13 @@ export function subheadings(items) {
   return names;
 }
 
+// a repeated heading followed by a date or delimiter needs printing only once.
+const restated = (caption, heading) => heading && caption?.startsWith(heading) && /^(?:$|\s+\d|\s*[–—|:,(/-])/.test(caption.slice(heading.length));
+
 // when a field is selected on its own, the card name still belongs above it, including after a gap.
 export function passagePath(b, path = b.path, label) {
   const here = b.kind === 'h' ? [...path, b.text] : path;
+  if (label?.kind === 'caption' && restated(label.text, here.at(-1))) return [...here.slice(0, -1), label.text];
   if (label && !here.includes(label.text)) return [...here, label.text];
   const author = b.by?.author;
   if (author && here.at(-1) === author && here.at(-3) === author && /^re:\s*/i.test(here.at(-2))) {
@@ -182,7 +187,7 @@ export function headingOf(b, info, title) {
   const { caption, part_of: part, label, quote, page, comment } = info;
   const path = (b.path || []).filter((p, k, all) => {
     if (!k && title.startsWith(p) && /^\s*(?:[|–—:·•,(\/-]|$)/.test(title.slice(p.length))) return false;
-    return !(caption && caption.includes(p) || p === all[k - 1] || comment && k <= all.lastIndexOf(comment.author));
+    return !(restated(caption, p) || p === all[k - 1] || comment && k <= all.lastIndexOf(comment.author));
   });
   const where = [...new Set([info.panel, ...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');

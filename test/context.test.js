@@ -661,3 +661,26 @@ test('asking about a region and an audience selects the price that names both', 
   expect(reply).toContain('£9');
   expect(reply).not.toMatch(/£11|Rural|Adults|£5/);
 });
+
+test('a caption still names a selected option across a gap in its price list', () => {
+  const page = '<h2>Features</h2><table><caption>List price</caption>' +
+    '<tr><td>1GB<td>$70</tr><tr><td>2GB<td>$96</tr><tr><td>4GB<td>$125</tr>' +
+    '<tr><td>8GB<td>$164</tr><tr><td>16GB<td>$239</tr></table>';
+  const question = 'What is the list price of an 8GB Harbour?';
+  const reply = read(page, question);
+  expect(reply).toContain('# Features > List price');
+  expect(reply).toContain('8GB | $164');
+  expect(reply.match(/List price/g)).toHaveLength(1);
+  const lines = read(page, question, '--json').parts.flatMap(p => p.passages.flatMap(g => g.lines));
+  expect(lines.find(l => l.text.includes('$164'))?.caption).toBe('List price');
+  expect(lines.find(l => l.text === 'List price')?.role).toBe('caption');
+});
+
+test('a caption repeating the section once still keeps the year, and US is not part of BONUS', () => {
+  const tariffs = (section, title) => '<h2>' + section + '</h2><table><caption>' + title + '</caption>' +
+    '<tr><th>Class<th>Weekly pass</tr><tr><td>Adult<td>66 USD</tr><tr><td>Child<td>27 USD</tr></table>';
+  const out = read(tariffs('Dock fee', 'Dock fee 2032'), 'What does an adult weekly pass cost in 2032?');
+  expect(out).toContain('# Dock fee 2032');
+  expect(out).not.toContain('Dock fee > Dock fee');
+  expect(search(tariffs('US', 'BONUS'), '66 USD')).toContain('# US > BONUS');
+});
