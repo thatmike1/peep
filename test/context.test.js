@@ -1340,3 +1340,45 @@ test('a dated post fallback needs its own words and a single speaker', async () 
   expect(match(a.replace('QLD', 'QLD2') + b)).toBeNull();
   expect(match(a.replace('the stability', 'the quality') + b)).toBeNull();
 });
+
+test('a short tariff can show both choices under the requested label without silently choosing a class', async () => {
+  const east = '<p>East ferry – every day</p><table><tr><td>Standard<td>€41</tr><tr><td>Reduced<td>€30</tr></table>';
+  const west = '<p>West ferry – only at high tide</p><table><tr><td>Standard<td>€35</tr><tr><td>Reduced<td>€21</tr></table>';
+  const page = '<h2>Fares</h2>' + east + west;
+  const q = 'What does the West ferry cost for an adult?';
+  const reply = read(page, q);
+  expect(reply).toContain('West ferry – only at high tide');
+  expect(reply).toContain('Standard | €35');
+  expect(reply).toContain('Reduced | €21');
+  expect(reply).not.toContain('€41');
+  expect(reply).not.toContain('€30');
+  expect(read(page, q, '--json').parts[0].state).toBe('partial');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const pick = (html, question) => intersection(indexOf(fromHtml('<main>' + html + '</main>')), question);
+  expect(pick(page, q)?.at).toHaveLength(2);
+  expect(pick(page.replace('€21', 'TBA'), q)).toBeNull();
+  expect(pick(page + west, q)).toBeNull();
+  expect(pick(page, 'How much is a ferry ticket?')).toBeNull();
+  expect(pick(page, 'What is the reduced price for the West ferry?')?.at).toHaveLength(1);
+});
+
+test('each focused passage gets the footnote printed on its fare and shared terms point to both rows', () => {
+  const page = '<h2>Fares</h2><table><caption>West ferry</caption><tr><td>Standard<td>€35*</tr>' +
+    '<tr><td>Reduced<td>€21†</tr></table><p>* Includes a meal.</p><p>† Valid student card required.</p>';
+  const q = 'How much is a trip on the West ferry?';
+  const inspect = html => read(html, q, '--json').parts[0].passages;
+  const passages = inspect(page);
+  expect(passages).toHaveLength(2);
+  const notes = p => p.lines.filter(l => l.role === 'footnote').map(l => l.text);
+  expect(notes(passages[0])).toEqual(['* Includes a meal.']);
+  expect(notes(passages[1])).toEqual(['† Valid student card required.']);
+  const shared = inspect(page.replace('€21†', '€21*'));
+  expect(shared.flatMap(notes)).toEqual(['* Includes a meal.']);
+  const note = shared.flatMap(p => p.lines).find(l => l.role === 'footnote');
+  expect(note.applies_to).toEqual(shared.map(p => p.id));
+  const limited = read(page.replace('Reduced', 'Reduced' + ' offer'.repeat(30)), q, '--max', '100', '--json');
+  expect(limited.parts[0].passages.flatMap(notes)).toEqual(['* Includes a meal.']);
+  expect(limited.parts[0].passages.flatMap(p => p.lines).some(l => l.applies_to)).toBe(false);
+});

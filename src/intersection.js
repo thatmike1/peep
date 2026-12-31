@@ -214,24 +214,24 @@ export function intersection(ix, question) {
     if (coded) return coded;
   }
   if (!['number', 'money'].includes(kind)) return null;
-  const { B } = ix, q = ' ' + key(question) + ' ', at = [], fares = [];
+  const { B } = ix, q = ' ' + key(question) + ' ', at = [], fares = [], options = [];
   for (const [i, b] of B.entries()) {
     if (!visible(b)) continue;
     const { heads, part, caption } = surroundings(B, i);
     if (!part && !caption) continue;
-    const row = key(b.cells[0]);
-    if (!present(q, row)) continue;
+    const row = key(b.cells[0]), named = present(q, row);
     // a two-column tariff can have no header at all. the caption is its other
     // axis. keep the full caption, including any dates or restrictions on it.
     if (kind === 'money' && b.cells.length === 2 && row.length >= 3) {
       const owner = (part || caption).text.split(/\s+[-–—|]\s+/).map(key);
       if (owner.some(s => s.includes(' ') && present(q, s) && !present(' ' + s + ' ', row))) {
+        if (!named) { if (!heads?.length && options.length < 4) options.push(i); continue; }
         if (fares.length || !RATE.test(b.cells[1])) return null;
         fares.push(i);
         continue;
       }
     }
-    if (!heads?.length || !/\d/.test(b.text)) continue;
+    if (!named || !heads?.length || !/\d/.test(b.text)) continue;
     const place = key((part || caption).text);
     if (!present(q, place)) continue;
     if (row === place) continue;
@@ -244,5 +244,13 @@ export function intersection(ix, question) {
     if (at.length > 3) return null;
   }
   if (fares.length) return at.length ? null : { ...choice(B, fares), doubt: 'check the conditions for the named fare' };
+  // when the user named the service but used a different word for the
+  // passenger class, keep its short tariff intact and leave the choice open.
+  if (!at.length && options.length >= 2 && options.length <= 3) {
+    const { start, end } = surroundings(B, options[0]);
+    if (options.length === end - start + 1 && options.every((i, k) => i === start + k && RATE.test(B[i].cells[1]))) {
+      return { ...choice(B, options), doubt: 'the named service has several fares. check the passenger class' };
+    }
+  }
   return at.length ? choice(B, at) : kind === 'money' && ix.table.size ? namedFields(ix, question, false) : null;
 }

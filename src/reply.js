@@ -213,7 +213,7 @@ function fit(parts, max) {
 const ROLE = { corrected: 'corrected', denied: 'denied', qualified: 'qualified', related: 'qualified', footnote: 'footnote', announced: 'announced', unit: 'qualified' };
 function unitsOf(parts) {
   return parts.map(p => { const { g } = p, B = g?.ix.B, seen = new Set(); return { part: p.text, state: p.state, missing: p.state === 'full' ? [] : [...new Set(p.gaps)], why: p.state === 'full' ? [] : p.doubts, unsaid: p.state === 'full' ? p.said || [] : [], cut: [p.trimmed, leftOver(p)].filter(Boolean).join('; '), ...(p.asked ? { asked: p.asked } : {}),
-    passages: p.state === 'none' || !g ? [] : g.used.map((r, n) => { const mine = [...g.lines.keys()].filter(j => !seen.has(j) && (j === r.i || r.lines?.has(j) || !n && g.bound.has(j) || n === g.used.length - 1)).sort((a, b) => a - b); for (const j of mine) seen.add(j); return { at: r.i, id: B[r.i].id, ...(B[r.i].picture >= 0 ? { picture: B[r.i].picture } : {}), place: B[r.i].path, lines: mine.map(j => { const b = B[j], raw = g.lines.get(j), t = raw.startsWith(bullet(b)) ? raw.slice(bullet(b).length) : raw; return { block: j, id: b.id, ...(b.kind !== 'h' && b.path.join('\n') !== B[r.i].path.join('\n') ? { place: b.path } : {}), ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), ...(b.unseen ? { unseen: b.unseen } : {}), ...(b.aside === 'quote' && b.by ? { quoted: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: g.heard?.get(j) || (g.used.some(u => u.i === j) ? p.state !== 'full' ? 'other' : p.second?.[0] === 0 && g.f.oldSame || r.p < g.used[0].p * .3 && r !== g.used[0] ? 'context' : 'answer' : ROLE[g.bound.get(j)] || (b.kind === 'h' ? 'heading' : 'context')), text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) }; }).filter(x => x.lines.length) }; });
+    passages: p.state === 'none' || !g ? [] : g.used.map((r, n) => { const mine = [...g.lines.keys()].filter(j => !seen.has(j) && (g.applies?.has(j) ? g.applies.get(j).has(r.i) : j === r.i || r.lines?.has(j) || !n && g.bound.has(j) || n === g.used.length - 1)).sort((a, b) => a - b); for (const j of mine) seen.add(j); return { at: r.i, id: B[r.i].id, ...(B[r.i].picture >= 0 ? { picture: B[r.i].picture } : {}), place: B[r.i].path, lines: mine.map(j => { const b = B[j], raw = g.lines.get(j), t = raw.startsWith(bullet(b)) ? raw.slice(bullet(b).length) : raw; return { block: j, id: b.id, ...(g.applies?.get(j)?.size > 1 ? { applies: [...g.applies.get(j)].map(i => B[i].id) } : {}), ...(b.kind !== 'h' && b.path.join('\n') !== B[r.i].path.join('\n') ? { place: b.path } : {}), ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), ...(b.unseen ? { unseen: b.unseen } : {}), ...(b.aside === 'quote' && b.by ? { quoted: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: g.heard?.get(j) || (g.used.some(u => u.i === j) ? p.state !== 'full' ? 'other' : p.second?.[0] === 0 && g.f.oldSame || r.p < g.used[0].p * .3 && r !== g.used[0] ? 'context' : 'answer' : ROLE[g.bound.get(j)] || (b.kind === 'h' ? 'heading' : 'context')), text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) }; }).filter(x => x.lines.length) }; });
 }
 // how many entries of a long list the answer does not show, counted when all cuts are made. they may stand in several lists
 const leftOver = ({ entries: L, g }) => { const n = L ? L.filter(i => !g.lines.has(i)).length : 0; return n ? `${n} more ${L.at(-1) - L[0] < L.length ? 'in this list' : 'entries'}, --text prints all` : ''; };
@@ -401,13 +401,28 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
     const text = [...p.g.lines].filter(([j]) => p.g.ix.B[j].kind !== 'h').map(([, t]) => t).join('\n'), fine = !lacks(p.text, text, [...p.g.lines.keys()].some(j => p.g.ix.B[j].by)); p.doubts = [...new Set([...p.doubts, ...p.second[3]])].filter(w => !fine || !LACKING.test(w) || WHERE.test(p.text)); if (!p.doubts.length) p.doubts = ['it is close to the question and may not settle it']; } } if (p.open && !p.g.pinned && p.state !== 'none') { p.state = 'partial'; p.doubts = [...p.doubts, `the page lists several, and which one is meant was not settled${p.open.length ? `: none is said to be “${p.open.join(' ')}”` : ''}`]; p.g.same = false; p.g.f = { ...p.g.f, oldSame: 0 }; } if (more && p.state !== 'none') widen(p.g.ix.B, p.g); }
   for (const p of parts) if (p.loose?.length && p.state === 'full') { p.state = 'partial'; p.doubts = [`it does not mention ${JOIN(p.loose)}`]; }
   for (const p of parts) if (p.g && p.state !== 'none' && !p.listed) {
-    const { g } = p;
-    includeQualifiers(g.ix.B, g.lines, g.used.map(r => r.i), g.bound ||= new Map(), p.first);
-    includeOwners(g.ix.B, g.lines, p.first);
+    const { g } = p, primary = g.used.map(r => r.i), main = new Set(primary);
+    // a shared note is printed once. retain the IDs of all its rows and
+    // keep the note's own heading with the same passage.
+    const attach = main.size < 2 ? null : (note, i) => {
+      if (main.has(note)) return;
+      const owners = main.has(i) ? [i] : g.applies?.get(i);
+      if (!owners) return;
+      g.applies ||= new Map();
+      if (!g.applies.has(note)) g.applies.set(note, new Set());
+      for (const owner of owners) g.applies.get(note).add(owner);
+    };
+    includeQualifiers(g.ix.B, g.lines, primary, g.bound ||= new Map(), p.first, attach);
+    includeOwners(g.ix.B, g.lines, p.first, attach);
   }
   if (max) fit(parts, max);
   // one long list or one endless sentence is cut like the rest
   if (!max && !all) for (const p of parts) if (p.g && p.state !== 'none' && [...p.g.lines.values()].reduce((a, t) => a + t.length, 0) > limit + 400) { fit([p], limit); if (p.trimmed) p.trimmed = `cut to ${limit} characters${limit >= READ_ON ? ', --text prints all' : ', --more prints more'}`; }
+  // a note orphaned by a size limit does not migrate to the first surviving price.
+  for (const { g } of parts) if (g?.applies?.size) for (const [j, owners] of g.applies) {
+    for (const i of owners) if (!g.lines.has(i)) owners.delete(i);
+    if (!owners.size) g.lines.delete(j);
+  }
   const late = []; for (const p of parts) { if (p.state === 'none') continue; const n = [...p.g.lines.values()].reduce((a, t) => a + t.length, 0); if (used && used + n > limit) { late.push(p); continue; } used += n; }
   for (const p of parts) if (p.g && p.state !== 'none' && p.g.used.length) lift(p);
   const shown = parts.filter(p => !late.includes(p)), hits = shown.filter(p => p.state !== 'none'), B = parts[0].g.ix.B, units = unitsOf(parts), closest = [...new Set(parts.flatMap(p => p.g.list.slice(0, 6).map(r => p.g.ix.B[r.i].id)))].filter(i => i !== undefined);

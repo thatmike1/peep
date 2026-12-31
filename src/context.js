@@ -102,7 +102,7 @@ export function ownersOf(B) {
 }
 
 // put missing structural lines back before the reader fits the passage to its budget. keep their own IDs and source order.
-export function includeOwners(B, lines, first) {
+export function includeOwners(B, lines, first, attach) {
   const selected = [...lines.keys()].filter(i => (B[i]?.cells || B[i]?.list || B[i]?.dl && B[i].label) && !B[i].data);
   if (!selected.length) return;
   const { above, position } = layoutOf(B);
@@ -110,10 +110,13 @@ export function includeOwners(B, lines, first) {
   for (const i of selected) {
     const { caption, part, heads, intro } = above(i);
     for (const b of [caption, intro, part, ...(heads || [])]) {
-      if (!b || b.text.length > Math.min(320, left) || lines.has(position.get(b))) continue;
+      if (!b) continue;
+      if (lines.has(position.get(b))) { attach?.(position.get(b), i); continue; }
+      if (b.text.length > Math.min(320, left)) continue;
       // some answers order sections by relevance. a label needs the position of its group in that order.
       if (first?.has(B[i].id) && b.id !== undefined && !first.has(b.id)) first.set(b.id, first.get(B[i].id));
       lines.set(position.get(b), b.text);
+      attach?.(position.get(b), i);
       left -= b.text.length + 1;
     }
   }

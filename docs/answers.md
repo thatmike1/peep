@@ -132,6 +132,8 @@ These are characters, not tokens. What a token is depends on the model, so nothi
 
 ## With `--json`
 
+When several rows answer a question, a footnote can belong to just one of them. Look for it in that row's passage. If peep prints a single note or label for several rows in a part, `applies_to` can list the source line IDs it belongs to.
+
 Go by the `state` of each part, not by the role of a line. In a part that isn't `answered` the likeliest lines have the role `closest`: a place to look, and no proof. `path` holds the headings above a passage, and a line from another section has a `path` of its own. What to do next is in `next_step`. [The fields](code.md#what---json-holds).
 
 The printed form can say `PARTIAL`, exit 3, where the data is complete, exit 0. Use the exit code of the output you read.

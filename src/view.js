@@ -177,6 +177,7 @@ export const evidence = (units, B, id, address, links = []) => {
     const b = B[l.id], details = (owner ||= ownersOf(B))(l.id);
     if (details.columns && !l.cut && !b.head && !b.group && b.text === l.text &&
         b.cells.length === details.columns.length && b.cells.length <= 32 && b.text.length <= 900) details.cells = b.cells;
+    if (l.applies?.every(i => i !== undefined)) details.applies_to = l.applies.map(i => id(i));
     return details;
   };
   const tells = new Set(units.flatMap(u => u.passages.flatMap(p => p.lines.filter(l => (l.role === 'answer' || l.role === 'closest') && l.id !== undefined).map(l => l.id)))), away = (p, l) => p.id !== undefined && l.id !== undefined && !(l.picture >= 0) && B[l.id]?.kind !== 'h' && under(B, l.id) !== under(B, p.id); return units.map(u => ({ question: u.part, state: STATE[u.state], missing: u.missing, why: u.why, not_on_page: u.unsaid, cut: u.cut || null, passages: u.passages.map(p => ({

@@ -82,6 +82,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Take the date and named year from the same labelled table | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep a selected table value when checking the noun in a caption | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Find a dated, unquoted statement about a named project | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Keep a short tariff when the service is named but the class is unclear | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Keep conditions in their own passages and link shared ones by ID | 40 | 40 | 80 / 80 | 64,726 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -172,3 +174,7 @@ Added a secondary check of 40 alternate questions on development pages after the
 The second wording for a supplier lookup kept the caption and lost the contact row in a late answer check. It now shows the matched cell with the current column. Alternate prompts 35/40, 47,355 bytes, median 1,174.
 
 A Czech forum question with the request for author and date at the end now finds the original comment, ignoring two later quotations. Alternate prompts 36/40, 47,257 bytes, median 1,174.
+
+Both the eligibility list and the small fare table under the no-boat caption were needed. Alternate questions 37/40, 47,193 bytes, median 1,174. This first version put all four qualified lines in the first JSON passage, even though they belonged to the second or third fare.
+
+Same alternate score and bytes. Four of four notes on that tariff now have the right parent. Two distinct marked footnotes used to be grouped under the first price. Each now stays with its own price, and one shared note points to both. The 100-character check drops a missing row’s note with it.

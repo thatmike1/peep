@@ -261,7 +261,7 @@ export function qualifiers(B, i, what) {
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines
-export function includeQualifiers(B, lines, primary, bound, first) {
+export function includeQualifiers(B, lines, primary, bound, first, attach) {
   let left = 900;
   const seen = new Set();
   for (const i of [...primary, ...lines.keys()]) {
@@ -277,16 +277,19 @@ export function includeQualifiers(B, lines, primary, bound, first) {
       if (first?.has(b.id) && B[j].id !== undefined && !first.has(B[j].id)) first.set(B[j].id, first.get(b.id));
       lines.set(j, line(B[j]));
       bound.set(j, j === end && card.condition ? 'qualified' : 'context');
+      attach?.(j, i);
       left -= B[j].text.length + 1;
     }
   }
   for (const i of primary.slice(0, 3)) {
     if (!lines.has(i)) continue;
     for (const { at, role } of qualifiers(B, i)) {
-      if (lines.has(at) || B[at].text.length > left) continue;
+      if (lines.has(at)) { if (bound.has(at)) attach?.(at, i); continue; }
+      if (B[at].text.length > left) continue;
       if (first?.has(B[i].id) && B[at].id !== undefined && !first.has(B[at].id)) first.set(B[at].id, first.get(B[i].id));
       lines.set(at, line(B[at]));
       bound.set(at, role);
+      attach?.(at, i);
       left -= B[at].text.length + 1;
     }
   }
