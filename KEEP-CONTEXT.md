@@ -40,6 +40,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Align PDF price columns, legends and supplements | 38 | 31 | 77 / 72 | 78,756 | 691 |
 | Separate columns of notices, match a named row and column | 39 | 32 | 78 / 73 | 79,672 | 699 |
 | Find a measured item in the named list | 39 | 33 | 80 / 74 | 77,888 | 699 |
+| Use the selected definition or list label as a subheading across a gap | 39 | 36 | 80 / 77 | 78,026 | 699 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -56,3 +57,5 @@ The new castle collision is real repetition. On page 1, 300 Kč is both the main
 The PDF reader initially needed a ninth internal marker for the notices, which failed the marker-count test. Encoding ordinary text at the page edge with the two existing marks fixed it. The notice about student status is now attached to the discounted 300 Kč, with its own ID. The other 300 Kč occurrence has no such attachment.
 
 Measured list items recovered the two ingredient amounts. The label on the last ingredient was separated from its line by a gap, and the second question about a substitution still brought several kilobytes of instructions.
+
+Two Python definitions and one list now carry their names across a cut. A paragraph introducing a Czech list cost another 132 bytes as a heading. Long introductions stay in the body in subsequent runs.

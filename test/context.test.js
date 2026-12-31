@@ -392,3 +392,21 @@ test('list names with the same words and different numbers remain distinct', () 
   expect(reply).toContain('75 g powder');
   expect(reply).not.toContain('100 g powder');
 });
+
+test('a list label stays with the item after skipping intervening lines', () => {
+  const box = '<aside><h2>Supplies</h2><p>Workshop</p><ul><li>900 g putty</li></ul>' +
+    '<p>Field kit</p><ul><li>5 m yarn</li><li>2 bottles of water</li><li>35 g putty</li></ul></aside>';
+  const reply = read(box, 'How many grams of putty go into the field kit?');
+  expect(reply).toContain('# Supplies > Field kit');
+  expect(reply).not.toContain('900 g putty');
+  expect(reply.match(/Field kit/g)).toHaveLength(1);
+});
+
+test('a definition carries its term across a gap in an answer', () => {
+  const html = '<h2>Fee waivers</h2><dl><dt>Weekend pass</dt><dd><p>The pass is blue.</p>' +
+    '<p>Request one on the first day of a month.</p><p>Apply at the south office.</p>' +
+    '<p>The pass costs 18 euros for a resident.</p></dd><dt>Summer pass</dt><dd>18 euros for visitors.</dd></dl>';
+  const reply = read(html, 'How much does a weekend pass cost for a resident?');
+  expect(reply).toMatch(/# Fee waivers > Weekend pass[^]*18 euros for a resident/);
+  expect(reply).not.toMatch(/Weekend pass\n18 euros for visitors/);
+});

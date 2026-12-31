@@ -32,7 +32,13 @@ function layoutOf(B) {
   if (saved && saved.length === B.length) return saved;
   const position = new Map(B.map((b, i) => [b, i]));
   const captions = new Map(), tables = new Map(), rows = new Map(), ranges = leadIns(B);
+  const terms = new Map(), definitions = new Map();
   for (const [i, b] of B.entries()) {
+    if (b.dl && b.kind === 'dt') terms.set(b.dl, b);
+    if (b.dl && b.label && b.kind !== 'dt') {
+      const term = terms.get(b.dl);
+      if (same(term, b) && term.text === b.label && term.text.length <= 160) definitions.set(b, term);
+    }
     if (b.of) captions.set(b.of, b);
     if (!b.table || !b.cells) continue;
     let group = tables.get(b.table);
@@ -53,7 +59,7 @@ function layoutOf(B) {
     const b = B[i], { heads, part } = rows.get(i) || {}, t = b.root || b.table;
     const range = ranges.get(rootKey(b)), lead = same(range?.lead, b) ? range.lead : null;
     const cap = t && captions.get(t), caption = cap && same(cap, b) ? cap : t && lead;
-    const intro = !t && lead;
+    const intro = !t && (lead || definitions.get(b));
     return { caption, part, heads, intro, start: range?.start ?? i, end: range?.end ?? i };
   };
   const layout = { above, position, length: B.length };
@@ -86,7 +92,7 @@ export function ownersOf(B) {
 
 // put missing structural lines back before the reader fits the passage to its budget. keep their own IDs and source order.
 export function includeOwners(B, lines, first) {
-  const selected = [...lines.keys()].filter(i => (B[i]?.cells || B[i]?.list) && !B[i].data);
+  const selected = [...lines.keys()].filter(i => (B[i]?.cells || B[i]?.list || B[i]?.dl && B[i].label) && !B[i].data);
   if (!selected.length) return;
   const { above, position } = layoutOf(B);
   let left = 900;
@@ -105,9 +111,32 @@ export function includeOwners(B, lines, first) {
 // a relative time such as "yesterday" only means something if the saved day is known
 export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by.date;
 
+// a label before an ellipsis can look as if it belongs to a different passage. show a selected term or
+// list introduction as a subheading through the last selected child. keep the original lines in evidence.
+export function subheadings(items) {
+  const key = b => b.id ?? b, shown = new Map(items.map(({ B, j }) => [key(B[j]), B[j]]));
+  const children = new Map(), names = new Map();
+  for (const { B, j } of items) {
+    const b = B[j];
+    if (!(b.list || b.dl && b.label) || b.data || b.offer || b.by) continue;
+    const { intro } = layoutOf(B).above(j);
+    if (!intro || !shown.has(key(intro)) || intro.kind !== 'dt' && intro.text.length > 72) continue;
+    const label = shown.get(key(intro));
+    if (!children.has(label)) children.set(label, []);
+    children.get(label).push(b);
+  }
+  for (const [label, group] of children) {
+    if (group.length === 1 && group[0].id === label.id + 1) continue;
+    names.set(label, label);
+    for (const b of group) names.set(b, label);
+  }
+  return names;
+}
+
 // when a field is selected on its own, the card name still belongs above it, including after a gap.
-export function passagePath(b, path = b.path) {
+export function passagePath(b, path = b.path, label) {
   const here = b.kind === 'h' ? [...path, b.text] : path;
+  if (label && !here.includes(label.text)) return [...here, label.text];
   const author = b.by?.author;
   if (author && here.at(-1) === author && here.at(-3) === author && /^re:\s*/i.test(here.at(-2))) {
     const topic = here.at(-2).replace(/^re:\s*/i, '');
