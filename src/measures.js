@@ -4,6 +4,7 @@
 import { sentences } from './lex.js';
 import { wordsOf } from './seek.js';
 import { line } from './view.js';
+import { surroundings } from './context.js';
 
 const w = (s, f = 'iu') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${s})(?![\\p{L}\\p{N}])`, f), num = u => new RegExp(`\\d[\\d.,]*\\s?-?(?:${u})(?![\\p{L}\\p{N}])`, 'iu');
 // asked: how people ask for it. said: how pages name it. unit: what it is counted in. only: that unit is used for nothing else
@@ -68,6 +69,28 @@ const FOOD = [
 const PLANT = w('(?:coconut|almond|oat|soya?|rice|cashew|hemp|peanut|nut|cocoa|cacao|shea|vegan|plant(?:-based)?|dairy-free) (?:milk|cream|butter|yogh?urt|cheese)|butter ?(?:beans?|nut(?: squash)?)|cream of tartar|butternut(?: squash)?|egg ?plants?|flour (?:tortilla|sack)s?', 'giu'), has = (f, t) => f.in.test(f.name === 'nuts' ? t : t.replace(PLANT, ' '));
 const PANTRY = /(?<!\p{L})(?:ingredients?|allergens?|allergy|allergies|contains?|what['’]s in it|made (?:with|from|of)|composition|složení|ingredience|suroviny|alergen\p{L}*|zutaten|allergene|ingrédients|allergènes|ingredientes|alérgenos)(?!\p{L})/iu;
 const LARDER = /(?<!\p{L})(?:ingredients?|allergens?|allergy|allergies|složení|ingredience|suroviny|alergen\p{L}*|zutaten|allergene|ingrédients|allergènes|ingredientes|alérgenos)(?!\p{L})/iu;
+// a list can be in a sidebar even when it supplies the measurements used in the main text. match the item and
+// the label that names this particular list. a number in a link, a menu or an instruction is insufficient.
+export function listedMeasure(ix, q) {
+  if (!/^\s*(?:how (?:many|much)|kolik)\s/iu.test(q)) return null;
+  const { B } = ix, terms = s => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const labelWords = ' ' + terms(q).join(' ') + ' ', asked = new Set(terms(q.replace(SMALL, ' ')));
+  const units = /^(?:gram(?:s|ů)?|met(?:er|re)s?|kilo\p{L}*|pounds?|ounces?|lit(?:er|re)s?|cups?|pieces?|tablespoons?|teaspoons?|kusů|metrů)$/iu;
+  let best = 0, at = [];
+  for (const [i, b] of B.entries()) {
+    if (b.kind !== 'li' || b.by || b.hidden || b.unseen || b.edge && !b.main || b.link > .35 || b.aside || b.n !== undefined ||
+        b.text.length > 200 || !/^\s*(?:\d|[¼½¾⅓⅔])/.test(b.text)) continue;
+    const { intro } = surroundings(B, i);
+    if (!intro || b.depth || !labelWords.includes(' ' + terms(intro.text).join(' ') + ' ')) continue;
+    const common = new Set(terms(b.text).filter(t => t.length >= 3 && asked.has(t) && !units.test(t) && !/^(?:per|with|for|into|from|add|some|you|put|use|need|listed|there)$/.test(t) && !terms(intro.text).includes(t)));
+    if (!common.size || common.size < best) continue;
+    if (common.size > best) { best = common.size; at = []; }
+    at.push(i);
+  }
+  if (at.length !== 1) return null;
+  return { at, lines: new Map([[at[0], line(B[at[0]])]]), sure: false, near: true, doubt: 'check the quantity against the list and its notes' };
+}
+
 export function eaten(ix, q) {
   if (q.length > 110 || !/^\W*(?:is|are|does|do|can|has|any|will|je|jsou|obsahuje|má|ist|enthält|est|contient|es|contiene)(?!\p{L})/iu.test(q)) return null; const f = FOOD.find(f => f.asked.test(q)); if (!f) return null; const { B } = ix; if (!B.some(b => shown_(b) && b.kind !== 'pre' && (LARDER.test(b.kind === 'h' || b.kind === 'dt' || b.text.length < 200 ? b.text : '') || PANTRY.test(b.text) && FOOD.some(x => has(x, b.text))))) return null;
   const own = named(ix), rest = wordsOf(q.replace(new RegExp(f.asked.source, 'giu'), ' ').replace(SMALL, ' ').replace(w('contains?|include[sd]?|free|safe|suitable|ok(?:ay)?|for|eat|people|someone|with|an?|allerg\\p{L}*|intoleran\\p{L}*|can|i|if|am|person|traces?|made|obsahuje|enthält|contient|contiene', 'giu'), ' ')).filter(x => !own.has(x)); if (rest.length) return null;

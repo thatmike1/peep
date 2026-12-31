@@ -25,7 +25,7 @@ import { clauses, traits, usage, spelled, sinceRead, views, ideas, code, suits, 
 import { KIND_NAME, personal } from './evidence.js';
 import { line, bullet, guard } from './view.js';
 import { STALE, belongings, conditions } from './unit.js';
-import { eaten, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
+import { eaten, listedMeasure, measured, mustSay, notOf, required, stillThere, unmeasured } from './measures.js';
 import { whys } from './why.js';
 import { laterWords } from './thread.js';
 import { forAll, moved, strained } from './sense.js';
@@ -198,7 +198,7 @@ function made(ix, text, r) {
 }
 // where the page answers by its form: the line of a scale that the asker's own figure falls on, or the prices of all it sells side by side
 const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|tarifs?|precios)(?: (?:and|&) \p{L}+)?\W*$/iu;
-function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = defaultOf(ix, text) || saidBy(ix, text) || outcome(ix, text) || between(ix, text) || partFor(ix, text) || required(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || [measured, stillThere, eaten].map(f => f(ix, text)).find(x => x && (known ? !x.weak && x.sure : x.sure || ix.N < FEW)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
+function formed(doc, text, known) { const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), r = defaultOf(ix, text) || saidBy(ix, text) || outcome(ix, text) || between(ix, text) || partFor(ix, text) || required(ix, text) || inCase(ix, text) || onDay(ix, text) || onDate(ix, text) || listedMeasure(ix, text) || offered(ix, text) || forFree(ix, text) || sinceVersion(ix, text) || [measured, stillThere, eaten].map(f => f(ix, text)).find(x => x && (known ? !x.weak && x.sure : x.sure || ix.N < FEW)); if (!r && !known) { const no = elsewhere(ix, text) || priceless(ix, text) && ['No price stands on this page', linkTo(ix, doc, PRICES)].map(x => x && (x.href ? `, it links to “${x.label.trim()}” ${x.href}` : x)).filter(Boolean).join('') + '.'; if (no) return { ...made(ix, text, { at: [], lines: new Map(), sure: false }), state: 'none', doubts: [], tells: no }; } return r && !(r.weak && known) && made(ix, text, r); }
 // lines around a passage, inside its section, for the one who asked to read on
 function widen(B, g) { let left = 3400; for (const r of g.used.slice(0, 3)) { let a = r.i, z = r.i; for (let go = true; go && left > 0;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].kind !== 'h' && B[j].under === B[r.i].under && together(B[j], B[r.i]) && B[j].text.length < left) { left -= B[j].text.length; g.lines.set(j, line(B[j])); if (j > z) z = j; else a = j; go = true; } } } }
 // an answer in so many characters and no more: whole lines, the statement first, then what belongs to it. what had to go is said

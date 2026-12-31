@@ -367,3 +367,28 @@ test('a correction in a different branch by the same author does not qualify the
   const { blocks } = fromHtml(html);
   expect(datedSpeech(blocks, 'When did Noor clarify the trains all night claim?')).toBeNull();
 });
+
+test('a measured item in a labelled sidebar list keeps the list label and its exception', () => {
+  const box = '<aside><h2>Supplies</h2><p>Workshop</p><ul><li>900 g putty</li><li>30 m copper wire</li></ul>' +
+    '<p>Field kit</p><ul><li>35 g putty</li><li>4 m copper wire*</li></ul>' +
+    '<p>*Substitute coated wire only in dry weather.</p></aside>';
+  const main = '<h2>Procedure</h2><p>To make the field kit ready, attach the copper wire. Close the box.</p>';
+  const reply = read(box + main, 'How many metres of copper wire go in the field kit?');
+  expect(reply).toMatch(/Field kit[^]*4 m copper wire[^]*Substitute coated wire/);
+  expect(reply).not.toContain('30 m copper wire');
+});
+
+test('a navigation list cannot supply quantities for an answer', () => {
+  const html = '<nav><p>Workshop</p><ul><li><a href="/sale">12 g putty</a></li></ul>' +
+    '<p>Field kit</p><ul><li><a href="/sale">6 g putty</a></li></ul></nav>' +
+    '<h2>Field kit</h2><p>For the field kit, use 45 grams of putty.</p>';
+  expect(read(html, 'How many grams of putty go into the field kit?')).not.toContain('6 g putty');
+});
+
+test('list names with the same words and different numbers remain distinct', () => {
+  const box = '<aside><p>Kit 1</p><ul><li>100 g powder</li></ul>' +
+    '<p>Kit 2</p><ul><li>75 g powder</li></ul></aside>';
+  const reply = read(box, 'How many grams of powder are in kit 2?');
+  expect(reply).toContain('75 g powder');
+  expect(reply).not.toContain('100 g powder');
+});
