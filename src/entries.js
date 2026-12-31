@@ -4,12 +4,73 @@ import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { sentences } from './lex.js';
 import { line } from './view.js';
 import { sameScope, surroundings } from './context.js';
+import { proofLists } from './qualifiers.js';
 import { casesOf, daysIn, holds, offDate, spansIn } from './cases.js';
 
 const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'button' && b.kind !== 'option', esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const bare = t => t.trim().replace(/^[`"“'‘]+|[`"”'’:,;.?!]+$/gu, '').replace(/\(.*$/s, '').toLowerCase();
 const under = (B, i, most) => { const out = [i]; let n = 0; for (let j = i + 1; j < B.length && !(B[j].kind === 'h' && B[j].level <= B[i].level); j++) { if (!shown(B[j])) continue; if (n && n + B[j].text.length > most) return { at: out, cut: true }; n += B[j].text.length; out.push(j); } return { at: out, cut: false }; };
 const all = (B, L) => new Map(L.map(i => [i, line(B[i])]));
+
+// the age can be in a parent heading, the pass in a subheading and its
+// exception inside a proof list. match all three before narrowing the reply.
+export function ageProof(ix, q) {
+  if (!/\d/.test(q)) return null;
+  const { B } = ix, numbers = q.match(/\d+/g);
+  const [range] = numbers.length === 2 ? spansIn(q) : [], [age] = numbers.length === 1 ? casesOf(q) : [];
+  if ((range || age)?.d !== 'age') return null;
+  const terms = termsOf(ix, q).filter(t => t.n && /\p{L}{3}/u.test(t.key) && !t.kind && !/^(?:ages?|aged|years?|old|let|rok[uyů]|věk)$/u.test(t.key));
+  if (terms.length < 3 || terms.length > 24) return null;
+  const match = s => {
+    const bag = new Set(wordsOf(s));
+    return terms.filter(t => degree(t, w => bag.has(w)) >= .85);
+  };
+  const options = [], names = new Set();
+  for (const { i, steps } of proofLists(B, q)) {
+    const b = B[i], group = b.path.at(-2), title = b.path.at(-1), [band, extra] = spansIn(group);
+    if (!shown(b) || band?.d !== 'age' || extra || !match(group).length) continue;
+    if (age ? !holds(band, age.v) : band.a !== range.a || band.z !== range.z) continue;
+    const lead = match(b.text), common = match(title).filter(t => lead.includes(t));
+    if (!common.length) continue;
+    for (const t of common) names.add(t);
+    options.push({ i, steps, common, lead });
+  }
+  const [one, second] = options.filter(x => x.common.length === names.size);
+  if (!one || second) return null;
+  const { i, steps, lead } = one;
+  // a sibling with no accessible list still owns its name. "Harbour pass"
+  // must not match the River pass just because both say "pass".
+  const heading = B[B[i].up];
+  if (!heading || heading.kind !== 'h' || !shown(heading) || heading.text !== B[i].path.at(-1)) return null;
+  const here = match(heading.text);
+  for (const h of B) {
+    if (h === heading || h.kind !== 'h' || !shown(h) || !sameScope(h, heading)) continue;
+    if (match(h.text.split(/\s+[-–—]\s+|\s+\(/)[0]).some(t => !here.includes(t))) return null;
+  }
+  const items = steps.filter(j => B[j].list).map(j => ({ j, terms: match(B[j].text).filter(t => !lead.includes(t)) }));
+  const distinct = new Set(items.flatMap(x => x.terms));
+  const [item, tie] = items.filter(x => x.terms.length === distinct.size);
+  if (!distinct.size || !item || tie) return null;
+  // a preceding list can specify who is eligible before the second
+  // lists how to prove it. bring that whole short preamble or abstain.
+  const before = [];
+  for (let j = i - 1; j >= 0 && sameScope(B[j], B[i]); j--) {
+    const b = B[j];
+    if (!shown(b) || b.by || b.aside || b.link > .35 || !['p', 'li'].includes(b.kind) || before.length >= 4) return null;
+    before.unshift(j);
+  }
+  const rows = [...before, i, ...steps];
+  if (rows.reduce((n, j) => n + B[j].text.length, 0) > 1250) return null;
+  const covered = match([...B[i].path, ...rows.map(j => B[j].text)].join(' '));
+  if (terms.some(t => t.n === 1 && !covered.includes(t))) return null;
+  // don't suggest that one exception covers everybody. without a
+  // distinguishing word in the request, point at the whole list.
+  const unique = item.terms.some(t => t.n === 1 && ix.bag(item.j).has(t.key));
+  const single = unique && /\b(?:one of|any of|jedn(?:ím|u|o) z)\b/iu.test(B[i].text) &&
+    /(?<!\p{L})(?:only|exclusively|pouze|výhradně|jen)(?!\p{L})/iu.test(B[item.j].text);
+  const shownRows = single ? rows.filter(j => j < i || !B[j].list || j === item.j) : rows;
+  return { at: [unique ? item.j : i], lines: all(B, shownRows), near: true, weak: !unique, doubt: 'check the age band and the proof rule for this group' };
+}
 
 // an identical label under several parents (fares by age, hours by season).
 // keep the complete short subsection only when the rest of the question

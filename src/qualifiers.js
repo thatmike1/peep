@@ -343,6 +343,17 @@ function proofs(B, i) {
   return items.reduce((n, j) => n + B[j].text.length, 0) <= 850 ? items.map(at => ({ at, role: 'qualified' })) : [];
 }
 
+// use the same test for a proof list whether the reader started on
+// the lead sentence or is looking for a rule under an age band.
+export function* proofLists(B, q) {
+  if (!EVIDENCE.test(q)) return;
+  for (const [i, b] of B.entries()) {
+    if (b.kind !== 'p' || !B[i + 1]?.list || b.path.length < 2) continue;
+    const steps = proofs(B, i);
+    if (steps.length) yield { i, steps: steps.map(s => s.at) };
+  }
+}
+
 export function qualifiers(B, i, what) {
   const prices = what instanceof Map ? what : priceColumns(B, i, what), notes = footnotes(B, i, prices);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, prices);

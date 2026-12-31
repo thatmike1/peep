@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { read, search, hits } from './context-kit.js';
+import { read, search, hits, saved } from './context-kit.js';
 
 test('the cave answer includes the ID requirement in its own section, with the original IDs', async () => {
   const page = import.meta.dir + '/../benchmark/pages/havrani-komora.html';
@@ -200,4 +200,47 @@ test('a shared restriction naming a table or row group stays with that service',
     expect(express).toBe(a.replace('West ferry', 'East ferry express'));
     expect(regular).toBe(b);
   }
+});
+
+test('the proof for a named pass belongs to the right age band, list item and place', async () => {
+  const page = '<h1>Season passes</h1><h2>Pupils aged 12 to 18</h2><h3>Harbour pass</h3>' +
+    '<p>For a harbour pass pupils need proof of age:</p><ul><li>A school card.</li><li>Exchange pupils may show a letter.</li></ul>' +
+    '<h2>Students aged 18 to 26</h2><h3>Harbour pass</h3><p>Only full time students qualify for a harbour pass, as follows:</p>' +
+    '<ul><li>Register at a college.</li><li>Renew enrolment each autumn.</li></ul>' +
+    '<p>For a harbour pass students must show one of these documents:</p>' +
+    '<ul><li>Campus badge valid for the current year.</li><li>Student certificate.</li>' +
+    '<li>Exchange students studying abroad can only use an international card.</li></ul>' +
+    '<p>Without proof the pass is void.</p><h3>River pass</h3>' +
+    '<p>For a river pass students must show proof:</p><ul><li>Any photo ID.</li><li>Exchange students may provide an email.</li></ul>' +
+    '<h2>Visitors aged 18 to 26</h2><h3>Harbour pass</h3>' +
+    '<p>For a harbour pass visitors must show proof:</p><ul><li>A hotel receipt.</li><li>Exchange guests can use a letter.</li></ul>';
+  const ask = await saved(page);
+  const question = who => 'What proof must ' + who + ' studying abroad show for a Harbour pass?';
+  for (const who of ['an exchange student aged 22', 'a 22-year-old exchange student', 'an exchange student aged 18 to 26']) {
+    const reply = ask(question(who));
+    expect(reply.exit).toBe(3);
+    expect(reply.text).toMatch(/Students aged 18 to 26 > Harbour pass[^]*full time[^]*each autumn[^]*international card[^]*void/);
+    expect(reply.text).not.toMatch(/school card|hotel receipt|photo ID|email|Campus badge/);
+    const primary = reply.units.flatMap(u => u.passages.flatMap(p => p.lines)).filter(l => l.role === 'closest');
+    expect(primary.map(l => l.text)).toEqual(['Exchange students studying abroad can only use an international card.']);
+  }
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { ageProof } = await import('../src/entries.js');
+  const pick = (q, html = page) => ageProof(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  const q = question('an exchange student aged 22');
+  expect(pick(q)?.at).toHaveLength(1);
+  const options = await saved(page.replace('can only use', 'can also use'));
+  expect(options(q).text).toMatch(/Campus badge[^]*Student certificate[^]*international card/);
+  for (const changed of ['aged 29', 'aged 19 to 21', 'aged 22 months', 'aged 22 and 23']) {
+    expect(pick(q.replace('aged 22', changed))).toBeFalsy();
+  }
+  expect(pick(q.replace('student', 'worker'))).toBeFalsy();
+  expect(pick(q.replace('Harbour', 'Harbour or River'))).toBeFalsy();
+  expect(pick(q.replace('Harbour', 'Garden'))).toBeFalsy();
+  expect(pick(q.replace('Harbour', 'River'))).toBeFalsy();
+  expect(pick(q, page + page)).toBeFalsy();
+  expect(pick(q, page.replace('<li>Exchange students studying', '<li hidden>Exchange students studying'))).toBeFalsy();
+  expect(pick(q, page.replace('students must show one of these documents:', 'supplies:'))).toBeFalsy();
+  expect(pick(q, page.replace('an international card.</li>', 'an international card.</li><li>Exchange students studying abroad can also present a licence.</li>'))).toBeFalsy();
 });

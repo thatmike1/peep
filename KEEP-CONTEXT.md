@@ -128,6 +128,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep both flag branches and the version in the named method’s definition | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Match a named list, measured amount and preparation or substitution together | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Read singular Czech passenger names and the ages under a generic table header | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Try combining an age heading with its proof list (too eager) | 40 | 40 | 80 / 80 | 61,452 | 597 |
+| Require the named proof list, age band and distinguishing exception together | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -302,3 +304,7 @@ Reword 40/40, 38,114 bytes. The question about a named method with an explicit b
 Reword 40/40, 35,419 bytes. The two recipe replies together went from 3,397 to 702 bytes. In a separate fixture the line was still losing out to a mixing instruction until the list name and item were scored together. JSON primary or closest 36/40. 89 tests passed.
 
 Reword 40/40, 35,419 bytes. On a new mixed-class table, 0/7 clear questions originally returned just the right row. Recognizing the labels alone got 5/7 but accepted an adult fare for a pupil. Limiting the Czech subject normalization to age statements gave 7/7 and left four conflicts or boundaries uncertain. 304 tests passed.
+
+Reword 40/40, 34,061 bytes. First proof-list attempt chose the River pass when the named Harbour pass had a hidden rule. One new test also showed a consequence instead of the requested proof as the main line. Rejected despite better page scores.
+
+Reword 40/40, 34,061 bytes. The explicit Prague question fell from 1,842 to 1,266 bytes. The rewording names a country the rule does not mention, so the list stays together and the closest line introduces it. JSON primary or closest 80/80 and 36/40. All 320 targeted tests passed.
