@@ -2,7 +2,7 @@
 // subjects are matched to the local group or caption, never just to the previous table.
 import { spell } from './cases.js';
 import { surroundings } from './context.js';
-import { kindOf, wordsOf } from './seek.js';
+import { kindOf, termsOf, wordsOf } from './seek.js';
 import { line } from './view.js';
 
 const key = s => wordsOf(spell(s)).join(' ');
@@ -11,6 +11,54 @@ const visible = b => b.cells && !b.group && !b.head && !b.data && !b.hidden && !
   (!b.edge || b.main) && b.cells.length >= 2 && b.cells[0] && b.text.length <= 640;
 const choice = (B, at) => ({ at, lines: new Map(at.map(i => [i, line(B[i])])), near: true, weak: true,
   doubt: 'check the selected row under the named column' });
+
+// inflected labels may not occur literally in the question. ask the existing word index for
+// strong matches, accounting for each word only once. a shared word alone is never a key.
+function namedFields(ix, question, count) {
+  const { B } = ix, terms = termsOf(ix, question);
+  if (terms.length < 3) return null;
+  const match = (s, used) => {
+    const words = wordsOf(s.replace(/\s*\(.*/, ''));
+    if (!words.length || words.length > 5 || !words.some(w => /\p{L}{3}/u.test(w))) return;
+    const out = new Set(used);
+    for (const w of words) {
+      const t = terms.find(t => !out.has(t) && t.forms.get(w) >= .85);
+      if (!t) return;
+      out.add(t);
+    }
+    return out;
+  };
+  let answer;
+  for (const [i, b] of B.entries()) {
+    if (!visible(b) || b.cells.length < 3 || !/\d/.test(b.text)) continue;
+    const { heads } = surroundings(B, i);
+    if (heads?.length !== 1) continue;
+    const header = heads[0].cells, name = match(b.cells[0]);
+    if (!name) continue;
+    let subject = name;
+    if (count) {
+      if (!header.some((s, k) => /^(?:quantity|amount|units?|count|number|množství|počet)$/iu.test(s) && /\d/.test(b.cells[k]))) continue;
+      subject = match(b.cells[1], name);
+      if (!subject) continue;
+    }
+    const fields = header.filter((s, k) => {
+      if (k < (count ? 2 : 1) || !/\d/.test(b.cells[k])) return false;
+      const all = match(s, subject);
+      return all && all.size >= 3;
+    });
+    if (!fields.length) continue;
+    if (answer || fields.length !== 1) return null;
+    answer = choice(B, [i]);
+  }
+  return answer;
+}
+
+// a quantity follow-up refers back to the row just asked about. require the table to show
+// both a quantity and the other requested measure. keep both questions in the JSON reply.
+export function withQuantity(ix, [first, second]) {
+  if (!ix.table.size || !/^(?:how many (?:(?:of )?(?:those|them)|is that|are there)|kolik (?:jich|to|je jich)(?: to)?(?: je)?)\s*\??$/iu.test(second)) return null;
+  return namedFields(ix, first, true);
+}
 
 export function intersection(ix, question) {
   if (!ix.table.size || !['number', 'money'].includes(kindOf(question))) return null;
@@ -31,5 +79,5 @@ export function intersection(ix, question) {
     at.push(i);
     if (at.length > 3) return null;
   }
-  return at.length ? choice(B, at) : null;
+  return at.length ? choice(B, at) : kindOf(question) === 'money' ? namedFields(ix, question, false) : null;
 }

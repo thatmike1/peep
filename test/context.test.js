@@ -480,3 +480,34 @@ test('different rows with the same word do not acquire a neighbouring caption', 
   expect(reply).toMatch(/West[^]*Class \| Cabins \| Sheds[^]*Gold \| 32/);
   expect(reply).not.toContain('Gold | 18');
 });
+
+test('inflected row and column names pick one price strip and its marked rule', () => {
+  const box = '<h2>Vstupné</h2><table><tr><th>Návštěvník<th>Denní vstupenka<th>Sezónní vstupenka</tr>' +
+    '<tr><td>Rodina<td>420 Kč<td>960 Kč</tr><tr><td>Dospělí<td>140 Kč<td>890 Kč</tr>' +
+    '<tr><td>Psi* (v doprovodu)<td>60 Kč<td>245 Kč</tr></table><p>*Vždy na vodítku. Majitel musí mít u sebe doklady.</p>' +
+    '<h2>Parkování</h2><table><tr><th>Typ<th>Parkovné</tr><tr><td>Osobní auto<td>300 Kč</tr></table>';
+  const answer = read(box, 'Kolik zaplatím za sezónní vstupenku pro psa, co musí mít majitel?');
+  expect(answer).toMatch(/Sezónní vstupenka[^]*Psi[^]*245 Kč[^]*Vždy na vodítku/);
+  expect(answer).toContain('u sebe doklady');
+  expect(answer).not.toContain('960 Kč');
+});
+
+test('a follow-up count in a table with a quantity column keeps the same composite key', () => {
+  const box = '<p>Effective 1 May 2026</p><table><tr><th>Depot<th>Product<th>Quantity<th>Weight</tr>' +
+    '<tr><td>South<td>Copper<td>700<td>16 kg</tr><tr><td>South<td>Aluminium<td>620<td>18 kg</tr>' +
+    '<tr><td>North<td>Copper<td>400<td>12 kg</tr></table>';
+  const answer = read(box, 'What is the weight for South copper and how many is that?');
+  expect(answer).toMatch(/Effective 1 May 2026[^]*Quantity \| Weight[^]*South \| Copper \| 700 \| 16 kg/);
+  expect(answer).not.toContain('Aluminium');
+  expect(answer).not.toContain('North | Copper');
+});
+
+test('a count follow-up cannot change from one row with a shared unit to another', () => {
+  const box = '<table><tr><th>stát<th>zboží<th>množství<th>sazba</tr>' +
+    '<tr><td>Polsko<td>prkna<td>30<td>47,32</tr><tr><td>Polsko<td>dřevo<td>100<td>88,40</tr>' +
+    '<tr><td>Slovensko<td>dřevo<td>10<td>14,60</tr></table>';
+  const answer = read(box, 'Jakou sazbu uvádí tabulka pro polské dřevo a kolik jich to je?');
+  expect(answer).toMatch(/množství \| sazba[^]*Polsko \| dřevo \| 100 \| 88,40/);
+  expect(answer).not.toContain('47,32');
+  expect(answer).not.toContain('14,60');
+});
