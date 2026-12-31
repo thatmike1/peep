@@ -72,11 +72,26 @@ export function gather(ix, q, { room = 1500, most = 6, least = 1, enough = .8, r
     let n = 0; for (const [j, t] of L) if (!lines_.has(j)) n += t.length; if (used.length && size + n > room) continue; for (const [j, t] of L) if (!lines_.has(j) || lines_.get(j).length < t.length) lines_.set(j, t); size += n; sum += r.p; used.push(r); r.lines = L; bags.push(v); if (has) told = true; for (let k = 0; k < K; k++) if (v[k] > near[k]) near[k] = v[k];
   }
   // what the page says to limit, correct or explain the statements themselves, wherever it stands
-  const bound = new Map(); let spare = 700; for (const r of used.slice(0, 3)) if (r === used[0] || r.p > .2) for (const { at, how } of belongings(B, r.i)) { if (lines_.has(at)) { if (at !== r.i) bound.set(at, how); continue; } const t = B[at].text, must = /^(?:corrected|denied|footnote|unit)$/.test(how); if (B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || t.length > spare + (must ? 600 : 0)) continue; spare -= t.length; lines_.set(at, line(B[at])); bound.set(at, how); }
+  const bound = new Map(), attached = [];
+  let spare = 700;
+  for (const r of used.slice(0, 3)) {
+    if (r !== used[0] && !(r.p > .2)) continue;
+    for (const { at, how } of belongings(B, r.i)) {
+      if (at === r.i) continue;
+      if (!lines_.has(at)) {
+        const must = /^(?:corrected|denied|footnote|unit)$/.test(how);
+        if (B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || B[at].text.length > spare + (must ? 600 : 0)) continue;
+        spare -= B[at].text.length;
+        lines_.set(at, line(B[at]));
+      }
+      bound.set(at, how);
+      if (used.length > 1) attached.push([at, r.i]);
+    }
+  }
   const f = {}; opinion(f, second, B, lines_); const heard = joined(ix, second, lines_); const first = used[0], here = bags[0] || near, rare = K ? Math.max(...T.map(t => t.idf)) : 1, lost = T.filter((t, k) => near[k] < .5), text = [...lines_.values()].join('\n'), low = q.trim().toLowerCase(), part = v => T.reduce((a, t, k) => a + t.idf * v[k], 0) / total;
   const typed = got.thing && used.some(r => r.f[got.thing]); const read = list.filter(r => r.ce !== undefined).map(r => r.ce).sort((a, b) => b - a); if (read.length) Object.assign(f, { ceTop: (first?.ce ?? read.at(-1)) / 10, ceMax: read[0] / 10, ceGap: (read[0] - (read[1] ?? read[0])) / 10, ceMean: read.slice(0, 3).reduce((a, b) => a + b, 0) / 30 });
   Object.assign(f, { one: 1, typed: typed ? 1 : 0, typeGone: got.thing && !typed ? 1 : 0, top: (first?.score ?? 0) / 5, mass: sum, margin: Math.min(3, (first?.score ?? 0) - (list[1]?.score ?? 0)) / 3, cover: part(near), exact: part(near.map(x => x >= .75 ? 1 : 0)), single: part(here), same: first ? first.f.own : 0, gap: lost.length ? Math.max(...lost.map(t => t.idf)) / rare : 0, lost: K ? lost.length / K : 1, lostName: lost.some(t => t.id || t.name) ? 1 : 0, kind: kind ? 1 : 0, kindOk: kind && first && KINDS[kind](first.s.text) ? 1 : 0, kindGone: kind && !gives(kind, text) ? 1 : 0, polar: /^\W*(?:is|are|was|were|do|does|did|can|could|may|must|should|will|would|has|have|je|jsou|má|mohu|můžu|lze|ist|sind|kann|darf|est-ce|peut-on|faut-il|es|hay)(?!\p{L})/iu.test(low) ? 1 : 0, open: /^\W*(?:why|how do|how can|how should|proč|jak|warum|wie kann|pourquoi|comment|por qué|cómo)(?!\p{L})/iu.test(low) ? 1 : 0, size: Math.log10(1 + ix.N) / 3, terms: Math.min(1, K / 6), head: first?.f.head || 0, label: first?.f.label || 0, dense: Math.min(1, first?.f.dense || 0), few: K < 2 ? 1 : 0, named: first?.f.named || 0, weak: K ? near.reduce((a, x) => a + (x > 0 && x < .75), 0) / K : 0, pair: first?.f.pair || 0, gone: T.reduce((a, t) => a + (t.exact ? 0 : t.n ? .4 : 1) * t.idf, 0) / total, goneName: T.some(t => !t.n && (t.id || t.name)) ? 1 : 0, best2: list.slice(0, 5).reduce((a, r) => Math.max(a, r.cov), 0), used: used.length / 6, bytes: Math.min(1, text.length / 3000), agree: first ? agree(got, used) : 0, echo: Math.max(0, ...used.map(r => r.f.echo || 0)), flat: list.length ? -list.slice(0, 20).reduce((a, r) => a + (r.p > 0 ? r.p * Math.log(r.p) : 0), 0) / 3 : 1, kindNear: Math.max(0, ...used.map(r => r.f.kindNear || 0)), runner: list.find(r => !used.includes(r) && !lines_.has(r.i))?.p || 0 });
-  return { ...got, q, lines: lines_, bound, heard, used, f, near, lost, text };
+  return { ...got, q, lines: lines_, bound, attached, heard, used, f, near, lost, text };
 }
 // the same question with little, some and much shown. more is only shown when it makes the answer clearly likelier to be among it
 // what is this much less likely than the first passage is no evidence, however much is asked for

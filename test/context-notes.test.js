@@ -232,3 +232,16 @@ test('a labelled restriction is searchable from its own tariff and stops at a se
   expect(hits(west + east + cards, 'valid card')[0].applies_to).toBeUndefined();
   expect(hits(west.replace('<table>', '<table hidden>') + cards, 'valid card')[0].applies_to).toBeUndefined();
 });
+
+test('a condition found while reading the second passage stays in that passage', () => {
+  const box = (route, day) => '<h3>' + route + ' ferry</h3><p>Buy student tickets for the ' + route +
+    ' ferry at the kiosk.</p><p>Only on ' + day + '.</p>';
+  const page = '<h1>Fares</h1>' + box('West', 'Sundays') + box('East', 'Tuesdays') + box('South', 'Fridays');
+  for (const q of ['Which tickets can students buy?', 'What are the fares on the West and East ferries?']) {
+    const passages = read(page, q, '--json').parts.flatMap(p => p.passages);
+    const rules = name => passages.filter(p => p.path.at(-1) === name + ' ferry')
+      .flatMap(p => p.lines.filter(l => l.role === 'qualified').map(l => l.text));
+    expect(rules('West')).toEqual(['Only on Sundays.']);
+    expect(rules('East')).toEqual(['Only on Tuesdays.']);
+  }
+});

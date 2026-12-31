@@ -195,8 +195,25 @@ function inOrder(doc, text) {
 const theirs = (ix, q, given, i) => kindOf(q) === 'money' && !ix.B[i].cells && sentences(ix.B[i].text).every(s => gives('money', s) && confined(ix, q, given, i, s));
 // `near`: where it is not sure, the lines it stands on are the closest there are, and the data says so of them
 function made(ix, text, r) {
-  const { B } = ix, lines = new Map(r.lines), bound = new Map(); let spare = 900; const own = r.at.slice(0, 8).flatMap(i => B[i].kind === 'h' || B[i].kind === 'dt' ? [...lines.keys()].filter(j => j > i && B[j].kind !== 'h' && PRICE.test(B[j].text)).slice(0, 2) : [i]); for (const i of own) for (const { at, how } of belongings(B, i, r.prices)) { if (lines.has(at) || B[at].kind === 'h' || how === 'nested' || how === 'perhaps' || !/^(?:corrected|denied|footnote|unit|qualified)$/.test(how) || B[at].text.length > spare || theirs(ix, text, r.at, at)) continue; spare -= B[at].text.length; lines.set(at, line(B[at])); bound.set(at, how); }
-  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, prices: r.prices, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n'), ...(r.near && !r.sure ? { heard: new Map(r.at.map(i => [i, 'answer'])) } : {}) } };
+  const { B } = ix, lines = new Map(r.lines), bound = new Map(), attached = [];
+  let spare = 900;
+  for (const main of r.at.slice(0, 8)) {
+    const b = B[main];
+    const own = b.kind === 'h' || b.kind === 'dt' ? [...r.lines.keys()].filter(j =>
+      j > main && B[j].kind !== 'h' && PRICE.test(B[j].text) &&
+      (b.kind === 'h' ? B[j].under === main : B[j].dl === b.dl && B[j].label === b.text)).slice(0, 2) : [main];
+    for (const i of own) for (const { at, how } of belongings(B, i, r.prices)) {
+      if (B[at].kind === 'h' || !/^(?:corrected|denied|footnote|unit|qualified)$/.test(how)) continue;
+      if (!lines.has(at)) {
+        if (B[at].text.length > spare || theirs(ix, text, r.at, at)) continue;
+        spare -= B[at].text.length;
+        lines.set(at, line(B[at]));
+        bound.set(at, how);
+      }
+      if (r.at.length > 1 && bound.has(at)) attached.push([at, main]);
+    }
+  }
+  const used = r.at.map(i => ({ i, p: 1, lines: new Map([[i, lines.get(i)]]) })); return { text, plans: r.plans, state: r.sure ? 'full' : 'partial', doubts: r.sure ? [] : [r.doubt || 'it is close to the question and may not settle it'], gaps: r.gaps || [], tail: '', note: r.note || '', made: true, g: { ix, lines, used, bound, attached, prices: r.prices, list: [], T: [], lost: [], kind: null, f: { mass: 1 }, p: 1, here: 1, text: [...lines.values()].join('\n'), ...(r.near && !r.sure ? { heard: new Map(r.at.map(i => [i, 'answer'])) } : {}) } };
 }
 // where the page answers by its form: the line of a scale that the asker's own figure falls on, or the prices of all it sells side by side
 const PRICES = /^\W*(?:see )?(?:our )?(?:pricing|prices?|plans?|ceník|preise|tarifs?|precios)(?: (?:and|&) \p{L}+)?\W*$/iu;
@@ -455,6 +472,9 @@ function compose(doc, question, { more, all, cap, max, slow, cut } = {}) {
       if (!g.applies.has(note)) g.applies.set(note, new Set());
       for (const owner of owners) g.applies.get(note).add(owner);
     };
+    // restrictions added while collecting a passage belong to the same
+    // statement even when other statements rank above it.
+    if (attach) for (const [j, i] of g.attached || []) if (g.lines.has(j) && main.has(i)) attach(j, i);
     includeQualifiers(g.ix.B, g.lines, primary, g.bound ||= new Map(), { first: p.first, attach, prices: g.prices });
     includeOwners(g.ix.B, g.lines, p.first, attach);
   }
