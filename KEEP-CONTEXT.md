@@ -127,6 +127,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep the requested year and schedule when the event name is incomplete | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Keep both flag branches and the version in the named method’s definition | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Match a named list, measured amount and preparation or substitution together | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Read singular Czech passenger names and the ages under a generic table header | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -299,3 +300,5 @@ Reword 40/40, 39,881 bytes. The UK holiday date for Wales now takes 347 bytes in
 Reword 40/40, 38,114 bytes. The question about a named method with an explicit boolean argument shrank from 2,455 bytes to 688. JSON now shows the fact as a primary or closest line on 35/40 rewordings, up from 32/40 three changes ago. 303 focused tests passed.
 
 Reword 40/40, 35,419 bytes. The two recipe replies together went from 3,397 to 702 bytes. In a separate fixture the line was still losing out to a mixing instruction until the list name and item were scored together. JSON primary or closest 36/40. 89 tests passed.
+
+Reword 40/40, 35,419 bytes. On a new mixed-class table, 0/7 clear questions originally returned just the right row. Recognizing the labels alone got 5/7 but accepted an adult fare for a pupil. Limiting the Czech subject normalization to age statements gave 7/7 and left four conflicts or boundaries uncertain. 304 tests passed.

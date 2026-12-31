@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { read } from './context-kit.js';
+import { read, saved } from './context-kit.js';
 
 test('a price column can name an alternative in its own marked note', async () => {
   const page = '<h2>Fares</h2><table><tr><th>Class<th>Single ticket<th>Annual ticket*</tr>' +
@@ -214,4 +214,32 @@ test('a different passenger class in the right age band leaves the fare uncertai
     expect(lines.some(l => l.text.includes(row))).toBe(true);
     expect(lines.some(l => l.role === 'answer')).toBe(false);
   }
+});
+
+test('Czech fare classes still own their ages under an ordinary group header', async () => {
+  const page = '<h2>Jízdné</h2><table><tr><th>Skupina<th>Cena jízdenky<th>Co je potřeba</tr>' +
+    '<tr><td>Dítě do 6 let<td>0 Kč<td>pouze s dospělým</tr>' +
+    '<tr><td>Dítě od 6 do 12 let<td>60 Kč<td>doklad o věku</tr>' +
+    '<tr><td>Žáci od 12 do 15 let<td>100 Kč<td>žákovský průkaz</tr>' +
+    '<tr><td>Studenti od 15 do 18 let<td>120 Kč<td>průkaz s fotografií</tr>' +
+    '<tr><td>Studenti od 18 do 26 let<td>170 Kč<td>platný průkaz ISIC</tr>' +
+    '<tr><td>Dospělí od 26 do 65 let<td>220 Kč<td>bez podmínek</tr>' +
+    '<tr><td>Senioři od 65 do 70 let<td>90 Kč<td>občanský průkaz</tr>' +
+    '<tr><td>Senioři od 70 let<td>0 Kč<td>doklad o věku</tr></table>';
+  const ask = await saved(page);
+  const fare = who => ask(who + ' let. Kolik stojí jízdenka?');
+  for (const [q, target] of [
+    ['Dítěti je 11', '60 Kč | doklad o věku'], ['Žákovi je 14', '100 Kč | žákovský průkaz'],
+    ['Studentovi je 16', '120 Kč | průkaz s fotografií'], ['Studentce je 23', '170 Kč | platný průkaz ISIC'],
+    ['Je mi 34', '220 Kč | bez podmínek'], ['Seniorovi je 68', '90 Kč | občanský průkaz'],
+    ['Seniorce je 74', '0 Kč | doklad o věku'],
+  ]) {
+    const reply = fare(q).text;
+    expect(reply).toContain(target);
+    expect(reply.match(/Kč/g)).toHaveLength(1);
+  }
+  for (const q of ['Dítěti je 23', 'Žákovi je 29', 'Seniorovi je 15', 'Je mi 12']) {
+    expect(fare(q).exit).toBe(3);
+  }
+  expect(fare('Je mi 12').text).toMatch(/60 Kč[^]*100 Kč/);
 });

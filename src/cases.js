@@ -25,13 +25,13 @@ const UPTO = new RegExp(`(?<![\\p{L}])(${OPEN})\\s+${FIG}(?![\\d.,]*\\d)`, 'giu'
 // a joining word is no unit: "2 to 10", "5 for each"
 const JOIN = /^(?:to|and|or|for|from|per|a|an|in|on|at|of|the|is|are|with|as|by|do|od|až|za|na|nebo|bis|und|oder|von|et|ou|à|de|y|o)$/iu, unit = (sign, word) => { const w = word && !JOIN.test(word) ? word.toLowerCase().replace(/[- ]olds?$/, '') : '', m = measure((sign || w).toLowerCase()); return m ? { d: m.d, k: m.k } : sign ? null : w ? { d: 'count:' + thing(w), k: 1 } : { d: '', k: 1 }; };
 // every span a text names: from, to, whether the ends belong to it, its measure and where it stands. what a head says counts for a bare one
-const AGED = /(?<!\p{L})(?:aged?|ages|child(?:ren)?|kids?|juniors?|youths?|teens?|seniors?|adults?|pensioners?|persons|people|anyone|those|dět[íi]|děti|osob[yai]?|mládež|senioři|kinder|jugendliche|erwachsene|personen|enfants?|adultes?|niños?|adultos?)\s*[:(,-]?\s*$|(?<!\p{L})(?:aged?|ages)\s+(?:from|between|\p{L}+)?\s*$|(?<!\p{L})(?:drivers?|riders?|renters?|guests?|visitors?|members?|customers?|players?|participants?|applicants?|users?|everybody|everyone|you)\s+(?:must|have to|has to|need to|should)\s+be\s*$/iu, OLD = /^\s*(?:years?[- ]olds?|years? of age|let věku|jahre alt|ans? d'âge)/iu;
+const AGED = /(?<!\p{L})(?:aged?|ages|child(?:ren)?|kids?|juniors?|youths?|teens?|seniors?|adults?|pensioners?|persons|people|anyone|those|dět[íi]|dítě|žáci|žák|dospěl[ýí]|osob[yai]?|mládež|senioři|kinder|jugendliche|erwachsene|personen|enfants?|adultes?|niños?|adultos?)\s*[:(,-]?\s*$|(?<!\p{L})(?:aged?|ages)\s+(?:from|between|\p{L}+)?\s*$|(?<!\p{L})(?:drivers?|riders?|renters?|guests?|visitors?|members?|customers?|players?|participants?|applicants?|users?|everybody|everyone|you)\s+(?:must|have to|has to|need to|should)\s+be\s*$/iu, OLD = /^\s*(?:years?[- ]olds?|years? of age|let věku|jahre alt|ans? d'âge)/iu;
 const WORDS = 'one two three four five six seven eight nine ten eleven twelve'.split(' ');
 export const spell = t => t.replace(/(?<![\p{L}\p{N}])(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?= (?!of|or|and|more|to|day in)\p{L})/giu, w => String(WORDS.indexOf(w.toLowerCase()) + 1));
 // "children from 5 to 7 years" are that old, and do not stay that long
 // "my daughter is 12" tells an age
 const KIN = /(?<!\p{L})(?:daughters?|sons?|child|kids?|baby|boys?|girls?|brother|sister|mother|father|mum|mom|dad|(?:grand|step)\p{L}+|husband|wife|partner|niece|nephew|cousin|aunt|uncle|friend|twins|dce[rř]\p{L}*|syn\p{L}*|dítě\p{L}*|manžel\p{L}*|mat\p{L}{1,3}|otec|otci|bab\p{L}{1,3}|děd\p{L}*|tochter|sohn|kind|mutter|vater|oma|opa|fille|fils|enfant|mère|père|hij[ao]|madre|padre)\s+(?:is|are|has turned|turned|je|ist|wird|a|tiene)\s*(?:now|only|just|already|teď|jen|už|erst|schon)?\s*$/iu;
-const YOUNG = /(?<!\p{L})(?:child(?:ren)?|kids?|juniors?|boys|girls|pupils?|teen\p{L}*|youths?|adults?|seniors?|students?|pensioners?|toddlers?|infants?|senio\p{L}*|studen\p{L}*|důchod\p{L}*|rentner\p{L}*|retraités|jubilados|děti|dětí|lid[ié]|osob[yam]*|kinder|jugendliche|leute|enfants|niños)\s+(?:(?:from|between|under|over|up to|below|above|of|od|do|von|ab|bis|unter|über|de|entre|desde)\s*)*$/iu;
+const YOUNG = /(?<!\p{L})(?:child(?:ren)?|kids?|juniors?|boys|girls|pupils?|teen\p{L}*|youths?|adults?|seniors?|students?|pensioners?|toddlers?|infants?|senio\p{L}*|studen\p{L}*|důchod\p{L}*|rentner\p{L}*|retraités|jubilados|děti|dětí|dítě|žáci|žák|dospěl[ýí]|senioři|lid[ié]|osob[yam]*|kinder|jugendliche|leute|enfants|niños)\s+(?:(?:from|between|under|over|up to|below|above|of|od|do|von|ab|bis|unter|über|de|entre|desde)\s*)*$/iu;
 export function spansIn(text, head = '') {
   const out = [], taken = [], free = m => !taken.some(([a, z]) => m.index < z && m.index + m[0].length > a), put = (m, a, z, u, o = {}) => { if (!u) return; const said = m[0].match(/\p{L}+[- ]olds?/iu) || OLD.test(text.slice(m.index + m[0].length - (/\p{L}*$/u.exec(m[0])[0].length))), unnamed = !u.d || u.d.startsWith('count:') && u.d !== 'count:folk'; if (said && u.d === 'time') { a /= 365.25; z /= 365.25; u = { d: 'age', k: 1 }; } else if (/^(?:ages?|aged|věk|alter|âge|edad)(?!\p{L})/iu.test(head) || unnamed && AGED.test(text.slice(0, m.index)) || u.d === 'time' && u.k > 300 && YOUNG.test(text.slice(0, m.index))) { if (u.d === 'time') { a /= 365.25; z /= 365.25; } u = { d: 'age', k: 1 }; } taken.push([m.index, m.index + m[0].length]); out.push({ a, z, d: u.d, at: m.index, end: m.index + m[0].length, text: m[0].trim(), ...o }); };
   const hd = head ? (head.match(/\p{L}+|[€$£%]/gu) || []).map(w => measure(w.toLowerCase())).find(Boolean) || { d: 'count:' + (thing((head.match(/\p{L}{3,}/gu) || []).find(w => !/^(?:number|amount|total|count|počet|anzahl|nombre)$/i.test(w)) || '')), k: 1 } : null, un = (s, w) => { const u = unit(s, w); return u && !u.d && hd ? { d: hd.d, k: hd.k } : u; };
@@ -49,10 +49,28 @@ const STAMP = /(?<!\p{L})(?:version|v|release|in|since|jan\p{L}*|feb\p{L}*|mar(?
 // ticket validity and delays do not have this form.
 const PERSON = /^(?:mi|mu|jí|vám|jim|dítěti|dětem|žákovi|žákyni|studentovi|studentce|cestujícímu|cestující|synovi|dceři|vnukovi|vnučce|otci|matce|seniorovi|seniorce|návštěvníkovi|návštěvnici)$/iu;
 const BE = /^(?:je|jsou|byl[oy]|bude|budou)$/iu;
+const PASSENGER = new Map([
+  ['dítěti', ['dítě', 'děti', 'dětí']], ['dětem', ['děti', 'dětí', 'dítě']],
+  ['žákovi', ['žák', 'žáci']], ['žákyni', ['žákyně', 'žáci']],
+  ['seniorovi', ['senior', 'senioři']], ['seniorce', ['seniorka', 'seniorky', 'senioři']],
+]);
+function agePair(before) {
+  const pair = /(?<!\p{L})(\p{L}+)\s+(\p{L}+)(?:\s+(?:teď|už|právě|jen))?\s*$/iu.exec(before.slice(-64));
+  if (!pair) return;
+  const who = BE.test(pair[1]) ? pair[2] : BE.test(pair[2]) ? pair[1] : '';
+  if (PERSON.test(who)) return { who: who.toLowerCase(), length: pair[0].length };
+}
+// in an age statement the passenger is in the dative. only use a label
+// that's on the page, without adding synonyms to unrelated text searches.
+function ageSubject(ix, before) {
+  const pair = agePair(before);
+  if (!pair) return before;
+  const { who, length } = pair, prefix = before.slice(0, -length);
+  if (/^(?:mi|mu|jí|vám|jim)$/u.test(who)) return prefix;
+  return prefix + (PASSENGER.get(who)?.find(w => ix.posts.has(wordsOf(w)[0])) || who);
+}
 function ageInYears(before, word) {
-  if (!/^(?:let|rok[uyů]?)$/iu.test(word)) return false;
-  const pair = /(?:^|[^\p{L}])(\p{L}+)\s+(\p{L}+)(?:\s+(?:teď|už|právě|jen))?\s*$/iu.exec(before.slice(-64));
-  return pair && (PERSON.test(pair[1]) && BE.test(pair[2]) || PERSON.test(pair[2]) && BE.test(pair[1]));
+  return /^(?:let|rok[uyů]?)$/iu.test(word) && !!agePair(before);
 }
 export function casesOf(q) {
   q = spell(q).replace(/(?<![\p{L}\p{N}])(\d{1,3})[- ]?(jährig\p{L}*|letý|letá|leté\p{L}*|letém[uú]|letou)(?!\p{L})/giu, (_, n, w) => `${n} ${/^j/i.test(w) ? 'Jahre alt' : 'let věku'}`).replace(/(?<!\p{L})ve? (\d{1,3}) letech(?!\p{L})/giu, '$1 let věku').replace(/(?<=(?:kind\p{L}*|sohn|tochter|jugendliche\p{L}*|enkel\p{L}*) )(?:mit|von|ab) (\d{1,3}) jahren(?!\p{L})/giu, '$1 Jahre alt'); const out = []; out.q = q; for (const m of q.matchAll(ONE)) { const before = q.slice(0, m.index), v = figure(m[2]), whole = m[0]; if (STAMP.test(before) && !/(?<!\p{L})in\s*$/iu.test(before) || !m[1] && /^(?:19|20)\d\d$/.test(m[2]) && (!m[3] || JOIN.test(m[3])) || /^\s*[.:/]\d|^\s*(?:am|pm|st|nd|rd|th|h\d)(?!\p{L})/iu.test(q.slice(m.index + (m[1] || '').length + m[2].length)) || /\d[.:/]$/.test(before)) continue;
@@ -97,12 +115,7 @@ function otherClass(B, s, selected, terms) {
 export function inCase(ix, q) {
   const C = casesOf(q); if (!C.length) return null; q = C.q; const { B } = ix, L = scales(ix), kind = kindOf(q), tops = new Set(L.length ? B.filter(x => x.kind === 'h' && x.level === 1).flatMap(x => wordsOf(x.text)) : []); let best = null;
   for (const c of C) {
-    let before = q.slice(0, c.at);
-    if (c.d === 'age') {
-      before = before.replace(/(?<!\p{L})(?:teď|už|právě|jen)\s*$/iu, '');
-      const child = ['děti', 'dítě', 'dětí'].find(w => ix.posts.has(w));
-      if (child) before = before.replace(/(?<!\p{L})(?:dítěti|dětem)(?!\p{L})/giu, child);
-    }
+    const left = q.slice(0, c.at), before = c.d === 'age' ? ageSubject(ix, left) : left;
     const rest = before + ' ' + q.slice(c.end), T = termsOf(ix, rest).filter(t => !t.kind && !SMALL_TALK.test(t.key) && !SMALL_TALK.test(t.word.toLowerCase()) && !/^\d/.test(t.key)), own = c.word ? termsOf(ix, c.word).map(t => t.key) : [];
     for (const s of L) {
       if (s.d !== c.d) continue;

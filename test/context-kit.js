@@ -12,3 +12,15 @@ export function read(html, ...args) {
 }
 export const search = (html, word, ...other) => read(html, '--find', word, ...other);
 export const hits = (html, word) => search(html, word, '--json').matches;
+
+// repeated questions on the same saved page, as in the retrieval suite
+export async function saved(html) {
+  const { fromHtml } = await import('../src/page.js');
+  const { answer } = await import('../src/reply.js');
+  const doc = fromHtml('<!doctype html><title>Harbour</title><main>' + html + '</main>');
+  doc.blocks.forEach((b, i) => { b.id = i; });
+  doc.page = [...doc.blocks];
+  doc.data = [];
+  doc.media ||= [];
+  return (q, o) => answer(doc, q, o);
+}
