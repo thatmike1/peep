@@ -1,6 +1,6 @@
 // what things cost, where a page sells several side by side: boxes under headings, rows, columns or items with a price each. "what does it
 // cost" names none of them, so one alone is no answer to it, however well its words fit. all that the question fits equally are shown
-import { wordsOf, termsOf, degree, gives, kindOf } from './seek.js';
+import { wordsOf, termsOf, degree, gives, kindOf, namesKind } from './seek.js';
 import { line } from './view.js';
 import { surroundings } from './context.js';
 import { rateTerms } from './qualifiers.js';
@@ -151,8 +151,38 @@ export function rateWithRule(ix, [first, second]) {
 }
 
 // what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
+// a parallel list of prices has two labels: the name above the list and the
+// name before the amount. neither an adjacent list nor its first item owns it.
+function namedListPrice(ix, q) {
+  const { B } = ix, asked = ' ' + wordsOf(q).join(' ') + ' ';
+  const terms = termsOf(ix, q).filter(t => !namesKind('money', t.key) && !/^(?:pay|zaplatím|stojí|cena)$/iu.test(t.word));
+  if (terms.length < 2) return;
+  const named = words => words.some(w => /\p{L}{3}/u.test(w)) && asked.includes(' ' + words.join(' ') + ' ');
+  const at = [];
+  for (const set of sets(ix)) {
+    if (set.kind !== 'l') continue;
+    const { intro, start, end } = surroundings(B, set.at);
+    if (!intro || !shown(intro) || intro.unseen || intro.text.length > 100 || set.members.length !== end - start + 1) continue;
+    const place = wordsOf(intro.text);
+    if (!named(place)) continue;
+    for (const { i, name } of set.members) {
+      const b = B[i], item = wordsOf(name);
+      if (!named(item) || !item.some(w => !place.includes(w)) || !place.some(w => !item.includes(w))) continue;
+      if (terms.some(t => !place.includes(t.key) && !item.includes(t.key))) continue;
+      if (b.by || b.aside || b.depth || b.n != null || b.unseen || b.link > .35 || !PRICE.test(b.text) || at.length >= 3) return;
+      at.push(i);
+    }
+  }
+  if (at.length) return { at, lines: new Map(at.map(i => [i, line(B[i])])), sure: at.length === 1,
+    near: true, doubt: 'the same labels identify several prices' };
+}
+
 export function offered(ix, q) {
   const s = q.trim().replace(/[?？.!\s]+$/u, ''), ends = ENDS.test(q), bare = /^(?:the )?(?:pricing|prices?|costs?|plans?(?: and pric\p{L}+)?|pric\p{L}+ (?:and )?plans?|price list|ceník|ceny|cena|preise?|kosten|tarifs?|prix|precios?)$/iu.test(s), kind = kindOf(q), about = PLANS.test(q) && (WHOLE.test(q) || /^\W*(?:what|which|list|show|jaké|welche|quels?|quelles?)(?:['’]s)?\s+(?:(?:are|is|me|the|your|their|all|different|available)\s+)*(?:\p{L}+\s+)?(?:plans?|tiers?|packages?|editions?|subscriptions?)(?:\s+(?:are|do|does|is|there|have|you|they|available|offered?).*)?$/iu.test(s));
+  if (!ends && (kind === 'money' || /^\s*(?:how much|kolik (?:stojí|zaplatím))\s/iu.test(q))) {
+    const price = namedListPrice(ix, q);
+    if (price) return price;
+  }
   if (!bare && !about && kind !== 'money' && !(ends && (PLANS.test(q) || HEAD.test(q))) || /(?<!\p{L})(?:free|refund\p{L}*|save|discount\p{L}*|why|difference in price|more than|less than|cheaper|when)(?!\p{L})/iu.test(q)) return null;
   const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]), T = termsOf(ix, q.replace(ENDS, ' ')).filter(t => !t.kind && !WORDS.test(t.word)), hit = (t, text) => { const w = new Set(wordsOf(text)); return degree(t, x => w.has(x)) >= .7; };
   const cards = kind === 'money' && (namedRates(ix, q) || namedRow(B, q));

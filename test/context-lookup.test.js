@@ -280,3 +280,49 @@ test('a condition below a table needs that table’s own named column and no int
   expect(search(table + '<p>Další řada</p>' + note, '15.9')).not.toContain('po jedné hodině');
   expect(search(table + note.replace('<p>', '<p hidden>'), '15.9')).not.toContain('po jedné hodině');
 });
+
+test('the first and last prices in parallel named lists belong to the requested office', async () => {
+  const names = ['Market', 'Central', 'South', 'Library', 'Marina', 'Green', 'Mill', 'North'];
+  for (const first of [true, false]) {
+    const page = '<h2>Rates</h2>' + names.map((name, i) => {
+      const adult = '<li>Adults €' + (30 + i) + '</li>', student = '<li>Students €' + (10 + i) + '</li>';
+      return '<p>' + name + ' office</p><ul>' + (first ? student + adult : adult + student) + '</ul>';
+    }).join('');
+    const ask = await saved(page);
+    for (const [i, name] of names.entries()) {
+      const r = ask('How much for students at the ' + name + ' office?');
+      expect(r.text).toContain(name + ' office');
+      expect(r.text).toContain('Students €' + (10 + i));
+      expect(r.text.match(/€/g)).toHaveLength(1);
+      expect(r.text.match(/ office/g)).toHaveLength(1);
+    }
+  }
+});
+
+test('list prices keep their conditions and a repeated price label cannot silently pick one', async () => {
+  const page = '<h2>Rates</h2><p>Market office</p><ul><li>Adults €9</li><li>Students €4*</li></ul>' +
+    '<p>*Requires a valid card.</p><p>Hill office</p><ul><li>Adults €15</li><li>Students €8</li></ul>';
+  const q = 'How much for students at the Market office?';
+  const ask = await saved(page);
+  expect(ask(q).text).toMatch(/Market office[^]*Students €4\*[^]*valid card/);
+  expect(ask(q.replace('Market', 'Hill')).text).not.toContain('valid card');
+  for (const [html, price] of [[page.replace('Hill office', 'Market office'), '€8'],
+    [page.replace('Students €4*', 'Students €4*</li><li>Students €10'), '€10']]) {
+    const read = await saved(html), r = read(q);
+    expect(r.exit).toBe(3);
+    expect(r.text).toContain(price);
+    expect(r.text).toContain('€4');
+    expect(r.text).toContain('valid card');
+  }
+  const { offered } = await import('../src/offers.js');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const pick = (q, html = page) => offered(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  expect(pick(q)?.at).toHaveLength(1);
+  expect(pick(q.replace('students', 'children'))).toBeFalsy();
+  expect(pick(q.replace('Market', 'Lake'))).toBeFalsy();
+  expect(pick(q.replace('office', 'office on Sunday'))).toBeFalsy();
+  expect(pick(q.replace('How much', 'How many'))).toBeFalsy();
+  expect(pick(q, page.replace('<li>Students €4', '<li hidden>Students €4'))).toBeFalsy();
+  expect(pick(q, page.replace('<p>Market', '<p hidden>Market'))).toBeFalsy();
+});

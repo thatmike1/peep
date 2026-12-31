@@ -134,6 +134,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Try boosting local labels during ranking and same-item checks (rejected) | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Use local labels to filter extra prices only | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Match a measured size and named field with the model and test conditions | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Match a named price list and its item regardless of item order | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -320,3 +321,5 @@ Reword 40/40, 34,678 bytes. The fee-group fixture improved, but the public rope 
 Reword 40/40, 34,647 bytes. Restored the measured test conditions. The three named fee groups on the fixture now each give just the price under that group, and an ambiguous question still shows all three. 316 tests passed.
 
 Reword 40/40, 34,647 bytes. The public rope answer keeps the right model, units and 24-hour condition, now 447 bytes against 700 at baseline. Added explicit guards for those details and an end-of-page crash caught by the Czech test. Benchmark totals now 18,739 bytes. 319 tests passed.
+
+Reword 40/40, 34,647 bytes. Eight offices with two orderings gave the right price in 8/16 replies before, often alongside other offices. Now 16/16 show just the right rate. Duplicate matches remain uncertain. 321 tests passed.
