@@ -1,6 +1,6 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
-import { includeOwners, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, passagePath, reserve, saidWhen, sameScope, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
@@ -252,9 +252,65 @@ function fit(parts, max) {
     if (lost && !p.light) { p.trimmed = `cut to ${max} characters of page text`; if (p.state === 'full') p.state = 'partial'; } }
 }
 const ROLE = { corrected: 'corrected', denied: 'denied', qualified: 'qualified', related: 'qualified', footnote: 'footnote', announced: 'announced', unit: 'qualified' };
+// keep explicit links first. some readers also supply a flat set of headings
+// and nearby lines. group those by their own section before using a fallback.
+function passageGroups(g) {
+  const { B } = g.ix, picked = new Map(), main = new Map(), groups = new Map(), sections = new Map();
+  for (const r of g.used) {
+    if (main.has(r.i)) continue;
+    main.set(r.i, r);
+    groups.set(r, []);
+    for (const j of r.lines?.keys() || []) if (!picked.has(j)) picked.set(j, r);
+    const section = B[r.i].kind === 'h' ? r.i : B[r.i].under;
+    if (!sections.has(section)) sections.set(section, []);
+    sections.get(section).push(r);
+  }
+  for (const j of [...g.lines.keys()].sort((a, b) => a - b)) {
+    const b = B[j], owners = g.applies?.get(j);
+    let r = owners ? g.used.find(x => owners.has(x.i)) : main.get(j) || picked.get(j);
+    if (!r && !owners) {
+      const section = b.kind === 'h' ? j : b.under;
+      const candidates = sections.get(section);
+      if (candidates) r = candidates.find(x => b.kind === 'h' || B[x.i].kind === 'h' || sameScope(b, B[x.i]));
+      r ||= g.bound.has(j) ? g.used[0] : g.used.at(-1);
+    }
+    if (r) groups.get(main.get(r.i)).push(j);
+  }
+  return { groups, main };
+}
+function passagesOf(p) {
+  const { g } = p;
+  if (p.state === 'none' || !g || !g.used.length) return [];
+  const { B } = g.ix, { groups, main } = passageGroups(g);
+  return [...groups].filter(([, rows]) => rows.length).map(([r, rows]) => {
+    const head = B[r.i];
+    const lines = rows.map(j => {
+      const b = B[j], raw = g.lines.get(j), t = raw.startsWith(bullet(b)) ? raw.slice(bullet(b).length) : raw;
+      const weak = p.second?.[0] === 0 && g.f.oldSame || r.p < g.used[0].p * .3 && r !== g.used[0];
+      const role = main.has(j) ? p.state !== 'full' ? 'other' : weak ? 'context' : 'answer' :
+        ROLE[g.bound.get(j)] || (b.kind === 'h' ? 'heading' : 'context');
+      return {
+        block: j, id: b.id,
+        ...(g.applies?.get(j)?.size > 1 ? { applies: [...g.applies.get(j)].map(i => B[i].id) } : {}),
+        ...(b.kind !== 'h' && b.path.join('\n') !== head.path.join('\n') ? { place: b.path } : {}),
+        ...(b.picture >= 0 ? { picture: b.picture } : {}),
+        ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}),
+        ...(b.unseen ? { unseen: b.unseen } : {}),
+        ...(b.aside === 'quote' && b.by ? { quoted: true } : {}),
+        from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text',
+        role: g.heard?.get(j) || role, text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length,
+      };
+    });
+    return { at: r.i, id: head.id, ...(head.picture >= 0 ? { picture: head.picture } : {}), place: head.path, lines };
+  });
+}
 function unitsOf(parts) {
-  return parts.map(p => { const { g } = p, B = g?.ix.B, seen = new Set(); return { part: p.text, state: p.state, missing: p.state === 'full' ? [] : [...new Set(p.gaps)], why: p.state === 'full' ? [] : p.doubts, unsaid: p.state === 'full' ? p.said || [] : [], cut: [p.trimmed, leftOver(p)].filter(Boolean).join('; '), ...(p.asked ? { asked: p.asked } : {}),
-    passages: p.state === 'none' || !g ? [] : g.used.map((r, n) => { const mine = [...g.lines.keys()].filter(j => !seen.has(j) && (g.applies?.has(j) ? g.applies.get(j).has(r.i) : j === r.i || r.lines?.has(j) || !n && g.bound.has(j) || n === g.used.length - 1)).sort((a, b) => a - b); for (const j of mine) seen.add(j); return { at: r.i, id: B[r.i].id, ...(B[r.i].picture >= 0 ? { picture: B[r.i].picture } : {}), place: B[r.i].path, lines: mine.map(j => { const b = B[j], raw = g.lines.get(j), t = raw.startsWith(bullet(b)) ? raw.slice(bullet(b).length) : raw; return { block: j, id: b.id, ...(g.applies?.get(j)?.size > 1 ? { applies: [...g.applies.get(j)].map(i => B[i].id) } : {}), ...(b.kind !== 'h' && b.path.join('\n') !== B[r.i].path.join('\n') ? { place: b.path } : {}), ...(b.picture >= 0 ? { picture: b.picture } : {}), ...(b.hidden ? { hidden: b.hidden } : b.collapsed ? { collapsed: true } : {}), ...(b.unseen ? { unseen: b.unseen } : {}), ...(b.aside === 'quote' && b.by ? { quoted: true } : {}), from: b.data ? 'page data' : b.picture >= 0 ? 'image description' : b.id === undefined ? 'description' : b.hidden ? 'hidden part' : 'text', role: g.heard?.get(j) || (g.used.some(u => u.i === j) ? p.state !== 'full' ? 'other' : p.second?.[0] === 0 && g.f.oldSame || r.p < g.used[0].p * .3 && r !== g.used[0] ? 'context' : 'answer' : ROLE[g.bound.get(j)] || (b.kind === 'h' ? 'heading' : 'context')), text: t, cut: t.replace(/\s+/g, '').length < b.text.replace(/\s+/g, '').length }; }) }; }).filter(x => x.lines.length) }; });
+  return parts.map(p => ({
+    part: p.text, state: p.state, missing: p.state === 'full' ? [] : [...new Set(p.gaps)],
+    why: p.state === 'full' ? [] : p.doubts, unsaid: p.state === 'full' ? p.said || [] : [],
+    cut: [p.trimmed, leftOver(p)].filter(Boolean).join('; '), ...(p.asked ? { asked: p.asked } : {}),
+    passages: passagesOf(p),
+  }));
 }
 // how many entries of a long list the answer does not show, counted when all cuts are made. they may stand in several lists
 const leftOver = ({ entries: L, g }) => { const n = L ? L.filter(i => !g.lines.has(i)).length : 0; return n ? `${n} more ${L.at(-1) - L[0] < L.length ? 'in this list' : 'entries'}, --text prints all` : ''; };

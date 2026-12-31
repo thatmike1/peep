@@ -245,3 +245,19 @@ test('a condition found while reading the second passage stays in that passage',
     expect(rules('East')).toEqual(['Only on Tuesdays.']);
   }
 });
+
+test('context from three fare sections stays with its own heading and price', () => {
+  const box = (route, price, day) => '<h3>' + route + ' ferry</h3><p>Schedule and booking.</p>' +
+    '<p>Reduced tickets cost €' + price + ' for students.</p><p>Only on ' + day + '.</p>';
+  const page = '<h1>Fares</h1>' + box('West', 7, 'Sundays') + box('East', 13, 'Tuesdays') + box('South', 25, 'Fridays');
+  for (const q of ['What are the fares?', 'What is the price?']) {
+    const p = read(page, q, '--json').parts[0].passages;
+    expect(p.map(x => x.path.at(-1))).toEqual(['West ferry', 'East ferry', 'South ferry']);
+    expect(p.map(x => x.lines.filter(l => l.text.startsWith('Only')).map(l => l.text)))
+      .toEqual([['Only on Sundays.'], ['Only on Tuesdays.'], ['Only on Fridays.']]);
+    for (const x of p) {
+      expect(x.lines.filter(l => l.role === 'heading').map(l => l.text)).toEqual([x.path.at(-1)]);
+      expect(x.lines.some(l => l.id === x.id && l.role === 'answer')).toBe(true);
+    }
+  }
+});

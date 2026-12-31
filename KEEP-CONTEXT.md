@@ -120,6 +120,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Use the visible name of an explicitly labelled region | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Inherit visible parent groups in nested summaries and definitions | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Remember which passage brought each condition into an answer | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Group leftover context by the section it came from | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -278,3 +279,5 @@ Reword 40/40, 41,719 bytes. Two unlabeled ferry prices now name both routes. The
 Reword 40/40, 41,719 bytes. In the repeated routes fixture, search retained the full owner on 6/6 fares, up from 0/6. The first attempt still attached two unrelated wheelchair prices to “each” and passed on a previous hidden question. A separate set of visible group names and a scope check fixed both. 309 focused tests passed.
 
 Reword 40/40, 41,719 bytes. In JSON, the Prague transit page printed a veteran coupon restriction with the first of four passages, despite its own heading. It now goes with the fourth. In 60 synthetic ferry questions, two misplaced qualifications fell to zero. JSON scored 80/80 (231,510 bytes) and 40/40 reworded (205,777 bytes). 339 focused tests passed.
+
+Reword 40/40, 41,719 bytes. In 60 synthetic queries, 24 context lines grouped with a different section fell to zero. On reworded JSON, 23 such cases where a matching section was present fell to one (an unsigned forum footer, whose own path is still shown). JSON 80/80, 231,755 bytes and 40/40, 201,549 bytes. 340 focused tests passed.
