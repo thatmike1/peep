@@ -6,6 +6,8 @@ peep ranks the passages of one page and prints the ones that fit your question. 
 
 For a price, look for the applicable column, row group and any lines that limit it. Peep can bring along a marked footnote, a rule about the same named rate in a discounts section or a restriction beside the whole table. It can miss a rule phrased another way, or misread the scope of a shared one. Check the original with `--section ID` or read the whole page with `--text` when it matters.
 
+When one wide row answers a question, peep can print the column name beside each value. `(empty)` marks an empty cell. A comparison keeps the rows under their headings. In `--json`, the evidence still has the original row text and ID. Where a whole row fits, `cells` and `columns` line up by position. A clock reading can also carry a note from the page about its time zone or whether the data are provisional.
+
 ## What the exit code promises
 
 | Exit | Printed | It promises | It doesn't promise |

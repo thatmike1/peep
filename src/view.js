@@ -171,7 +171,15 @@ const STATE = { full: 'answered', partial: 'partial', none: 'not_found' };
 // question it is told there, and not under this one as well
 // for whoever reads the data no line of a part that is not answered is called the answer: the likeliest ones are the closest, a place to look and no proof
 export const pointers = parts => parts.map(p => p.state === 'answered' ? p : { ...p, passages: p.passages.map(x => ({ ...x, lines: x.lines.map(l => l.role === 'answer' ? { ...l, role: 'closest' } : l) })) });
-export const evidence = (units, B, id, address, links = []) => { let owner; const about = l => l.id === undefined || l.picture >= 0 || !B[l.id] ? {} : (owner ||= ownersOf(B))(l.id);
+export const evidence = (units, B, id, address, links = []) => {
+  let owner;
+  const about = l => {
+    if (l.id === undefined || l.picture >= 0 || !B[l.id]) return {};
+    const b = B[l.id], details = (owner ||= ownersOf(B))(l.id);
+    if (details.columns && !l.cut && !b.head && !b.group && b.text === l.text &&
+        b.cells.length === details.columns.length && b.cells.length <= 32 && b.text.length <= 900) details.cells = b.cells;
+    return details;
+  };
   const tells = new Set(units.flatMap(u => u.passages.flatMap(p => p.lines.filter(l => (l.role === 'answer' || l.role === 'closest') && l.id !== undefined).map(l => l.id)))), away = (p, l) => p.id !== undefined && l.id !== undefined && !(l.picture >= 0) && B[l.id]?.kind !== 'h' && under(B, l.id) !== under(B, p.id); return units.map(u => ({ question: u.part, state: STATE[u.state], missing: u.missing, why: u.why, not_on_page: u.unsaid, cut: u.cut || null, passages: u.passages.map(p => ({
   id: p.picture >= 0 ? id('M' + p.picture) : p.id === undefined ? null : id(p.id), ...(p.id === undefined ? { section: null, path: p.place, address: address.replace(/#.*$/, '') } : placeOf(B, p.id, id, address)),
   lines: p.lines.filter(l => !(l.role === 'qualified' && tells.has(l.id) && away(p, l))).map(l => ({ ...(away(p, l) ? (({ path, address }) => ({ path, address }))(placeOf(B, l.id, id, address)) : {}), id: l.picture >= 0 ? id('M' + l.picture) : l.id === undefined ? null : id(l.id), from: l.from, ...(l.hidden ? { hidden: true, hidden_by: l.hidden } : l.collapsed ? { collapsed: true } : {}), ...(l.unseen ? { unseen: l.unseen } : {}), role: l.role, text: l.text, cut: l.cut, ...about(l), ...(k => k.length ? { links: k } : {})(l.id === undefined || l.picture >= 0 ? [] : links.filter(x => x.at === l.id).slice(0, 20).map(({ id, label, address }) => ({ id, label, address }))) })) })) })); };

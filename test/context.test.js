@@ -786,3 +786,35 @@ test('a follow-up about a measurement time needs that time and a unique named ob
   expect(withTableFollowUp(grid('12:04', true), questions)).toBeNull();
   expect(withTableFollowUp(grid('12:04'), [questions[0], 'when was Lee measured?'])).toBeNull();
 });
+
+test('one wide row reads as field and value pairs without losing the source row or an empty field', () => {
+  const page = '<h2>Readings</h2><table><caption>Morning</caption>' +
+    '<tr><th>Dock<th>Time<th>NO2 (1H)<th>NO2 (24H)<th>CO<th>O3<th>Code</tr>' +
+    '<tr><td>Bay<td>08:45<td>18<td>56<td><td>19<td>BAQ</tr>' +
+    '<tr><td>Pier<td>12:15<td>56<td>11<td>9<td><td>JJT</tr></table>';
+  const question = 'What is the NO2 reading for station BAQ?';
+  const reply = read(page, question);
+  expect(reply).toContain('NO2 (1H): 18 | NO2 (24H): 56 | CO: (empty) | O3: 19 | Code: BAQ');
+  expect(reply.match(/NO2 \(24H\)/g)).toHaveLength(1);
+  const lines = read(page, question, '--json').parts.flatMap(p => p.passages.flatMap(g => g.lines));
+  const row = lines.find(l => l.text.includes('BAQ'));
+  expect(row.text).toBe('Bay | 08:45 | 18 | 56 |  | 19 | BAQ');
+  expect(row.columns).toEqual(['Dock', 'Time', 'NO2 (1H)', 'NO2 (24H)', 'CO', 'O3', 'Code']);
+  expect(row.cells).toEqual(['Bay', '08:45', '18', '56', '', '19', 'BAQ']);
+  expect(read(page, '--text')).toContain(row.text);
+});
+
+test('a shared header, duplicate field names and a clipped row keep the original grid', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { wideRows } = await import('../src/context.js');
+  const items = (last = 'Score') => {
+    const { blocks: B } = fromHtml('<main><table><tr><th>Class<th>Tue<th>Wed<th>Thu<th>Fri<th>Sat<th>' + last + '</tr>' +
+      '<tr><td>West<td>6<td><td>8<td>1<td>0<td>22</tr><tr><td>North<td>4<td>2<td>1<td>3<td>5<td>10</tr></table></main>');
+    return B.map((b, j) => ({ B, j, t: b.text }));
+  };
+  const full = items();
+  expect(wideRows(full).size).toBe(0);
+  expect(wideRows(full.slice(0, 2)).size).toBe(2);
+  expect(wideRows(items('Fri').slice(0, 2)).size).toBe(0);
+  expect(wideRows([full[0], { ...full[1], t: 'West | 6 | …' }]).size).toBe(0);
+});

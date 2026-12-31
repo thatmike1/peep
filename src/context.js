@@ -156,6 +156,31 @@ const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).trimEnd() + ' …';
 const squeeze = s => flat(s.normalize('NFC')).toLowerCase();
 const pair = f => (f.name ? f.name + ': ' : '') + (f.value || '(empty)');
 
+// if the answer gives just one long row, put each value next to its heading. a
+// comparison still needs the grid. keep both source lines intact in the evidence.
+export function wideRows(items) {
+  const rows = new Map(), shown = new Map(), paired = new Map();
+  for (const { B, j, t } of items) {
+    const b = B[j];
+    if (!b.cells) continue;
+    shown.set(b, t);
+    if (b.head || b.group) continue;
+    const { heads } = surroundings(B, j);
+    if (heads?.length === 1) rows.set(heads[0], rows.has(heads[0]) ? null : b);
+  }
+  for (const [head, row] of rows) {
+    if (!row || row.by || row.aside || row.cells.length < 7 || row.cells.length > 32 ||
+        shown.get(head) !== head.text || shown.get(row) !== row.text ||
+        head.cells.length !== row.cells.length || !head.cells.every(Boolean) ||
+        new Set(head.cells).size !== head.cells.length) continue;
+    const text = row.cells.map((value, k) => pair({ name: head.cells[k], value })).join(' | ');
+    if (text.length > 900 || text.length > head.text.length + row.text.length + 48) continue;
+    paired.set(head, null);
+    paired.set(row, text);
+  }
+  return paired;
+}
+
 // the normal search window may start halfway through a row. expand by whole cells, favouring the row key and the match.
 function rowExcerpt(b, columns, what, excerpt, info) {
   const fields = b.cells.map((value, k) => ({ name: columns[k] || null, value, ...(!value ? { empty: true } : {}) }));

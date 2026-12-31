@@ -1,6 +1,6 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
-import { includeOwners, passagePath, saidWhen, subheadings } from './context.js';
+import { includeOwners, passagePath, saidWhen, subheadings, wideRows } from './context.js';
 import { includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
@@ -499,13 +499,14 @@ function write(doc, ix, found, more, all, room, max) {
   // the title is printed above. a heading that only says it again is left out, but not where it tells one passage from another
   const heads = new Set([...lines.keys()].map(j => [...B[j].path, ...(B[j].kind === 'h' ? [B[j].text] : [])][0])), twice = (h, k) => { const t = doc.title || ''; return !k && heads.size < 2 && (t === h || t.startsWith(h) && /^\s*(?:[|–—:·•,(/-]|$)/.test(t.slice(h.length))); };
   let text = doc.named ? '' : guard(title), place = null, prev = -2, by = null;
-  const labels = subheadings([...lines.keys()].map(j => ({ B, j })));
+  const items = [...lines].map(([j, t]) => ({ B, j, t })), labels = subheadings(items), paired = wideRows(items);
   for (const j of [...lines.keys()].sort((a, b) => a - b)) {
+    if (paired.get(B[j]) === null) continue;
     const here = passagePath(B[j], B[j].path, labels.get(B[j])).filter((h, k) => !twice(h, k)).join(' > ');
     if (here !== place) { if (here) text += '\n# ' + here; } else if (j > prev + 1 && place !== null && prev >= 0 && !(B[j].table && B[j].table === B[prev].table)) text += '\n…';
     // the names stand in the line of the place, the one replied to before the one who replies
     if (B[j].by !== by && B[j].by && (saidWhen(B[j].by) || B[j].by.reply_to || !B[j].by.author)) text += `\n[written by ${[(B[j].by.author ? short(B[j].by.author) : B[j].by.maybe ? B[j].by.maybe.map(short).join(' or ') + ', which the page does not settle' : 'somebody the page does not name') + (saidWhen(B[j].by) ? ', ' + short(saidWhen(B[j].by)) : ''), ...(B[j].by.reply_to ? ['in reply to ' + short(B[j].by.reply_to)] : [])].join(', ')}]`; by = B[j].by;
-    place = here; prev = j; if (B[j].kind !== 'h' && B[j].offsetInOffer !== 0 && labels.get(B[j]) !== B[j]) text += '\n' + (B[j].aside === 'quote' && B[j].by ? guard(lines.get(j)).replace(/^(?!>)/gm, '> ') : guard(lines.get(j)));
+    place = here; prev = j; if (B[j].kind !== 'h' && B[j].offsetInOffer !== 0 && labels.get(B[j]) !== B[j]) text += '\n' + (B[j].aside === 'quote' && B[j].by ? guard(lines.get(j)).replace(/^(?!>)/gm, '> ') : guard(paired.get(B[j]) ?? lines.get(j)));
   }
   const notes = [], many = found.length > 1, say = f => many ? ` for ${f.part.text.replace(/\?$/, '')}` : '';
   const open = found.filter(f => f.state !== 'full' || late.includes(f)), nothing = found.filter(f => f.state === 'none');

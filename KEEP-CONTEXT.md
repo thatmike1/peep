@@ -60,6 +60,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match a literal row code and column, compare their words together | 40 | 40 | 80 / 80 | 72,933 | 671 |
 | Decline a code seen with a missing value in another table | 40 | 40 | 80 / 80 | 72,933 | 671 |
 | Attach a time follow-up to the same observation | 40 | 40 | 80 / 80 | 71,785 | 671 |
+| Pair wide rows with their fields in focused text | 40 | 40 | 80 / 80 | 71,821 | 671 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -110,3 +111,5 @@ Matching the code and field together removed the extra stations (1,627 to 985 by
 A repeated code with a blank in one period used to choose the other period. The ambiguity test and six other checks on identifiers, missing fields and dates now pass.
 
 The Holešovice question now keeps the reading and the time on one station row, cutting 2,335 bytes to 1,187. A repeat of the name, a missing time or a second named station blocks this shortcut.
+
+Both 16-column observation replies now have the label directly beside each reading for 18 bytes each. A shared, repeated or incomplete head stays in its original grid. JSON still quotes the source row with its ID.
