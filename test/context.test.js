@@ -1054,3 +1054,23 @@ test('huge overlapping spans cannot multiply a short page without bound or consu
   expect(blocks.some(b => b.text === 'Last seat')).toBe(true);
   expect(blocks.at(-1).cells).toEqual(['Mae', '77']);
 });
+
+test('hidden rows and headings do not consume a visible span or erase its column names', () => {
+  const page = middle => '<table><caption>Summer</caption><thead><tr><th>Wing<th>Seat<th>Fee</tr></thead>' +
+    '<tr><th rowspan="2">South<td>G<td>€41</tr>' + middle + '<tr><td>H<td>€42</tr></table>';
+  for (const hidden of ['<tr hidden><td>Old<td>U<td>€19</tr>',
+    '<tr hidden><th>Old<th>Row<th>Previous price</tr>',
+    '<tbody hidden><tr><th>Old<th>Row<th>Previous price</tr><tr><td>North<td>B<td>€19</tr></tbody>']) {
+    const reply = search(page(hidden), '€42');
+    expect(reply).toContain('Summer | Wing: South | Seat: H | Fee: €42');
+    expect(reply).not.toMatch(/Previous|North|Old/);
+    const records = read(page(hidden), '--records', '--json').records;
+    const positions = records.map(r => +r.id.split(':').at(-1));
+    expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+    expect(records.at(-1).fields.map(f => f.name)).toEqual(['Wing', 'Seat', 'Fee']);
+    expect(records.at(-1).fields.map(f => f.value)).toEqual(['South', 'H', '€42']);
+  }
+  const [old] = hits(page('<tbody hidden><tr><th>Old<th>Row<th>Previous price</tr><tr><td>North<td>B<td>€19</tr></tbody>'), '€19');
+  expect(old.hidden).toBeTruthy();
+  expect(old.fields.at(-1)).toMatchObject({ name: 'Previous price', value: '€19' });
+});

@@ -70,6 +70,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep the caption over the gap and a blanket discount exclusion | 40 | 40 | 80 / 80 | 69,410 | 648 |
 | Keep discussion subjects and precise times through a continuation | 40 | 40 | 80 / 80 | 69,410 | 648 |
 | Stop row spans at body boundaries and retain long and zero spans | 40 | 40 | 80 / 80 | 69,410 | 648 |
+| Keep the visible table open while reading a hidden grid | 40 | 40 | 80 / 80 | 69,410 | 648 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -140,3 +141,5 @@ The two real cave replies are now 602 and 409 bytes, down from 1,349 and 1,562. 
 In a four-hit discussion with two topics, all four hits had lost their subject. They now keep it. A continuation starting at the nested reply still shows its topic. The original book and hobby questions have only one page topic each and did not grow.
 
 Three new span tests went green. A label used to leak from one body to another, and row 80 had lost its group. An extreme test keeps all 1,000 following cells and the next table intact, falling back to plain text in the oversized group.
+
+Three intervening hidden runs lost the visible column names in search. Separating them fixed 3/3 but the hidden record could come last. Sorting by original position also fixed continuation order. The optional 744-case retrieval run still has exactly the original 130 known misses.

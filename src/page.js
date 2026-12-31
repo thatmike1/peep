@@ -143,6 +143,7 @@ export function fromHtml(html, known) {
   // what one can choose stands under the name of the field
   const bounded = (tag, label) => { const L = tag && blocks.at(-1)?.field && boundsOf(tag, label); if (L) push({ kind: 'p', text: `[${['value', 'min', 'max'].filter(k => L[k]).map(k => k + ' ' + L[k]).join(', ')}]`, label, limits: L }); };
   const offer = () => { const L = choices; choices = []; if (!L.length || !choice) return; const own = ++ids, over = choice; for (const text of L) push({ kind: 'li', text, option: true, label: over, list: own, lists: [own] }); };
+  const newTable = (thead = false) => ({ id: ++ids, row: [], down: [], cell: null, thead, rows: [] });
   const endCell = t => {
     if (!t.cell) return;
     const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : '';
@@ -220,10 +221,18 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       const before = loose; loose = []; hidden = why; for (const m of inner.matchAll(/<(a|area|img)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) collect(m[1].toLowerCase(), m[0].slice(0, -1), lt + m.index + m[0].length); hidden = '';
       if (/[\p{L}\p{N}]/u.test(text)) asides.push({ text, why, loose }); else for (const x of loose) x.at = Math.max(0, blocks.length - 1); loose = before; i = after; return false; }
     if (rows) { if (t.row.length || t.cell) endRow(t); } else flush();
-    veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, down: live ? t.down.map(d => d && { ...d }) : null, edge, main, figure };
+    veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, table: rows ? t : null, edge, main, figure };
+    // hidden rows form a separate grid. keep their headers and spans out of
+    // the visible one, then resume the table that was open at the boundary.
+    if (rows) tables[tables.length - 1] = newTable(t.thead);
     if (why === 'until found') folded = true; else hidden = why; return true;
   }
-  function unveil() { while (inside.length && inside.at(-1).veil === veil) { const x = inside.pop(); if (x.one) solid--; } path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables); if (veil.down && tables.length) tables.at(-1).down = veil.down; ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
+  function unveil() { while (inside.length && inside.at(-1).veil === veil) { const x = inside.pop(); if (x.one) solid--; } path.splice(0, path.length, ...veil.path); for (const [list, was] of [[lists, veil.lists], [terms, veil.terms]]) list.splice(0, list.length, ...was.map(([x, old]) => Object.assign(x, old))); boxes.length = Math.min(boxes.length, veil.boxes); tables.length = Math.min(tables.length, veil.tables);
+    if (veil.table && tables.length === veil.tables) {
+      square(tables.at(-1).rows);
+      tables[tables.length - 1] = veil.table;
+    }
+    ({ edge, main, figure } = veil); hidden = ''; folded = veil.folded; pre = 0; kind = 'p'; seam = ''; veil = veil.outer; i = Math.max(i, 0); }
   // a part whose shape is known opens and closes. what a menu holds, its headings too, names nothing that comes after it
   const live = () => { const t = tables.at(-1); return t && !t.loose && (t.cell || t.row.length) ? t : null; };
   const enter = x => { if (live() || hidden || inTitle || pre) return; const was = kind; flush(); inside.push({ ...x, kind: was, was: x.edge || x.wall ? x.apart ? path.splice(0) : [...path] : null, ...(x.wall || x.edge && !x.role ? { lists: lists.splice(0), terms: terms.splice(0) } : {}), boxes: boxes.length, edge0: edge, veil, no: x.aside ? ++ids : 0 }); if (x.edge) edge++; if (x.edge || x.wall) boxes.push({ tag: '#zone', depth: path.length }); if (x.open) edge = 0; if (x.main) main++; if (x.one) solid++; kind = x.as || (x.edge ? 'p' : was); };
@@ -311,7 +320,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (tag === 'q' && kind !== 'pre' && !hidden && !inTitle) { if (close) buf = buf.replace(/\s+$/, '') + '”'; else buf += '“'; } if (INLINE.has(tag)) { seam = tag === 'sup' ? 'sup' : seam === 'close' && !close ? 'beside' : close ? 'close' : 'open'; continue; }
     seam = ''; const t = tables.at(-1); if (solid) { buf += ' '; continue; }
     if (tag === 'table') {
-      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ id: ++ids, row: [], down: [], cell: null, thead: false, rows: [], ...(plan?.loose.has(lt) || /\srole\s*=\s*["']?(?:presentation|none)\b/i.test(html.slice(lt, e)) ? { loose: true } : {}) }); }
+      if (!close) { if (t && !t.loose) { t.loose = true; t.cell = null; for (const c of t.row) push({ kind: 'p', text: c.text || '·' }); t.row = []; } flush(); tables.push({ ...newTable(), ...(plan?.loose.has(lt) || /\srole\s*=\s*["']?(?:presentation|none)\b/i.test(html.slice(lt, e)) ? { loose: true } : {}) }); }
       else if (t) { if (t.row.length || t.cell) endRow(t); square(t.rows); tables.pop(); }
       kind = 'p'; continue;
     }

@@ -51,5 +51,7 @@ export function recordsOf(B, feed) {
       const read = items.map(j => /^([^:\n]{1,60}?):\s+(\S[^]*)$/.exec(B[j].text)); if (items.length > 1 && read.every(Boolean)) put(i, { kind: 'list', caption: '' }, read.map((m, k) => ({ name: clear(m[1]), value: clear(m[2]), at: items[k] })));
     }
   }
-  return out;
+  // a hidden grid may sit between two rows of the same visible table.
+  // continuations start at a source position, so emit the records in that order.
+  return out.sort((a, b) => a.at - b.at);
 }
