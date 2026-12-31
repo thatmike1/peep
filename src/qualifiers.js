@@ -136,6 +136,11 @@ function restrictions(B, i, hit) {
   }
   if (!names.size) return [];
   const { parent, headings, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
+  const elsewhere = (x, h) => {
+    const text = textKey(x.text);
+    return headings.some(k => k !== home && k !== h && parent(B[k]) === root && !B[k].hidden && B[k].text.length > 2 &&
+      text.includes(textKey(B[k].text)) && !text.includes(textKey(B[home]?.text || '')));
+  };
   for (const { j, h, name, shared, label, blanket } of rules) {
     const x = B[j];
     if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
@@ -156,12 +161,25 @@ function restrictions(B, i, hit) {
     }
     if (!named || !local && !(shared && (parent(B[h]) === home || parent(B[h]) === root))) continue;
     if (local && !beside && !((allReduced || label && x.list) && j > end && j - end < 60)) continue;
-    const text = textKey(x.text);
-    if (headings.some(k => k !== home && k !== h && parent(B[k]) === root && !B[k].hidden && B[k].text.length > 2 &&
-        text.includes(textKey(B[k].text)) && !text.includes(textKey(B[home]?.text || '')))) continue;
+    if (elsewhere(x, h)) continue;
     out.push({ at: j, role: 'qualified', ...(label ? { label } : {}) });
   }
-  return out.slice(0, 3);
+  const selected = out.slice(0, 3);
+  // a bare category such as "local apprentices" need not repeat the words
+  // "under" or "valid ID" used by its neighbours in the same list.
+  for (const { at, label } of selected) {
+    const item = B[at];
+    if (!label || !item.list || !selected.some(n => n.at !== at && B[n.at].list === item.list)) continue;
+    const { start, end } = surroundings(B, at);
+    if (end - start > 4) continue;
+    const list = B.slice(start, end + 1);
+    if (list.some(x => x.list !== item.list || x.kind !== 'li' || !sameScope(x, item) || x.aside || x.by || x.data ||
+        x.link > .5 || x.text.length > 200 || RATE.test(x.text) || elsewhere(x, parent(x)))) continue;
+    if (list.reduce((n, x) => n + x.text.length, 0) > 600) continue;
+    const others = selected.filter(n => B[n.at].list !== item.list);
+    return [...others, ...list.map((_, k) => ({ at: start + k, role: 'qualified', label }))].sort((a, b) => a.at - b.at);
+  }
+  return selected;
 }
 
 function cardRules(B, i) {

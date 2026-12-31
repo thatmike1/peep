@@ -84,6 +84,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Find a dated, unquoted statement about a named project | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep a short tariff when the service is named but the class is unclear | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep conditions in their own passages and link shared ones by ID | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Keep other eligibility groups in the same short list | 40 | 40 | 80 / 80 | 64,726 | 614 |
+| Exclude a condition naming a different section from that list | 40 | 40 | 80 / 80 | 64,726 | 614 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -178,3 +180,7 @@ A Czech forum question with the request for author and date at the end now finds
 Both the eligibility list and the small fare table under the no-boat caption were needed. Alternate questions 37/40, 47,193 bytes, median 1,174. This first version put all four qualified lines in the first JSON passage, even though they belonged to the second or third fare.
 
 Same alternate score and bytes. Four of four notes on that tariff now have the right parent. Two distinct marked footnotes used to be grouped under the first price. Each now stays with its own price, and one shared note points to both. The 100-character check drops a missing row’s note with it.
+
+The child tariff had three groups, including cardholders over 15. Only two survived the original rules. All three are now under the same price. Alternate prompts 37/40, 47,226 bytes, median 1,174. Initially a condition naming another section could also get back in.
+
+Four controls (neighbouring section, second price, hidden line, long paragraph) stay out. Alternate prompts 37/40, 47,219 bytes, median 1,174 after shortening the warning for a tariff.

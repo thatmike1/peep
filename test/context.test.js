@@ -1382,3 +1382,20 @@ test('each focused passage gets the footnote printed on its fare and shared term
   expect(limited.parts[0].passages.flatMap(notes)).toEqual(['* Includes a meal.']);
   expect(limited.parts[0].passages.flatMap(p => p.lines).some(l => l.applies_to)).toBe(false);
 });
+
+test('a short eligibility list does not lose the exception between two recognised rules', () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Price</tr><tr><td>Standard<td>€41</tr>' +
+    '<tr><td>Reduced<td>€15</tr></table><p>Reduced fares:</p>' +
+    '<ul><li>Travellers under 20;</li><li>Local apprentices;</li><li>Visiting researchers with valid ID.</li></ul>' +
+    '<p>Standard fares:</p><ul><li>Members aged 25 or older.</li></ul>';
+  const terms = hits(page, '€15')[0].context;
+  expect(terms.map(c => c.text)).toEqual(['Travellers under 20;', 'Local apprentices;', 'Visiting researchers with valid ID.']);
+  expect(terms.every(c => c.label === 'Reduced fares:')).toBe(true);
+  expect(search(page, '€41')).not.toContain('apprentices');
+  expect(search(page.replace('Local apprentices;', 'Private hire €28;'), '€15')).not.toContain('Private hire');
+  const other = page.replace('Local apprentices;', 'Hillside applicants must carry work papers;') +
+    '<h2>Hillside</h2><p>Another area</p>';
+  expect(search(other, '€15')).not.toContain('work papers');
+  expect(search(page.replace('<li>Local apprentices;', '<li hidden>Local apprentices;'), '€15')).not.toContain('apprentices');
+  expect(search(page.replace('Local apprentices;', 'A different venue. '.repeat(30)), '€15')).not.toContain('different venue');
+});

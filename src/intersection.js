@@ -249,7 +249,7 @@ export function intersection(ix, question) {
   if (!at.length && options.length >= 2 && options.length <= 3) {
     const { start, end } = surroundings(B, options[0]);
     if (options.length === end - start + 1 && options.every((i, k) => i === start + k && RATE.test(B[i].cells[1]))) {
-      return { ...choice(B, options), doubt: 'the named service has several fares. check the passenger class' };
+      return { ...choice(B, options), doubt: 'the table lists several prices. check which one applies' };
     }
   }
   return at.length ? choice(B, at) : kind === 'money' && ix.table.size ? namedFields(ix, question, false) : null;
