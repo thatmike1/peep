@@ -111,6 +111,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Skip link-only navigation and share the rule with --more | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Stop at a new table after an eligibility list | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Match other service names in shared restrictions | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Index local and shared rules by section | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -251,3 +252,5 @@ Both passes returned 40/40 reworded, 42,804 bytes. A side panel no longer acquir
 Reword 40/40, 42,804 bytes. A repeated pair of tariff/list sections had one spurious rule in each of search and focus. Both now show one correct rule. Five saved seasonal prices still share one list.
 
 Four layouts with two ferries each wrongly attached both service-specific rules to each price. All eight prices now get their own rule and the general booking rule, including the variant with overlapping service names. Mixed references to both ferries can now be omitted. On 1,200 synthetic tariffs, matching all their notes took 1,713 ms before and 660 ms with the name index, excluding parsing.
+
+Reword 40/40, 42,804 bytes. Matching 1,200 tariffs took 35 ms with the section index. Full CLI search for € over all 1,200, median of three unpinned trials on the shared machine, 1.687 s with name indexing alone vs 0.358 s with section indexing. Same 1,200 lines with the same 1,200 conditions. This is a stress case, not a latency promise.

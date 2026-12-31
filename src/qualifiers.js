@@ -116,7 +116,11 @@ function policyIndex(B) {
   const parent = b => b?.home >= 0 ? b.home + first : -1;
   // index the first word of peer names once. a long list of tours shouldn't
   // need a scan of all its headings for every price and every restriction.
-  const rules = [], peers = new Map();
+  const peers = new Map(), sections = new Map(), shared = new Map(), notices = new Map();
+  const put = (map, at, rule) => {
+    if (!map.has(at)) map.set(at, []);
+    map.get(at).push(rule);
+  };
   function remember(root, x) {
     if (!x || x.hidden || x.unseen || x.data || x.by || x.text.length < 3) return;
     const key = textKey(x.group ? x.cells[0] : x.text), word = key.split(' ')[1];
@@ -141,9 +145,21 @@ function policyIndex(B) {
     if (!blanket && !RESTRICTS.test(x.text)) continue;
     const h = parent(x), intro = x.list && surroundings(B, j).intro;
     const label = intro?.text || x.label;
-    rules.push({ j, h, label, blanket, name: keyOf(label || x.text), shared: h >= 0 && TERMS.test(B[h]?.text || '') });
+    const rule = { j, h, label, blanket, name: keyOf(label || x.text) };
+    put(sections, h, rule);
+    if (h >= 0 && TERMS.test(B[h]?.text || '')) put(shared, parent(B[h]), rule);
+    if (x.notice && x.page) put(notices, x.page, rule);
   }
-  const index = { length: B.length, parent, peers, rules };
+  // search the enclosing section and its shared conditions only. cards can
+  // also be covered by an unheaded restriction on the same payment channel.
+  function rulesFor(b, hasColumns = false) {
+    const home = parent(b), root = parent(B[home]), local = sections.get(home) || [];
+    const extra = [shared.get(root), b.offer ? sections.get(-1) : shared.get(home),
+      hasColumns && b.page && notices.get(b.page)].filter(Boolean);
+    if (!extra.length) return local;
+    return [...new Set(local.concat(...extra))].sort((a, b) => a.j - b.j);
+  }
+  const index = { length: B.length, parent, peers, rulesFor };
   pages.set(B, index);
   return index;
 }
@@ -184,7 +200,7 @@ function restrictions(B, i, hit) {
     names.get(key).push(s);
   }
   if (!names.size) return [];
-  const { parent, peers, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
+  const { parent, peers, rulesFor } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
   const own = [B[home]?.text, caption?.text, part?.cells[0]].filter(Boolean).map(textKey);
   const elsewhere = (x, h) => {
     const text = textKey(x.text), heading = B[h] && textKey(B[h].text);
@@ -195,7 +211,7 @@ function restrictions(B, i, hit) {
     }
     return false;
   };
-  for (const { j, h, name, shared, label, blanket } of rules) {
+  for (const { j, h, name, label, blanket } of rulesFor(b, heads.length)) {
     const x = B[j];
     if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
     if (x.notice && heads.length && b.page && b.cells) {
@@ -213,7 +229,7 @@ function restrictions(B, i, hit) {
       out.push({ at: j, role: 'qualified' });
       continue;
     }
-    if (!named || !local && !(shared && (parent(B[h]) === home || parent(B[h]) === root))) continue;
+    if (!named) continue;
     if (local && !beside && !((allReduced || label && x.list) && sameTariffs(B, end, j))) continue;
     if (elsewhere(x, h)) continue;
     out.push({ at: j, role: 'qualified', ...(label ? { label } : {}) });
@@ -245,11 +261,9 @@ function cardRules(B, i) {
   const heading = b.path?.at(-1)?.match(/^([A-Z]{3,8})\s+(\p{L}{4,})/u);
   if (!heading || !offer.fields.every(f => f.name.split(/\s+/).includes(heading[1]))) return out;
   const noun = word => stem(word.toLowerCase().replace(/([bcčdďfghjklmnprřsštťvzž])[ay]$/u, '$1'));
-  const { rules, parent } = policyIndex(B), home = parent(b);
-  for (const { j, h, shared } of rules) {
+  for (const { j } of policyIndex(B).rulesFor(b)) {
     const x = B[j];
     if (i === j || x.offer || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
-    if (h >= 0 && h !== home && !(shared && parent(B[h]) === parent(B[home]))) continue;
     const subject = x.text.match(/^([A-Z]{3,8})\s+(\p{L}{4,})\s+(?:are |is |must |require|platí |neplatí |lze |nelze )/u);
     if (subject && subject[1] === heading[1] && noun(subject[2]) === noun(heading[2])) out.push({ at: j, role: 'qualified' });
   }
