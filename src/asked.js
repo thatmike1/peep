@@ -9,6 +9,7 @@ import { neighbour } from './owner.js';
 import { leadOf } from './second.js';
 import { parted } from './turns.js';
 import { line } from './view.js';
+import { surroundings } from './context.js';
 
 const r = s => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu');
 const flat = t => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
@@ -231,6 +232,20 @@ function instead(ix, W, any) {
 }
 // the nearest there is: a line that names them and does not say which, and of what was shown the lines that have a word of the noun, of code the call that uses it
 function nearest(ix, W, L, shown) {
+  // the caption can name what was asked for ("which branch?") without
+  // saying which one. keep the matching cell with its own column in view.
+  const rows = L.filter(i => {
+    const b = ix.B[i];
+    if (!b.cells || b.hidden || b.unseen || b.edge && !b.main || b.head || b.group || b.by || b.data || !W.rest.length) return false;
+    const { heads, caption, part } = surroundings(ix.B, i);
+    if (!heads?.length || ![caption, part].some(s => s && W.N.every(t => holds(t, bagOf(s.text))))) return false;
+    return b.cells.some((value, k) => {
+      if (!k || !value || !heads.some(h => h.cells[k])) return false;
+      const bag = bagOf(b.cells[0] + ' ' + value), cell = bagOf(value);
+      return W.rest.every(t => holds(t, bag)) && W.rest.some(t => holds(t, cell)) && isOf(W, value);
+    });
+  });
+  if (rows.length === 1) return { at: rows, sure: false, why: 'check the matching cell against its column heading' };
   const { B } = ix, named = B.map((b, i) => i).filter(i => seen(B[i]) && !/^(?:h|pre)$/.test(B[i].kind) && nouned(ix, W, i)).slice(0, 2);
   const print = i => B[i].kind === 'pre' ? sample(W, B[i].text) : named.includes(i) || W.N.some(t => holds(t, ix.bag(i))) ? line(B[i]) : '';
   const lines = new Map(sorted([...shown, ...named]).map(i => [i, print(i)]).filter(([, t]) => t)), main = named.length ? named : L.filter(i => lines.has(i));

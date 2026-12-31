@@ -1290,3 +1290,26 @@ test('a calendar lookup cannot borrow a region from another caption or choose a 
   expect(match(calendar.replace('Northern schedule 2027', 'Northern schedule 2026'), q)).toBeNull();
   expect(match(calendar + sailing('Northern', 2027, 22), q)?.sure).not.toBe(true);
 });
+
+test('checking who a fact is about cannot replace a matched row by its caption', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { unheld } = await import('../src/asked.js');
+  const table = '<table><caption>Regional branches</caption><tr><td><th>Oak House<th>North Hall</tr>' +
+    '<tr><th>Manager<td>Kai Reed<td>Sara Stone</tr><tr><td><th>Civic One<th>East Wing</tr>' +
+    '<tr><th>Manager<td>Amy West<td>Raya White</tr></table>';
+  const q = 'Which branch has Raya White as manager?';
+  const inspect = (html, row) => {
+    const ix = indexOf(fromHtml('<main>' + html + '</main>'));
+    return unheld(ix, q, [row], [0, row - 1, row]);
+  };
+  expect(inspect(table, 4)?.at).toEqual([4]);
+  expect(inspect(table, 4)?.sure).toBe(false);
+  expect(inspect(table, 2)?.at).not.toContain(2);
+  expect(inspect(table.replace('Amy West<td>Raya White', 'Amy White<td>Raya West'), 4)?.at).not.toContain(4);
+  expect(inspect(table.replace('East Wing', ''), 4)?.at).not.toContain(4);
+  expect(inspect(table.replace('Manager<td>Amy', 'Client<td>Amy'), 4)?.at).not.toContain(4);
+  const out = read(table, q);
+  expect(out).toContain('Civic One | East Wing');
+  expect(out).toContain('Manager | Amy West | Raya White');
+});
