@@ -823,6 +823,22 @@ test('one wide row reads as field and value pairs without losing the source row 
   expect(read(page, '--text')).toContain(row.text);
 });
 
+test('one spanning heading labels a run of results once while the fields keep their positions', () => {
+  const head = '<th colspan="4">Times';
+  const page = '<h2>Regatta</h2><table><tr><th>Boat' + head + '<th>Place</tr>' +
+    '<tr><td>Oriel<td>24.8<td>20.3<td><td>23.1<td>2</tr></table>';
+  expect(search(page, 'Oriel')).toContain('Boat: Oriel | Times: [24.8 | 20.3 | (empty) | 23.1] | Place: 2');
+  const [hit] = hits(page, '20.3');
+  expect(hit.text).toBe('Oriel | 24.8 | 20.3 | | 23.1 | 2');
+  expect(hit.fields.slice(1, 5).map(f => f.name)).toEqual(Array(4).fill('Times'));
+  expect(hit.fields[3]).toMatchObject({ name: 'Times', empty: true });
+  const separate = page.replace(head, '<th>Times'.repeat(4));
+  expect(search(separate, 'Oriel').match(/Times:/g)).toHaveLength(4);
+  const nested = page.replace('<tr><td>', '<tr><th><th>Out<th>Back<th>Out<th>Back<th></tr><tr><td>');
+  expect(search(nested, 'Oriel')).toContain('Times / Out: 24.8 | Times / Back: 20.3');
+  expect(search(page.replace('20.3', '20.3 [rain]'), 'Oriel')).toContain('Times: 20.3 [rain]');
+});
+
 test('a shared header, duplicate field names and a clipped row keep the original grid', async () => {
   const { fromHtml } = await import('../src/page.js');
   const { wideRows } = await import('../src/context.js');

@@ -220,10 +220,28 @@ export function wideRows(items) {
   return paired;
 }
 
+// a single cell spanning a run of results names the run. equal names
+// in separate header cells are independent, even when printed side by side.
+function groupedPairs(B, i, fields, pairs) {
+  const { heads } = surroundings(B, i), head = heads?.length === 1 && heads[0];
+  if (!head?.starts || head.cells.length !== fields.length || head.starts.length === fields.length ||
+      head.starts[0] !== 0 || B[i].starts?.length !== fields.length) return pairs;
+  const out = [];
+  for (const [k, start] of head.starts.entries()) {
+    const end = head.starts[k + 1] ?? fields.length, part = fields.slice(start, end), name = part[0]?.name;
+    if (name && part.length >= 3 && part.every(f => f.name === name && f.value.length < 45 && !/[\[\]|]/.test(f.value))) {
+      out.push(name + ': [' + part.map(f => f.value || '(empty)').join(' | ') + ']');
+    } else out.push(...pairs.slice(start, end));
+  }
+  return out;
+}
+
 // the normal search window may start halfway through a row. expand by whole cells, favouring the row key and the match.
-function rowExcerpt(b, columns, what, excerpt, info) {
+function rowExcerpt(B, i, columns, what, excerpt, info) {
+  const b = B[i];
   const fields = b.cells.map((value, k) => ({ name: columns[k] || null, value, ...(!value ? { empty: true } : {}) }));
-  const needle = squeeze(what), pairs = fields.map(pair), whole = pairs.join(' | ');
+  const needle = squeeze(what), pairs = fields.map(pair);
+  const whole = (fields.length <= 32 ? groupedPairs(B, i, fields, pairs) : pairs).join(' | ');
   if (fields.length <= 32 && whole.length <= 540) {
     info.fields = fields;
     if (squeeze(whole).includes(needle) && fields.some(f => squeeze(f.value).includes(needle))) return whole;
@@ -290,9 +308,10 @@ export function headingOf(b, info, title) {
 }
 
 // the excerpt remains literal in JSON. the terminal can pair a cell with its own heading when doing so keeps the whole match.
-export function describeHit(b, h, owner, title, what) {
+export function describeHit(B, h, owner, title, what) {
+  const b = B[h.at];
   const { columns, ...info } = owner, prefix = headingOf(b, info, title);
-  let text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;
+  let text = columns && !h.through ? rowExcerpt(B, h.at, columns, what, h.text, info) : h.text;
   if (b.offer && info.fields && !h.through) {
     const offset = b.offsetInOffer - b.offer.firstField;
     if (offset < 0) text += ' | ' + [info.detail, ...info.fields.map(pair)].filter(Boolean).join(' | ');

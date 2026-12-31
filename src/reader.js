@@ -497,7 +497,7 @@ export async function read(request, priv = {}) {
       };
       const describe = h => {
         if (h.description) return h.description;
-        const result = describeHit(B[h.at], h, owner(h.at), title, r.find);
+        const result = describeHit(B, h, owner(h.at), title, r.find);
         const { context, extra } = support([h.at], seen, r.find);
         if (context.length) result.info.context = context;
         return h.description = { ...result, extra };

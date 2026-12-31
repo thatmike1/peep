@@ -102,6 +102,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Check the other answer path when just one fare has a footnote | 40 | 40 | 80 / 80 | 62,073 | 597 |
 | Match inflected names in a two-column tariff, requiring every word | 40 | 40 | 80 / 80 | 62,073 | 597 |
 | Link a rule that was selected as its own passage to its source line | 40 | 40 | 80 / 80 | 62,073 | 597 |
+| Print a heading spanning a run of values once | 40 | 40 | 80 / 80 | 61,533 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -226,3 +227,5 @@ Same alternate scores and sizes. Dropping the requirement for a note on every fa
 Alternate prompts 40/40, 42,558 bytes, median 1,002. One tour went from 942 to 871 bytes. The earlier tariff lookup missed the inflected name. A single unmarked paragraph before a list still failed to introduce it, unlike one ending in a colon.
 
 No change to the plain replies, including 40/40 alternate questions in 42,558 bytes. JSON went from 79 to 80/80 (231,269 to 231,510 bytes) and 37 to 40/40 alternate (211,512 to 211,857). First draft shadowed the section function and failed 5/5 checks. A second draft lost a date when duplicates were hidden (4/5). Corrected version passed 5/5. Six and seven notes gained links, all resolved to returned lines.
+
+Two searches saved 240 and 300 bytes without changing a field, position or result count. Five focused tests passed after checking the original space normalization and column separator against actual CLI replies.
