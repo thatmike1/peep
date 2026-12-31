@@ -471,11 +471,14 @@ export async function read(request, priv = {}) {
       const context = [], extra = [], included = new Set();
       let left = 900;
       for (const i of positions) {
-        for (const { at, role, label } of qualifiers(B, i, needle)) {
+        for (const { at, role, label, sources } of qualifiers(B, i, needle)) {
           const b = B[at], t = b.text.replace(/\s+/g, ' ');
           if (included.has(at) || t.length > left) continue;
+          const owners = sources?.filter(j => included.has(j) || positions.includes(j));
+          if (owners && !owners.length) continue;
           included.add(at);
-          context.push({ id: id(at), role, text: t, ...(label ? { label } : {}), ...spot(at), ...shown(b) });
+          context.push({ id: id(at), role, text: t, ...(label ? { label } : {}),
+            ...(owners ? { applies_to: owners.map(j => id(j)) } : {}), ...spot(at), ...shown(b) });
           if (!seen.has(at)) {
             const path = [...(b.home !== B[i].home ? b.path || [] : []), ...(label ? [label] : [])];
             const heading = path.length ? '# ' + path.join(' > ') + ' | ' : '';

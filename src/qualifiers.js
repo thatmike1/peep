@@ -1,5 +1,5 @@
 // conditions travel as separate evidence, with positions in the original page. they are never literal matches themselves.
-import { introducesRule, sameScope, surroundings, uniqueTarget } from './context.js';
+import { introducesRule, reserve, sameScope, surroundings, uniqueTarget } from './context.js';
 import { line } from './view.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
@@ -357,8 +357,17 @@ export function* proofLists(B, q) {
 export function qualifiers(B, i, what) {
   const prices = what instanceof Map ? what : priceColumns(B, i, what), notes = footnotes(B, i, prices);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, prices);
-  const out = notes.map(at => ({ at, role: 'footnote' }));
-  for (const note of [...proofs(B, i), ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
+  const out = notes.map(at => ({ at, role: 'footnote' })), steps = proofs(B, i);
+  for (const note of [...steps, ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
+  // one level only. a mark on an alternative qualifies that alternative,
+  // even when the match was the sentence introducing the whole list.
+  const marked = new Map();
+  for (const { at: j } of steps) if (B[j].list) for (const at of footnotes(B, j)) {
+    if (at === i || out.some(x => x.at === at)) continue;
+    if (!marked.has(at)) marked.set(at, []);
+    marked.get(at).push(j);
+  }
+  for (const [at, sources] of marked) out.push({ at, role: 'footnote', sources });
   return out;
 }
 
@@ -405,12 +414,12 @@ export function markedColumn(B, i, note) {
 // leave selected columns to the row lookup, which knows which price was asked for.
 export function acrossPassages(B, units) {
   const passages = units.flatMap(u => u.passages);
-  if (passages.length < 2) return;
-  const shown = new Map(), links = new Map();
+  const shown = new Map(), links = new Map(), primary = new Set();
   for (const p of passages) for (const l of p.lines) {
     const b = B[l.id];
-    if (!b || b.data || b.hidden || l.cut || l.picture >= 0 || b.text !== l.text ||
-        !['answer', 'closest', 'other', 'qualified', 'footnote'].includes(l.role)) continue;
+    if (!b || b.data || b.hidden || l.cut || l.picture >= 0 || b.text !== l.text) continue;
+    if (['answer', 'closest', 'other', 'qualified', 'footnote'].includes(l.role)) primary.add(l.id);
+    else if (!b.list) continue;
     if (!shown.has(l.id)) shown.set(l.id, new Set());
     shown.get(l.id).add(p);
     if (shown.size > 64) return;
@@ -419,7 +428,15 @@ export function acrossPassages(B, units) {
     const b = B[i];
     if (b.offer && !RATE.test(b.text) || b.cells?.filter(c => RATE.test(c)).length > 1 ||
         b.cells?.some(c => RATE.test(c) && c.includes('/'))) continue;
-    for (const { at } of qualifiers(B, i)) {
+    // a list can carry several footnotes inside a single passage.
+    const marked = b.list ? footnotes(B, i) : [];
+    for (const at of marked) if (shown.has(at)) {
+      if (!links.has(at)) links.set(at, []);
+      links.get(at).push(i);
+    }
+    if (passages.length < 2 || !primary.has(i)) continue;
+    for (const { at, sources: nested } of qualifiers(B, i)) {
+      if (nested || marked.includes(at)) continue;
       const notes = shown.get(at);
       // a copy in the same passage may be suppressed when the note itself
       // also answers a second question. keep the link on that copy too.
@@ -429,6 +446,39 @@ export function acrossPassages(B, units) {
     }
   }
   return links;
+}
+
+// a secondary list item and its notes either fit together or stay out.
+// main answers retain their normal priority. a shared note is paid for once.
+export function fitItems(B, lines, primary) {
+  const pinned = new Set(primary), items = new Map(), owners = new Map();
+  for (const i of primary) if (B[i]?.list) for (const at of footnotes(B, i)) pinned.add(at);
+  for (const i of lines.keys()) {
+    if (!B[i]?.list || pinned.has(i)) continue;
+    const notes = footnotes(B, i).filter(j => lines.has(j) && !pinned.has(j) && !B[j].list);
+    if (!notes.length) continue;
+    items.set(i, [i, ...notes]);
+    for (const at of notes) {
+      if (!owners.has(at)) owners.set(at, new Set());
+      owners.get(at).add(i);
+    }
+  }
+  if (!items.size) return;
+  return (j, kept, left) => {
+    if (owners.has(j)) return left;
+    const group = items.get(j);
+    if (!group) return;
+    const rest = reserve(B, lines, group, kept, left);
+    if (rest === null) {
+      lines.delete(j);
+      for (const at of group.slice(1)) {
+        const remaining = owners.get(at);
+        remaining.delete(j);
+        if (!remaining.size) lines.delete(at);
+      }
+    }
+    return rest;
+  };
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines
@@ -457,7 +507,8 @@ export function includeQualifiers(B, lines, primary, bound, { first, attach, pri
   }
   for (const i of primary.slice(0, limit)) {
     if (!lines.has(i)) continue;
-    for (const { at, role } of qualifiers(B, i, prices)) {
+    for (const { at, role, sources } of qualifiers(B, i, prices)) {
+      if (sources && !sources.some(j => lines.has(j))) continue;
       if (lines.has(at)) { if (bound.has(at)) attach?.(at, i); continue; }
       if (B[at].text.length > left) continue;
       if (first?.has(B[i].id) && B[at].id !== undefined && !first.has(B[at].id)) first.set(B[at].id, first.get(B[i].id));

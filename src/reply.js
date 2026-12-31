@@ -1,7 +1,7 @@
 // answers a question from a page: each part of it gets the passages that cover it, in the order of the page and with where they stand, and a
 // word on how sure that is. every line is copied from the page, "…" marks a cut. exit code: 0 it is there, 3 it may be, 1 it is not
 import { includeOwners, passagePath, reserve, saidWhen, sameScope, subheadings, wideRows } from './context.js';
-import { includeQualifiers } from './qualifiers.js';
+import { fitItems, includeQualifiers } from './qualifiers.js';
 import { RESTRICTS } from './price-cards.js';
 import { nobody, ofNeighbour, unkind, unmet, wordy } from './doubts.js'; import { against } from './opposites.js'; import { atWork, distant, excerpt, leadOf, pieces, plainCase, rest as restOf, sameThing, second } from './second.js';
 import { asks, foreign, notTheirs } from './owner.js';
@@ -247,7 +247,14 @@ function fit(parts, max) {
     const { B } = p.g.ix, main = p.g.used.map(r => r.i), rank = j => j === main[0] ? 0 : main.includes(j) ? 2 : B[j].head ? 1 : 3;
     let lost;
     ({ left, lost } = fitTogether(p.g, main, kept_, left));
-    for (const j of [...p.g.lines.keys()].sort((a, b) => rank(a) - rank(b) || a - b)) { const t = p.g.lines.get(j); if (B[j].kind === 'h' || kept_.has(j)) continue; if (t.length < left) { left -= t.length + 1; kept_.add(j); continue; } let cut = ''; if (rank(j) === 0 && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = s.slice(0, z) + ' …'; } } lost++; if (cut) { p.g.lines.set(j, cut); left -= cut.length + 1; kept_.add(j); } else p.g.lines.delete(j); }
+    const item = fitItems(B, p.g.lines, main);
+    for (const j of [...p.g.lines.keys()].sort((a, b) => rank(a) - rank(b) || a - b)) {
+      const t = p.g.lines.get(j);
+      if (t == null || B[j].kind === 'h' || kept_.has(j)) continue;
+      const rest = item?.(j, kept_, left);
+      if (rest === null) { lost++; continue; }
+      if (rest !== undefined) { left = rest; continue; }
+      if (t.length < left) { left -= t.length + 1; kept_.add(j); continue; } let cut = ''; if (rank(j) === 0 && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = s.slice(0, z) + ' …'; } } lost++; if (cut) { p.g.lines.set(j, cut); left -= cut.length + 1; kept_.add(j); } else p.g.lines.delete(j); }
     // asked for one of a list, its name is the answer and the lines below it are extra
     if (lost && !p.light) { p.trimmed = `cut to ${max} characters of page text`; if (p.state === 'full') p.state = 'partial'; } }
 }

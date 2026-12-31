@@ -244,3 +244,55 @@ test('the proof for a named pass belongs to the right age band, list item and pl
   expect(pick(q, page.replace('students must show one of these documents:', 'supplies:'))).toBeFalsy();
   expect(pick(q, page.replace('an international card.</li>', 'an international card.</li><li>Exchange students studying abroad can also present a licence.</li>'))).toBeFalsy();
 });
+
+test('notes on alternatives keep their source even when the proof list is only supporting evidence', async () => {
+  const page = '<h2>Harbour pass</h2><p>Travel for €0 requires one of these documents:</p>' +
+    '<ul><li>A library card*</li><li>A local school certificate**</li></ul>' +
+    '<p>Without one of these documents you must pay the full fare.</p>' +
+    '<p>*Cards valid for the current year only.</p><p>**Printed certificates must bear an original stamp.</p>' +
+    '<h2>Hill pass</h2><p>*Cards accepted until next July.</p>';
+  const list = hits(page, '€0')[0].context;
+  const [cards, certificate, consequence, cardNote, stamp] = list;
+  expect(consequence.text).toContain('pay the full fare');
+  expect(cardNote?.text).toContain('current year');
+  expect(stamp?.text).toContain('original stamp');
+  expect(cardNote.applies_to).toEqual([cards.id]);
+  expect(stamp.applies_to).toEqual([certificate.id]);
+  const searchText = search(page, '€0');
+  expect(searchText).toMatch(/library card\*[^]*current year[^]*original stamp/);
+  expect(searchText).not.toContain('next July');
+  expect(search(page, 'library card')).not.toContain('original stamp');
+  const result = read(page, 'What documents are required for travel for €0?', '--json');
+  const lines = result.parts.flatMap(p => p.passages.flatMap(u => u.lines));
+  expect(lines.find(l => l.text.includes('current year')).applies_to).toEqual([lines.find(l => l.text.includes('library card')).id]);
+  expect(lines.find(l => l.text.includes('original stamp')).applies_to).toEqual([lines.find(l => l.text.includes('certificate**')).id]);
+  expect(lines.some(l => l.text.includes('next July'))).toBe(false);
+  const ask = await saved(page);
+  let paired = 0;
+  for (let max = 100; max <= 300; max += 5) {
+    const reply = ask('What documents are required for travel for €0?', { max });
+    for (const [source, note] of [['library card*', 'current year'], ['certificate**', 'original stamp']]) {
+      expect(reply.text.includes(source)).toBe(reply.text.includes(note));
+      if (reply.text.includes(source)) paired++;
+    }
+  }
+  expect(paired).toBeGreaterThanOrEqual(36);
+});
+
+test('two alternatives can share a note, even when only one fits in the reply', async () => {
+  const page = '<h2>Trips</h2><p>Travel for €0 requires one of these documents:</p>' +
+    '<ul><li>A library card*</li><li>A local school certificate*</li></ul>' +
+    '<p>*Both must be valid in the current year.</p>';
+  const [a, b, note] = hits(page, '€0')[0].context;
+  expect(note.applies_to).toEqual([a.id, b.id]);
+  const ask = await saved(page);
+  const shown = new Set();
+  for (const max of [100, 110, 125, 150, 200]) {
+    const { text } = ask('What documents are required for travel for €0?', { max });
+    const kept = Number(text.includes('library card*')) + Number(text.includes('certificate*'));
+    shown.add(kept);
+    expect(text.match(/current year/g)?.length || 0).toBe(kept ? 1 : 0);
+  }
+  expect(shown.has(1)).toBe(true);
+  expect(shown.has(2)).toBe(true);
+});

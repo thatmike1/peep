@@ -1,7 +1,7 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
 import { includeOwners, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
-import { includeQualifiers } from './qualifiers.js';
+import { fitItems, includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
 import { imprint, tells, forWhom } from './imprint.js';
@@ -467,6 +467,7 @@ function reasons(f) {
 // what it leans on. a list ends after an item, a table after a row, code after a line. what had to go is said
 function fitted(B, hits, max, groups) {
   let left = max; const kept = new Set(), lost = new Set(), evs = [...new Set([...hits.map(f => f.ev), ...hits.flatMap(f => f.ev.also || [])])], order = evs.flatMap(e => [...e.lines.keys()].map(j => ({ e, j, r: (hits.some(f => f.ev === e) ? 0 : 10) + (j === e.at ? 0 : B[j].table && B[j].head ? 1 : e.bound?.has(j) ? 2 : 3) }))).sort((a, b) => a.r - b.r || a.j - b.j);
+  const items = new Map(evs.map(e => [e, fitItems(B, e.lines, [e.at])]));
   for (const { e, j, r } of order) {
     if (!e.lines.has(j)) continue;
     if (r === 10 && groups.has(e)) {
@@ -474,6 +475,9 @@ function fitted(B, hits, max, groups) {
       if (remaining === null) { e.lines.clear(); lost.add(j); continue; }
       left = remaining;
     }
+    const rest = items.get(e)?.(j, kept, left);
+    if (rest === null) { lost.add(j); continue; }
+    if (rest !== undefined) { left = rest; continue; }
     if (B[j].kind === 'h') continue; const t = e.lines.get(j); if (kept.has(j) && !lost.has(j)) continue; if (t.length + 1 <= left) { left -= t.length + 1; kept.add(j); continue; } lost.add(j); let cut = '';
     if (r < 10 && (r === 0 || B[j].kind === 'pre') && left > 30) { if (B[j].kind === 'pre' && !B[j].prose) { const z = t.lastIndexOf('\n', left - 3); if (z > 0) cut = t.slice(0, z) + '\n…'; } else if (!B[j].cells) { const s = t.slice(0, left - 3), z = Math.max(...[...s.matchAll(/[.!?…](?=\s)/g)].map(m => m.index + 1), 0) || s.lastIndexOf(' '); if (z > 0) cut = t.slice(0, z) + ' …'; } }
     if (cut) { e.lines.set(j, cut); left -= cut.length + 1; kept.add(j); } else e.lines.delete(j); }
