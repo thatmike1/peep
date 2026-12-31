@@ -1,0 +1,82 @@
+{
+  "prague": [
+    "Dá se na pražskou devadesátiminutovou jízdenku z aplikace jet lanovkou? Jaká je základní cena?",
+    "Cena a omezení SMS jízdenky na 90 minut při cestě vlakem?"
+  ],
+  "zoo": [
+    "Chci jako student koupit vstup přes internet. Kolik dám za lístek a co musím ukázat?",
+    "Kolik návštěv zahrnuje roční permanentka pro psa, co stojí a jaké podmínky platí pro psy?"
+  ],
+  "castle": [
+    "Hlavní okruh pro studenta do 26 let: cena a potřebné potvrzení o studiu?",
+    "Kolik se skládá jako vratná kauce při zapůjčení audioprůvodce za 350 korun a na kolik hodin půjčení je?"
+  ],
+  "holidays": [
+    "Which day is the August bank holiday for England and Wales in 2027?",
+    "What was the 2022 date for the Queen's Platinum Jubilee holiday in Wales?"
+  ],
+  "rates": [
+    "Kolik korun za sto japonských jenů uvádí kurzovní lístek a kdy platí?",
+    "Pro kolik jednotek měny IDR platí uvedený kurz a jaký je?"
+  ],
+  "cities": [
+    "Do kterého okresu patří Vimperk a jaká je jeho plocha?",
+    "Frýdlant nad Ostravicí – počet obyvatel včetně data údaje?"
+  ],
+  "headers": [
+    "In the table of accommodation in Rome, what's the number of 2 bedroom chalets?",
+    "Which supplier has Alex Howe as its contact?"
+  ],
+  "pathlib": [
+    "If the file is absent, does Path.unlink(missing_ok=True) raise FileNotFoundError?",
+    "Since what Python release has Path.read_text accepted newline?"
+  ],
+  "discounts": [
+    "Studentovi je 22 let a studuje mimo ČR. Jak musí prokázat slevu na předplatném v Praze?",
+    "V jaké situaci může dítě mezi 10 a 15 lety v Regionu dokládat věk při kontrole ve vlaku?"
+  ],
+  "books": [
+    "Whose post suggested Charles Dodgson's Symbolic Logic? On what date?",
+    "What did keiraMaudsley leave out of the object oriented programming comment? Give the date of the correction."
+  ],
+  "hobby": [
+    "Který uživatel zmínil svůj emulátor ZX Spectrum a v který den?",
+    "Jak autor hodnotí dokončenost HVG? Uveď jméno a datum příspěvku."
+  ],
+  "release": [
+    "Which heading covers Apple Silicon WebGPU support in 147.0? Which macOS releases does it apply to?",
+    "Under which heading is the Firefox 147.0 draggable button entry, and when can dragging start?"
+  ],
+  "cube": [
+    "At Seoul Winter, what was Tymon Kolasiński's average time for the 4x4x4 Cube?",
+    "Which competition and result are shown for Timofei Tarasenko in the 6x6x6 Cube average table?"
+  ],
+  "library": [
+    "Běžná knihovní jednotka: jaký je poplatek za knihařské zpracování?",
+    "Kolik knihovně nahradím za ztrátu periodického tisku?"
+  ],
+  "cake": [
+    "For the frosting, give the butter weight in grams and the state it should be in.",
+    "Frosting: amount of cocoa powder in grams and any alternative type of cocoa?"
+  ],
+  "board": [
+    "Raspberry Pi 5 pricing for the 8 GB model?",
+    "Is additional hardware needed for PoE+ over Gigabit Ethernet on Pi 5?"
+  ],
+  "stations": [
+    "Praha-Holešovice: kolik je PM10 (24H) a k jakému času?",
+    "Kolik je O3 (1H) na AKOB a kdy byl údaj naměřen?"
+  ],
+  "hours": [
+    "Kdy se dá v zimě naposledy vystoupat na Velkou jižní věž?",
+    "Od kolika do kolika lze v červenci navštívit Jižní zahrady?"
+  ],
+  "punkva": [
+    "Jaká je studentská cena na Exkluzivním okruhu, v jaké sezóně a s jakým dokladem?",
+    "Za jakých okolností se chodí bez plavby a jaká je běžná cena za dospělého?"
+  ],
+  "theatre": [
+    "What hearing assistance is available in the Dorfman if there isn't a fixed loop, and where do I get it?",
+    "If I'm bringing an assistance dog where can I sit, and are there insurance or training rules?"
+  ]
+}
