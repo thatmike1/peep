@@ -75,6 +75,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Join a wrapped printed title and distinguish a rate from a clock time | 40 | 40 | 80 / 80 | 68,742 | 644.5 |
 | Both readers point to the same paragraph | 40 | 40 | 80 / 80 | 67,114 | 635.5 |
 | Keep other sections with booking rules | 40 | 40 | 80 / 80 | 67,114 | 635.5 |
+| Find a named bullet under the section that owns it | 40 | 40 | 80 / 80 | 65,357 | 622 |
+| Check the exact phrase, version and explicit scope of that bullet | 40 | 40 | 80 / 80 | 65,226 | 622 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -153,3 +155,5 @@ The cube reply went from 792 to 222 bytes. The field was present before, but JSO
 In a short fixture and the castle PDF, indexing the hyphenated word alone left 0/2 rental durations recognised. The price had been stripped out as a number from the question. Keeping the printed hyphen and recognising hours after the currency and slash fixed 2/2. The real first part now says answered, the deposit stays visible and uncertain. A clock time alone does not count.
 
 The hearing loop reply went from 2,200 to 572 bytes and the second part points to the specific alternative. The first cut dropped a separate booking rule in 1/2 follow-up checks. Protecting restrictions kept both rules without bringing back unrelated sections on the theatre page.
+
+The Firefox change now points at the bullet under Fixed, previously shown as context for a different entry under Changed. The first variant made a stated scope uncertain. Matching the scope as written kept the macOS follow-up answered. Separately, a split word in the index had made that check miss 1/2 explicit scopes.

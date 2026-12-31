@@ -37,7 +37,7 @@ import { nearest } from './nearest.js';
 import { astray, barred, coined, confined, counted, meets, parted, shutNow, timely, turns, unbased, unrated, unrelated } from './turns.js';
 import { around, aside, crossing, ofAnother, strays, subject, tileOf, uncoded } from './subject.js';
 import { datedSpeech, furniture, outcome, saidBy } from './speaker.js';
-import { agesOf, dayOff, earlier, elseThere, entries, fits, fuller, lacking, nearer, signature, tooWide, trouble } from './entries.js';
+import { agesOf, asksSection, dayOff, earlier, elseThere, entries, fits, fuller, lacking, listedUnder, nearer, signature, tooWide, trouble } from './entries.js';
 
 // how sure an answer has to be was learned on pages of 37 statements and more. on a smaller one the careful reader has the last word.
 // from where on an answer is given as sure: where both readers point at one place, where only the search has a view, against a doubt of the
@@ -342,6 +342,13 @@ function reply(doc, question, o = {}, heard = null) {
   if (sinceRead(question)) return { found: false, exit: 1, status: 'not_found', near: [], units: [], debug: {}, why: () => [], text: `NOT FOUND on ${doc.title ? `"${short(doc.title)}"` : 'a page without a title'}. A page cannot say what is new since you read it, the copy kept then can.\n[--changes in place of the question asks now and shows the difference. in a project it is: changes ADDRESS --project NAME]` };
   const problem = reranker()?.problem, told = r => problem ? { ...r, told: [problem] } : r, texts = split(question), whats = texts.map(t => wants(t, doc)); if (whats.every(w => w && w !== 'name')) return compose(doc, question, o);
   const quantity = texts.length === 2 && (/^(?:how (?:many|much)|kolik)\s/iu.test(question) || /^(?:how many|kolik)\s/iu.test(texts[1]));
+  if (!o.more && asksSection(texts)) {
+    const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]()), item = listedUnder(ix, texts);
+    if (item) {
+      const cut = texts.map((text, k) => ({ text, part: made(ix, text, { ...item, sure: k === 1 && item.explicit }) }));
+      return told(compose(doc, question, { ...o, cut }));
+    }
+  }
   if (quantity || texts.length === 2 && /^(?:when|kdy)\s/iu.test(texts[1])) {
     const d = layerOf(doc), ix = indexOf(d.made[0] ||= d.get[0]());
     const lookup = withTableFollowUp(ix, texts), item = lookup || quantity && listedMeasure(ix, texts[0]), detail = lookup || item && detailOfMeasure(ix, item, texts[1]);

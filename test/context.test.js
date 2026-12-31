@@ -1145,3 +1145,61 @@ test('two parts naming one paragraph keep the alternative without unrelated sect
   const rule = page + '<h2>Loans</h2><p>Visitors must book the portable ramp at least a day ahead.</p>';
   expect(read(rule, question)).toContain('a day ahead');
 });
+
+const changes = '<h1>Kelp 4.1</h1>' +
+  '<h2>Added</h2><ul><li>Map layers are now available on phones.</li>' +
+  '<li>Shared notebooks show a member count for all groups.</li></ul>' +
+  '<h2>Corrected</h2><ul><li>High contrast labels remain legible on dark maps.</li>' +
+  '<li>Calendar exports now keep their original city when saved offline.</li>' +
+  '<li>Colour warnings no longer disappear when zooming.</li></ul>' +
+  '<h2>Changed</h2><ul><li>Kelp now displays the new membership rules when you sign in.</li>' +
+  '<li>Kelp 4.1 changes how the toolbar works.</li></ul>';
+
+test('a classification question uses the heading of the named bullet, even with another heading in the question', () => {
+  const q = 'What changed in Kelp 4.1 for calendar exports, and how is the change classified?';
+  const reply = read(changes, q);
+  expect(reply).toContain('# Kelp 4.1 > Corrected\n- Calendar exports');
+  expect(reply).toContain('when saved offline');
+  expect(reply).not.toContain('toolbar');
+  const data = read(changes, q, '--json');
+  expect(data.parts).toHaveLength(2);
+  for (const p of data.parts) {
+    const evidence = p.passages.flatMap(g => g.lines).filter(l => ['answer', 'closest'].includes(l.role));
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0].text).toContain('Calendar exports');
+  }
+});
+
+test('a second question about scope stays on the named entry when it gives both', () => {
+  const q = 'In what section are shared notebooks listed, and for which groups?';
+  const reply = read(changes, q);
+  expect(reply).toContain('# Kelp 4.1 > Added\n- Shared notebooks');
+  expect(reply).toContain('all groups');
+  expect(reply).not.toContain('Map layers');
+  expect(read(changes, q, '--json').parts[1].state).toBe('answered');
+  const vague = changes.replace('for all groups', 'but not all groups are supported');
+  expect(read(vague, q, '--json').parts[1].state).toBe('partial');
+});
+
+test('a named list lookup needs an unambiguous item, the requested version and the same scope', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { listedUnder } = await import('../src/entries.js');
+  const match = (page, ...texts) => listedUnder(indexOf(fromHtml('<main>' + page + '</main>')), texts);
+  const a = 'What changed in Kelp 4.1 for calendar exports', b = 'how is the change classified';
+  expect(match(changes, a, b)).toBeTruthy();
+  expect(match(changes, a.replace('4.1', '4.3'), b)).toBeNull();
+  expect(match(changes.replace('Calendar exports', 'Exports from your calendar'), a, b)).toBeNull();
+  expect(match(changes + '<h2>Removed</h2><ul><li>Calendar exports on mobile.</li></ul>', a, b)).toBeNull();
+  expect(match(changes, 'In what section are shared notebooks listed', 'for which devices')).toBeNull();
+  expect(match(changes, 'In what section are shared notebooks listed', 'when were they added')).toBeNull();
+  expect(match(changes.replace('their original city', 'their original city<ul><li>Except in demos.</li></ul>'), a, b)).toBeNull();
+});
+
+test('a single lookup uses the section in the source language', () => {
+  const page = '<h1>Verze 8</h1><h2>Novinky</h2><ul><li>Správa účtu se přesunula.</li>' +
+    '<li>Kalendářní exporty jsou dostupné pro všechny skupiny.</li></ul>';
+  const reply = read(page, 'Ve které sekci jsou kalendářní exporty?');
+  expect(reply).toContain('# Verze 8 > Novinky\n- Kalendářní exporty');
+  expect(reply).not.toContain('Správa');
+});

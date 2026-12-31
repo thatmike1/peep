@@ -10,6 +10,44 @@ const shown = b => b.text && !b.hidden && !b.edge && !b.data && b.kind !== 'butt
 const bare = t => t.trim().replace(/^[`"“'‘]+|[`"”'’:,;.?!]+$/gu, '').replace(/\(.*$/s, '').toLowerCase();
 const under = (B, i, most) => { const out = [i]; let n = 0; for (let j = i + 1; j < B.length && !(B[j].kind === 'h' && B[j].level <= B[i].level); j++) { if (!shown(B[j])) continue; if (n && n + B[j].text.length > most) return { at: out, cut: true }; n += B[j].text.length; out.push(j); } return { at: out, cut: false }; };
 const all = (B, L) => new Map(L.map(i => [i, line(B[i])]));
+
+// the section name is itself part of the answer. "what changed" can otherwise
+// lead to a sibling called "changed", even when the item is under "fixed".
+const SECTION = /(?<!\p{L})(?:which|what) (?:[\p{L}-]+ )?(?:section|heading|category)\b|(?:kter\p{L}+|jak\p{L}+) (?:sekci|nadpisem|kategorii)\b/iu;
+const CLASS = /^how (?:is|was) (?:it|(?:this|that|the) (?:change|entry|item|feature)) (?:classified|categorised|categorized|grouped)$/iu;
+export function asksSection([first, second, more]) {
+  return !more && (CLASS.test(second) && /^what changed\b/iu.test(first) ||
+    SECTION.test(first) && (!second || /^(?:for (?:which|what)|pro (?:kter|jak))/iu.test(second)));
+}
+
+export function listedUnder(ix, texts) {
+  if (!asksSection(texts)) return null;
+  const { B } = ix, label = CLASS.test(texts[1]);
+  const first = termsOf(ix, texts[0].replace(/^what changed\b/iu, '')
+    .replace(/\b(?:section|heading|category|sekci|nadpisem|kategorii|listed)\b/giu, ''));
+  const scope = !label && texts.length > 1, second = scope ? termsOf(ix, texts[1]) : [];
+  if (first.length < 2 || scope && !second.length || !first.some(t => t.n === 1)) return null;
+  let at;
+  for (const [i, b] of B.entries()) {
+    if (b.kind !== 'li' || b.by || b.aside || b.unseen || !shown(b) || !b.path.length || b.text.length > 600 ||
+      b.lists?.length !== 1 || B[i + 1]?.lists?.length > 1 || b.cells) continue;
+    const own = ix.bag(i), terms = first.filter(t => own.has(t.key));
+    if (terms.length < 2 || !terms.some(t => t.n === 1) || second.some(t => !own.has(t.key))) continue;
+    const path = new Set(wordsOf(b.path.join(' '))), body = ' ' + wordsOf(b.text).join(' ') + ' ';
+    if (first.some(t => !own.has(t.key) && !path.has(t.key)) ||
+      !terms.some((t, j) => j && (t.n === 1 || terms[j - 1].n === 1) &&
+        body.includes(' ' + terms[j - 1].key + ' ' + t.key + ' '))) continue;
+    if (at != null) return null;
+    at = i;
+  }
+  if (at == null) return null;
+  // a direct scope such as "for all groups" is stronger than mentioning the noun somewhere in the item.
+  const name = second.map(t => esc(t.word)).join(' ');
+  const explicit = scope && new RegExp('\\b(?:(?:for|on|in|to) (?:all|every)|pro všech\\p{L}*) (?:[\\p{L}-]+ ){0,2}' +
+    name + '(?![\\p{L}\\d])', 'iu').test(B[at].text);
+  return { at: [at], lines: all(B, [at]), near: true, explicit, doubt: 'check the heading of the matching list item' };
+}
+
 // "what is the signature of push": the declaration itself, whole
 const SIGN = /(?<!\p{L})(?:signatures?|prototype|declaration|declared|type definition|overloads?|signatur|signature)(?!\p{L})/iu, DECLARES = /(?<![\p{L}\p{N}_])(?:function|def|fn|func|fun|public|private|static|async|export|declare|class|interface|type|const|void|int|string|bool|template)\s/u;
 export function signature(ix, q) {
