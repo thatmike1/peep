@@ -124,6 +124,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Try Czech age forms with a global child synonym (rejected) | 40 | 40 | 80 / 80 | 62,202 | 606.5 |
 | Match inflected passenger names within age bands and check the class | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Match a measured option under its own price heading | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Keep the requested year and schedule when the event name is incomplete | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -289,4 +290,6 @@ Reword 40/40, 41,719 bytes. Treating the age as years of life alone still failed
 
 Reword 40/40, 41,719 bytes. Restricting the normalization to age lookups restored the short Prague answer. Two conflicting class/age combinations were reported as certain. A 0.85 match cutoff caught one and 0.75 caught both. Four age lookups, four age grammar checks, four durations and both conflicts pass. No change in the 744-case retrieval run.
 
-Reword 40/40, 40,707 bytes. The 8 GB PDF question went from 1,344 bytes to 332. Treating “pricing” as a money question everywhere left only 2/8 focused variants showing the one requested price (unchanged). Reading a named product, exact figure and case-sensitive unit in a price table brought that to 8/8. Nine conflicts and ambiguities stay out of this lookup. 301 focused tests passed.
+Reword 40/40, 40,707 bytes. The 8 GB PDF question went from 1,344 bytes to 332. Treating “pricing” as a money question everywhere left only 2/8 focused variants showing the one requested price (unchanged). Reading a named product, exact figure and case-sensitive unit in a price table brought that to 8/8. Eight conflicts and ambiguities stay out of this lookup. 301 focused tests passed.
+
+Reword 40/40, 39,881 bytes. The UK holiday date for Wales now takes 347 bytes instead of 1,173 and identifies the word missing from the event title. Incorrect region, year, date, ambiguous title and competing exact match controls all reject the shortcut. 302 focused tests passed.

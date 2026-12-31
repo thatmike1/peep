@@ -180,3 +180,31 @@ test('checking who a fact is about cannot replace a matched row by its caption',
   expect(out).toContain('Civic One | East Wing');
   expect(out).toContain('Manager | Amy West | Raya White');
 });
+
+test('a calendar keeps the requested region and year even with an unverified event name', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const dates = calendar.replaceAll('Winter sailing', "King's birthday tour");
+  const q = "What was the 2027 date for the King's Summer sailing in Northern?";
+  const reply = read(dates, q);
+  expect(reply).toContain('Northern schedule 2027');
+  expect(reply).toContain('15 August | Sunday | Summer sailing');
+  expect(reply).toContain('UNCERTAIN');
+  expect(reply).not.toMatch(/2026|Southern schedule|birthday tour/);
+  const passage = read(dates, q, '--json').parts[0];
+  expect(passage.state).toBe('partial');
+  expect(passage.passages.flatMap(p => p.lines).filter(l => l.role === 'closest').map(l => l.text))
+    .toEqual(['15 August | Sunday | Summer sailing']);
+  const plain = read(dates, 'What was the 2027 date for the Northern Summer sailing?');
+  expect(plain).toContain('15 August');
+  expect(plain).not.toMatch(/2026|Southern|birthday tour/);
+  const match = (html, question) => intersection(indexOf(fromHtml('<main>' + html + '</main>')), question);
+  expect(match(dates, q.replace('Northern', 'Eastern'))).toBeFalsy();
+  expect(match(dates, q.replace('2027', '2030'))).toBeFalsy();
+  expect(match(dates, q.replace("King's", "Queen's"))).toBeFalsy();
+  expect(match(dates, q.replace("King's", 'January'))).toBeFalsy();
+  expect(match(dates, q.replace(' in Northern', ''))).toBeFalsy();
+  expect(match(dates.replace('8 August<td>Sunday<td>Summer', "8 August<td>Sunday<td>King's Summer"), q)).toBeFalsy();
+  expect(match(dates + sailing('Northern', 2027, 23), q)).toBeFalsy();
+});

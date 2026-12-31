@@ -262,7 +262,7 @@ function inYear(ix, question) {
   if (years?.length !== 1 || RANGE.test(question)) return null;
   const year = years[0], wanted = termsOf(ix, question).filter(t => t.key !== year && !namesKind('date', t.key));
   if (!wanted.length || wanted.some(t => !t.n)) return null;
-  const { B } = ix, at = [];
+  const { B } = ix, at = [], close = [];
   for (const [i, b] of B.entries()) {
     if (!visible(b) || !gives('date', b.text)) continue;
     const { heads, caption, part } = surroundings(B, i);
@@ -272,9 +272,27 @@ function inYear(ix, question) {
       (where + ' ' + b.text).match(YEAR)?.some(y => y !== year)) continue;
     const owner = new Set(wordsOf(where + ' ' + heads.map(h => h.text).join(' '))), row = ix.bag(i);
     const names = wanted.filter(t => !owner.has(t.key));
-    if (!names.length || !names.every(t => row.has(t.key))) continue;
+    if (!names.length) continue;
+    const missing = names.filter(t => !row.has(t.key));
+    if (missing.length) {
+      // a possessive in the question may not be printed in the event title.
+      // require the named schedule and two adjacent words in a single cell.
+      // keep this as a possible match only, behind any complete match.
+      if (missing.length !== 1 || !/['’]s$/iu.test(missing[0].word)) continue;
+      const location = new Set(wordsOf(where));
+      if (!wanted.some(t => location.has(t.key))) continue;
+      const phrase = names.some((t, k) => k && t !== missing[0] && names[k - 1] !== missing[0] &&
+        b.cells.some(s => present(' ' + key(s) + ' ', names[k - 1].key + ' ' + t.key)));
+      if (phrase) close.push({ i, word: missing[0].word, names });
+      continue;
+    }
     at.push(i);
     if (at.length > 3) return null;
+  }
+  if (!at.length && close.length === 1) {
+    const { i, word, names } = close[0];
+    if (B.some((b, j) => visible(b) && names.every(t => ix.bag(j).has(t.key)))) return null;
+    return { ...choice(B, [i]), doubt: `the event name in this schedule does not include “${word}”` };
   }
   if (!at.length) return null;
   return { ...choice(B, at), weak: false, doubt: at.length === 1 ?
@@ -317,7 +335,7 @@ export function intersection(ix, question) {
   }
   // ix.table indexes only tables that have headers.
   if (!ix.table.size && kind !== 'money') return null;
-  if (kind === 'date') return inYear(ix, question);
+  if (kind === 'date' || !kind && /\b(?:date|datum) (?:for|of|pro)\b/i.test(question)) return inYear(ix, question);
   if (ix.table.size && (!kind || kind === 'number' || kind === 'money')) {
     const coded = byCode(ix, question);
     if (coded) return coded;
