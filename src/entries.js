@@ -219,13 +219,13 @@ export function agesOf(ix, q) {
 // the statement with far more of the question in it than what was shown
 export function nearer(ix, q, given, skip = new Set()) {
   const { B, S } = ix, T = termsOf(ix, q).filter(t => t.n && !ASKING.test(t.word) && t.word.length > 1), total = T.reduce((a, t) => a + t.idf, 0); if (T.length < 2 || !total) return null; const part = text => { const bag = new Set(wordsOf(text)); return T.reduce((a, t) => a + (degree(t, w => bag.has(w)) >= .75 ? t.idf : 0), 0) / total; };
-  // a table can put all the question's words in one row and its headers. comparing the
-  // two lines separately gives a stray paragraph with just the field name an advantage.
+  // a row and its headers, or an item and its list name, can cover the question
+  // together. comparing them separately gives an unrelated paragraph an advantage.
   const has = new Set(given), seen = new Set(given.map(i => B[i]));
   const had = Math.max(0, ...given.map(i => {
-    if (!B[i].cells || B[i].head) return part(B[i].text);
-    const { heads = [], caption, part: group } = surroundings(B, i);
-    return part([caption, group, ...heads, B[i]].filter(b => seen.has(b?.sourceHead || b)).map(b => b.text).join(' '));
+    if (!B[i].cells && !B[i].list || B[i].head) return part(B[i].text);
+    const { heads = [], caption, part: group, intro } = surroundings(B, i);
+    return part([intro, caption, group, ...heads, B[i]].filter(b => seen.has(b?.sourceHead || b)).map(b => b.text).join(' '));
   }));
   let best = null;
   for (const s of S) { const b = B[s.i]; if (!shown(b) || b.by || b.kind === 'h' || b.kind === 'pre' || b.head || s.nav || s.ref || has.has(s.i) || skip.has(s.i) || b.text.length > 420) continue; const p = part(s.text); if (p >= .6 && p >= had + .3 && (!best || p > best.p)) best = { p, i: s.i }; }

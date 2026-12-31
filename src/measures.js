@@ -70,10 +70,21 @@ const FOOD = [
 const PLANT = w('(?:coconut|almond|oat|soya?|rice|cashew|hemp|peanut|nut|cocoa|cacao|shea|vegan|plant(?:-based)?|dairy-free) (?:milk|cream|butter|yogh?urt|cheese)|butter ?(?:beans?|nut(?: squash)?)|cream of tartar|butternut(?: squash)?|egg ?plants?|flour (?:tortilla|sack)s?', 'giu'), has = (f, t) => f.in.test(f.name === 'nuts' ? t : t.replace(PLANT, ' '));
 const PANTRY = /(?<!\p{L})(?:ingredients?|allergens?|allergy|allergies|contains?|what['’]s in it|made (?:with|from|of)|composition|složení|ingredience|suroviny|alergen\p{L}*|zutaten|allergene|ingrédients|allergènes|ingredientes|alérgenos)(?!\p{L})/iu;
 const LARDER = /(?<!\p{L})(?:ingredients?|allergens?|allergy|allergies|složení|ingredience|suroviny|alergen\p{L}*|zutaten|allergene|ingrédients|allergènes|ingredientes|alérgenos)(?!\p{L})/iu;
+const LIST_UNITS = ['g|gram(?:s|ů|ech)?', 'kg|kilogram(?:s|ů|ech)?', 'oz|ounces?', 'lbs?|pounds?',
+  'mm|millimet(?:er|re)s?', 'cm|centimet(?:er|re)s?', 'm|met(?:er|re)s?|metrů',
+  'ml|millilit(?:er|re)s?', 'l|lit(?:er|re)s?', 'cups?', 'tbsp|tablespoons?', 'tsp|teaspoons?']
+  .map(s => ({ asked: w(s), said: num(s) }));
+const CONDITION = /,\s*(?:\p{L}+\s+){0,3}(?:\p{L}+ed|cut|torn|ground)\b/iu;
+const PREPARATION = w('preparation|state|condition'), AMOUNT = w('weight|quantity|amount|hmotnost|množství');
+const SUBSTITUTE = w('substitut\\p{L}*|alternativ\\p{L}*|instead|nahradit|náhrad\\p{L}*');
 // a list can be in a sidebar even when it supplies the measurements used in the main text. match the item and
 // the label that names this particular list. a number in a link, a menu or an instruction is insufficient.
 export function listedMeasure(ix, q) {
-  if (!/^\s*(?:how (?:many|much)|kolik)\s/iu.test(q)) return null;
+  const indirect = !/^\s*(?:how (?:many|much)|kolik)\s/iu.test(q);
+  if (indirect && !AMOUNT.test(q)) return null;
+  const requested = indirect && LIST_UNITS.filter(u => u.asked.test(q));
+  if (indirect && requested.length !== 1) return null;
+  const state = indirect && PREPARATION.test(q), alternative = indirect && SUBSTITUTE.test(q);
   const { B } = ix, terms = s => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
   const labelWords = ' ' + terms(q).join(' ') + ' ', asked = new Set(terms(q.replace(SMALL, ' ')));
   const units = /^(?:gram(?:s|ů)?|met(?:er|re)s?|kilo\p{L}*|pounds?|ounces?|lit(?:er|re)s?|cups?|pieces?|tablespoons?|teaspoons?|kusů|metrů)$/iu;
@@ -85,6 +96,18 @@ export function listedMeasure(ix, q) {
     if (!intro || b.depth || !labelWords.includes(' ' + terms(intro.text).join(' ') + ' ')) continue;
     const common = new Set(terms(b.text).filter(t => t.length >= 3 && asked.has(t) && !units.test(t) && !/^(?:per|with|for|into|from|add|some|you|put|use|need|listed|there)$/.test(t) && !terms(intro.text).includes(t)));
     if (!common.size || common.size < best) continue;
+    if (indirect) {
+      // a shorthand request needs both names, the unit, and any requested
+      // preparation or substitution on this line or its own marked note.
+      if (!requested[0].said.test(b.text)) continue;
+      if (state && !CONDITION.test(b.text)) continue;
+      if (alternative && ![i, ...footnotes(B, i)].some(j => SUBSTITUTE.test(B[j].text))) continue;
+      const known = new Set(terms(intro.text + ' ' + b.text));
+      const missing = [...asked].some(t => !known.has(t) && !requested[0].asked.test(t) &&
+        !AMOUNT.test(t) && !(state && (PREPARATION.test(t) || t === 'should' || t === 'be')) &&
+        !(alternative && (SUBSTITUTE.test(t) || t === 'type')));
+      if (missing) continue;
+    }
     if (common.size > best) { best = common.size; at = []; }
     at.push(i);
   }
@@ -102,7 +125,7 @@ export function detailOfMeasure(ix, item, q) {
     const terms = new Set(wordsOf(B[j].text));
     if (asked.every(t => terms.has(t))) return true;
     // a preparation instruction often follows a comma, e.g. "almonds, roughly chopped"
-    return j === i && asked.length === 1 && asked[0] === 'prepar' && /,\s*(?:\p{L}+\s+){0,3}(?:\p{L}+ed|cut|torn|ground)\b/iu.test(B[i].text);
+    return j === i && asked.length === 1 && asked[0] === 'prepar' && CONDITION.test(B[i].text);
   });
   if (matches.length !== 1) return null;
   const [j] = matches;

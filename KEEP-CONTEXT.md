@@ -126,6 +126,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match a measured option under its own price heading | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Keep the requested year and schedule when the event name is incomplete | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Keep both flag branches and the version in the named method’s definition | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Match a named list, measured amount and preparation or substitution together | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -296,3 +297,5 @@ Reword 40/40, 40,707 bytes. The 8 GB PDF question went from 1,344 bytes to 332. 
 Reword 40/40, 39,881 bytes. The UK holiday date for Wales now takes 347 bytes instead of 1,173 and identifies the word missing from the event title. Incorrect region, year, date, ambiguous title and competing exact match controls all reject the shortcut. 302 focused tests passed.
 
 Reword 40/40, 38,114 bytes. The question about a named method with an explicit boolean argument shrank from 2,455 bytes to 688. JSON now shows the fact as a primary or closest line on 35/40 rewordings, up from 32/40 three changes ago. 303 focused tests passed.
+
+Reword 40/40, 35,419 bytes. The two recipe replies together went from 3,397 to 702 bytes. In a separate fixture the line was still losing out to a mixing instruction until the list name and item were scored together. JSON primary or closest 36/40. 89 tests passed.

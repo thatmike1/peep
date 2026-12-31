@@ -85,3 +85,30 @@ test('two explicitly named measurements cannot be borrowed from two different ca
   expect(spelled).toMatch(/60 minutes[^]*3 zones[^]*€15[^]*trams only/);
   expect(spelled).not.toContain('€11');
 });
+
+test('a named list can answer a quantity with its preparation or its own alternative', async () => {
+  const box = '<aside><h2>Supplies</h2><p>Workshop</p><ul><li>900 g putty, dried</li><li>500 g copper powder</li></ul>' +
+    '<p>Field kit</p><ul><li>2 packs (35g) putty, softened</li><li>3 packs (70g) copper powder*</li><li>40 g salt</li></ul>' +
+    '<p>*Substitute bronze powder if necessary.</p></aside>';
+  const main = '<h2>Instructions</h2><p>Mix the putty in the field kit with the copper powder until it forms a stiff paste.</p>';
+  const prep = 'For the field kit, give the putty weight in grams and the state it should be in.';
+  const amount = 'Field kit: amount of copper powder in grams and any alternative type of powder?';
+  const reply = read(box + main, prep);
+  expect(reply).toContain('35g) putty, softened');
+  expect(reply).not.toMatch(/900 g|stiff paste|40 g|bronze powder/);
+  const powder = read(box + main, amount);
+  expect(powder).toMatch(/Field kit[^]*70g\) copper powder[^]*Substitute bronze powder/);
+  expect(powder).not.toMatch(/500 g|stiff paste|40 g|softened/);
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { listedMeasure } = await import('../src/measures.js');
+  const pick = (q, html = box) => listedMeasure(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  expect(pick(amount)?.at).toHaveLength(1);
+  expect(pick(prep)?.at).toHaveLength(1);
+  expect(pick(prep.replace('grams', 'ounces'))).toBeFalsy();
+  expect(pick(prep.replace('putty', 'blue putty'))).toBeFalsy();
+  expect(pick(prep, box.replace(', softened', ''))).toBeFalsy();
+  expect(pick(amount.replace('powder?', 'sugar?'))).toBeFalsy();
+  expect(pick(amount, box.replace('powder*', 'powder'))).toBeFalsy();
+  expect(pick(amount.replace('copper powder', 'copper powder and salt'))).toBeFalsy();
+});
