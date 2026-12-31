@@ -91,6 +91,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match a buyer and admission column before looking for proof | 40 | 40 | 80 / 80 | 64,726 | 614 |
 | Keep the notes marked on the named price or channel | 40 | 40 | 80 / 80 | 63,984 | 614 |
 | Keep short middle headings and both ends of a long heading | 40 | 40 | 80 / 80 | 63,984 | 614 |
+| Narrow a repeated heading by group and words in its own paragraph | 40 | 40 | 80 / 80 | 62,073 | 597 |
+| Require matching ancestors even for a uniquely named month | 40 | 40 | 80 / 80 | 62,073 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -199,3 +201,7 @@ Alternate prompts 39/40, 46,456 bytes, median 1,105.5. The Czech zoo price and p
 Alternate prompts 39/40, 46,032 bytes, median 1,101.5. The student e-ticket answer went from 1,384 to 799 bytes. In a split price field the first try fixed literal hits but not confident focused answers. Reusing the column when both readers pick the row fixed desk, e-ticket and season-pass replies. The 744-case comparison still has precisely the original 130 known misses.
 
 Same alternate score and bytes. Two deep fares recover their season in search and records. The first attempt still cut December off during parsing. The HTML and Markdown paths now preserve the suffix inside the existing limit, with the original title available in full text.
+
+Alternate prompts 39/40, 43,551 bytes, median 1,002. In two small examples the first pass selected 0/2 sections. Indexing the actual headings of the current view and applying the choice before adding neighbours fixed 2/2. July hours shrank from 1,109 to 500 bytes and the regional child fare from 1,858 to 556. This version could choose a month in another town.
+
+Same alternate score and bytes. A question naming Bath and a month found only in Parma no longer singles out Parma. All 121 grouping tests passed.

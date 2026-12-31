@@ -1540,3 +1540,62 @@ test('the only distinguishing section survives even between many repeated labels
   expect(md.blocks.at(-1).path[0]).toMatch(/Tickets for .*….*in December$/);
   expect(md.blocks[0].text).toBe(title);
 });
+
+test('a repeated subsection can be located by its parent group and the rule in its own text', async () => {
+  const section = (age, rule) => '<h2>Children age ' + age + '</h2><h3>City – no charge</h3>' +
+    '<p>City residents must always show proof of age.</p><h3>Region – half fare</h3>' +
+    '<p>Children age ' + age + ' must show proof of age only ' + rule + '.</p>';
+  const page = section('6 to 10', 'when asked by a conductor') + section('10 to 15', 'in case of doubt');
+  const q = 'When must children age 10 to 15 in the region show proof of age?';
+  const reply = read(page, q);
+  expect(reply).toContain('Children age 10 to 15 > Region – half fare');
+  expect(reply).toContain('in case of doubt');
+  expect(reply).not.toContain('City residents');
+  expect(reply).not.toContain('conductor');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { repeatedSection } = await import('../src/entries.js');
+  const pick = (s, what = q) => repeatedSection(indexOf(fromHtml('<main>' + s + '</main>')), what);
+  expect(pick(page)?.at).toHaveLength(1);
+  expect(pick(page + page)).toBeNull();
+  expect(pick(page, 'When must children in the region show proof of age?')).toBeNull();
+  expect(pick(page, q.replace('10 to 15', '10 to 16'))).toBeNull();
+  expect(pick(page, q.replace('the region', 'the region and the city'))).toBeNull();
+  expect(pick(page + '<ul><li>Except during school hours.</li></ul>')).toBeNull();
+});
+
+test('one month in one of two schedules picks the matching season for the same place', async () => {
+  const heading = '<h3>Royal Garden, Bird Lane, South Gardens</h3>';
+  const page = '<h2>Summer</h2>' + heading + '<p>May 11:00–15:00, June 12:00–17:00, July and August 12:00–20:00.</p>' +
+    '<h2>Winter</h2>' + heading + '<p>November to February closed, March and April 12:00–16:00.</p>' +
+    '<h2>Other parks</h2><p>The National Park is open in July from 10:00 to 18:00.</p>';
+  const q = 'When can I visit the South Gardens in July?';
+  const reply = read(page, q);
+  expect(reply).toContain('Summer > Royal Garden, Bird Lane, South Gardens');
+  expect(reply).toContain('July and August 12:00–20:00');
+  expect(reply).not.toContain('Winter');
+  expect(reply).not.toContain('National Park');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { repeatedSection } = await import('../src/entries.js');
+  const pick = (s, what = q) => repeatedSection(indexOf(fromHtml('<main>' + s + '</main>')), what);
+  expect(pick(page)?.at).toHaveLength(1);
+  expect(pick(page.replace('November', 'July'))).toBeNull();
+  expect(pick(page, q.replace('July', 'July and March'))).toBeNull();
+  expect(pick(page, q.replace('South Gardens', 'Gardens'))).toBeNull();
+  expect(pick(page, q.replace('July', 'winter'))).toBeNull();
+});
+
+test('the place in a heading and a month from another town cannot make a single schedule', async () => {
+  const part = (town, time) => '<h2>' + town + '</h2><h3>South Gardens</h3><p>Summer tours begin in ' + time + '.</p>';
+  const page = part('Parma', 'July') + part('Bath', 'November');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { repeatedSection } = await import('../src/entries.js');
+  const ix = indexOf(fromHtml('<main>' + page + '</main>'));
+  const question = 'Can I visit the South Gardens in Bath in July?';
+  expect(repeatedSection(ix, question)).toBeNull();
+  const match = repeatedSection(ix, question.replace('July', 'November'));
+  expect(ix.B[match.at[0]].path).toEqual(['Bath', 'South Gardens']);
+  expect(repeatedSection(ix, question.replace('Bath', 'Parma and Bath'))).toBeNull();
+});

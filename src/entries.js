@@ -11,6 +11,59 @@ const bare = t => t.trim().replace(/^[`"“'‘]+|[`"”'’:,;.?!]+$/gu, '').re
 const under = (B, i, most) => { const out = [i]; let n = 0; for (let j = i + 1; j < B.length && !(B[j].kind === 'h' && B[j].level <= B[i].level); j++) { if (!shown(B[j])) continue; if (n && n + B[j].text.length > most) return { at: out, cut: true }; n += B[j].text.length; out.push(j); } return { at: out, cut: false }; };
 const all = (B, L) => new Map(L.map(i => [i, line(B[i])]));
 
+// an identical label under several parents (fares by age, hours by season).
+// keep the complete short subsection only when the rest of the question
+// distinguishes it from its siblings. a missing heading is not a match.
+export function repeatedSection(ix, q) {
+  const { B } = ix, terms = termsOf(ix, q).filter(t => t.n && !t.kind), numbers = wordsOf(q).filter(w => /^\d/.test(w));
+  if (terms.length < 3 || terms.length > 24) return null;
+  const headings = new Map(), repeated = new Set();
+  for (const [i, h] of B.entries()) {
+    if (h.kind !== 'h' || !h.path.length || !shown(h) || h.by || h.aside || h.unseen || h.text.length > 180) continue;
+    for (const title of h.text.split(/\s+[-–—]\s+|\s+\(/)[0].split(',')) {
+      const name = wordsOf(title);
+      if (!name.some(w => /\p{L}{4}/u.test(w)) || !name.every(w => terms.some(t => t.forms.get(w) >= .85))) continue;
+      const key = name.join(' ');
+      if (headings.has(key)) repeated.add(key);
+      else headings.set(key, []);
+      headings.get(key).push(i);
+    }
+  }
+  // when two labels match, keep a child of the other, never a competing sibling.
+  if (!repeated.size || repeated.size > 6) return null;
+  const names = [...repeated].filter(s => ![...repeated].some(t => s !== t && headings.get(t).every(i =>
+    B[i].path.some(p => wordsOf(p).join(' ') === s))));
+  if (names.length !== 1) return null;
+  const [name] = names, group = headings.get(name), words = name.split(' '), single = words.length === 1;
+  const other = terms.filter(t => !words.some(w => t.forms.get(w) >= .85));
+  // don't take a month from the right schedule under the wrong town.
+  const ancestors = group.map(i => {
+    const path = new Set(wordsOf(B[i].path.join(' ')));
+    return new Set(other.filter(t => degree(t, w => path.has(w)) >= .85));
+  });
+  const owners = new Set(ancestors.flatMap(a => [...a]));
+  let answer;
+  for (const [k, i] of group.entries()) {
+    if (ancestors[k].size < owners.size) continue;
+    const h = B[i], parent = new Set(wordsOf(h.path.at(-1)));
+    const above = other.filter(t => degree(t, w => parent.has(w)) >= .85);
+    if (single && (above.length < 2 || !above.some(t => /\p{L}/u.test(t.key)) || numbers.some(w => !parent.has(w)))) continue;
+    const body = [];
+    for (let j = i + 1; j < B.length && B[j].kind !== 'h'; j++) {
+      const b = B[j];
+      if (!shown(b) || b.kind !== 'p' || b.by || b.aside || b.unseen || b.up !== i || b.offer || b.link > .5 || body.length >= 3) return null;
+      body.push(j);
+    }
+    if (!body.length || B[body.at(-1) + 1]?.level > h.level || body.reduce((n, j) => n + B[j].text.length, 0) > 650) return null;
+    const at = body.find(j => other.some(t => !owners.has(t) && /\p{L}{3}/u.test(t.key) &&
+      degree(t, w => ix.bag(j).has(w)) >= (single ? .85 : 1)));
+    if (at == null) continue;
+    if (answer || numbers.some(w => !parent.has(w) && !body.some(j => ix.bag(j).has(w)))) return null;
+    answer = { at: [at], lines: all(B, body), near: true, doubt: 'check the rule in the matching subsection' };
+  }
+  return answer || null;
+}
+
 // the section name is itself part of the answer. "what changed" can otherwise
 // lead to a sibling called "changed", even when the item is under "fixed".
 const SECTION = /(?<!\p{L})(?:which|what) (?:[\p{L}-]+ )?(?:section|heading|category)\b|(?:kter\p{L}+|jak\p{L}+) (?:sekci|nadpisem|kategorii)\b/iu;
