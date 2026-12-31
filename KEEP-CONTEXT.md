@@ -1,0 +1,29 @@
+# Keeping the owner of a fact
+
+## How I measured it
+
+I saved 30 public pages in Chromium on 31 December 2026. There are 27 rendered DOM copies (including script-built pages) and three original PDFs, 13 pages in Czech and 17 in English. I checked the facts in the browser, including the PDF pages, and wrote two questions and two literal searches per page. The set includes real prices, discussions, schedules, long tables and the W3C tutorial's example data. The split was by page during collection, with 20 to work on and ten set aside, not a random sample. The initial reading and writing of keys for the ten came before any code changes. I ran the old reader on them without displaying any scores or outputs.
+
+The keys in `context-check/dev.json` and `context-check/hold.json` include URLs, capture times, byte lengths and SHA-256 checksums. The dated copies (about 13 MB) and full runs are local in `context-check/.local/`. This keeps third-party pages and live markup out of Git. A new fetch of the same URL can give different data.
+
+- One trial is one full CLI reply. The score asks for every fact fragment on one line, with all owner fragments in that hit or in the focused passage's heading, title and two preceding lines. A gap resets the lead-in. All required conditions must also appear in the reply. Matching ignores case, spacing and most punctuation. Warnings repeating a question do not count.
+- This measures evidence and proximity. It can miss a column heading more than two rows back and it cannot prove the price was read from the right column. I also check attribution against the browser copies. A wrong owner means showing the fact under an incompatible heading, column, speaker or date. A missing label is a miss. A repeated value under its own correct heading is fine. The runner flags possible collisions with other owners for review.
+- Size includes all UTF-8 bytes printed on both streams, including Peep's local path, copy notices and warnings. I used Bun 1.5.0, local files, the default output limits and no model. Each run needs a fresh name.
+
+```sh
+bun context-check/run.js dev trial
+bun context-check/run.js hold check
+bun context-check/benchmark.js
+```
+
+The last command needs no private copies. It replays the 23 public questions against the original evidence checks and reports changed bytes, missing or added evidence, exit changes and differences on absent questions. The original benchmark record stays available for comparison.
+
+## Attempts on the 20 development pages
+
+Each search and focused column counts complete answers out of 40. The bytes cover all 80 calls.
+
+| Attempt | Search | Focused | Fact / with owner | Bytes | Median bytes |
+|---|---:|---:|---:|---:|---:|
+| Original `1433767` | 7 | 24 | 70 / 35 | 76,994 | 580.5 |
+
+The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.

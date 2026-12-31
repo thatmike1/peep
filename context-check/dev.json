@@ -1,0 +1,562 @@
+[
+  {
+    "id": "prague",
+    "file": "prague.html",
+    "kind": "fare grid",
+    "lang": "cs",
+    "url": "https://www.dpp.cz/jizdne/cenik-jizdneho",
+    "at": "2026-12-31T18:10:30.394Z",
+    "bytes": 1346860,
+    "sha256": "25b74d23bde8c22a31fc641bbe9c85fab80cae97932a491d32278a103677798d",
+    "tasks": [
+      {
+        "find": "90 minut",
+        "question": "Kolik stojí 90 minut v aplikaci v Praze pro dospělého a platí to na lanové dráze?",
+        "fact": ["46 Kč"],
+        "owner": ["90 minut", "Jízdenka v aplikaci"],
+        "conditions": ["Neplatí na lanové dráze"],
+        "rivals": ["Běžná jízdenka", "Cena SMS"]
+      },
+      {
+        "find": "55 Kč",
+        "question": "Kolik stojí SMS jízdenka na 90 minut a platí ve vlacích PID?",
+        "fact": ["55 Kč"],
+        "owner": ["90 minut", "SMS"],
+        "conditions": ["neplatí ve vlacích PID"],
+        "rivals": ["Jízdenka v aplikaci"]
+      }
+    ]
+  },
+  {
+    "id": "zoo",
+    "file": "zoo.html",
+    "kind": "ticket table with footnotes",
+    "lang": "cs",
+    "url": "https://www.zoopraha.cz/navsteva/vstupne",
+    "at": "2026-12-31T18:10:52.133Z",
+    "bytes": 71506,
+    "sha256": "ffbbf7fdefb708c66559c600dadd28c6be13d8110f738c4f97b096c7ef4b4f63",
+    "tasks": [
+      {
+        "find": "studenti",
+        "question": "Kolik stojí studentovi e-vstupenka do Zoo Praha a čím prokáže nárok?",
+        "fact": ["200 Kč"],
+        "owner": ["Studenti", "E-vstupenka"],
+        "conditions": ["platného průkazu", "ISIC"],
+        "rivals": ["Děti od 3", "Dospělí"]
+      },
+      {
+        "find": "psi",
+        "question": "Kolik zaplatím za roční vstupenku pro psa, jak často může přijít a co musí mít?",
+        "fact": ["500 Kč"],
+        "owner": ["Psi", "Roční vstupenka"],
+        "conditions": ["12 vstupů", "max. 1 vstup denně", "na vodítku", "očkovací průkaz"],
+        "rivals": ["Firmy", "Dospělí"]
+      }
+    ]
+  },
+  {
+    "id": "castle",
+    "file": "castle.pdf",
+    "kind": "PDF",
+    "lang": "cs",
+    "url": "https://www.hrad.cz/file/edee/cs/prazsky-hrad-pro-navstevniky/vstupenky/prazsky-hrad_cenik-vstupu_a3_cz.pdf",
+    "at": "2026-12-31T18:11:18.523Z",
+    "bytes": 1847065,
+    "sha256": "661939856adede6912cd71bb9dddf48ec799e4c1687018370e9331b080a7f4a3",
+    "tasks": [
+      {
+        "find": "300 Kč",
+        "question": "Kolik stojí zlevněný hlavní okruh Pražského hradu pro studenty a jak doloží nárok?",
+        "fact": ["300 Kč"],
+        "owner": ["Hlavní", "okruh", "sleva"],
+        "conditions": ["studenti", "do 26 let", "dokladu o denním"],
+        "rivals": ["stálé expozice", "velká jižní věž"]
+      },
+      {
+        "find": "350 Kč",
+        "question": "Na jak dlouho je audioprůvodce za 350 Kč a je k němu potřeba záloha?",
+        "fact": ["350 Kč"],
+        "owner": ["audio", "průvodce"],
+        "conditions": ["3 hod", "vratná záloha", "500 Kč"],
+        "rivals": ["prohlídky s průvodci"]
+      }
+    ]
+  },
+  {
+    "id": "holidays",
+    "file": "holidays.html",
+    "kind": "repeated table captions",
+    "lang": "en",
+    "url": "https://www.gov.uk/bank-holidays",
+    "at": "2026-12-31T18:12:35.373Z",
+    "bytes": 174821,
+    "sha256": "72e0f19d0722adeb47a92118048b2d2b68f6da275aebdcdc2e69aec8313f014d",
+    "tasks": [
+      {
+        "find": "Summer bank holiday",
+        "question": "When is the 2027 summer bank holiday in England and Wales?",
+        "fact": ["30 August", "Monday"],
+        "owner": ["Summer bank holiday", "England and Wales", "2027"],
+        "conditions": [],
+        "rivals": ["Scotland", "Northern Ireland"]
+      },
+      {
+        "find": "Platinum Jubilee",
+        "question": "When was the Platinum Jubilee bank holiday in England and Wales?",
+        "fact": ["3 June", "Friday"],
+        "owner": ["Platinum Jubilee", "England and Wales", "2022"],
+        "conditions": [],
+        "rivals": ["Scotland", "Northern Ireland"]
+      }
+    ]
+  },
+  {
+    "id": "rates",
+    "file": "rates.html",
+    "kind": "dated table",
+    "lang": "cs",
+    "url": "https://www.cnb.cz/cs/financni-trhy/devizovy-trh/kurzy-devizoveho-trhu/kurzy-devizoveho-trhu/",
+    "at": "2026-12-31T18:12:46.011Z",
+    "bytes": 119445,
+    "sha256": "1dc81230fd2f1e9a7f5d6bde791fba9c9f23fb32bde9eeac1cb5da23f410ea95",
+    "tasks": [
+      {
+        "find": "JPY",
+        "question": "Jaký kurz uvádí ČNB u JPY, k jakému datu a pro jaké množství?",
+        "fact": ["14,244"],
+        "owner": ["JPY", "100", "množství", "kurz"],
+        "conditions": ["31. 12. 2026"],
+        "rivals": ["Indie", "Indonesie", "Maďarsko"]
+      },
+      {
+        "find": "rupie",
+        "question": "Jaký kurz uvádí tabulka pro indonéské rupie a kolik jich to je?",
+        "fact": ["1,258"],
+        "owner": ["IDR", "1000", "množství", "kurz"],
+        "conditions": [],
+        "rivals": ["Indie", "INR"]
+      }
+    ]
+  },
+  {
+    "id": "cities",
+    "file": "cities.html",
+    "kind": "611-row table",
+    "lang": "cs",
+    "url": "https://cs.wikipedia.org/wiki/Seznam_m%C4%9Bst_v_%C4%8Cesku_podle_po%C4%8Dtu_obyvatel",
+    "at": "2026-12-31T18:13:07.950Z",
+    "bytes": 918838,
+    "sha256": "17ff42fd0a18c9e8aa65594aa9174f1d9bf04c12a1357e2201a8404db09cf4f5",
+    "tasks": [
+      {
+        "find": "Vimperk",
+        "question": "Jakou rozlohu v km² má Vimperk a v jakém okrese leží?",
+        "fact": ["80,04", "okres Prachatice"],
+        "owner": ["Vimperk", "Rozloha", "km²"],
+        "conditions": [],
+        "rivals": ["Volary", "Netolice"]
+      },
+      {
+        "find": "Frýdlant nad Ostravicí",
+        "question": "Kolik obyvatel má Frýdlant nad Ostravicí a k jakému datu?",
+        "fact": ["9 835"],
+        "owner": ["Frýdlant nad Ostravicí", "Počet obyvatel"],
+        "conditions": ["lednu 2025"],
+        "rivals": ["Třinec", "Jablunkov"]
+      }
+    ]
+  },
+  {
+    "id": "headers",
+    "file": "headers.html",
+    "kind": "multi-level table tutorial",
+    "lang": "en",
+    "url": "https://www.w3.org/WAI/tutorials/tables/multi-level/",
+    "at": "2026-12-31T18:13:21.235Z",
+    "bytes": 54494,
+    "sha256": "2e351aa245c8f50aa5b928c82727441e0e3dd2dcfedbba11495e5db4843b50be",
+    "tasks": [
+      {
+        "find": "2 bedroom",
+        "question": "How many two bedroom chalets are available for Rome in the WAI holiday example?",
+        "fact": ["43"],
+        "owner": ["Rome", "2 bedroom", "Chalet"],
+        "conditions": [],
+        "rivals": ["Paris"]
+      },
+      {
+        "find": "Alex Howe",
+        "question": "In the supplier contacts example which company does Alex Howe represent?",
+        "fact": ["Alex Howe"],
+        "owner": ["Contact", "Example 4 Inc"],
+        "conditions": [],
+        "rivals": ["Example 2 Co"]
+      }
+    ]
+  },
+  {
+    "id": "pathlib",
+    "file": "pathlib.html",
+    "kind": "definition list",
+    "lang": "en",
+    "url": "https://docs.python.org/3/library/pathlib.html",
+    "at": "2026-12-31T18:13:44.557Z",
+    "bytes": 285114,
+    "sha256": "ec1b484fdd6328beaf7a0f33a89cb14578806d9c25673911db628c921b4f66fe",
+    "tasks": [
+      {
+        "find": "missing_ok is true",
+        "question": "What happens when Path.unlink is called with missing_ok true?",
+        "fact": ["FileNotFoundError", "will be ignored"],
+        "owner": ["Path.unlink"],
+        "conditions": ["missing_ok is true"],
+        "rivals": ["Path.rmdir", "Path.mkdir"]
+      },
+      {
+        "find": "newline parameter",
+        "question": "Which version added the newline parameter to Path.read_text?",
+        "fact": ["3.13", "newline parameter"],
+        "owner": ["Path.read_text"],
+        "conditions": [],
+        "rivals": ["Path.write_text", "Path.open"]
+      }
+    ]
+  },
+  {
+    "id": "discounts",
+    "file": "discounts.html",
+    "kind": "nested headings and lists",
+    "lang": "cs",
+    "url": "https://pid.cz/slevy/",
+    "at": "2026-12-31T18:14:08.832Z",
+    "bytes": 137325,
+    "sha256": "b11631a83faafa9c238ea822656a6d021b6d1497e22a1f409622b6f9d3d60c30",
+    "tasks": [
+      {
+        "find": "platným studentským",
+        "question": "Čím doloží nárok na pražské předplatné student od 18 do 26 let, který studuje v zahraničí?",
+        "fact": ["pouze platným studentským průkazem ISIC"],
+        "owner": ["Praha", "18 do 26 let"],
+        "conditions": ["studují v zahraničí"],
+        "rivals": ["Region", "Junior"]
+      },
+      {
+        "find": "doložení věku",
+        "question": "Co může průvodčí v regionu požadovat po dítěti od 10 do 15 let a kdy?",
+        "fact": ["doložení věku"],
+        "owner": ["Region", "10 do 15 let"],
+        "conditions": ["V případě pochybností"],
+        "rivals": ["6 do 10 let", "junior"]
+      }
+    ]
+  },
+  {
+    "id": "books",
+    "file": "books.html",
+    "kind": "nested discussion",
+    "lang": "en",
+    "url": "https://news.ycombinator.com/item?id=51109767",
+    "at": "2026-12-31T18:14:37.966Z",
+    "bytes": 794521,
+    "sha256": "b6aaf3835d2813814ed26d933d3dd144e39c7311006b97dd657baada4ca2e585",
+    "tasks": [
+      {
+        "find": "Charles Dodgson",
+        "question": "Who recommended Symbolic Logic by Charles Dodgson, and when?",
+        "fact": ["Symbolic Logic", "Charles Dodgson"],
+        "owner": ["keiraMaudsley", "2026-12-29"],
+        "conditions": [],
+        "rivals": ["goobatrooba", "bogdanoff_2"]
+      },
+      {
+        "find": "unknowingly",
+        "question": "When did keiraMaudsley clarify the claim about object oriented programming and what word was missing?",
+        "fact": ["unknowingly"],
+        "owner": ["keiraMaudsley", "2026-12-31"],
+        "conditions": [],
+        "rivals": ["bogdanoff_2", "graemep"]
+      }
+    ]
+  },
+  {
+    "id": "hobby",
+    "file": "hobby.html",
+    "kind": "discussion with quotations",
+    "lang": "cs",
+    "url": "https://forum.root.cz/index.php?topic=31799.0",
+    "at": "2026-12-31T18:14:50.384Z",
+    "bytes": 450886,
+    "sha256": "7461925ef91abe54b00f3d97e813c7980033c51ef80cdf7a43d6ed0922c8bf93",
+    "tasks": [
+      {
+        "find": "ZX Spectrum",
+        "question": "Kdo a kdy napsal, že ho nejvíc bavil emulátor ZX Spectrum?",
+        "fact": ["emulátor ZX Spectrum"],
+        "owner": ["bubakzlesa", "24. 07. 2026"],
+        "conditions": [],
+        "rivals": ["oss", "qelurg"]
+      },
+      {
+        "find": "jazyk HVG",
+        "question": "Kdo a kdy označil grafický jazyk HVG za svůj a je podle něj hotový?",
+        "fact": ["Můj grafický jazyk HVG"],
+        "owner": ["qelurg", "10. 09. 2026"],
+        "conditions": ["nepovažuju ho za dokončený"],
+        "rivals": ["a6b", "bubakzlesa"]
+      }
+    ]
+  },
+  {
+    "id": "release",
+    "file": "release.html",
+    "kind": "nested release sections",
+    "lang": "en",
+    "url": "https://www.firefox.com/en-US/firefox/147.0/releasenotes/?redirect_source=mozilla-org",
+    "at": "2026-12-31T18:15:53.340Z",
+    "bytes": 123569,
+    "sha256": "c478102d2a45334b255a72be94e43e23b32a2211f78d466baf5d798391a6b68d",
+    "tasks": [
+      {
+        "find": "Apple Silicon",
+        "question": "In what release section is WebGPU on Apple Silicon listed, and for which macOS versions?",
+        "fact": ["WebGPU"],
+        "owner": ["New", "147.0"],
+        "conditions": ["Apple Silicon", "all supported macOS versions"],
+        "rivals": ["Fixed", "Changed"]
+      },
+      {
+        "find": "a draggable button",
+        "question": "What changed in Firefox 147.0 for a draggable button, and how is the change classified?",
+        "fact": ["can now be dragged"],
+        "owner": ["Fixed", "147.0"],
+        "conditions": ["if initiated from the button itself"],
+        "rivals": ["New", "Changed"]
+      }
+    ]
+  },
+  {
+    "id": "cube",
+    "file": "cube.html",
+    "kind": "script-rendered record tables",
+    "lang": "en",
+    "url": "https://www.worldcubeassociation.org/results/records",
+    "at": "2026-12-31T18:16:09.654Z",
+    "bytes": 694869,
+    "sha256": "8b7c8ff25d0ee087af7bc336424b0cb19a319ff5fe2f78cdbc91a20681162d70",
+    "tasks": [
+      {
+        "find": "Kolasiński",
+        "question": "What 4x4x4 average did Tymon Kolasiński set at Seoul Winter?",
+        "fact": ["18.56"],
+        "owner": ["Average", "Kolasiński", "4x4x4 Cube", "Result"],
+        "conditions": ["Seoul Winter"],
+        "rivals": ["5x5x5 Cube", "6x6x6 Cube", "Single"]
+      },
+      {
+        "find": "Timofei Tarasenko",
+        "question": "What is Timofei Tarasenko’s 6x6x6 average, and at which competition?",
+        "fact": ["1:01.76"],
+        "owner": ["Average", "Timofei Tarasenko", "6x6x6 Cube", "Result"],
+        "conditions": ["Beijing Autumn Rivalry"],
+        "rivals": ["5x5x5 Cube", "7x7x7 Cube", "Single"]
+      }
+    ]
+  },
+  {
+    "id": "library",
+    "file": "library.html",
+    "kind": "repeated row labels",
+    "lang": "cs",
+    "url": "https://www.mlp.cz/cz/o-knihovne/sluzby/cenik-sluzeb",
+    "at": "2026-12-31T18:17:17.106Z",
+    "bytes": 41370,
+    "sha256": "350efc339cf25ce5b2958ba5d8c2d778369c71035647b5655b6dde15b53da1a0",
+    "tasks": [
+      {
+        "find": "Běžná knihovní jednotka",
+        "question": "Kolik stojí knihovnické a knihařské zpracování běžné knihovní jednotky?",
+        "fact": ["120 Kč"],
+        "owner": ["Běžná knihovní jednotka", "knihařské zpracování"],
+        "conditions": [],
+        "rivals": ["Peněžitá náhrada škody", "Peněžitá náhrada za poškození"]
+      },
+      {
+        "find": "Periodický tisk",
+        "question": "Jaká je peněžitá náhrada škody za ztracený periodický tisk?",
+        "fact": ["80 Kč"],
+        "owner": ["Periodický tisk", "náhrada škody", "ztracené"],
+        "conditions": [],
+        "rivals": ["knihařské zpracování", "náhrada za poškození"]
+      }
+    ]
+  },
+  {
+    "id": "cake",
+    "file": "cake.html",
+    "kind": "ingredient lists",
+    "lang": "en",
+    "url": "https://www.kingarthurbaking.com/recipes/classic-birthday-cake-recipe",
+    "at": "2026-12-31T18:17:35.377Z",
+    "bytes": 636170,
+    "sha256": "b0d5ea455087f82b4507446c4a7e1b117fddfba4101025a83130d66941ccd624",
+    "tasks": [
+      {
+        "find": "butter",
+        "question": "How many grams of butter go into the frosting and how should it be prepared?",
+        "fact": ["284g"],
+        "owner": ["butter", "Frosting"],
+        "conditions": ["softened"],
+        "rivals": ["Cake"]
+      },
+      {
+        "find": "cocoa powder",
+        "question": "How much cocoa powder is listed for the frosting and what substitute is allowed?",
+        "fact": ["106g"],
+        "owner": ["Frosting", "cocoa powder"],
+        "conditions": ["Substitute Dutch-process cocoa"],
+        "rivals": ["Cake"]
+      }
+    ]
+  },
+  {
+    "id": "board",
+    "file": "board.pdf",
+    "kind": "product brief PDF",
+    "lang": "en",
+    "url": "https://pip-assets.raspberrypi.com/categories/892-raspberry-pi-5/documents/RP-008348-DS-10-raspberry-pi-5-product-brief.pdf",
+    "at": "2026-12-31T18:18:12.520Z",
+    "bytes": 849609,
+    "sha256": "f1ca525452e6fa4e9592a6705e41fb811bf12709d0605fd7cc2099c1b25534f3",
+    "tasks": [
+      {
+        "find": "$175",
+        "question": "What is the list price of an 8GB Raspberry Pi 5?",
+        "fact": ["$175"],
+        "owner": ["8GB", "List price"],
+        "conditions": [],
+        "rivals": ["4GB", "16GB"]
+      },
+      {
+        "find": "PoE+",
+        "question": "What does Gigabit Ethernet with PoE+ support on the Raspberry Pi 5 require?",
+        "fact": ["PoE+ support"],
+        "owner": ["Gigabit Ethernet", "Raspberry Pi 5"],
+        "conditions": ["requires separate PoE+ HAT"],
+        "rivals": ["PCIe 2.0"]
+      }
+    ]
+  },
+  {
+    "id": "stations",
+    "file": "stations.html",
+    "kind": "script-rendered hourly figures",
+    "lang": "cs",
+    "url": "https://www.chmi.cz/namerena-data/data-z-mericich-stanic/tabulka-kvality-ovzdusi",
+    "at": "2026-12-31T18:19:37.174Z",
+    "bytes": 471269,
+    "sha256": "0fec76105a099c8cc7390d87e91d2ffbd15cbeb92b3bebc6f110329801bea308",
+    "tasks": [
+      {
+        "find": "Holešovice",
+        "question": "Jaká je v tabulce hodnota PM10 za 24 hodin v Holešovicích a kdy byla měřena?",
+        "fact": ["12,1"],
+        "owner": ["Holešovice", "PM10 (24H)"],
+        "conditions": ["31. 12. 2026 18:00"],
+        "rivals": ["Břevnov", "Chodov"]
+      },
+      {
+        "find": "AKOB",
+        "question": "Jakou hodinovou hodnotu O3 a čas měření uvádí stanice AKOB?",
+        "fact": ["67,2"],
+        "owner": ["AKOB", "O3 (1H)"],
+        "conditions": ["31. 12. 2026 18:00"],
+        "rivals": ["Karlín", "Legerova"]
+      }
+    ]
+  },
+  {
+    "id": "hours",
+    "file": "hours.html",
+    "kind": "nested seasonal schedules",
+    "lang": "cs",
+    "url": "https://www.hrad.cz/cs/prazsky-hrad-pro-navstevniky/oteviraci-doba",
+    "at": "2026-12-31T18:19:56.082Z",
+    "bytes": 23084,
+    "sha256": "9d52a3be5502d16554cd51f415b4c99fb3f3bc719e523bc2d70795a15cfd095b",
+    "tasks": [
+      {
+        "find": "Poslední výstup",
+        "question": "V kolik je v zimní turistické sezóně poslední výstup na Velkou jižní věž?",
+        "fact": ["16:30"],
+        "owner": ["Velká jižní věž", "Zimní turistická sezóna"],
+        "conditions": ["Poslední výstup"],
+        "rivals": ["Letní turistická sezóna", "výstavní objekty"]
+      },
+      {
+        "find": "Červenec",
+        "question": "Kdy jsou v červenci otevřené Jižní zahrady Pražského hradu?",
+        "fact": ["20:00"],
+        "owner": ["Jižní zahrady", "Červenec"],
+        "conditions": ["10:00"],
+        "rivals": ["Zahrada Na Baště", "Velká jižní věž"]
+      }
+    ]
+  },
+  {
+    "id": "punkva",
+    "file": "punkva.html",
+    "kind": "tariffs with separate caveats",
+    "lang": "cs",
+    "url": "https://punkevni.caves.cz/oteviraci-doba",
+    "at": "2026-12-31T18:20:16.661Z",
+    "bytes": 75386,
+    "sha256": "d10f6d7a71e1260b830317de8a3edc7a99a2d73ef3705da340b3121eeb4abfc6",
+    "tasks": [
+      {
+        "find": "Snížené",
+        "question": "Kolik stojí snížené vstupné pro studenta na Exkluzivní okruh a jaké jsou podmínky slevy?",
+        "fact": ["420,- Kč"],
+        "owner": ["Snížené", "Exkluzivní okruh"],
+        "conditions": ["duben až říjen", "studenti do 26 let", "po předložení dokladu"],
+        "rivals": ["mimosezóna", "bez plavby"]
+      },
+      {
+        "find": "Plné",
+        "question": "Kolik stojí plné vstupné bez plavby a kdy je k dispozici?",
+        "fact": ["250,- Kč"],
+        "owner": ["Plné", "Bez plavby"],
+        "conditions": ["pouze při zvýšené vodní hladině"],
+        "rivals": ["Exkluzivní okruh", "mimosezóna"]
+      }
+    ]
+  },
+  {
+    "id": "theatre",
+    "file": "theatre.html",
+    "kind": "support and exceptions",
+    "lang": "en",
+    "url": "https://www.nationaltheatre.org.uk/your-visit/access/",
+    "at": "2026-12-31T18:20:28.875Z",
+    "bytes": 320097,
+    "sha256": "d116ec4ce914460921e872d09250f4167b95bf589b07dcf825464949b19add3e",
+    "tasks": [
+      {
+        "find": "Dorfman cloakroom",
+        "question": "Is there a hearing loop in the Dorfman Theatre and what can visitors request instead?",
+        "fact": ["personal neck-loop"],
+        "owner": ["Hearing loop system", "Dorfman"],
+        "conditions": ["no installed loop", "Dorfman cloakroom"],
+        "rivals": ["Hearing enhancement headsets", "Smart caption glasses"]
+      },
+      {
+        "find": "aisle seat",
+        "question": "What seating can visitors with an assistance animal get, and what is required of the animal?",
+        "fact": ["aisle seat"],
+        "owner": ["Assistance animals"],
+        "conditions": ["suitably trained", "appropriately insured"],
+        "rivals": ["Hearing loop system", "Smart caption glasses"]
+      }
+    ]
+  }
+]

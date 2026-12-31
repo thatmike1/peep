@@ -1,0 +1,282 @@
+[
+  {
+    "id": "park",
+    "file": "park.html",
+    "kind": "repeated admission labels",
+    "lang": "en",
+    "url": "https://www.nps.gov/yell/planyourvisit/fees.htm",
+    "at": "2026-12-31T18:11:03.719Z",
+    "bytes": 208155,
+    "sha256": "3c62315a99ddfea42052f9f438640e8065e2a6674993b17d43f0ce898127b039",
+    "tasks": [
+      {
+        "find": "Per Person",
+        "question": "What does standard admission per person cost for a US resident arriving on foot and who is too young to need a pass?",
+        "fact": ["$20.00"],
+        "owner": ["Per Person", "Standard Entrance Pass"],
+        "conditions": ["under the age of 16"],
+        "rivals": ["Commercial Sedan", "Non-commercial Group"]
+      },
+      {
+        "find": "$70.00",
+        "question": "How much is the Yellowstone annual park pass, who is eligible and what must the pass holder show?",
+        "fact": ["$70.00"],
+        "owner": ["Annual Entrance", "Park"],
+        "conditions": ["identification", "US citizens and residents"],
+        "rivals": ["Standard Entrance Pass"]
+      }
+    ]
+  },
+  {
+    "id": "numeric",
+    "file": "numeric.html",
+    "kind": "nested notes and columns",
+    "lang": "en",
+    "url": "https://www.postgresql.org/docs/current/datatype-numeric.html",
+    "at": "2026-12-31T18:12:55.579Z",
+    "bytes": 41714,
+    "sha256": "a555d81497d364b80dfb7fc16c90221447c373669a3bd22207b8736f5755c42f",
+    "tasks": [
+      {
+        "find": "bigserial",
+        "question": "What are the range and storage size of bigserial?",
+        "fact": ["8 bytes", "1 to 9223372036854775807"],
+        "owner": ["bigserial", "Range", "Storage Size"],
+        "conditions": [],
+        "rivals": ["bigint", "smallserial"]
+      },
+      {
+        "find": "maximum precision",
+        "question": "What is the maximum precision for an explicit numeric declaration and what about unconstrained columns?",
+        "fact": ["1000"],
+        "owner": ["Arbitrary Precision Numbers", "maximum precision"],
+        "conditions": ["unconstrained numeric column"],
+        "rivals": ["Floating-Point Types", "Serial Types"]
+      }
+    ]
+  },
+  {
+    "id": "http",
+    "file": "http.html",
+    "kind": "registry with dates",
+    "lang": "en",
+    "url": "https://www.iana.org/assignments/http-status-codes",
+    "at": "2026-12-31T18:13:34.710Z",
+    "bytes": 15485,
+    "sha256": "4fe9920385ce2535e4b8bc18db242e10ab20ed059720b0cf212e0149857cf200",
+    "tasks": [
+      {
+        "find": "104",
+        "question": "Which description and expiration does IANA give HTTP status code 104?",
+        "fact": ["Upload Resumption Supported"],
+        "owner": ["104", "Description"],
+        "conditions": ["temporary", "expires 2027-11-13"],
+        "rivals": ["103", "105"]
+      },
+      {
+        "find": "429",
+        "question": "Which RFC does the registry cite for status 429 Too Many Requests?",
+        "fact": ["RFC 6585"],
+        "owner": ["429", "Too Many Requests", "Reference"],
+        "conditions": [],
+        "rivals": ["511", "431", "428"]
+      }
+    ]
+  },
+  {
+    "id": "rail",
+    "file": "rail.html",
+    "kind": "ticket terms",
+    "lang": "en",
+    "url": "https://www.nationalrail.co.uk/tickets-railcards-and-offers/ticket-types/advance-tickets/",
+    "at": "2026-12-31T18:14:21.548Z",
+    "bytes": 226481,
+    "sha256": "2646b61c85be6e400c719a1f226e956d7587212904bc9f9d076c6832f7c2cbce",
+    "tasks": [
+      {
+        "find": "£10",
+        "question": "What might it cost to change an Advance ticket and what else must I pay?",
+        "fact": ["£10"],
+        "owner": ["Advance tickets", "change"],
+        "conditions": ["difference in price"],
+        "rivals": ["Seat reservations"]
+      },
+      {
+        "find": "non-refundable",
+        "question": "When can I get a refund for an Advance ticket?",
+        "fact": ["non-refundable"],
+        "owner": ["Advance tickets"],
+        "conditions": ["delayed or cancelled", "choose not to travel"],
+        "rivals": ["Seat reservations"]
+      }
+    ]
+  },
+  {
+    "id": "ides",
+    "file": "ides.html",
+    "kind": "script-rendered discussion",
+    "lang": "en",
+    "url": "https://discuss.python.org/t/are-there-any-ide-s-besides-idle/110820",
+    "at": "2026-12-31T18:15:15.036Z",
+    "bytes": 516915,
+    "sha256": "b12ba0d6e83ad1cee238df5730d5959dc5a38c79a4fe756a1f1c41565180430f",
+    "tasks": [
+      {
+        "find": "rough edges",
+        "question": "Who says Zed has rough edges, when, and what do they recommend for someone unsure?",
+        "fact": ["rough edges"],
+        "owner": ["mfile_bay", "Dec 26, 2026"],
+        "conditions": ["using IDLE", "until you get familiar"],
+        "rivals": ["Linaux", "kpfleming"]
+      },
+      {
+        "find": "paid Pro plan",
+        "question": "Who explained when the paid PyCharm plan is needed and when was the reply?",
+        "fact": ["paid Pro plan"],
+        "owner": ["mfile_bay", "Dec 31, 2026"],
+        "conditions": ["advanced features", "beginner"],
+        "rivals": ["Linaux", "kpfleming"]
+      }
+    ]
+  },
+  {
+    "id": "raspberry",
+    "file": "raspberry.html",
+    "kind": "discussion with dates",
+    "lang": "cs",
+    "url": "https://www.abclinuxu.cz/poradna/linux/show/524395",
+    "at": "2026-12-31T18:15:36.741Z",
+    "bytes": 62636,
+    "sha256": "25fedf9d1649ffa4d6a964840a2f94df16dcc12baed59bbcd9efc7a9b59f3ed4",
+    "tasks": [
+      {
+        "find": "bootloader",
+        "question": "Kdo kdy psal o nutnosti upgradu bootloaderu pro boot z USB a kterých kusů se to mělo týkat?",
+        "fact": ["upgrade svého bootloader"],
+        "owner": ["PetebLazar", "18.8. 09:38"],
+        "conditions": ["Ranné kusy", "snad"],
+        "rivals": ["lukve", "Luku"]
+      },
+      {
+        "find": "velkém HDD",
+        "question": "Kdo napsal, že bootuje přímo z SSD s daty na velkém HDD, kdy a jak připojil disk?",
+        "fact": ["velkém HDD"],
+        "owner": ["Tom", "18.8. 11:10"],
+        "conditions": ["přes USB"],
+        "rivals": ["PetebLazar", "lukve"]
+      }
+    ]
+  },
+  {
+    "id": "standings",
+    "file": "standings.html",
+    "kind": "script-rendered standings",
+    "lang": "en",
+    "url": "https://www.nhl.com/standings/2025-04-17/league",
+    "at": "2026-12-31T18:16:23.830Z",
+    "bytes": 388966,
+    "sha256": "bf5569489ae6c6b36de14657445f6962318640ad78d15973b2af34e173dbfc91",
+    "tasks": [
+      {
+        "find": "Toronto Maple Leafs",
+        "question": "How many points did Toronto have in the Apr 17 standings?",
+        "fact": ["108"],
+        "owner": ["Toronto Maple Leafs", "PTS"],
+        "conditions": ["Apr 17"],
+        "rivals": ["Dallas Stars", "Vegas Golden Knights"]
+      },
+      {
+        "find": "Tampa Bay Lightning",
+        "question": "What was Tampa Bay’s away record in the league standings?",
+        "fact": ["18-19-4"],
+        "owner": ["Tampa Bay Lightning", "AWAY"],
+        "conditions": [],
+        "rivals": ["Los Angeles Kings", "Colorado Avalanche"]
+      }
+    ]
+  },
+  {
+    "id": "post",
+    "file": "post.pdf",
+    "kind": "postal rates PDF",
+    "lang": "en",
+    "url": "https://www.royalmail.com/sites/royalmail.com/files/2026-10/our-prices-october-2026-v1.pdf",
+    "at": "2026-12-31T18:19:05.424Z",
+    "bytes": 1205300,
+    "sha256": "f9a09a736e3bbb02d98789893c72d49ce7676a6dde8d3310d5a3bcaf6a3a5b66",
+    "tasks": [
+      {
+        "find": "£4.40",
+        "question": "What is the UK Signed For 2nd Class price for a 500g large letter?",
+        "fact": ["£4.40"],
+        "owner": ["500g", "Large Letter", "Signed For", "2nd Class"],
+        "conditions": [],
+        "rivals": ["UK Standard", "Small Parcel"]
+      },
+      {
+        "find": "£10.90",
+        "question": "What is the UK Standard first class price for a medium parcel up to 10kg?",
+        "fact": ["£10.90"],
+        "owner": ["10kg", "Medium Parcel", "UK Standard", "1st Class"],
+        "conditions": ["up to"],
+        "rivals": ["Signed For", "Small Parcel"]
+      }
+    ]
+  },
+  {
+    "id": "museums",
+    "file": "museums.html",
+    "kind": "repeated ticket cards",
+    "lang": "cs",
+    "url": "https://www.nm.cz/navstivte-nas/vstupenky",
+    "at": "2026-12-31T18:20:52.865Z",
+    "bytes": 76212,
+    "sha256": "fc896cbb298a31af4ff733cb7884d7458ca74b7f54abe3bfe439d123b5caf174",
+    "tasks": [
+      {
+        "find": "140/100",
+        "question": "Jaké ceny má České muzeum hudby a jak dlouho platí e-vstupenka?",
+        "fact": ["140/100"],
+        "owner": ["České muzeum hudby"],
+        "conditions": ["jednorázovému vstupu", "30 dnů"],
+        "rivals": ["Náprstkovo muzeum", "Národopisné muzeum"]
+      },
+      {
+        "find": "Ke Karlovu",
+        "question": "Na které adrese sídlí Muzeum Antonína Dvořáka?",
+        "fact": ["Ke Karlovu 20"],
+        "owner": ["Muzeum Antonína Dvořáka"],
+        "conditions": [],
+        "rivals": ["Muzeum Bedřicha Smetany", "Národopisné muzeum"]
+      }
+    ]
+  },
+  {
+    "id": "shipping",
+    "file": "shipping.html",
+    "kind": "carriers under repeated labels",
+    "lang": "cs",
+    "url": "https://www.sportisimo.cz/informace-o-doprave/",
+    "at": "2026-12-31T18:21:17.866Z",
+    "bytes": 858541,
+    "sha256": "986f8db10171738e2eb16c4027f3f4c4ccae5d4046570814f7668c0e23d9bd55",
+    "tasks": [
+      {
+        "find": "DPD Nadrozměr",
+        "question": "Pro jaký druh doručení je uvedeno DPD Nadrozměr?",
+        "fact": ["DPD Nadrozměr"],
+        "owner": ["Doručení na adresu"],
+        "conditions": [],
+        "rivals": ["Doručení do boxu", "Doručení na výdejní místo"]
+      },
+      {
+        "find": "Zásilkovna",
+        "question": "Je Zásilkovna uvedena i u doručení do boxu a kdy lze vyzvedávat?",
+        "fact": ["Zásilkovna"],
+        "owner": ["Doručení do boxu"],
+        "conditions": ["24 hodin denně"],
+        "rivals": ["Doručení na adresu", "Doručení na výdejní místo"]
+      }
+    ]
+  }
+]
