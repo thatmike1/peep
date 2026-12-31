@@ -61,6 +61,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Decline a code seen with a missing value in another table | 40 | 40 | 80 / 80 | 72,933 | 671 |
 | Attach a time follow-up to the same observation | 40 | 40 | 80 / 80 | 71,785 | 671 |
 | Pair wide rows with their fields in focused text | 40 | 40 | 80 / 80 | 71,821 | 671 |
+| Require the named product or rate, and the price column actually matched | 40 | 40 | 80 / 80 | 71,821 | 671 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -113,3 +114,5 @@ A repeated code with a blank in one period used to choose the other period. The 
 The Holešovice question now keeps the reading and the time on one station row, cutting 2,335 bytes to 1,187. A repeat of the name, a missing time or a second named station blocks this shortcut.
 
 Both 16-column observation replies now have the label directly beside each reading for 18 bytes each. A shared, repeated or incomplete head stays in its original grid. JSON still quotes the source row with its ID.
+
+Additional checks found five wrong attachments in five pairs sharing an initial word, such as a student day pass and student parking permit. Now 0/5. Matching an adult price also no longer attaches a student-only rule from the other column. Losing accidental matches on a word after a comma dropped a real consequence on one unscored transit example.

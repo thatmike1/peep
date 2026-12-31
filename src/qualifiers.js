@@ -48,13 +48,36 @@ export function footnotes(B, i) {
 // that makes it a shared rule and the same parent section. repeated headings have different positions.
 const TERMS = /^(?:(?:general|ticket|fare|admission|important|obecné)\s+)?(?:discounts?|concessions?|eligibility|conditions|requirements|exceptions|rules|terms|notes|slevy|podmínky|výjimky|pravidla|upozornění|poznámky)(?:\s+(?:and|&|a)\s+[\p{L} ]{2,32})?[:.]?$/iu;
 const WHOLE = /(?:^|[.!?]\s+)(?:it (?:is|requires)|this (?:tour|trip|offer|rate|service)|admission|entry|reservations?|advance booking|all (?:visitors|tickets|prices)|je (?:jen|nutn\p{L}*)|vstup|rezervace|všichni návštěvníci|všechny ceny)\s/iu;
+const rateName = s => s.trim().toLowerCase().replace(/^(?:(?:the|a|an|for|pro)\s+)+/, '');
 const keyOf = s => {
-  const name = s.toLowerCase().replace(/^(?:(?:the|a|an|for|pro)\s+)+/, '').match(/^\p{L}{3,}/u)?.[0];
+  const name = rateName(s).match(/^\p{L}{3,}/u)?.[0];
   return name ? stem(name.replace(/^(\p{L}{4,}?)(?:sk(?:ou|é|á|ý|ých|ým|ého|ém)|i|ům|ů)$/u, '$1')) : '';
 };
-const namesOf = s => s.split(/\s+(?:and|or|a|nebo)\s+|[,/&]/i).map(t => keyOf(t.trim())).filter(Boolean);
+const namesOf = s => s.split(/\s+(?:and|or|a|nebo)\s+|[,/&]/i);
 export const rateTerms = s => (s.match(/\p{L}{5,}/gu) || []).map(w => keyOf(w).replace(/^(\p{L}{5,})y$/u, '$1'));
 const textKey = s => ' ' + (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ') + ' ';
+// “students must ...” and “student fares ...” can apply to several prices. a named
+// product such as “student parking permit” needs the rest of that product's name too.
+const generalRate = /^(?:prices?|rates?|fares?|discounts?|admission|cen[auy]|jízdné|vstupné|slev[auy]|aged?|are|is|may|can|have to|jsou|je|mohou)(?!\p{L})/iu;
+function namesRate(names, key, rule) {
+  if (!key || !names.has(key)) return false;
+  const tail = rateName(rule).replace(/^\p{L}+\s*/u, '');
+  if (!tail || /^[:;,–—(]/.test(tail) || generalRate.test(tail) || RESTRICTS.exec(tail)?.index === 0) return true;
+  const rest = textKey(tail);
+  return names.get(key).some(s => {
+    const detail = textKey(rateName(s).replace(/^\p{L}+/u, '').split('(')[0]);
+    return detail.trim() && rest.startsWith(detail);
+  });
+}
+
+function priceColumns(b, what) {
+  if (!b.cells || !what || !/\d/u.test(what)) return null;
+  const needle = what.trim().toLowerCase().normalize('NFC'), hit = new Set();
+  for (const [k, c] of b.cells.entries()) {
+    if (RATE.test(c) && c.toLowerCase().normalize('NFC').includes(needle)) hit.add(k);
+  }
+  return hit.size ? hit : null;
+}
 const pages = new WeakMap();
 function policyIndex(B) {
   const cached = pages.get(B);
@@ -87,7 +110,14 @@ function restrictions(B, i, what) {
         next.text.length > 300 || !printed(b, next) || next.edge !== b.edge || !RESTRICTS.test(next.text) || !textKey(next.text).startsWith(textKey(title))) return [];
     return [{ at: i + 1, role: 'qualified' }];
   }
-  const names = new Set([b.cells?.[0] || b.text, ...heads.flatMap(h => h.cells)].flatMap(namesOf));
+  const hit = priceColumns(b, what), names = new Map();
+  const labels = b.cells ? [b.cells[0], ...heads.flatMap(h => h.cells.filter((_, k) => !hit || hit.has(k)))].filter(Boolean).flatMap(namesOf) : [b.text];
+  for (const s of labels) {
+    const key = keyOf(s);
+    if (!key) continue;
+    if (!names.has(key)) names.set(key, []);
+    names.get(key).push(s);
+  }
   if (!names.size) return [];
   const { parent, headings, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
   for (const { j, h, name, shared, label } of rules) {
@@ -95,14 +125,14 @@ function restrictions(B, i, what) {
     if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
     if (x.notice && heads.length && b.page && b.cells) {
       // a page-wide notice needs a subject from the column that actually contains the price.
-      const offered = new Set(rateTerms(x.text)), hit = what && b.cells.some(c => RATE.test(c) && textKey(c).includes(textKey(what)));
+      const offered = new Set(rateTerms(x.text));
       const labels = heads.flatMap(head => head.cells.filter((c, k) => b.cells[k] && RATE.test(b.cells[k]) &&
-        (!hit || textKey(b.cells[k]).includes(textKey(what))) && rateTerms(c).some(t => offered.has(t))));
+        (!hit || hit.has(k)) && rateTerms(c).some(t => offered.has(t))));
       if (labels.length === 1) out.push({ at: j, role: 'qualified', label: labels[0].split(' (')[0] });
       continue;
     }
     const local = h === home, beside = local && (j === start - 1 || j > end && j <= end + 4 && !B.slice(end + 1, j).some(s => s.table || s.kind === 'h'));
-    const named = names.has(name);
+    const named = namesRate(names, name, label || x.text);
     if (beside && b.cells && !label && WHOLE.test(x.text)) {
       out.push({ at: j, role: 'qualified' });
       continue;

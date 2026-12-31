@@ -818,3 +818,30 @@ test('a shared header, duplicate field names and a clipped row keep the original
   expect(wideRows(items('Fri').slice(0, 2)).size).toBe(0);
   expect(wideRows([full[0], { ...full[1], t: 'West | 6 | …' }]).size).toBe(0);
 });
+
+test('a shared first word does not move a permit requirement onto a different product', () => {
+  const page = '<h1>Tickets</h1><h2>Fares</h2><table><tr><th>Class<th>Charge</tr>' +
+    '<tr><td>Student day pass<td>€105</tr><tr><td>Student parking permit<td>€127</tr></table>' +
+    '<h2>Discounts</h2><p>Student parking permit must be purchased by phone.</p>' +
+    '<p>Student day pass requires a seat reservation.</p><p>Students must carry valid ID.</p>';
+  const pass = search(page, '€105'), permit = search(page, '€127');
+  expect(pass).toContain('seat reservation');
+  expect(pass).not.toContain('by phone');
+  expect(permit).toContain('by phone');
+  expect(permit).not.toContain('seat reservation');
+  for (const text of [pass, permit]) expect(text).toContain('carry valid ID');
+});
+
+test('a product absent from the table cannot claim its only price through an adjective', () => {
+  const page = '<h1>Entrance</h1><table><tr><td>Reduced admission<td>35 Kč</tr></table>' +
+    '<h2>Conditions</h2><p>Reduced equipment rental requires advance notice.</p>';
+  expect(hits(page, '35 Kč')[0].context).toBeUndefined();
+});
+
+test('a student rule belongs only to the student column when a particular price matches', () => {
+  const page = '<h1>Lift prices</h1><h2>High season</h2><table><tr><th>Class<th>Adult<th>Students</tr>' +
+    '<tr><th>One way</th><td>€42<td>€17</tr></table><h2>Discounts</h2><p>Students must carry valid ID.</p>';
+  expect(search(page, '€42')).not.toContain('carry valid ID');
+  expect(search(page, '€17')).toContain('carry valid ID');
+  expect(search(page, 'One way')).toContain('carry valid ID');
+});
