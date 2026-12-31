@@ -245,3 +245,48 @@ test('a very wide result marks gaps instead of shifting fields over the omitted 
     if (word !== 'Bay') expect(match.fields).toContainEqual({ name: '58', value: 'Recorded 58.0 micrograms', column: 59 });
   }
 });
+
+const pass = (name, cash, phone, rule) => `<div class="pass"><div>${name}</div>
+  <div><p>In person</p><p>£${cash}</p></div><div><p>Mobile app</p><p>£${phone}</p></div>
+  <div><p>Trains</p><p>${rule}</p></div></div>`;
+const passes = '<h2>Island passes</h2>' + pass('One day', 12, 11, 'Only valid after 10 am') + pass('One week', 42, 33, 'Not valid on sleeper trains');
+
+test('repeated price cards carry their own fields and conditions, even when only their title matched', () => {
+  const match = hits(passes, 'One week')[0];
+  expect(match.text).toBe('One week');
+  expect(match.fields).toEqual([{ name: 'In person', value: '£42' }, { name: 'Mobile app', value: '£33' }]);
+  expect(match.context.map(x => x.text)).toEqual(['Not valid on sleeper trains']);
+  const out = search(passes, '£11');
+  expect(out).toMatch(/Island passes.*One day.*Mobile app.*£11[^]*Only valid after 10 am/);
+  expect(out).not.toMatch(/sleeper|One week|£12/);
+  expect(hits(passes, 'Trains').some(x => x.label === 'One week')).toBe(true);
+});
+
+test('a focused result with a selected price includes its card and terms, and the original page stays readable', () => {
+  const out = read(passes, 'What does the one week pass cost in the mobile app?');
+  expect(out).toMatch(/One week[^]*Mobile app[^]*£33[^]*Not valid on sleeper trains/);
+  const all = read(passes, '--text');
+  expect(all.match(/one week/gi)).toHaveLength(1);
+  expect(all.match(/£11/g)).toHaveLength(1);
+});
+
+test('a single box and unrelated paragraphs do not establish repeating fields', () => {
+  const one = pass('One day', 12, 11, 'Only valid after 10 am') + '<p>One week</p><p>In person</p><p>£42</p>';
+  expect(hits(one, 'One day')[0].fields).toBeUndefined();
+  expect(search(one, '£42')).not.toContain('Only valid');
+});
+
+test('a ticket named with its channel does not get the restrictions from the adjacent ticket', () => {
+  const block = (name, value, rule) => `<article><p>${name}</p><p>Price by SMS</p><p>${value} Kč</p><p>${rule}</p></article>`;
+  const html = '<h2>SMS tickets</h2>' + block('30 minutes', 30, 'Not valid on buses') + block('90 minutes', 50, 'Only valid after 7 am') +
+    '<h2>Other fares</h2><p>Listed separately.</p><h2>Conditions</h2><p>SMS tickets are not valid on trains.</p>' +
+    '<p>VIP tickets are not valid on ferries.</p>';
+  const answer = read(html, 'How much is a 90 minutes ticket by SMS?');
+  expect(answer).toContain('50 Kč');
+  expect(answer).toContain('Only valid after 7 am');
+  expect(answer).not.toContain('30 Kč');
+  for (const text of [answer, search(html, '50 Kč')]) {
+    expect(text).toContain('not valid on trains');
+    expect(text).not.toMatch(/ferries|buses/);
+  }
+});

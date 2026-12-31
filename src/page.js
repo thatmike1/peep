@@ -1,3 +1,4 @@
+import { priceCards } from './price-cards.js';
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
@@ -89,6 +90,7 @@ export function fromHtml(html, known) {
     if (asides.length && !hidden) { const own = asides; asides = []; for (const x of own) { for (const l of x.loose) l.at = blocks.length; blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, hidden: x.why }); } } return put; };
   // cards in a row, each a box of the same sort with a heading and some text: what comes after the last one belongs to none of them. a box
   // that only heads the text after it, a title with a line under it, has that text between itself and the next of its sort
+  const offers = priceCards(blocks);
   const ground = {}, carded = (h, up) => { const own = path.find(x => x.at >= h.at); if (!own || !/^(?:div|li)$/.test(h.tag) || !blocks.slice(own.at + 1).some(b => b.kind !== 'h' && !b.hidden)) return; const key = own.level + ' ' + (/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(html.slice(h.from, h.from + 600).split('>')[0] + '>')?.slice(1).find(Boolean) || '').trim() + ' ' + h.tag, run = up.cards; up.cards = own.cards = run?.key === key && run.end === h.at ? { key, n: run.n + 1, end: blocks.length } : { key, n: 1, end: blocks.length }; };
   const past = () => { const k = path.findIndex(x => x.cards?.n > 1); if (k >= 0) { path.length = k; for (const b of boxes) b.depth = Math.min(b.depth, k); } };
   // a picture or a link stands with the text after it, unless that text belongs somewhere else: a heading only takes what shares
@@ -213,7 +215,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     i = e + 1; if (plan?.first.has(lt)) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); }
     // a name and a time set side by side are two things, also where only the style sheet keeps them apart
     if (/[\p{L}\p{N}\])]$/u.test(buf) && (tag === 'time' ? !close || /^(?:<[^<>]*>)*[\p{L}\p{N}]/u.test(html.slice(i, i + 200)) : !close && html[lt - 1] === '>' && INLINE.has(tag) && NAMES(html.slice(lt, Math.min(i, lt + 400))) || !close && INLINE.has(tag) && (tag !== 'a' || holds.at(-1)?.tag !== 'p' && !UNSPACED.test(buf)) && beside_(tag, html, lt, i))) buf += ' ';
-    if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) { carded(holds[k], holds[k - 1] || ground); holds.length = k; } shut = ''; }
+    if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) { offers.close(holds[k], holds[k - 1] || ground); carded(holds[k], holds[k - 1] || ground); holds.length = k; } shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
     if ((!veil || !hidden) && !close && !SKIP.has(tag)) {
@@ -320,6 +322,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     else if (ask && room && b.pos > room.end) ask = null; else if (ask && left-- > 0 && !b.label && !(room && b.pos < room.at)) { b.label = ask; b.asker = asker; }
   }
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
+  offers.mark();
   for (const b of blocks) if (b.asker) { if (b.asker.by !== b.by && b.by) delete b.label; delete b.asker; }
   // "not allowed: / drones": an item is read under the items above it
   for (const b of blocks) if (b.kind === 'li' && b.parent >= 0 && !b.label && blocks[b.parent].text.length < 200) b.label = (blocks[b.parent].label && blocks[b.parent].parent >= 0 ? blocks[b.parent].label + ' > ' : '') + blocks[b.parent].text;

@@ -69,8 +69,10 @@ export function ownersOf(B) {
     const b = B[i], { caption, part, heads, intro } = b.table || b.list ? (layout ||= layoutOf(B)).above(i) : {};
     const label = [...new Set([intro?.text, b.label].filter(s => s && s !== b.text && !b.path?.includes(s)))].join(' > ');
     const columns = heads?.length ? b.cells.map((_, k) => [...new Set(heads.map(h => h.cells[k]).filter(Boolean))].join(' / ')) : [];
+    const offers = b.offer?.fields, at = b.offsetInOffer;
     return {
       ...(label ? { label } : {}),
+      ...(offers && at <= 2 * offers.length ? { fields: at ? [offers[Math.floor((at - 1) / 2)]] : offers } : {}),
       ...(caption ? { caption: caption.text } : {}),
       ...(part ? { part_of: part.cells[0] } : {}),
       ...(columns.some(Boolean) ? { columns } : {}),
@@ -143,6 +145,10 @@ export function describeHit(b, h, owner, title, what) {
   const where = [...new Set([...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
   const prefix = [page && 'p. ' + page, where.length && '# ' + (where.length > 4 ? [where[0], '…', ...where.slice(-3)] : where).map(s => clip(s, 150)).join(' > '), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
-  const text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;
+  let text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;
+  if (b.offer && info.fields && !h.through) {
+    if (!b.offsetInOffer) text += ' | ' + info.fields.map(pair).join(' | ');
+    else if (b.offsetInOffer % 2) text = pair(info.fields[0]);
+  }
   return { info, text: (prefix ? prefix + ' | ' : '') + (quote ? '> ' : '') + text };
 }

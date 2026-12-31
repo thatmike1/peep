@@ -2,6 +2,7 @@
 import { spotOf } from './page.js';
 import { surroundings } from './context.js';
 import { line } from './view.js';
+import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
 
 const MARK = /(?:(?<=[\p{L}\p{N}).,%€$£”"’'])|^)(\*{1,12}|[†‡§¹²³⁴⁵⁶⁷⁸⁹]+)(?=$|[\s|.,;:)])/gu;
@@ -45,9 +46,7 @@ export function footnotes(B, i) {
 
 // look for a restriction on the named rate, never for a second price. a restriction in another section needs a heading
 // that makes it a shared rule and the same parent section. repeated headings have different positions.
-const RATE = /\p{Sc}\s*\d|\d[.,\s–-]*(?:\p{Sc}|Kč|CZK|USD|EUR|GBP)(?!\p{L})|(?<!\p{L})(?:free|zdarma)(?!\p{L})/iu;
 const TERMS = /^(?:(?:general|ticket|fare|admission|important|obecné)\s+)?(?:discounts?|concessions?|eligibility|conditions|requirements|exceptions|rules|terms|notes|slevy|podmínky|výjimky|pravidla|upozornění|poznámky)(?:\s+(?:and|&|a)\s+[\p{L} ]{2,32})?[:.]?$/iu;
-const RESTRICTS = /(?<!\p{L})(?:only|except|unless|must|need(?:s|ed)?|required?|requires|valid|eligible|subject to|proof of|on presentation|are expected to|not valid|prohibited|at least|under \d+|up to (?:age )?\d+|pouze|jen|nelze|nutn\p{L}*|povinn\p{L}*|musí\p{L}*|platn\p{L}*|neplatí|předložen\p{L}*|s dokladem|průkaz\p{L}*|(?:od|do) \d+ let)(?!\p{L})/iu;
 const WHOLE = /(?:^|[.!?]\s+)(?:it (?:is|requires)|this (?:tour|trip|offer|rate|service)|admission|entry|reservations?|advance booking|all (?:visitors|tickets|prices)|je (?:jen|nutn\p{L}*)|vstup|rezervace|všichni návštěvníci|všechny ceny)\s/iu;
 const keyOf = s => {
   const name = s.toLowerCase().replace(/^(?:(?:the|a|an|for|pro)\s+)+/, '').match(/^\p{L}{3,}/u)?.[0];
@@ -109,14 +108,51 @@ function restrictions(B, i) {
   return out.slice(0, 3);
 }
 
+function cardRules(B, i) {
+  const b = B[i], { offer, offsetInOffer } = b, at = i - offsetInOffer + offer.condition;
+  const out = offer.condition && at !== i && B[at]?.offer === offer ?
+    [{ at, role: 'qualified', ...(offer.on ? { label: offer.on } : {}) }] : [];
+  // a named channel can also have a general restriction, e.g. "ABC tickets are not valid on trains".
+  // require its code both on the price and at the start of the heading and restriction, plus the same noun.
+  const heading = b.path?.at(-1)?.match(/^([A-Z]{3,8})\s+(\p{L}{4,})/u);
+  if (!heading || !offer.fields.every(f => f.name.split(/\s+/).includes(heading[1]))) return out;
+  const noun = word => stem(word.toLowerCase().replace(/([bcčdďfghjklmnprřsštťvzž])[ay]$/u, '$1'));
+  const { rules, parent } = policyIndex(B), home = parent(b);
+  for (const { j, h, shared } of rules) {
+    const x = B[j];
+    if (i === j || x.offer || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
+    if (h >= 0 && h !== home && !(shared && parent(B[h]) === parent(B[home]))) continue;
+    const subject = x.text.match(/^([A-Z]{3,8})\s+(\p{L}{4,})\s+(?:are |is |must |require|platí |neplatí |lze |nelze )/u);
+    if (subject && subject[1] === heading[1] && noun(subject[2]) === noun(heading[2])) out.push({ at: j, role: 'qualified' });
+  }
+  return out.slice(0, 3);
+}
+
 export function qualifiers(B, i) {
   const notes = footnotes(B, i);
-  return [...notes.map(at => ({ at, role: 'footnote' })), ...restrictions(B, i).filter(x => !notes.includes(x.at))];
+  const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i);
+  return [...notes.map(at => ({ at, role: 'footnote' })), ...limits.filter(x => !notes.includes(x.at))];
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines
 export function includeQualifiers(B, lines, primary, bound, first) {
   let left = 900;
+  const seen = new Set();
+  for (const i of [...primary, ...lines.keys()]) {
+    const b = B[i], card = b?.offer;
+    if (!card || !lines.has(i) || seen.has(card) || seen.size >= 3) continue;
+    seen.add(card);
+    const start = i - b.offsetInOffer, end = start + (card.condition || 2 * card.fields.length);
+    const price = b.offsetInOffer > 0 && b.offsetInOffer <= 2 * card.fields.length ? start + 2 * Math.ceil(b.offsetInOffer / 2) : null;
+    for (let j = start; j <= end; j++) {
+      if (price && j > start && j <= start + 2 * card.fields.length && j !== price && j !== price - 1) continue;
+      if (lines.has(j) || B[j]?.offer !== card || B[j].text.length > left) continue;
+      if (first?.has(b.id) && B[j].id !== undefined && !first.has(B[j].id)) first.set(B[j].id, first.get(b.id));
+      lines.set(j, line(B[j]));
+      bound.set(j, j === end && card.condition ? 'qualified' : 'context');
+      left -= B[j].text.length + 1;
+    }
+  }
   for (const i of primary.slice(0, 3)) {
     if (!lines.has(i)) continue;
     for (const { at, role } of qualifiers(B, i)) {

@@ -38,11 +38,42 @@ export function priceless(ix, q) {
 }
 const PLANS = /(?<!\p{L})(?:plans?|tiers?|packages?|subscriptions?|editions?|options?|tariffs?|tarif\p{L}*|balíč\p{L}*)(?!\p{L})/iu, WHOLE = /(?<!\p{L})(?:includ\p{L}*|contain\p{L}*|offer\p{L}*|differ\p{L}*|compar\p{L}*|get|features?|come with|obsahuj\p{L}*|liší|porovn\p{L}*)(?!\p{L})/iu;
 const WORDS = /^(?:cost\p{L}*|pric\p{L}*|pay\p{L}*|fees?|rates?|charg\p{L}*|fares?|money|much|expensive|start|entry|per|each|every|all|month|months|monthly|year|years|yearly|annual\p{L}*|plans?|tiers?|packages?|subscriptions?|editions?|options?|offers?|product|item|service|tool|app|company|have|there|different|list|show|give|me|you|they|available|current|include\p{L}*|contain\p{L}*|compare|difference\p{L}*|differ|features?|stoj\p{L}*|cen\p{L}*|platí\p{L}*|kosten|kostet|preis\p{L}*|coûte|prix|cuesta|precio\p{L}*)$/iu, ENDS = /(?<!\p{L})(?:cheapest|lowest|least expensive|most expensive|dearest|priciest|highest|best|nejlevnějš\p{L}*|nejdražš\p{L}*|günstigst\p{L}*|teuerst\p{L}*|moins cher|plus cher)(?!\p{L})/iu;
+// a literal card name and a distinctive field (such as "mobile app") are stronger than words in adjacent cards.
+// keep distinct variants when the same name is used more than once. a match alone cannot establish eligibility.
+function namedRates(B, question) {
+  const q = wordsOf(question), text = ' ' + q.join(' ') + ' ', candidates = [];
+  for (const [i, b] of B.entries()) {
+    if (!b.offer || b.offsetInOffer !== 0 || !shown(b)) continue;
+    const title = wordsOf(b.offer.title);
+    if (!title.length || !text.includes(' ' + title.join(' ') + ' ')) continue;
+    for (const [k, f] of b.offer.fields.entries()) {
+      const j = i + 2 * k + 2;
+      if (B[j]?.offer !== b.offer || B[j].text !== f.value) continue;
+      const terms = wordsOf(f.name).filter(w => w.length >= 3 && !WORDS.test(w) && q.includes(w));
+      if (!terms.length) continue;
+      const code = f.name.split(/\s+/).some(w => /^[A-Z]{3,8}$/.test(w) && q.includes(w.toLowerCase()));
+      const key = JSON.stringify([b.path, b.offer.title, f, b.offer.on, B[i + b.offer.condition]?.text]);
+      candidates.push({ i, j, key, score: terms.length + (code ? 2 : 0) });
+    }
+  }
+  if (!candidates.length) return null;
+  const best = Math.max(...candidates.map(c => c.score)), at = [], lines = new Map(), seen = new Set();
+  for (const c of candidates) {
+    if (c.score !== best || seen.has(c.key)) continue;
+    seen.add(c.key);
+    at.push(c.j);
+    for (const j of [c.i, c.j - 1, c.j]) lines.set(j, line(B[j]));
+  }
+  if (at.length > 3) return null;
+  return { at, lines, sure: false, near: true, doubt: at.length > 1 ? 'more than one price matches the name' : 'check which conditions apply to this price' };
+}
 // what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
 export function offered(ix, q) {
   const s = q.trim().replace(/[?？.!\s]+$/u, ''), ends = ENDS.test(q), bare = /^(?:the )?(?:pricing|prices?|costs?|plans?(?: and pric\p{L}+)?|pric\p{L}+ (?:and )?plans?|price list|ceník|ceny|cena|preise?|kosten|tarifs?|prix|precios?)$/iu.test(s), kind = kindOf(q), about = PLANS.test(q) && (WHOLE.test(q) || /^\W*(?:what|which|list|show|jaké|welche|quels?|quelles?)(?:['’]s)?\s+(?:(?:are|is|me|the|your|their|all|different|available)\s+)*(?:\p{L}+\s+)?(?:plans?|tiers?|packages?|editions?|subscriptions?)(?:\s+(?:are|do|does|is|there|have|you|they|available|offered?).*)?$/iu.test(s));
   if (!bare && !about && kind !== 'money' && !(ends && (PLANS.test(q) || HEAD.test(q))) || /(?<!\p{L})(?:free|refund\p{L}*|save|discount\p{L}*|why|difference in price|more than|less than|cheaper|when)(?!\p{L})/iu.test(q)) return null;
   const { B } = ix, h1 = B.find(b => b.kind === 'h' && b.level === 1 && !b.edge)?.text || '', known = new Set([...wordsOf(h1), ...ix.title]), T = termsOf(ix, q.replace(ENDS, ' ')).filter(t => !t.kind && !WORDS.test(t.word)), hit = (t, text) => { const w = new Set(wordsOf(text)); return degree(t, x => w.has(x)) >= .7; };
+  const cards = kind === 'money' && namedRates(B, q);
+  if (cards) return cards;
   const L = sets(ix), found = L.map(set => {
     const names = T.filter(t => set.members.some(m => hit(t, m.name))), rest = T.filter(t => !names.includes(t)), over = [...(set.path || []), set.about || ''].join('\n'), lost = rest.filter(t => !known.has(t.key) && !hit(t, over)); if (lost.length) return null;
     const M = names.length ? set.members.filter(m => names.every(t => hit(t, m.name))) : set.members; if (!M.length) return null; return { set, M, names, near: (HEAD.test(over) ? 2 : 0) + (rest.some(t => hit(t, over)) ? 1 : 0) + (names.length ? 2 : 0) + (set.kind === 'h' || set.kind === 'c' ? 1 : 0) };

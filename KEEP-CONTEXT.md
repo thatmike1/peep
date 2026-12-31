@@ -32,6 +32,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match explicit and local footnotes in both views | 30 | 27 | 70 / 62 | 84,636 | 714.5 |
 | Match named eligibility rules and local restrictions | 32 | 27 | 70 / 62 | 84,843 | 714.5 |
 | Keep filtered tables intact and expand wide hits by cell | 34 | 29 | 74 / 66 | 85,677 | 714.5 |
+| Repeated price boxes and their local restrictions | 35 | 29 | 76 / 68 | 86,697 | 748 |
+| Match a named price field and a rule about the same channel | 36 | 29 | 76 / 68 | 84,887 | 736.5 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
