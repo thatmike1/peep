@@ -45,9 +45,18 @@ export function spansIn(text, head = '') {
 export const holds = (s, v) => (s.noA ? v > s.a : v >= s.a) && (s.noZ ? v < s.z : v <= s.z);
 // the figures a question gives of its own case. a year, a version and what is asked for itself are none: "how many days before"
 const STAMP = /(?<!\p{L})(?:version|v|release|in|since|jan\p{L}*|feb\p{L}*|mar(?:ch)?|apr\p{L}*|may|june?|july?|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|step|chapter|part|level|room|gate|page|no\.?|number|driver|windows|python|node|java)\s*$/iu;
+// "studentovi je 22 let" gives the student's age, in either word order.
+// ticket validity and delays do not have this form.
+const PERSON = /^(?:mi|mu|jí|vám|jim|dítěti|dětem|žákovi|žákyni|studentovi|studentce|cestujícímu|cestující|synovi|dceři|vnukovi|vnučce|otci|matce|seniorovi|seniorce|návštěvníkovi|návštěvnici)$/iu;
+const BE = /^(?:je|jsou|byl[oy]|bude|budou)$/iu;
+function ageInYears(before, word) {
+  if (!/^(?:let|rok[uyů]?)$/iu.test(word)) return false;
+  const pair = /(?:^|[^\p{L}])(\p{L}+)\s+(\p{L}+)(?:\s+(?:teď|už|právě|jen))?\s*$/iu.exec(before.slice(-64));
+  return pair && (PERSON.test(pair[1]) && BE.test(pair[2]) || PERSON.test(pair[2]) && BE.test(pair[1]));
+}
 export function casesOf(q) {
   q = spell(q).replace(/(?<![\p{L}\p{N}])(\d{1,3})[- ]?(jährig\p{L}*|letý|letá|leté\p{L}*|letém[uú]|letou)(?!\p{L})/giu, (_, n, w) => `${n} ${/^j/i.test(w) ? 'Jahre alt' : 'let věku'}`).replace(/(?<!\p{L})ve? (\d{1,3}) letech(?!\p{L})/giu, '$1 let věku').replace(/(?<=(?:kind\p{L}*|sohn|tochter|jugendliche\p{L}*|enkel\p{L}*) )(?:mit|von|ab) (\d{1,3}) jahren(?!\p{L})/giu, '$1 Jahre alt'); const out = []; out.q = q; for (const m of q.matchAll(ONE)) { const before = q.slice(0, m.index), v = figure(m[2]), whole = m[0]; if (STAMP.test(before) && !/(?<!\p{L})in\s*$/iu.test(before) || !m[1] && /^(?:19|20)\d\d$/.test(m[2]) && (!m[3] || JOIN.test(m[3])) || /^\s*[.:/]\d|^\s*(?:am|pm|st|nd|rd|th|h\d)(?!\p{L})/iu.test(q.slice(m.index + (m[1] || '').length + m[2].length)) || /\d[.:/]$/.test(before)) continue;
-    const word = m[3] && !JOIN.test(m[3]) ? m[3] : '', u = unit(m[1], word); if (!u) continue; const aged = /[- ]olds?$/i.test(word) || OLD.test(q.slice(m.index + (m[1] || '').length + m[2].length)) || (!u.d || u.d === 'time' && u.k > 300) && (AGED.test(before) || /(?<!\p{L})(?:je (?:mi|mu|jí)|(?:mi|mu|jí|kter(?:ému|é)|jemuž|jíž) je)\s*$/iu.test(before)) || !u.d && /(?<!\p{L})(?:i am|i['’]m|(?:he|she) is|who is|je (?:mi|mu|jí)|(?:mi|mu|jí|kter(?:ému|é)|jemuž|jíž) je|ich bin|(?:er|sie|der|die) ist|(?:is|are) (?:he|she|they)|ist (?:er|sie))\s*$/iu.test(before) || !u.d && KIN.test(before); out.push({ v: aged ? u.d === 'time' ? v * u.k / 365.25 : v : v * u.k, d: aged ? 'age' : u.d, word, text: whole.trim(), at: m.index, end: m.index + whole.length }); } return out;
+    const word = m[3] && !JOIN.test(m[3]) ? m[3] : '', u = unit(m[1], word); if (!u) continue; const aged = /[- ]olds?$/i.test(word) || ageInYears(before, word) || OLD.test(q.slice(m.index + (m[1] || '').length + m[2].length)) || (!u.d || u.d === 'time' && u.k > 300) && (AGED.test(before) || /(?<!\p{L})(?:je (?:mi|mu|jí)|(?:mi|mu|jí|kter(?:ému|é)|jemuž|jíž) je)\s*$/iu.test(before)) || !u.d && /(?<!\p{L})(?:i am|i['’]m|(?:he|she) is|who is|je (?:mi|mu|jí)|(?:mi|mu|jí|kter(?:ému|é)|jemuž|jíž) je|ich bin|(?:er|sie|der|die) ist|(?:is|are) (?:he|she|they)|ist (?:er|sie))\s*$/iu.test(before) || !u.d && KIN.test(before); out.push({ v: aged ? u.d === 'time' ? v * u.k / 365.25 : v : v * u.k, d: aged ? 'age' : u.d, word, text: whole.trim(), at: m.index, end: m.index + whole.length }); } return out;
 }
 const kept = new WeakMap();
 // the scales of a page: rows of one table by one of their columns, items of one list, the sentences of one paragraph, sections side by side
@@ -71,13 +80,30 @@ export function scales(ix) {
 // what the page adds to such a line in the words of the question, and takes back or limits: "saver tickets are never refunded"
 const LIMITS = /(?<!\p{L})(?:not|no|never|only|except|unless|cannot|excluding|however|but|regardless|ne\p{L}*|pouze|jen|kromě|nicht|nur|außer|sauf|seulement|pas|salvo|solo)(?!\p{L})/iu;
 function limits(ix, i, T) { const { B } = ix, b = B[i], out = []; for (let j = 0; j < B.length; j++) { const x = B[j]; if (x === b || x.up !== b.up || x.kind === 'h' || x.cells || x.hidden || x.edge !== b.edge || Math.abs(j - i) > 24 || !together(x, b) || x.text.length > 500 || b.list !== undefined && x.list === b.list) continue; if (sentences(x.text).some(s => { const bag = new Set(wordsOf(s)); return LIMITS.test(s) && T.some(t => degree(t, w => bag.has(w)) >= .7); })) out.push(j); } return out.slice(0, 3); }
-const SAID = { folk: 'people' }, SMALL_TALK = /^(?:i|my|me|get|got|have|need|want|book|buy|order|take|do|pay|go|back|people|cost|price|much|many|after|before|over|under|above|below|within|than|more|less|old|year|stojí|stát|kosten|kostet|zaplatím|platí\p{L}*|coûte|cuesta|when|if|allow|possible)$/u;
+const SAID = { folk: 'people' }, SMALL_TALK = /^(?:i|my|me|get|got|have|need|want|book|buy|order|take|do|pay|go|back|people|cost|price|much|many|after|before|over|under|above|below|within|than|more|less|old|year|kolik|stojí|stát|kosten|kostet|zaplatím|platí\p{L}*|coûte|cuesta|when|if|allow|possible)$/u;
 // { at, lines, soft, doubt } for the question, or null where the page has no scale for it
 const MAY = /(?<!\p{L})(?:can|may|could|am i|is|are|allowed|old enough|too (?:old|young|big|heavy|small)|můžu|smí\p{L}*|může|darf|kann|puis-je|peut|peux|puedo|puede)(?!\p{L})/iu;
+// matching an age alone does not establish a fare class. a name that
+// appears only on another band is a reason to leave the choice open.
+function otherClass(B, s, selected, terms) {
+  if (s.d !== 'age' || s.kind !== 't' || selected.length !== 1) return;
+  const labels = m => {
+    const cells = B[m.i].cells;
+    return new Set(wordsOf([s.col > 0 ? cells[0] : '', cells[s.col].slice(0, m.s.at)].join(' ')));
+  };
+  const these = labels(selected[0]), others = new Set(s.members.flatMap(m => [...labels(m)]));
+  return terms.find(t => degree(t, w => others.has(w)) >= .75 && degree(t, w => these.has(w)) < .75);
+}
 export function inCase(ix, q) {
   const C = casesOf(q); if (!C.length) return null; q = C.q; const { B } = ix, L = scales(ix), kind = kindOf(q), tops = new Set(L.length ? B.filter(x => x.kind === 'h' && x.level === 1).flatMap(x => wordsOf(x.text)) : []); let best = null;
   for (const c of C) {
-    const rest = `${q.slice(0, c.at)} ${q.slice(c.end)}`, T = termsOf(ix, rest).filter(t => !t.kind && !SMALL_TALK.test(t.key) && !SMALL_TALK.test(t.word.toLowerCase()) && !/^\d/.test(t.key)), own = c.word ? termsOf(ix, c.word).map(t => t.key) : [];
+    let before = q.slice(0, c.at);
+    if (c.d === 'age') {
+      before = before.replace(/(?<!\p{L})(?:teď|už|právě|jen)\s*$/iu, '');
+      const child = ['děti', 'dítě', 'dětí'].find(w => ix.posts.has(w));
+      if (child) before = before.replace(/(?<!\p{L})(?:dítěti|dětem)(?!\p{L})/giu, child);
+    }
+    const rest = before + ' ' + q.slice(c.end), T = termsOf(ix, rest).filter(t => !t.kind && !SMALL_TALK.test(t.key) && !SMALL_TALK.test(t.word.toLowerCase()) && !/^\d/.test(t.key)), own = c.word ? termsOf(ix, c.word).map(t => t.key) : [];
     for (const s of L) {
       if (s.d !== c.d) continue;
       const V = [...new Set(s.members.map(m => m.i))], text = [s.about, ...V.map(i => [B[i].text, B[i].label || ''].join(' '))].join('\n'), bag = new Set(wordsOf(text)), near = { has: w => bag.has(w) || ix.title.has(w) || tops.has(w) }, hit = T.filter(t => !own.includes(t.key)).map(t => ({ t, d: degree(t, w => near.has(w)) })), W = hit.reduce((a, x) => a + x.t.idf, 0), got = hit.reduce((a, x) => a + x.t.idf * (x.d >= .5 ? 1 : 0), 0), cover = W ? got / W : 1, lost = hit.filter(x => x.d < .5);
@@ -96,6 +122,8 @@ export function inCase(ix, q) {
   for (const i of at) { if (B[i].kind === 'dd' && B[i].label) for (let j = i - 1; j >= 0 && B[j].dl === B[i].dl; j--) if (B[j].kind === 'dt') { put(j); break; } put(i); if (B[i].kind === 'h' || B[i].kind === 'dt') for (let j = i + 1, left = 500; j < B.length && B[j].kind !== 'h' && B[j].kind !== 'dt' && left > 0 && !B[j].edge; j++) { if (B[j].kind === 'button') continue; put(j); left -= B[j].text.length; } if (s.kind === 'p') for (let j = i + 1; j < B.length && B[j].kind !== 'h' && !B[j].edge && j < i + 3 && !s.members.some(m => m.i === j) && B[j].text.length < 200; j++) put(j); }
   for (const j of limits(ix, at[0], s.kind === 't' && s.head !== undefined ? [...T, ...termsOf(ix, B[s.head].text).filter(t => t.word.length > 3 || t.key === 'back')] : T)) put(j); const word = c.text, doubt = !pick.length ? s.kind === '1' ? `that is said of “${s.members[0].s.text}” and not of ${word}` : `none of these lines is said to hold for ${word}` : pick.length > 1 ? `${word} fits ${pick.length} of these lines` : !told ? `the line for ${word} does not give what was asked for` : lost.some(t => !t.n) ? `the page does not mention ${lost.filter(t => !t.n).map(t => t.word).join(', ')}` : '';
   // the limit of the very thing that was asked about settles it either way
+  const other = otherClass(B, s, pick, T);
+  if (other) return { at, lines, sure: false, near: true, doubt: `this row covers the age, but “${other.word}” matches another category` };
   const no = !!ix.doc.bound && !pick.length && s.kind === '1' && MAY.test(q); return { at, lines, doubt: no ? '' : doubt, sure: no || pick.length === 1 && told && cover >= .6, span: pick[0]?.s.text, score: best.score };
 }
 // "do I get my money back if I cancel", with no word on when: each line of such a scale is true for somebody, so one alone is no answer.

@@ -121,6 +121,8 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Inherit visible parent groups in nested summaries and definitions | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Remember which passage brought each condition into an answer | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Group leftover context by the section it came from | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Try Czech age forms with a global child synonym (rejected) | 40 | 40 | 80 / 80 | 62,202 | 606.5 |
+| Match inflected passenger names within age bands and check the class | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -281,3 +283,7 @@ Reword 40/40, 41,719 bytes. In the repeated routes fixture, search retained the 
 Reword 40/40, 41,719 bytes. In JSON, the Prague transit page printed a veteran coupon restriction with the first of four passages, despite its own heading. It now goes with the fourth. In 60 synthetic ferry questions, two misplaced qualifications fell to zero. JSON scored 80/80 (231,510 bytes) and 40/40 reworded (205,777 bytes). 339 focused tests passed.
 
 Reword 40/40, 41,719 bytes. In 60 synthetic queries, 24 context lines grouped with a different section fell to zero. On reworded JSON, 23 such cases where a matching section was present fell to one (an unsigned forum footer, whose own path is still shown). JSON 80/80, 231,755 bytes and 40/40, 201,549 bytes. 340 focused tests passed.
+
+Reword 40/40, 41,719 bytes. Treating the age as years of life alone still failed the first split question. Filtering the interrogative and treating every form of “dítě” as equivalent fixed the four constructed fare queries but expanded a Prague regional answer from 556 to 1,062 bytes and added irrelevant city rules.
+
+Reword 40/40, 41,719 bytes. Restricting the normalization to age lookups restored the short Prague answer. Two conflicting class/age combinations were reported as certain. A 0.85 match cutoff caught one and 0.75 caught both. Four age lookups, four age grammar checks, four durations and both conflicts pass. No change in the 744-case retrieval run.

@@ -178,3 +178,40 @@ test('a later question about what to show keeps an inflected ticket class', () =
   expect(answer).toContain('Předložte průkaz ISIC.');
   expect(answer).not.toContain('očkování');
 });
+
+test('the age of a Czech passenger selects the row with its own proof requirement', async () => {
+  const { casesOf } = await import('../src/cases.js');
+  const page = '<h2>Jízdné</h2><table><tr><th>Věk<th>Cena jízdenky<th>Co je potřeba</tr>' +
+    '<tr><td>Děti do 6 let<td>0 Kč<td>pouze s dospělým</tr>' +
+    '<tr><td>Děti od 6 do 15 let<td>100 Kč<td>doklad o věku</tr>' +
+    '<tr><td>Studenti od 15 do 18 let<td>120 Kč<td>průkaz s fotografií</tr>' +
+    '<tr><td>Studenti od 18 do 26 let<td>170 Kč<td>platný průkaz ISIC</tr>' +
+    '<tr><td>Dospělí od 26 do 65 let<td>220 Kč<td>bez podmínek</tr></table>';
+  for (const who of ['Studentovi je 22 let.', 'Studentce je už 22 let.', 'Je studentovi 22 let.']) {
+    const reply = read(page, who + ' Kolik stojí jízdenka?');
+    expect(reply).toContain('Studenti od 18 do 26 let | 170 Kč | platný průkaz ISIC');
+    expect(reply).not.toContain('120 Kč');
+  }
+  const child = read(page, 'Dítěti je 12 let. Kolik stojí jízdenka?');
+  expect(child).toContain('100 Kč | doklad o věku');
+  expect(child).not.toContain('120 Kč');
+  for (const q of ['Dceři jsou 3 roky.', 'Synovi bude 17 let.', 'Je mu 10 let.', 'Je žákovi 12 let?']) {
+    expect(casesOf(q)[0]?.d).toBe('age');
+  }
+  for (const q of ['Platnost je 10 let.', 'Doba studia je 3 roky.', 'Studentovi platí průkaz 3 roky.', 'Dceři je 15 minut.']) {
+    expect(casesOf(q)[0]?.d).toBe('time');
+  }
+});
+
+test('a different passenger class in the right age band leaves the fare uncertain', () => {
+  const page = '<h2>Jízdné</h2><table><tr><th>Věk<th>Cena jízdenky</tr>' +
+    '<tr><td>Děti do 15 let<td>100 Kč</tr><tr><td>Studenti od 15 do 18 let<td>120 Kč</tr>' +
+    '<tr><td>Studenti od 18 do 26 let<td>170 Kč</tr><tr><td>Dospělí od 26 do 65 let<td>220 Kč</tr></table>';
+  for (const [q, row] of [['Studentovi je 30 let.', 'Dospělí od 26 do 65 let'], ['Dítěti je 16 let.', 'Studenti od 15 do 18 let']]) {
+    const reply = read(page, q + ' Kolik stojí jízdenka?', '--json');
+    expect(reply.status).toBe('uncertain');
+    const lines = reply.parts.flatMap(p => p.passages.flatMap(x => x.lines));
+    expect(lines.some(l => l.text.includes(row))).toBe(true);
+    expect(lines.some(l => l.role === 'answer')).toBe(false);
+  }
+});
