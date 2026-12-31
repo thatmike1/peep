@@ -69,6 +69,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Narrow a fare by a repeated table label and price class | 40 | 39 | 80 / 79 | 69,213 | 648 |
 | Keep the caption over the gap and a blanket discount exclusion | 40 | 40 | 80 / 80 | 69,410 | 648 |
 | Keep discussion subjects and precise times through a continuation | 40 | 40 | 80 / 80 | 69,410 | 648 |
+| Stop row spans at body boundaries and retain long and zero spans | 40 | 40 | 80 / 80 | 69,410 | 648 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -137,3 +138,5 @@ The two real cave questions lost 1,996 bytes of other rates and disclaimers. The
 The two real cave replies are now 602 and 409 bytes, down from 1,349 and 1,562. The reduced price has the April–October season, eligibility, proof and the rule on combining offers. The other price has the high-water condition. The annual ticket note on the zoo row still shows.
 
 In a four-hit discussion with two topics, all four hits had lost their subject. They now keep it. A continuation starting at the nested reply still shows its topic. The original book and hobby questions have only one page topic each and did not grow.
+
+Three new span tests went green. A label used to leak from one body to another, and row 80 had lost its group. An extreme test keeps all 1,000 following cells and the next table intact, falling back to plain text in the oversized group.

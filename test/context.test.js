@@ -1020,3 +1020,37 @@ test('two topics with the same author keep their subject, precise time and reply
   expect(first.comments).toHaveLength(1);
   expect(read(long, '--thread', '--from', first.next)).toMatch(/# East expedition\n +2  Bob/);
 });
+
+test('row spans go to the right boundary, including zero and attributes with spaces', () => {
+  const page = span => '<table><thead><tr><th>Wing<th>Seat<th>Fee</tr></thead>' +
+    '<tbody><tr><th scope="rowgroup" ' + span + '>North<td>B<td>€41</tr><tr><td>C<td>€42</tr></tbody>' +
+    '<tbody><tr><th>South<td>A<td>€43</tr></tbody></table>';
+  for (const span of ['rowspan="0"', 'rowspan = "2"', 'rowspan="8"']) {
+    const reply = search(page(span), '€');
+    expect(reply).toContain('Wing: North | Seat: C | Fee: €42');
+    expect(reply).toContain('Wing: South | Seat: A | Fee: €43');
+  }
+  const real = page('data-rowspan=2').replace('<td>C', '<th>Central<td>C');
+  expect(search(real, '€42')).toContain('Wing: Central | Seat: C | Fee: €42');
+});
+
+test('a long group still owns its last row and the first row after it owns itself', () => {
+  const page = '<table><tr><th>Team<th>Member<th>Points</tr><tbody><tr><th rowspan="80">East<td>Bay<td>8</tr>' +
+    '<tr><td>Reserve<td>14</tr>'.repeat(78) + '<tr><td>Dale<td>32</tr><tr><th>West<td>Wayne<td>18</tr></tbody></table>';
+  expect(search(page, 'Dale')).toContain('Team: East | Member: Dale | Points: 32');
+  expect(search(page, 'Wayne')).toContain('Team: West | Member: Wayne | Points: 18');
+  const records = read(page, '--records', '--json').records;
+  expect(records.at(-2).fields.map(f => f.value)).toEqual(['East', 'Dale', '32']);
+});
+
+test('huge overlapping spans cannot multiply a short page without bound or consume the next table', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const page = '<main><table><tr><td rowspan="0" colspan="60">' + 'Long name '.repeat(120) + '<td>one</tr>' +
+    '<tr><td>after</tr>'.repeat(1000) + '<tr><td>Last seat</tr></table>' +
+    '<h2>Done</h2><table><tr><th>Name<th>Score</tr><tr><td>Mae<td>77</tr></table></main>';
+  const { blocks } = fromHtml(page);
+  expect(blocks.reduce((n, b) => n + b.text.length, 0)).toBeLessThan(2200000);
+  expect(blocks.filter(b => b.text.includes('after'))).toHaveLength(1000);
+  expect(blocks.some(b => b.text === 'Last seat')).toBe(true);
+  expect(blocks.at(-1).cells).toEqual(['Mae', '77']);
+});

@@ -152,12 +152,22 @@ export function fromHtml(html, known) {
     t.cell = null;
     buf += ' ';
   };
+  // a declared span allocates nothing up front. bound the actual text and slots
+  // repeated across rows, so a short file cannot expand into a huge grid.
+  let carryBudget = 2e6;
   const endRow = t => { endCell(t); const row = t.row; t.row = []; if (!row.length || t.loose) { kind = 'p'; flush(); return; }
     buf = ''; const cells = [], th = [];
     // a cell reaching over several rows or columns is repeated, so every row stands on its own
     const once = [], starts = [], cellNotes = [];
     const put = c => { cells.push(c.text); th.push(c.th); cellNotes.push(c.notes); };
-    const carry = () => { while (t.down[cells.length]?.left) { const d = t.down[cells.length]; d.left--; put(d); once.push(null); } };
+    const carry = () => {
+      while (t.down[cells.length]?.left) {
+        const d = t.down[cells.length];
+        carryBudget -= d.text.length + 32;
+        if (carryBudget < 0) { t.loose = true; break; }
+        d.left--; put(d); once.push(null);
+      }
+    };
     for (const c of row) {
       carry(); starts.push(cells.length); once.push(c.text, ...Array(c.span - 1).fill(null));
       for (let k = 0; k < c.span; k++) {
@@ -166,6 +176,10 @@ export function fromHtml(html, known) {
       }
     }
     carry();
+    if (t.loose) {
+      push({ kind: 'p', text: row.map(c => c.text).join(' | ') });
+      linkChars = 0; kind = 'p'; return;
+    }
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
     const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || ((th.every(Boolean) || cells.slice(1).some(Boolean) && th.every((v, k) => v || !cells[k])) && cells.length > 1 && !(t.data && cells.slice(1).filter(Boolean).length && cells.slice(1).every(c => !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c)))));
@@ -302,14 +316,21 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       kind = 'p'; continue;
     }
     if (t && !t.loose) {
-      if (tag === 'thead') { t.thead = !close; continue; }
-      if (tag === 'tbody' || tag === 'tfoot') { t.thead = false; continue; }
+      if (tag === 'thead' || tag === 'tbody' || tag === 'tfoot') {
+        if (t.row.length || t.cell) endRow(t);
+        t.thead = tag === 'thead' && !close;
+        t.down = [];
+        continue;
+      }
       if (tag === 'caption') { if (!close) { buf = ''; t.caption = true; } else if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; linkChars = 0; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } continue; }
       if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
-        const a = html.slice(lt, e), num = x => Math.min(60, Math.max(1, +(new RegExp(x + '=["\']?(\\d+)', 'i').exec(a)?.[1] || 1)));
-        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span: num('colspan'), rows: num('rowspan'), noteStart: notes.length }; t.from = buf.length; continue;
+        const a = html.slice(lt, e), spans = /\s(?:row|col)span\s*=/i.test(a) ? attrs(a) : null;
+        const num = s => +(s?.trim().match(/^\+?\d+/)?.[0] ?? 1);
+        // zero extends to the end of this row group. no span crosses a group boundary.
+        const span = Math.min(60, num(spans?.colspan) || 1), rows = Math.min(65534, num(spans?.rowspan) || 65534);
+        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span, rows, noteStart: notes.length }; t.from = buf.length; continue;
       }
       // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }
