@@ -1,5 +1,5 @@
 import { priceCards } from './price-cards.js';
-import { sameScope, shortHeading } from './context.js';
+import { sameScope, shortHeading, uniqueTarget } from './context.js';
 import { unprinted } from './lex.js';
 import { spoken, NAMES } from './thread.js';
 import { sheetOf, concealed, offstage, OUTSIDE } from './css.js';
@@ -65,10 +65,31 @@ function unwatched(blocks, off) {
   const why = b => { const L = off.filter(x => x.from < b.pos && b.pos <= x.end); return (L.find(x => !MAYBE.has(x.why)) || L[0])?.why; }; const size = L => L.reduce((n, b) => n + (b.kind === 'h' ? 0 : b.text.length), 0), seen = blocks.filter(b => !b.hidden && !b.edge);
   for (const b of seen) { const w = why(b); if (w) b.unseen = w; } if (seen.length > 3 && size(seen.filter(b => MAYBE.has(b.unseen))) > size(seen) / 2) for (const b of seen) if (MAYBE.has(b.unseen)) delete b.unseen;
 }
+// a jump target may refer to a point before a block. only use its words as
+// a name if the referenced element itself contains those visible words.
+function namedBlocks(html, blocks) {
+  if (!/\saria-labelledby\s*=/i.test(html)) return;
+  const targets = new Map();
+  function record(id, tag, from) {
+    targets.set(id, targets.has(id) || !/^(?:p|div|span|li|button|strong|b|label|a)$/.test(tag) ? null : { tag, from });
+  }
+  function resolve(id) {
+    const ref = targets.get(id);
+    if (!ref) return;
+    if ('at' in ref) return ref.at;
+    const j = uniqueTarget(blocks, id), candidate = blocks[j];
+    if (!candidate || candidate.hidden || candidate.unseen || candidate.text.length > 160) return;
+    const sample = html.slice(ref.from, ref.from + 1024), end = findClose(sample, ref.tag, 0);
+    ref.at = end < sample.length && flatText(sample.slice(0, end)) === candidate.text ? j : undefined;
+    return ref.at;
+  }
+  return { record, resolve };
+}
 export function fromHtml(html, known) {
   // what is known of this page's shape: parts that are menus, lines that name an author, tables that are only a frame
   const plan = known && adapt(html), zones = plan?.zones || [], inside = []; let nextZone = 0, solid = 0, lifted = [];
   const blocks = [], scripts = [], path = [], boxes = [], tables = [], lists = [], terms = [];
+  const names = namedBlocks(html, blocks);
   let title = '', desc = '', nojs = '', buf = '', linkChars = 0, pre = 0, inLink = 0, kind = 'p', edge = 0, said = 0, headed = -1, i = 0, inTitle = false, main = 0, ids = 0, hidden = '', folded = false, veil = null, asides = [], holds = [], lossy = 0, shut = '', marks = [], coming = [], notes = [], link = null, lang = '', seam = '', base = '', links = [], media = [], figure = null, sources = [], loose = [];
   // the fields a page asks to fill in, by their id, and what their labels say, wherever the two stand
   const inputs = new Map(), labels = new Map(), claimed = new Set(); let as = '', ctl = '', nameless = [], form = null; if (/<label\b|<form\b/i.test(html)) { for (const m of html.matchAll(new RegExp(CONTROL.source + '[^>]*>', 'gi'))) { const id = attrs(m[0]).id; if (id && !inputs.has(id)) inputs.set(id, { at: m.index, as: controlOf(m[0]) }); } for (const m of html.matchAll(/<label\b([^>]*)>([^]*?)<\/label\s*>/gi)) { const to = attrs('<label ' + m[1] + '>').for; if (to && inputs.has(to) && !labels.has(to)) labels.set(to, flatText(m[2]).trim()); } }
@@ -78,6 +99,10 @@ export function fromHtml(html, known) {
     else if (s && b.kind !== 'summary') {
       b.label = b.option ? s.label + ' > ' + b.label : s.label;
       b.enclosure = s.enclosure;
+    }
+    if (names && !b.enclosure && b.kind !== 'h') {
+      const box = holds.findLast(h => h.region && h.at <= blocks.length);
+      if (box) b.region = box.region;
     }
     if (l && b.kind !== 'h') { b.list = l.id; b.lists = lists.map(x => x.id); if (lists.length > 1) b.depth = lists.length - 1; if (l.parent >= 0) b.parent = l.parent; if (b.kind === 'li') { l.last = blocks.length; if (l.ordered) { b.n = l.n; if (l.mark) b.sign = lettered(l.n, l.mark); } } }
     if (terms.length && b.kind !== 'h') b.dl = terms.at(-1).id; if (terms.length > 1 && b.kind !== 'h') b.deep = terms.length - 1;
@@ -317,7 +342,19 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     }
     if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, own, i), why }); }
     if (close) shut = own; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag: own, from: lt, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
-    if (!close) { const own = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(own)?.[1]); if (id) (INLINE.has(tag) ? marks : coming).push(decode(id)); }
+    if (!close) {
+      const start = html.slice(lt, Math.min(e, lt + 600)), id = /\sid\s*=\s*["']?([^"'\s>]+)/i.exec(start)?.[1] || (tag === 'a' && /\sname\s*=\s*["']?([^"'\s>]+)/i.exec(start)?.[1]);
+      if (id) {
+        const key = decode(id);
+        (INLINE.has(tag) ? marks : coming).push(key);
+        if (names && attrs(start).id === key) names.record(key, own, i);
+      }
+    }
+    if (names && !close && !hidden && /^(?:div|section|article)$/.test(tag) && /\saria-labelledby\s*=/i.test(html.slice(lt, e))) {
+      const a = attrs(html.slice(lt, e)), ref = a['aria-labelledby']?.trim(), box = holds.at(-1);
+      if (box?.from === lt && ref && !/\s/.test(ref) && (tag !== 'div' || /^(?:region|group|tabpanel)$/i.test(a.role)))
+        box.region = { ref, start: box.at };
+    }
     // text that is struck out has been taken back
     if (plan?.struck.has(lt)) { const gone = html.slice(i, plan.struck.get(lt)).replace(/<[^>]*>/g, ' ').trim(); buf += '\ue000' + gone + '\ue001'; i = plan.struck.get(lt); continue; }
     if ((tag === 'del' || tag === 's' || tag === 'strike') && !close) { const end = findClose(html, tag, i), x = html.indexOf('>', end); if (end < n && end - i < 2000) { const gone = html.slice(i, end).replace(/<[^>]+>/g, ' '); if (/\S/.test(gone) && !inTitle) buf += '\ue000' + gone.trim() + '\ue001'; i = x < 0 ? n : x + 1; continue; } }
@@ -430,8 +467,20 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
   nameTables(blocks); nameTerms(blocks); spoken(blocks, html, known?.said); // what somebody asks is not what the next one speaks of
   offers.mark(html, sheet?.all, flatText);
   for (const [j, b] of blocks.entries()) {
+    // use a panel's named, visible label in preference to the nearest
+    // paragraph. an id by itself is not text from the page.
+    if (b.region) {
+      const { ref, start } = b.region, at = names.resolve(ref), title = blocks[at];
+      delete b.region;
+      if (at <= start && start - at <= 12 && at < j && !b.label && !b.by && !b.offer && !title.link &&
+          /^(?:p|button|li)$/.test(title.kind) && !b.path.includes(title.text) &&
+          sameScope(title.kind === 'button' ? { ...title, edge: b.edge } : title, b)) {
+        b.label = title.text;
+        b.enclosure = -1 - start;
+      }
+    }
     const ref = groupLabels.get(b.root || b.table || b.lists?.[0]);
-    if (ref) b.namedBy = ref;
+    if (ref) b.namedBy = names?.resolve(ref) === undefined ? null : ref;
     // a paragraph in bold from start to finish can introduce a single list.
     // a bold phrase inside a longer instruction cannot.
     const next = blocks[j + 1];

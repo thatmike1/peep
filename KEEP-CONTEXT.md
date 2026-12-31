@@ -117,6 +117,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Index note targets and reject duplicate fragments | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Link a note hit back to its sole source | 40 | 40 | 80 / 80 | 61,696 | 597 |
 | Keep conditions within disclosure panels and fieldsets | 40 | 40 | 80 / 80 | 61,696 | 597 |
+| Use the visible name of an explicitly labelled region | 40 | 40 | 80 / 80 | 61,696 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -269,3 +270,5 @@ A repeated HTML ID selected the first of two different conditions. Encoded and p
 Both reverse lookups originally gave the condition alone. Direct links and a labelled list now name the right ferry, the marked price and its column. Shared, removed and hidden references stay unassigned. On the saved zoo page, searching for the vaccination certificate points back to the dog row.
 
 Reword 40/40, 41,719 bytes. In two synthetic price panels, asking about the north ferry also returned the south ferry’s sunset rule. Both details and fieldset variants now keep only the correct condition. A bare asterisk stops at these boundaries and a real link still works across them.
+
+Reword 40/40, 41,719 bytes. Two unlabeled ferry prices now name both routes. The first version trusted empty anchors and partial spans (2/2 wrong). Matching the referenced words to the visible block rejected both. The first suppression also fell back to the preceding paragraph for a broken reference. The final version leaves it unlabeled. The repeated 744-case retrieval run had identical hits and misses.

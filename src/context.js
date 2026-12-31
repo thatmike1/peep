@@ -51,7 +51,8 @@ function leadIns(B) {
     const key = rootKey(b);
     if (!key) continue;
     if (starts.has(key)) { starts.get(key).end = i; continue; }
-    const prev = b.namedBy ? referenced(b.namedBy, i) : B[i - 1];
+    // a broken explicit reference cannot silently borrow the preceding paragraph.
+    const prev = b.namedBy === undefined ? B[i - 1] : referenced(b.namedBy, i);
     const lead = sameScope(prev, b) && labelLike(prev) && (b.namedBy || b.id === undefined || prev.id === b.id - 1) ? prev : null;
     const group = key[0] + b.home;
     starts.set(key, { lead, group, start: i, end: i, named: !!b.namedBy });

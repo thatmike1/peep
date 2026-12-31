@@ -191,3 +191,31 @@ test('a heading in an inserted panel stays there when the article continues', ()
   expect(panel.path.at(-1)).toBe('Discover');
   expect(article.path).toEqual(['Islands', 'Harbour', 'Tickets']);
 });
+
+test('a region can point to its own visible name even when another name stands closer', () => {
+  const title = '<h2>Fares</h2><p id="w">West ferry</p><p id="e">East ferry</p>';
+  const west = '<section aria-labelledby="w"><p>Reduced tickets cost €8 each.</p></section>';
+  const east = '<div role="region" aria-labelledby="e"><p>Reduced tickets cost €12 each.</p></div>';
+  const page = title + west + east + '<p>Reduced tickets are sold at the kiosk.</p>';
+  expect(hits(page, 'Reduced tickets').map(x => x.label)).toEqual(['West ferry', 'East ferry', undefined]);
+  expect(search(page, '€8')).not.toContain('East ferry');
+  const reply = read(page, 'How much are reduced tickets on the West ferry?');
+  expect(reply).toMatch(/West ferry[^]*€8/);
+  expect(reply).not.toMatch(/West ferry[^#]*€12/);
+  for (const prefix of [title.replace('id="w"', 'id="w" hidden'), title + '<p id="w">Other</p>',
+    title + '<h2>Winter</h2>', title.replace('id="w"', 'id="other"')]) {
+    expect(hits(prefix + west + east, '€8')[0].label).toBeUndefined();
+  }
+  expect(hits(title + west.replace('labelledby="w"', 'labelledby="w e"'), '€8')[0].label).toBeUndefined();
+});
+
+test('the text must belong to the id, not a later or surrounding paragraph', () => {
+  const panel = '<section aria-labelledby="zone"><p>Reduced tickets cost €8 each.</p></section>';
+  const list = '<ul aria-labelledby="zone"><li>Reduced tickets cost €13 each.</li></ul>';
+  for (const prefix of ['<span id="zone"></span><p>Unrelated name</p>', '<p><span id="zone">West</span> and East</p>',
+    '<p id="zone"></p><p>Unrelated name</p>', '<button id="zone" hidden>Wrong option</button>']) {
+    expect(hits(prefix + panel + list, 'Reduced').map(x => x.label)).toEqual([undefined, undefined]);
+  }
+  expect(hits('<p><span id="zone">West</span></p>' + panel + list, 'Reduced').map(x => x.label)).toEqual(['West', 'West']);
+  expect(hits('<button id="zone">West</button>' + panel, '€8')[0].label).toBe('West');
+});
