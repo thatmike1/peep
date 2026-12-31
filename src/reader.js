@@ -18,7 +18,7 @@ import { about, headOf, leaves } from './about.js';
 import { source as sourceOf, cleaned, slice } from './source.js';
 import { recordsOf } from './rows.js';
 import { describeHit, headingOf, ownersOf, saidWhen } from './context.js';
-import { qualifiers } from './qualifiers.js';
+import { acrossPassages, qualifiers } from './qualifiers.js';
 import { told as toldWhy, outsideSheets } from './why.js';
 import { withheldOf, toldOf, hinges } from './withheld.js';
 import { feedsOf, meantFeed } from './feeds.js';
@@ -389,7 +389,8 @@ export async function read(request, priv = {}) {
       const level = u => u.replace(/#.*$/, '').replace(/\/$/, ''), whence = !priv.file && !doc.named && (!doc.title || via || level(final) !== level(printable(url))) ? `\nURL: ${clean(final.replace(/#.*$/, '')).replace(/\s+/g, ' ')}` : '';
       // the reasons, for the one who asks for them
       const reasons = r.why ? ans.why?.() || [] : null, sheets = r.why && page.type === 'html' ? outsideSheets(page.body || '') : 0, tidied = x => ({ ...(secret || x.id === undefined ? {} : { id: id(x.id) }), under: x.under, why: x.why });
-      return done(ans.status, source, { question, ...(reasons ? { why: { parts: reasons.map(w => ({ ...w, taken: w.taken.map(tidied), passed: w.passed.map(tidied) })), unread_sheets: sheets } } : {}), notes: [partly, grows, guarded, torn, drawn, odd, mute, spoken_, ...scoped, ...beyond, ...ans.units.flatMap(u => u.cautions || [])].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: pointers(evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) })))), ...(heads ? { sections: heads, nearest: near } : {}), ...(step ? { next_step: step } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : '') + (led.length ? `\n[link${led.length > 1 ? 's' : ''}: ${led.join('; ')}]` : '') + (beside.length ? `\n[note: ${beside.join('; ')}]` : '') + (reasons ? '\n' + (reasons.length ? toldWhy(reasons, i => secret || i === undefined ? '' : id(i), sheets) : '[why: the answer was read from the data of the page, not from its text]') : '') + whence, ans.exit);
+      const answerParts = pointers(evidence(ans.units, B, id, final, L.map((l, i) => ({ ...l, id: id('L' + i) })), acrossPassages(B, ans.units)));
+      return done(ans.status, source, { question, ...(reasons ? { why: { parts: reasons.map(w => ({ ...w, taken: w.taken.map(tidied), passed: w.passed.map(tidied) })), unread_sheets: sheets } } : {}), notes: [partly, grows, guarded, torn, drawn, odd, mute, spoken_, ...scoped, ...beyond, ...ans.units.flatMap(u => u.cautions || [])].filter(Boolean), ...(ans.scope ? { scope: ans.scope } : {}), parts: answerParts, ...(heads ? { sections: heads, nearest: near } : {}), ...(step ? { next_step: step } : {}) }, (spot ? own.replace(/\]$/, '') : own) + look + (notes.length ? `\n[${notes.join('; ')}]` : '') + (led.length ? `\n[link${led.length > 1 ? 's' : ''}: ${led.join('; ')}]` : '') + (beside.length ? `\n[note: ${beside.join('; ')}]` : '') + (reasons ? '\n' + (reasons.length ? toldWhy(reasons, i => secret || i === undefined ? '' : id(i), sheets) : '[why: the answer was read from the data of the page, not from its text]') : '') + whence, ans.exit);
     }
 
     // what may be asked after this, when that would be taken as it is told here. a login, a page that is not to be kept, a file and a crawl lead nowhere from

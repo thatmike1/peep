@@ -444,6 +444,25 @@ test('a date naming a column qualifies rows even after introductory prose and a 
   expect(context[0]).toMatchObject({ role: 'qualified', text: 'Population data are current as of 1 January 2026.' });
   expect(read(box, 'What is the population of Oriel?')).toContain('1 January 2026');
   expect(search(box, 'Elm')).not.toContain('1908');
+  for (const q of ['Oriel population including the date of the data?',
+    'What is the population of Oriel and how current are the population data?']) {
+    const parts = read(box, q, '--json').parts;
+    const lines = parts.flatMap(p => p.passages.flatMap(x => x.lines));
+    const row = lines.find(l => l.text.includes('514'));
+    const date = lines.find(l => l.text.includes('1 January 2026'));
+    expect(date.applies_to).toEqual([row.id]);
+    expect(lines.filter(l => l.text.includes('1908')).some(l => l.applies_to)).toBe(false);
+  }
+});
+
+test('a starred note selected on its own still links back to the marked ingredient, not the nearby sugar', () => {
+  const page = '<h2>Parts</h2><p>Glaze</p><ul><li>1/4 cup honey<li>1 cup (93g) cocoa powder*<li>1 cup sugar</ul>' +
+    '<p>*Substitute ground nuts if you wish.</p><h2>Mix</h2><p>Mix honey with the cocoa powder, then prepare the glaze and pour over the cake.</p>';
+  const ask = html => read(html, 'How much cocoa powder can I substitute with ground nuts?', '--json')
+    .parts.flatMap(p => p.passages.flatMap(x => x.lines));
+  const all = ask(page), item = all.find(l => l.text.includes('93g'));
+  expect(all.find(l => l.text.includes('ground nuts')).applies_to).toEqual([item.id]);
+  expect(ask(page.replace('powder*', 'powder')).some(l => l.applies_to)).toBe(false);
 });
 
 test('a date from a different subject or table cannot date this value', () => {

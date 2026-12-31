@@ -170,14 +170,15 @@ const STATE = { full: 'answered', partial: 'partial', none: 'not_found' };
 // question it is told there, and not under this one as well
 // for whoever reads the data no line of a part that is not answered is called the answer: the likeliest ones are the closest, a place to look and no proof
 export const pointers = parts => parts.map(p => p.state === 'answered' ? p : { ...p, passages: p.passages.map(x => ({ ...x, lines: x.lines.map(l => l.role === 'answer' ? { ...l, role: 'closest' } : l) })) });
-export const evidence = (units, B, id, address, links = []) => {
+export const evidence = (units, B, id, address, links = [], related) => {
   let owner;
   const about = l => {
     if (l.id === undefined || l.picture >= 0 || !B[l.id]) return {};
     const b = B[l.id], details = (owner ||= ownersOf(B))(l.id);
     if (details.columns && !l.cut && !b.head && !b.group && b.text === l.text &&
         b.cells.length === details.columns.length && b.cells.length <= 32 && b.text.length <= 900) details.cells = b.cells;
-    if (l.applies?.every(i => i !== undefined)) details.applies_to = l.applies.map(i => id(i));
+    const targets = l.applies || related?.get(l.id);
+    if (targets?.every(i => i !== undefined)) details.applies_to = targets.map(i => id(i));
     return details;
   };
   const tells = new Set(units.flatMap(u => u.passages.flatMap(p => p.lines.filter(l => (l.role === 'answer' || l.role === 'closest') && l.id !== undefined).map(l => l.id)))), away = (p, l) => p.id !== undefined && l.id !== undefined && !(l.picture >= 0) && B[l.id]?.kind !== 'h' && under(B, l.id) !== under(B, p.id); return units.map(u => ({ question: u.part, state: STATE[u.state], missing: u.missing, why: u.why, not_on_page: u.unsaid, cut: u.cut || null, passages: u.passages.map(p => ({

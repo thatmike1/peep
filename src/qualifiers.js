@@ -295,6 +295,37 @@ export function qualifiers(B, i, what) {
   return out;
 }
 
+// a rule can win its own passage, even in a different part of a question.
+// link only lines already present in the answer, using their original page IDs.
+// leave selected columns to the row lookup, which knows which price was asked for.
+export function acrossPassages(B, units) {
+  const passages = units.flatMap(u => u.passages);
+  if (passages.length < 2) return;
+  const shown = new Map(), links = new Map();
+  for (const p of passages) for (const l of p.lines) {
+    const b = B[l.id];
+    if (!b || b.data || b.hidden || l.cut || l.picture >= 0 || b.text !== l.text ||
+        !['answer', 'closest', 'other', 'qualified', 'footnote'].includes(l.role)) continue;
+    if (!shown.has(l.id)) shown.set(l.id, new Set());
+    shown.get(l.id).add(p);
+    if (shown.size > 64) return;
+  }
+  for (const [i, sources] of shown) {
+    const b = B[i];
+    if (b.offer && !RATE.test(b.text) || b.cells?.filter(c => RATE.test(c)).length > 1 ||
+        b.cells?.some(c => RATE.test(c) && c.includes('/'))) continue;
+    for (const { at } of qualifiers(B, i)) {
+      const notes = shown.get(at);
+      // a copy in the same passage may be suppressed when the note itself
+      // also answers a second question. keep the link on that copy too.
+      if (!notes || notes.size === sources.size && [...sources].every(p => notes.has(p))) continue;
+      if (!links.has(at)) links.set(at, []);
+      links.get(at).push(i);
+    }
+  }
+  return links;
+}
+
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines
 export function includeQualifiers(B, lines, primary, bound, { first, attach, prices } = {}) {
   let left = 900;

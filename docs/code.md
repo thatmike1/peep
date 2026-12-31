@@ -33,7 +33,7 @@ For `--find`, `matches[].text` is the literal excerpt. Only occurrences in the s
 
 In `--thread`, a comment can have a `topic` taken from the headings outside the post. The visible date is in `date` and an exact time, where supplied, in `time`.
 
-In a focused answer, the lines inside each passage can carry the same labels, page, comment and quotation marker. On a table row, `columns` lists the headings in cell order, with an empty string for an unnamed column. The text and ID still refer to that row.
+In a focused answer, the lines inside each passage can carry the same labels, page, comment and quotation marker. On a table row, `columns` lists the headings in cell order, with an empty string for an unnamed column. The text and ID still refer to that row. Resolve `applies_to` on a supporting line against line IDs across the answer, including its other parts.
 
 **Go by the `state` of a part, not by the `role` of a line.** In a part that isn't answered no line has the role `answer`: `closest` marks the likeliest places to look, and proves nothing. `qualified` is a line that changes the answer, like a surcharge or a closure. `context` stands with it and isn't claimed to change it. `other` is a line about something with a longer or neighbouring name. `notes` and `missing` say what is wrong. `next_step` names the linked page, the thread or the crawl to try next, if there is one. `peep --help json` and `peep --help evidence` list all fields.
 
