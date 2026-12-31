@@ -1224,3 +1224,34 @@ test('a row group stops at the end of its body but the column headings continue'
   expect(answer).toContain('Students | 18 EUR');
   expect(answer).not.toMatch(/Fast ferry\n(?:Students \| 12 EUR\n)?Students \| 18 EUR/);
 });
+
+test('a scoped row with bold or all-header cells cannot rename the following fares', () => {
+  const page = '<table><tr><th>Class<th>Fare<th>Days</tr>' +
+    '<tr><th scope="row"><strong>Adults</strong><td><td></tr>' +
+    '<tr><th scope="row">Students<td>12 EUR<td>Any</tr>' +
+    '<tr><th scope="ROW">Children<th>5 EUR<th>Weekends</tr>' +
+    '<tr><th scope="row">Seniors<td>9 EUR<td>Monday</tr></table>';
+  for (const html of [page, page.replace(/scope="row"/gi, 'role="rowheader"')]) {
+    const rows = read(html, '--records', '--json').records;
+    expect(rows).toHaveLength(4);
+    expect(rows[0].fields[1]).toMatchObject({ name: 'Fare', empty: true });
+    expect(rows[1].part_of).toBeUndefined();
+    expect(rows[2].fields[1]).toMatchObject({ name: 'Fare', value: '5 EUR' });
+    expect(hits(html, 'Seniors')[0].fields).toEqual([
+      { name: 'Class', value: 'Seniors' }, { name: 'Fare', value: '9 EUR' }, { name: 'Days', value: 'Monday' },
+    ]);
+  }
+});
+
+test('column roles, scoped row-group labels and a row header at the table corner are distinct', () => {
+  const html = '<table><tr><th scope="row">Class<td role="columnheader">Fare</tr>' +
+    '<tr><th scope="rowgroup">Ferry<td></tr><tr><th scope="row">Students<td>12 EUR</tr>' +
+    '<tr><th scope="rowgroup">Bus<td></tr><tr><th scope="row">Students<td>5 EUR</tr></table>';
+  const items = hits(html, 'Students');
+  expect(items.map(h => h.part_of)).toEqual(['Ferry', 'Bus']);
+  expect(items.map(h => h.fields[1])).toEqual([{ name: 'Fare', value: '12 EUR' }, { name: 'Fare', value: '5 EUR' }]);
+  const grid = '<div role="grid"><div role="row"><div role="columnheader">Route</div>' +
+    '<div role="columnheader">Fare</div></div><div role="row"><div role="rowheader">Bus</div>' +
+    '<div role="gridcell">7 EUR</div></div></div>';
+  expect(hits(grid, 'Bus')[0].fields[1]).toEqual({ name: 'Fare', value: '7 EUR' });
+});

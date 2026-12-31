@@ -78,6 +78,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Find a named bullet under the section that owns it | 40 | 40 | 80 / 80 | 65,357 | 622 |
 | Check the exact phrase, version and explicit scope of that bullet | 40 | 40 | 80 / 80 | 65,226 | 622 |
 | End a group label at the end of its table body | 40 | 40 | 80 / 80 | 65,226 | 622 |
+| Respect explicit row and column labels in HTML and ARIA grids | 40 | 40 | 80 / 80 | 65,226 | 622 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -160,3 +161,5 @@ The hearing loop reply went from 2,200 to 572 bytes and the second part points t
 The Firefox change now points at the bullet under Fixed, previously shown as context for a different entry under Changed. The first variant made a stated scope uncertain. Matching the scope as written kept the macOS follow-up answered. Separately, a split word in the index had made that check miss 1/2 explicit scopes.
 
 On a separate table, a named body and a second body with no name used to get the same ferry label. Three layouts (including a footer) now keep the column headings without the wrong label in both search and records. Focused text repeats the table title at this boundary.
+
+Two tests that failed on explicit headers now pass. For instance, a strongly marked blank "Adults" fare no longer makes the next Students fare appear to be for adults.

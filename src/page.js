@@ -147,8 +147,8 @@ export function fromHtml(html, known) {
   const endCell = t => {
     if (!t.cell) return;
     const cell = buf.slice(t.from), full = cell.includes('\ue000') ? tidy(cell.replace(/[\ue000\ue001]/g, '~~')) : '';
-    const { th, bold, span, rows, noteStart } = t.cell;
-    t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th, bold, span, rows,
+    const { th, scope, bold, span, rows, noteStart } = t.cell;
+    t.row.push({ text: tidy(cell.replace(STRUCK, ' ')), ...(full ? { raw: full } : {}), th, scope, bold, span, rows,
       notes: notes.length > noteStart ? notes.slice(noteStart) : null });
     t.cell = null;
     buf += ' ';
@@ -183,7 +183,15 @@ export function fromHtml(html, known) {
     }
     if (!cells.some(Boolean)) return;
     // one cell over all columns. two cells that say the same are two
-    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1, isHead = th.length > 0 && !wide && (t.thead || ((th.every(Boolean) || cells.slice(1).some(Boolean) && th.every((v, k) => v || !cells[k])) && cells.length > 1 && !(t.data && cells.slice(1).filter(Boolean).length && cells.slice(1).every(c => !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c)))));
+    const wide = cells.length > 1 && new Set(cells).size === 1 && row.length === 1 && row[0].span > 1;
+    // a scoped row header can be bold or have other th cells beside it. a
+    // corner may itself say "row" when the cells beside it name the columns.
+    const across = row.some(c => c.scope === 'col' || c.scope === 'colgroup');
+    const down = row.some(c => c.scope === 'row' || c.scope === 'rowgroup');
+    const titled = th.every(Boolean) || cells.slice(1).some(Boolean) && th.every((v, k) => v || !cells[k]);
+    const amounts = titled && t.data && !across && cells.slice(1).some(Boolean) && cells.slice(1).every(c =>
+      !c || /^\W*(?!(?:19|20)\d\d\W*$)[\d.,\s]*\d[\d.,\s]*(?:%|\p{Sc}|\p{L}{1,4})?\W*$/u.test(c));
+    const isHead = th.length > 0 && !wide && (t.thead || cells.length > 1 && titled && (across || !down && !amounts));
     // a head under rows of data opens a part of its own: "station, travel time" says nothing of the fares above it. the same head once more
     // is only repeated, and heads that follow each other belong together
     if (isHead && t.data) { const say = cells.join('\n'); if (say !== t.over) { t.root ||= t.id; t.id = ++ids; t.over = say; } t.data = false; } else if (isHead) t.over = t.over && !t.data ? t.over + '\n' + cells.join('\n') : cells.join('\n'); else if (!wide) t.data = true;
@@ -191,8 +199,8 @@ export function fromHtml(html, known) {
 const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '';
     if (isHead && cells.length > 1) t.named = true;
     // a bold title in the first cell with the others blank can divide a price list into sections
-    const band = !isHead && row[0].bold && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
-    const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
+    const band = !isHead && (row[0].scope === 'rowgroup' || row[0].bold && row[0].scope !== 'row') && cells.length > 1 && /\p{L}/u.test(cells[0]) && (wide || cells.slice(1).every(c => !c));
+    const b = { kind: 'tr', cells, starts, table: t.id, ...(t.root ? { root: t.root } : {}), head: isHead, group: wide && th.every(Boolean) && row[0].scope !== 'row' || !!band, ...(old ? { raw: old } : {}) }; t.rows.push([b, wide ? 'wide' : isHead ? 'head' : t.down.length || (t.named && once.includes(null)) ? 'down' : '', once]);
     if (cellNotes.some(Boolean)) b.cellNotes = cellNotes;
     if (t.thead) b.rowGroup = 0;
     else if (t.rowGroup) b.rowGroup = t.rowGroup;
@@ -338,11 +346,13 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (tag === 'tr') { if (t.caption) { t.caption = false; const text = tidy(buf); buf = ''; if (text) push({ kind: 'caption', text, of: t.root || t.id }); } if (t.row.length || t.cell) endRow(t); else flush(); continue; }
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
-        const a = html.slice(lt, e), spans = /\s(?:row|col)span\s*=/i.test(a) ? attrs(a) : null;
+        const a = html.slice(lt, e), field = /\s(?:(?:row|col)span|scope|role)\s*=/i.test(a) ? attrs(a) : null;
+        const role = field?.role?.toLowerCase(), scope = field?.scope?.trim().toLowerCase() ||
+          (role === 'columnheader' ? 'col' : role === 'rowheader' ? 'row' : '');
         const num = s => +(s?.trim().match(/^\+?\d+/)?.[0] ?? 1);
         // zero extends to the end of this row group. no span crosses a group boundary.
-        const span = Math.min(60, num(spans?.colspan) || 1), rows = Math.min(65534, num(spans?.rowspan) || 65534);
-        t.cell = { th: tag === 'th', bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span, rows, noteStart: notes.length }; t.from = buf.length; continue;
+        const span = Math.min(60, num(field?.colspan) || 1), rows = Math.min(65534, num(field?.rowspan) || 65534);
+        t.cell = { th: tag === 'th' || role === 'columnheader' || role === 'rowheader', scope, bold: !t.row.length && /^\s*<(?:strong|b)\b/i.test(html.slice(i, i + 80)), span, rows, noteStart: notes.length }; t.from = buf.length; continue;
       }
       // text laid out with a table is not a table: past a paragraph's worth in one cell, read it as ordinary text
       if (t.cell && buf.length - t.from > 900) { t.loose = true; t.cell = null; for (const c of t.row) if (c.text) push({ kind: 'p', text: c.text }); t.row = []; kind = 'p'; flush(); }
