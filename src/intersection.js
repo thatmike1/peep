@@ -4,7 +4,7 @@ import { spell } from './cases.js';
 import { surroundings } from './context.js';
 import { RATE } from './price-cards.js';
 import { qualifiers } from './qualifiers.js';
-import { kindOf, termsOf, wordsOf } from './seek.js';
+import { gives, kindOf, namesKind, termsOf, wordsOf } from './seek.js';
 import { line } from './view.js';
 
 const key = s => wordsOf(spell(s)).join(' ');
@@ -177,10 +177,38 @@ export function withTableFollowUp(ix, [first, second]) {
     /\b\d{1,2}:\d{2}\b/.test(ix.B[i].cells[k])) ? found : null;
 }
 
+// a timetable may print the year only once, above all its dates. a year in
+// another caption cannot fill the gap, even if the rest of the row is identical.
+const YEAR = /(?<![\p{L}\d])(?:19|20)\d\d(?![\p{L}\d])/gu, RANGE = /\d{4}\s*[-–/]\s*\d\d\b/;
+function inYear(ix, question) {
+  const years = question.match(YEAR);
+  if (years?.length !== 1 || RANGE.test(question)) return null;
+  const year = years[0], wanted = termsOf(ix, question).filter(t => t.key !== year && !namesKind('date', t.key));
+  if (!wanted.length || wanted.some(t => !t.n)) return null;
+  const { B } = ix, at = [];
+  for (const [i, b] of B.entries()) {
+    if (!visible(b) || !gives('date', b.text)) continue;
+    const { heads, caption, part } = surroundings(B, i);
+    if (!heads?.length) continue;
+    const where = [...b.path, b.label, caption?.text, part?.text].filter(Boolean).join(' ');
+    if (!where.match(YEAR)?.includes(year) || RANGE.test(where) ||
+      (where + ' ' + b.text).match(YEAR)?.some(y => y !== year)) continue;
+    const owner = new Set(wordsOf(where + ' ' + heads.map(h => h.text).join(' '))), row = ix.bag(i);
+    const names = wanted.filter(t => !owner.has(t.key));
+    if (!names.length || !names.every(t => row.has(t.key))) continue;
+    at.push(i);
+    if (at.length > 3) return null;
+  }
+  if (!at.length) return null;
+  return { ...choice(B, at), weak: false, doubt: at.length === 1 ?
+    'check the date under the named year' : 'several dated rows fit the question' };
+}
+
 export function intersection(ix, question) {
   const kind = kindOf(question);
   // ix.table indexes only tables that have headers.
   if (!ix.table.size && kind !== 'money') return null;
+  if (kind === 'date') return inYear(ix, question);
   if (ix.table.size && (!kind || kind === 'number' || kind === 'money')) {
     const coded = byCode(ix, question);
     if (coded) return coded;

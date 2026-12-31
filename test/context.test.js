@@ -1255,3 +1255,38 @@ test('column roles, scoped row-group labels and a row header at the table corner
     '<div role="gridcell">7 EUR</div></div></div>';
   expect(hits(grid, 'Bus')[0].fields[1]).toEqual({ name: 'Fare', value: '7 EUR' });
 });
+
+const sailing = (region, year, day) => '<table><caption>' + region + ' schedule ' + year + '</caption>' +
+  '<tr><th>Date<th>Weekday<th>Departure</tr><tr><td>12 January<td>Monday<td>Winter sailing</tr>' +
+  '<tr><td>' + day + ' August<td>Sunday<td>Summer sailing</tr></table>';
+const calendar = sailing('Northern', 2027, 15) + sailing('Northern', 2026, 16) + sailing('Southern', 2027, 8);
+
+test('the calendar date and the requested year and region come from the same table', () => {
+  for (const q of ['Which day is the Northern August sailing in 2027?', 'When is the Northern summer sailing in 2027?']) {
+    const reply = read(calendar, q);
+    expect(reply).toContain('Northern schedule 2027');
+    expect(reply).toContain('15 August | Sunday | Summer sailing');
+    expect(reply).not.toContain('16 August');
+    expect(reply).not.toContain('Southern schedule');
+    expect(reply).not.toContain('Winter sailing');
+    const data = read(calendar, q, '--json');
+    const lines = data.parts[0].passages.flatMap(p => p.lines);
+    expect(lines.filter(l => ['answer', 'closest'].includes(l.role)).map(l => l.text)).toEqual(['15 August | Sunday | Summer sailing']);
+  }
+  expect(read(calendar, 'When is the Northern summer sailing in 2032?', '--json').parts[0].state).not.toBe('answered');
+});
+
+test('a calendar lookup cannot borrow a region from another caption or choose a conflicting year', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const match = (page, q) => intersection(indexOf(fromHtml('<main>' + page + '</main>')), q);
+  const q = 'When is the Northern summer sailing in 2027?';
+  expect(match(calendar, q)?.at).toHaveLength(1);
+  expect(match(calendar, q.replace('Northern', 'Eastern'))).toBeNull();
+  expect(match(calendar, q.replace('2027', '2027 and 2026'))).toBeNull();
+  expect(match(calendar.replace('15 August', '15 August 2026'), q)).toBeNull();
+  expect(match(calendar.replace('Northern schedule 2027', 'Northern schedule 2027/28'), q)).toBeNull();
+  expect(match(calendar.replace('Northern schedule 2027', 'Northern schedule 2026'), q)).toBeNull();
+  expect(match(calendar + sailing('Northern', 2027, 22), q)?.sure).not.toBe(true);
+});
