@@ -1,6 +1,6 @@
 // conditions travel as separate evidence, with positions in the original page. they are never literal matches themselves.
 import { spotOf } from './page.js';
-import { surroundings } from './context.js';
+import { sameScope, surroundings } from './context.js';
 import { line } from './view.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
@@ -215,11 +215,32 @@ function tableNotes(B, i) {
   return details.reverse().map(at => ({ at, role: 'qualified' }));
 }
 
+// a short list may enumerate alternative ways to qualify. dropping all but the item
+// containing "valid" would turn one acceptable document into the only acceptable one.
+const EVIDENCE = /(?<!\p{L})(?:proof|eligib\p{L}*|(?:required|accepted|these|following) documents|documents (?:required|needed|accepted)|must (?:bring|show|present|have)|prok[áa][zž]\p{L}*|předlož\p{L}*|dolož\p{L}*|nárok\p{L}*)(?!\p{L})/iu;
+const MISSING_PROOF = /(?:without (?:proof|one of these|a valid|any of these)|(?:fail(?:ure)? to|cannot|do not) (?:produce|show|provide|prove|present)|bez (?:doložení|předložení|platného)|ne(?:prokáž|dolož|předlož)\p{L}*)/iu;
+function proofs(B, i) {
+  const b = B[i], first = b.list ? i : i + 1;
+  if (!B[first]?.list || b.hidden || b.data || b.unseen || b.by || b.aside) return [];
+  const { start, end, intro } = surroundings(B, first);
+  if (!intro || !b.list && intro !== b || !/:$/.test(intro.text) || !EVIDENCE.test(intro.text) || end - start >= 6) return [];
+  const items = [];
+  for (let j = start; j <= end; j++) {
+    if (B[j].list !== B[first].list || !sameScope(intro, B[j])) return [];
+    if (b === intro) items.push(j);
+  }
+  const after = B[end + 1];
+  if (sameScope(after, intro) && after.kind === 'p' && after.text.length <= 350 && MISSING_PROOF.test(after.text) &&
+      (after.id === undefined || after.id === B[end].id + 1)) items.push(end + 1);
+  return items.reduce((n, j) => n + B[j].text.length, 0) <= 850 ? items.map(at => ({ at, role: 'qualified' })) : [];
+}
+
 export function qualifiers(B, i, what) {
   const notes = footnotes(B, i);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, what);
-  for (const note of tableNotes(B, i)) if (!limits.some(x => x.at === note.at)) limits.push(note);
-  return [...notes.map(at => ({ at, role: 'footnote' })), ...limits.filter(x => !notes.includes(x.at))];
+  const out = notes.map(at => ({ at, role: 'footnote' }));
+  for (const note of [...proofs(B, i), ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
+  return out;
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines

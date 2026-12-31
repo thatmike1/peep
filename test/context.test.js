@@ -845,3 +845,25 @@ test('a student rule belongs only to the student column when a particular price 
   expect(search(page, '€17')).toContain('carry valid ID');
   expect(search(page, 'One way')).toContain('carry valid ID');
 });
+
+test('a price introducing alternative proofs of eligibility includes each option and the consequence', () => {
+  const page = '<h2>Riverside</h2><p>Travel for €0 requires one of these documents:</p>' +
+    '<ul><li>A blue card</li><li>A local school certificate</li></ul>' +
+    '<p>Without one of these documents you must pay the full fare.</p><h2>Hill</h2>' +
+    '<p>Without proof you must pay a €2 supplement.</p>';
+  const terms = hits(page, '€0')[0].context;
+  expect(terms?.map(l => l.text)).toEqual([
+    'A blue card', 'A local school certificate', 'Without one of these documents you must pay the full fare.']);
+  const card = hits(page, 'blue card')[0];
+  expect(card.label).toContain('Travel for €0');
+  expect(card.context?.map(l => l.text)).toEqual(['Without one of these documents you must pay the full fare.']);
+  const answer = read(page, 'What documents are required for travel for €0?');
+  expect(answer).toContain('full fare');
+});
+
+test('a list of ordinary destinations or a hidden requirement is not a list of conditions', () => {
+  const trips = '<p>Tickets cost €7 to:</p><ul><li>Elm</li><li>Oak</li></ul><p>If you visit you must register.</p>';
+  const secret = '<p>Travel for €0 requires one of these documents:</p><ul hidden><li>A hidden code</li></ul>';
+  expect(hits(trips, '€7')[0].context).toBeUndefined();
+  expect(search(secret, '€0')).not.toContain('hidden code');
+});
