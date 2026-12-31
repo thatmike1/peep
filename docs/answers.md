@@ -4,6 +4,8 @@ peep ranks the passages of one page and prints the ones that fit your question. 
 
 `peep` stands for the installed command. In a checkout, `bun peep.js` does the same.
 
+For a price, look for the applicable column, row group and any lines that limit it. Peep can bring along a marked footnote, a rule about the same named rate in a discounts section or a restriction beside the whole table. It can miss a rule phrased another way, or misread the scope of a shared one. Check the original with `--section ID` or read the whole page with `--text` when it matters.
+
 ## What the exit code promises
 
 | Exit | Printed | It promises | It doesn't promise |

@@ -2,6 +2,7 @@
 import { spotOf } from './page.js';
 import { surroundings } from './context.js';
 import { line } from './view.js';
+import { stem } from './lex.js';
 
 const MARK = /(?:(?<=[\p{L}\p{N}).,%€$£”"’'])|^)(\*{1,12}|[†‡§¹²³⁴⁵⁶⁷⁸⁹]+)(?=$|[\s|.,;:)])/gu;
 // a digit or a letter set small behind a figure or a word: "€15 1", "Forever2", "£45 (a)". it is taken for a mark only where a line begins
@@ -42,8 +43,75 @@ export function footnotes(B, i) {
   return [...out];
 }
 
+// look for a restriction on the named rate, never for a second price. a restriction in another section needs a heading
+// that makes it a shared rule and the same parent section. repeated headings have different positions.
+const RATE = /\p{Sc}\s*\d|\d[.,\s–-]*(?:\p{Sc}|Kč|CZK|USD|EUR|GBP)(?!\p{L})|(?<!\p{L})(?:free|zdarma)(?!\p{L})/iu;
+const TERMS = /^(?:(?:general|ticket|fare|admission|important|obecné)\s+)?(?:discounts?|concessions?|eligibility|conditions|requirements|exceptions|rules|terms|notes|slevy|podmínky|výjimky|pravidla|upozornění|poznámky)(?:\s+(?:and|&|a)\s+[\p{L} ]{2,32})?[:.]?$/iu;
+const RESTRICTS = /(?<!\p{L})(?:only|except|unless|must|need(?:s|ed)?|required?|requires|valid|eligible|subject to|proof of|on presentation|are expected to|not valid|prohibited|at least|under \d+|up to (?:age )?\d+|pouze|jen|nelze|nutn\p{L}*|povinn\p{L}*|musí\p{L}*|platn\p{L}*|neplatí|předložen\p{L}*|s dokladem|průkaz\p{L}*|(?:od|do) \d+ let)(?!\p{L})/iu;
+const WHOLE = /(?:^|[.!?]\s+)(?:it (?:is|requires)|this (?:tour|trip|offer|rate|service)|admission|entry|reservations?|advance booking|all (?:visitors|tickets|prices)|je (?:jen|nutn\p{L}*)|vstup|rezervace|všichni návštěvníci|všechny ceny)\s/iu;
+const keyOf = s => {
+  const name = s.toLowerCase().replace(/^(?:(?:the|a|an|for|pro)\s+)+/, '').match(/^\p{L}{3,}/u)?.[0];
+  return name ? stem(name.replace(/^(\p{L}{4,}?)(?:sk(?:ou|é|á|ý|ých|ým|ého|ém)|i|ům|ů)$/u, '$1')) : '';
+};
+const namesOf = s => s.split(/\s+(?:and|or|a|nebo)\s+|[,/&]/i).map(t => keyOf(t.trim())).filter(Boolean);
+const textKey = s => ' ' + (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).join(' ') + ' ';
+const pages = new WeakMap();
+function policyIndex(B) {
+  const cached = pages.get(B);
+  if (cached?.length === B.length) return cached;
+  const first = Math.max(0, B.findIndex(b => b.home !== undefined));
+  const parent = b => b?.home >= 0 ? b.home + first : -1;
+  const rules = [], headings = [];
+  for (const [j, x] of B.entries()) {
+    if (x.kind === 'h') { headings.push(j); continue; }
+    if (!/^(?:p|li|dd)$/.test(x.kind) || x.hidden || x.data || x.by || x.unseen || x.aside || x.link > .5 ||
+        x.text.length > 420 || RATE.test(x.text) || !RESTRICTS.test(x.text)) continue;
+    const h = parent(x), intro = x.list && surroundings(B, j).intro;
+    const label = intro?.text || x.label;
+    rules.push({ j, h, label, name: keyOf(label || x.text), shared: h >= 0 && TERMS.test(B[h]?.text || '') });
+  }
+  const index = { length: B.length, parent, headings, rules };
+  pages.set(B, index);
+  return index;
+}
+
+function restrictions(B, i) {
+  const b = B[i];
+  if (!b || b.head || b.group || b.by || b.hidden || b.unseen || b.data || b.aside || b.kind === 'pre' || b.kind === 'h') return [];
+  const { start, end, heads = [] } = surroundings(B, i);
+  const priced = RATE.test(b.text) || b.cells && /\d/.test(b.text) && heads.some(h => /\b(?:price|cost|fare|cena|usd|eur|czk)\b|\p{Sc}/iu.test(h.text));
+  // a neighbouring restriction on the exact heading of a short passage
+  if (!priced) {
+    const next = B[i + 1], title = b.path?.at(-1);
+    if (b.kind !== 'p' || !title || title.length < 6 || !next || next.kind !== 'p' || next.home !== b.home || next.page !== b.page ||
+        next.text.length > 300 || !printed(b, next) || next.edge !== b.edge || !RESTRICTS.test(next.text) || !textKey(next.text).startsWith(textKey(title))) return [];
+    return [{ at: i + 1, role: 'qualified' }];
+  }
+  const names = new Set([b.cells?.[0] || b.text, ...heads.flatMap(h => h.cells)].flatMap(namesOf));
+  if (!names.size) return [];
+  const { parent, headings, rules } = policyIndex(B), home = parent(b), root = parent(B[home]), out = [];
+  for (const { j, h, name, shared, label } of rules) {
+    const x = B[j];
+    if (j === i || x.page !== b.page || x.main !== b.main || x.edge !== b.edge || !printed(b, x)) continue;
+    const local = h === home, beside = local && (j === start - 1 || j > end && j <= end + 4 && !B.slice(end + 1, j).some(s => s.table || s.kind === 'h'));
+    const named = names.has(name);
+    if (beside && b.cells && !label && WHOLE.test(x.text)) {
+      out.push({ at: j, role: 'qualified' });
+      continue;
+    }
+    if (!named || !local && !(shared && (parent(B[h]) === home || parent(B[h]) === root))) continue;
+    if (local && !beside && !(label && x.list && j > end && j - end < 60)) continue;
+    const text = textKey(x.text);
+    if (headings.some(k => k !== home && k !== h && parent(B[k]) === root && !B[k].hidden && B[k].text.length > 2 &&
+        text.includes(textKey(B[k].text)) && !text.includes(textKey(B[home]?.text || '')))) continue;
+    out.push({ at: j, role: 'qualified', ...(label ? { label } : {}) });
+  }
+  return out.slice(0, 3);
+}
+
 export function qualifiers(B, i) {
-  return footnotes(B, i).map(at => ({ at, role: 'footnote' }));
+  const notes = footnotes(B, i);
+  return [...notes.map(at => ({ at, role: 'footnote' })), ...restrictions(B, i).filter(x => !notes.includes(x.at))];
 }
 
 // a specialised answer can bypass the regular passage builder, or choose a different subset of its lines

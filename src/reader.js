@@ -470,12 +470,13 @@ export async function read(request, priv = {}) {
         if (h.description) return h.description;
         const result = describeHit(B[h.at], h, owner(h.at), title, r.find), context = [], extra = [];
         let left = 900;
-        for (const { at, role } of qualifiers(B, h.at)) {
+        for (const { at, role, label } of qualifiers(B, h.at)) {
           const b = B[at], t = b.text.replace(/\s+/g, ' ');
           if (t.length > left) continue;
-          context.push({ id: id(at), role, text: t, ...spot(at), ...shown(b) });
+          context.push({ id: id(at), role, text: t, ...(label ? { label } : {}), ...spot(at), ...shown(b) });
           if (!seen.has(at)) {
-            const heading = b.home !== B[h.at].home && b.path?.length ? '# ' + b.path.join(' > ') + ' | ' : '';
+            const path = [...(b.home !== B[h.at].home ? b.path || [] : []), ...(label ? [label] : [])];
+            const heading = path.length ? '# ' + path.join(' > ') + ' | ' : '';
             extra.push('    ↳ ' + pre(at) + tag(b) + heading + t);
             seen.add(at);
           }

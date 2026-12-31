@@ -158,3 +158,58 @@ test('a missing note never borrows a marker from a different tour or table', () 
   expect(search(html, 'Night')).toContain('Reserve ahead');
   expect(search(html, 'Night')).not.toContain('Fridays');
 });
+
+test('the cave answer includes the ID requirement in its own section, with the original IDs', async () => {
+  const page = import.meta.dir + '/../benchmark/pages/havrani-komora.html';
+  const ask = (...args) => Bun.spawnSync([process.execPath, import.meta.dir + '/../peep.js', '--file', page, ...args],
+    { env: { ...process.env, WEB_READER_NO_MODEL: '1' } }).stdout.toString();
+  const question = 'Kolik stojí vstupné na dlouhý okruh pro studenty?', answer = ask(question);
+  expect(answer).toMatch(/Dlouhý okruh[^]*Studenti a senioři \| 430 Kč[^]*Slevy a příplatky[^]*jen s platným průkazem/);
+  expect(answer).not.toContain('140 Kč');
+  expect(answer).not.toContain('Skupiny nad');
+  const data = JSON.parse(ask(question, '--json')), found = JSON.parse(ask('--find', 'student', '--json'));
+  expect(data.exit).toBe(0);
+  expect(found.count).toBe(3);
+  const rule = data.parts[0].passages.flatMap(p => p.lines).find(l => l.text.includes('průkazem'));
+  expect(rule).toMatchObject({ role: 'qualified', id: found.matches[2].id, path: ['Vstupné a prohlídky', 'Slevy a příplatky'] });
+  expect(found.matches[1].context.some(c => c.id === rule.id)).toBe(true);
+  expect(ask('--find', '430 Kč')).toContain('průkazem');
+  expect(ask('--find', 'student').match(/Studentskou cenu/g)).toHaveLength(1);
+  expect(ask('--section', found.matches[1].section)).not.toContain('průkazem');
+});
+
+test('eligibility follows a named rate without crossing to another tour or pass', () => {
+  const html = '<h1>Prices</h1><h2>West crossing</h2><table><tr><th>Ticket<th>Price</tr><tr><td>Students<td>€18</tr><tr><td>Adults<td>€32</tr></table>' +
+    '<h2>East crossing</h2><p>Students must book the east boat in advance.</p>' +
+    '<h2>Discounts</h2><p>Students must carry a valid college card.</p><p>Pensioners must show proof of age.</p>'+
+    '<p>Students on the East crossing must buy a day pass.</p><p hidden>Students must wear blue.</p>';
+  const west = search(html, '€18');
+  expect(west).toContain('valid college card');
+  expect(west).not.toMatch(/east boat|day pass|Pensioners|wear blue/);
+  expect(search(html, '€32')).not.toContain('card');
+  expect(search(html, '€32')).not.toContain('proof of age');
+});
+
+test('a condition under another product with its own heading is not a shared rule', () => {
+  const html = '<h2>Product One</h2><h3>Prices</h3><table><tr><td>Members<td>$23</tr></table>' +
+    '<h2>Product Two</h2><h3>Discounts</h3><p>Members need a valid card.</p>';
+  expect(search(html, '$23')).not.toContain('valid card');
+});
+
+test('a reduced-price row and its separately labelled list stay together', () => {
+  const html = '<h2>Vstupné</h2><table><tr><td>Plné<td>580 Kč</tr><tr><td>Snížené<td>430 Kč</tr></table>' +
+    '<p>SNÍŽENÉ VSTUPNÉ</p><ul><li>Hosté do 26 let po předložení dokladu.</li></ul>' +
+    '<p>DĚTSKÉ VSTUPNÉ</p><ul><li>Děti do 15 let.</li></ul>';
+  const low = search(html, '430');
+  expect(low).toMatch(/SNÍŽENÉ VSTUPNÉ.*do 26 let/);
+  expect(low).not.toContain('do 15 let');
+  expect(search(html, '580')).not.toContain('dokladu');
+});
+
+test('a budget can drop a condition but cannot silently turn a partial answer into a sure one', () => {
+  const html = '<h2>Fares</h2><table><tr><th>Ticket<th>Price</tr><tr><td>Students<td>€18</tr></table>' +
+    '<h2>Discounts</h2><p>Students must carry a valid college card and present it at the counter before starting their return journey.</p>';
+  const result = read(html, 'How much do students pay?', '--max', '100', '--json');
+  expect(result.exit).toBe(3);
+  expect(result.parts[0].cut).toBeTruthy();
+});
