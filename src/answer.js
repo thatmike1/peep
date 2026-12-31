@@ -1,6 +1,6 @@
 // answers every part of the question with its own passage, prints them in page order, and says what they leave open.
 // every line is copied from the page, "…" marks a cut. exit code: 0 all of it, 3 some of it, 1 none of it.
-import { includeOwners, passagePath, reserve, saidWhen, subheadings, wideRows } from './context.js';
+import { includeOwners, passagePath, reserve, saidWhen, subheadings, surroundings, wideRows } from './context.js';
 import { fitItems, includeQualifiers } from './qualifiers.js';
 import { covered } from './cover.js';
 import { labelled, fromBox } from './label.js';
@@ -495,8 +495,23 @@ function write(doc, ix, found, more, all, room, max) {
   const seen = new Set(hits.flatMap(f => [f.ev, ...(f.ev.also || [])]).flatMap(e => [...e.lines.keys()])), put = (e, j) => { if (!seen.has(j)) { seen.add(j); e.lines.set(j, line(B[j])); } };
   // --more reads on around each passage, inside its section
   let read = 0; if (more) for (const f of hits) { let a = f.ev.at, z = f.ev.at; for (let go = true; go && read < 3400;) { go = false; for (const j of [z + 1, a - 1]) if (B[j] && B[j].under === B[f.ev.at].under && together(B[j], B[f.ev.at]) && B[j].kind !== 'h' && read + B[j].text.length < 3600) { read += B[j].text.length; put(f.ev, j); if (j > z) z = j; else a = j; go = true; } } }
-  // a cut that saves less than two lines is not worth making
-  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) { if (B[j].table || B[j].data || B[j].kind === 'h' || B[j].under < 0 || e.far?.has(j)) continue; let a = j - 1, n = 0; const gap = [], near = () => B[a].under === B[j].under && together(B[a], B[j]) && B[a].kind !== 'h' && (!B[j].by || B[a].by === B[j].by) && (!B[j].hand || B[a].hand === B[j].hand); while (a > B[j].under && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) { n += B[a].text.length; gap.push(a--); } if (gap.length && n < 200 && (a === B[j].under || seen.has(a))) for (const g of gap) put(e, g); }
+  // a short gap is worth filling within a passage. do not read backwards
+  // through a list label into a different list under the same heading.
+  for (const e of hits.filter(f => !f.says).flatMap(f => [f.ev, ...(f.ev.also || [])])) for (const j of [...e.lines.keys()].sort((a, b) => a - b)) {
+    const b = B[j];
+    if (b.table || b.data || b.kind === 'h' || b.under < 0 || e.far?.has(j)) continue;
+    if (B[j + 1]?.list && surroundings(B, j + 1).intro === b) continue;
+    const group = b.list && surroundings(B, j);
+    const floor = group?.intro ? group.start - 1 : b.under;
+    let a = j - 1, n = 0;
+    const gap = [], near = () => B[a].under === b.under && together(B[a], b) && B[a].kind !== 'h' &&
+      (!b.by || B[a].by === b.by) && (!b.hand || B[a].hand === b.hand);
+    while (a > floor && !seen.has(a) && !B[a].table && !B[a].hidden && B[a].kind !== 'summary' && n < 200 && near()) {
+      n += B[a].text.length;
+      gap.push(a--);
+    }
+    if (gap.length && n < 200 && (a === b.under || seen.has(a))) for (const g of gap) put(e, g);
+  }
   // a term whose text did not come along tells nothing
   for (const f of hits) for (const e of [f.ev, ...(f.ev.also || [])]) for (const j of [...e.lines.keys()]) if (B[j].kind === 'dt' && j !== e.at) { let z = j + 1; while (B[z]?.kind === 'dt') z++; if (B[z]?.label && !hits.some(h => [h.ev, ...(h.ev.also || [])].some(x => x.lines.has(z)))) e.lines.delete(j); }
   const groups = new Map();
