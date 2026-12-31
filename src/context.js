@@ -152,9 +152,23 @@ export function passagePath(b, path = b.path, label) {
   return [...new Set([b.offer.scope, ...here, b.offer.title].filter(Boolean))];
 }
 
-const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).trimEnd() + ' …';
+const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + ' …';
 const squeeze = s => flat(s.normalize('NFC')).toLowerCase();
 const pair = f => (f.name ? f.name + ': ' : '') + (f.value || '(empty)');
+
+// use the same window around a literal hit in a paragraph or a single long cell.
+export function matchWindow(t, p, len) {
+  let a = Math.max(0, p - 100), z = Math.min(t.length, p + len + 140);
+  if (a) a = t.indexOf(' ', a) + 1 || a;
+  if (a > p) a = p;
+  if (z < t.length) {
+    const s = t.lastIndexOf(' ', z);
+    if (s > p + len) z = s;
+  }
+  if (/[\uDC00-\uDFFF]/.test(t[a])) a--;
+  if (/[\uD800-\uDBFF]/.test(t[z - 1])) z++;
+  return (a ? '… ' : '') + t.slice(a, z) + (z < t.length ? ' …' : '');
+}
 
 // if the answer gives just one long row, put each value next to its heading. a
 // comparison still needs the grid. keep both source lines intact in the evidence.
@@ -192,8 +206,20 @@ function rowExcerpt(b, columns, what, excerpt, info) {
     return '[' + columns.join(' | ') + '] ' + excerpt;
   }
   const hit = fields.findIndex(f => squeeze(f.value).includes(needle));
-  if (hit < 0 || pairs[0].length + (hit ? pairs[hit].length : 0) > 500) return excerpt;
+  if (hit < 0) return excerpt;
   const keep = new Set([0, hit]);
+  // even a single field may exceed the budget. keep its heading and a window from
+  // inside it, so words from the next cell cannot be attributed to this one.
+  if (pairs[0].length + (hit ? pairs[hit].length : 0) > 500) {
+    for (const k of keep) {
+      const f = fields[k], name = f.name && clip(f.name, 90), text = flat(f.value.normalize('NFC'));
+      const value = k === hit ? matchWindow(text, text.toLowerCase().indexOf(needle), needle.length) : clip(text, 150);
+      if (k === hit && !squeeze(value).includes(needle)) return excerpt;
+      if (name === f.name && value === f.value) continue;
+      fields[k] = { name, value, partial: true };
+      pairs[k] = pair(fields[k]);
+    }
+  }
   let room = 500 - pairs[0].length - (hit ? pairs[hit].length : 0);
   for (const k of [1, hit - 1, hit + 1, 2, 3, 4, 5]) {
     if (keep.has(k) || !pairs[k] || pairs[k].length + 3 > room) continue;
@@ -201,7 +227,7 @@ function rowExcerpt(b, columns, what, excerpt, info) {
     keep.add(k);
   }
   const take = [...keep].sort((a, b) => a - b);
-  if (take.length === fields.length) { info.fields = fields; return whole; }
+  if (take.length === fields.length && !fields.some(f => f.partial)) { info.fields = fields; return whole; }
   info.fields = take.map(k => ({ ...fields[k], column: k + 1 }));
   info.partial_fields = true;
   return take.map((k, j) => (j && k > take[j - 1] + 1 ? '… | ' : '') + pairs[k]).join(' | ') +

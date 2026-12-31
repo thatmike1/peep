@@ -923,3 +923,30 @@ test('a joint price field cannot resolve a second table, a missing price or two 
   expect(pick(grid(), 'How much for adults and students at the box office?')).toBeNull();
   expect(pick(grid(), 'How much is a box for students?')).toBeNull();
 });
+
+test('a passage deep in a long cell keeps the row and its own column in a bounded excerpt', () => {
+  const page = '<h2>Winter</h2><table><tr><th>Ferry<th>Departures<th>Conditions<th>Desk</tr>' +
+    '<tr><td>Bay line<td>11:50<td>' + 'This is a very long clause. '.repeat(60) + 'Permits expire on Friday. ' +
+    'Read this before travelling. '.repeat(70) + '<td>Broadway</tr></table>';
+  const excerpt = search(page, 'expire on Friday');
+  expect(excerpt).toMatch(/Winter .*Ferry: Bay line .*Conditions: .*expire on Friday/);
+  expect(excerpt.length).toBeLessThan(820);
+  const [hit] = hits(page, 'expire on Friday');
+  expect(hit.text).toContain('expire on Friday');
+  expect(hit.partial_fields).toBe(true);
+  expect(hit.fields[0]).toMatchObject({ name: 'Ferry', value: 'Bay line', column: 1 });
+  expect(hit.fields.find(f => f.column === 3)).toMatchObject({ name: 'Conditions', partial: true });
+  expect(hit.fields.find(f => f.column === 3).value).toContain('expire on Friday');
+  expect(read(page, '--text')).toContain('Read this before travelling. '.repeat(25));
+});
+
+test('a very long row name does not hide a short match, or the field in which it was found', () => {
+  const page = '<table><tr><th>Service<th>Price</tr><tr><td>Express ferry ' +
+    'via the small islands '.repeat(34) + '<td>€145</tr></table>';
+  const price = search(page, '€145');
+  expect(price).toMatch(/Service: Express ferry.*….*Price: €145/);
+  expect(price.length).toBeLessThan(640);
+  const [hit] = hits(page, '€145');
+  expect(hit.fields[0]).toMatchObject({ name: 'Service', partial: true });
+  expect(hit.fields[1]).toEqual({ name: 'Price', value: '€145', column: 2 });
+});

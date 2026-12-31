@@ -3,7 +3,7 @@
 import { within } from './site.js';
 import { shown } from './tell.js';
 import { spotOf } from './page.js';
-import { ownersOf } from './context.js';
+import { matchWindow, ownersOf } from './context.js';
 // the number of an item as its list counts it
 const count = b => (b.sign || b.n) + '. ', pad = b => '  '.repeat(Math.min(b.depth || 0, 6));
 export const bullet = b => b.kind === 'li' ? pad(b) + '- ' : '';
@@ -129,18 +129,17 @@ export const outline = (B, ids) => { const n = B.map(b => b.text.length); for (l
 export function find(B, ids, what) {
   const squeeze = s => s.normalize('NFC').replace(/\s+/g, ' '), w = squeeze(what.trim()), out = []; if (!w) return out;
   const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), 'giu'), words = i => squeeze(B[i].text), hits = t => [...t.matchAll(re)];
-  const cut = (t, p, len) => { let a = Math.max(0, p - 100), z = Math.min(t.length, p + len + 140); if (a) a = t.indexOf(' ', a) + 1 || a; if (a > p) a = p; if (z < t.length) { const s = t.lastIndexOf(' ', z); if (s > p + len) z = s; } return (a ? '… ' : '') + t.slice(a, z) + (z < t.length ? ' …' : ''); };
   const prose = b => /^(?:p|li|dd|blockquote)$/.test(b.kind) && !b.edge && !b.hidden, runs = (i, j) => B[j] && prose(B[i]) && prose(B[j]) && B[i].home === B[j].home && B[i].main === B[j].main && B[i].label === B[j].label &&
     B[j].kind !== 'li' && !B[i].offer && !B[j].offer && B[i].list === B[j].list && B[i].by === B[j].by && B[i].box === B[j].box && B[i].page === B[j].page;
   const last = new Set(ids);
   for (const i of ids) {
-    const t = words(i), own = hits(t); if (own.length) out.push({ at: i, count: own.length, text: cut(t, own[0].index, own[0][0].length) });
+    const t = words(i), own = hits(t); if (own.length) out.push({ at: i, count: own.length, text: matchWindow(t, own[0].index, own[0][0].length) });
     if (!w.includes(' ') || !runs(i, i + 1) || !last.has(i + 1)) continue;
     // what begins here and ends further on
     let long = t, j = i; const ends = [t.length]; while (runs(j, j + 1) && last.has(j + 1) && long.length < t.length + w.length + 1 && j < i + 12) { long += ' ' + words(++j); ends.push(long.length); }
     const over = hits(long).find(m => m.index < t.length && m.index + m[0].length > t.length + 1); if (!over) continue;
     const to = ends.findIndex(e => e >= over.index + over[0].length), marked = Array.from({ length: to + 1 }, (_, k) => words(i + k)).join(' ¶ '), shift = to * 2;
-    out.push({ at: i, through: i + to, count: 1, text: cut(marked, over.index, over[0].length + shift) });
+    out.push({ at: i, through: i + to, count: 1, text: matchWindow(marked, over.index, over[0].length + shift) });
   }
   return out;
 }
