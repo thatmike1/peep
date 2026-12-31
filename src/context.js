@@ -104,6 +104,34 @@ export const saidWhen = by => by.at && !/\d{4}/.test(by.date || '') ? by.at : by
 
 const clip = (s, n) => s.length <= n ? s : s.slice(0, n - 2).trimEnd() + ' …';
 const squeeze = s => flat(s.normalize('NFC')).toLowerCase();
+const pair = f => (f.name ? f.name + ': ' : '') + (f.value || '(empty)');
+
+// the normal search window may start halfway through a row. expand by whole cells, favouring the row key and the match.
+function rowExcerpt(b, columns, what, excerpt, info) {
+  const fields = b.cells.map((value, k) => ({ name: columns[k] || null, value, ...(!value ? { empty: true } : {}) }));
+  const needle = squeeze(what), pairs = fields.map(pair), whole = pairs.join(' | ');
+  if (fields.length <= 32 && whole.length <= 540) {
+    info.fields = fields;
+    if (squeeze(whole).includes(needle) && fields.some(f => squeeze(f.value).includes(needle))) return whole;
+    // a search can include the separators between cells. preserve that exact sequence.
+    return '[' + columns.join(' | ') + '] ' + excerpt;
+  }
+  const hit = fields.findIndex(f => squeeze(f.value).includes(needle));
+  if (hit < 0 || pairs[0].length + (hit ? pairs[hit].length : 0) > 500) return excerpt;
+  const keep = new Set([0, hit]);
+  let room = 500 - pairs[0].length - (hit ? pairs[hit].length : 0);
+  for (const k of [1, hit - 1, hit + 1, 2, 3, 4, 5]) {
+    if (keep.has(k) || !pairs[k] || pairs[k].length + 3 > room) continue;
+    room -= pairs[k].length + 3;
+    keep.add(k);
+  }
+  const take = [...keep].sort((a, b) => a - b);
+  if (take.length === fields.length) { info.fields = fields; return whole; }
+  info.fields = take.map(k => ({ ...fields[k], column: k + 1 }));
+  info.partial_fields = true;
+  return take.map((k, j) => (j && k > take[j - 1] + 1 ? '… | ' : '') + pairs[k]).join(' | ') +
+    (take.at(-1) < fields.length - 1 ? ' | …' : '');
+}
 
 // the excerpt remains literal in JSON. the terminal can pair a cell with its own heading when doing so keeps the whole match.
 export function describeHit(b, h, owner, title, what) {
@@ -115,15 +143,6 @@ export function describeHit(b, h, owner, title, what) {
   const where = [...new Set([...path, caption, part, label && !caption?.includes(label) && !path.includes(label) && label].filter(Boolean))].map(flat);
   const by = comment && [comment.author || 'author unknown', saidWhen(comment), comment.reply_to && 'to ' + comment.reply_to].filter(Boolean).join(', ');
   const prefix = [page && 'p. ' + page, where.length && '# ' + (where.length > 4 ? [where[0], '…', ...where.slice(-3)] : where).map(s => clip(s, 150)).join(' > '), by && (quote ? 'quoted in ' : '') + flat(by)].filter(Boolean).join(' | ');
-  let text = h.text;
-  if (columns && !h.through) {
-    const fields = b.cells.map((value, k) => ({ name: columns[k] || null, value, ...(!value ? { empty: true } : {}) }));
-    if (squeeze(b.text) === squeeze(text) && fields.length <= 32 && columns.join('').length < 400) {
-      info.fields = fields;
-      const paired = fields.map(f => (f.name ? f.name + ': ' : '') + (f.value || '(empty)')).join(' | ');
-      if (squeeze(paired).includes(squeeze(what))) text = paired;
-      else text = '[' + columns.join(' | ') + '] ' + text;
-    }
-  }
+  const text = columns && !h.through ? rowExcerpt(b, columns, what, h.text, info) : h.text;
   return { info, text: (prefix ? prefix + ' | ' : '') + (quote ? '> ' : '') + text };
 }

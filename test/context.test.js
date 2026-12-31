@@ -213,3 +213,35 @@ test('a budget can drop a condition but cannot silently turn a partial answer in
   expect(result.exit).toBe(3);
   expect(result.parts[0].cut).toBeTruthy();
 });
+
+test('a closed filter inside a table header does not turn the table into unrelated paragraphs', () => {
+  const options = Array.from({ length: 170 }, (_, i) => `<div role="option">Station ${i}</div>`).join('');
+  const html = `<h2>Readings</h2><table><thead><tr><th>Sensor<div role="listbox" aria-expanded="false">${options}</div></th><th>Reading (µg/m³)</th></tr></thead>
+    <tbody><tr><td>Port<td>17.4</tr><tr><td>Bay<td>9.6</tr></tbody></table>`;
+  expect(hits(html, 'Port')[0].fields).toEqual([{ name: 'Sensor', value: 'Port' }, { name: 'Reading (µg/m³)', value: '17.4' }]);
+  expect(search(html, 'Port')).not.toContain('Station 12');
+  expect(read(html, '--text')).toContain('Bay | 9.6');
+  expect(read(html, '--rest')).toContain('Station 12');
+});
+
+test('a hit late in a wide row keeps the station at the beginning and the measured column in the middle', () => {
+  const columns = Array.from({ length: 10 }, (_, n) => 'Hour ' + n);
+  const html = '<h2>Hourly data</h2><table><tr><th>Station<th>' + columns.join('<th>') + '<th>Identifier</tr>' +
+    '<tr><td>West quay<td>' + columns.map((_, n) => 'Recorded ' + n + '.0 micrograms').join('<td>') + '<td>TX77</tr></table>';
+  expect(search(html, 'TX77')).toMatch(/West quay.*Hour 2: Recorded 2.0 micrograms.*Identifier: TX77/);
+  expect(hits(html, 'TX77')[0].fields[0].value).toBe('West quay');
+});
+
+test('a very wide result marks gaps instead of shifting fields over the omitted columns', () => {
+  const columns = Array.from({ length: 60 }, (_, n) => n + 1);
+  const html = '<table><tr><th>Wharf<th>' + columns.join('<th>') + '</tr>' +
+    '<tr><td>Bay<td>' + columns.map(n => 'Recorded ' + n + '.0 micrograms').join('<td>') + '</tr></table>';
+  for (const word of ['Bay', 'Recorded 58.0']) {
+    const [match] = hits(html, word);
+    expect(match.partial_fields).toBe(true);
+    expect(match.fields[0]).toMatchObject({ name: 'Wharf', value: 'Bay', column: 1 });
+    expect(search(html, word)).toContain('…');
+    expect(match.text).toContain(word);
+    if (word !== 'Bay') expect(match.fields).toContainEqual({ name: '58', value: 'Recorded 58.0 micrograms', column: 59 });
+  }
+});

@@ -216,7 +216,19 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (shut) { const k = holds.findLastIndex(h => h.tag === shut); if (k >= 0) { carded(holds[k], holds[k - 1] || ground); holds.length = k; } shut = ''; }
     // the end of a hidden part. nothing it opened or named reaches past it
     while (veil && lt >= veil.end) { const t = tables.at(-1); if (t && !t.loose && (t.row.length || t.cell)) endRow(t); else flush(); const past = veil.after; unveil(); if (lt < past) continue scan; }
-    if ((!veil || !hidden) && !close && !SKIP.has(tag)) { let why = concealed(own, html.slice(lt, e), sheet, lt); if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found'; if (why && !cover(why, own === tag ? tag : own, lt, e)) continue; }
+    if ((!veil || !hidden) && !close && !SKIP.has(tag)) {
+      let why = concealed(own, html.slice(lt, e), sheet, lt);
+      if (/^(?:hidden attribute|display:none)$/.test(why) && !veil && folds(lt, e)) why = 'until found';
+      // a closed filter can hold hundreds of options. they belong in --rest, outside the name of the column.
+      if (!why && live()?.cell?.th && /\saria-expanded\s*=/i.test(html.slice(lt, e))) {
+        const a = attrs(html.slice(lt, e));
+        if (a['aria-expanded'] === 'false' && /^(?:listbox|combobox)$/.test(a.role)) {
+          const end = endOf(html, own, i)[0];
+          if (end < n && !/<\/?(?:th|td|tr|table)\b/i.test(html.slice(i, end))) why = 'closed filter';
+        }
+      }
+      if (why && !cover(why, own, lt, e)) continue;
+    }
     if (!close && !hidden && !INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) { const why = offstage(tag, html.slice(lt, e), sheet, lt, (outside ??= OUTSIDE(html))); if (why && !(why === 'aria-hidden' && opens().get(attrs(html.slice(lt, e)).id)?.shut)) off.push({ from: lt, end: findClose(html, own, i), why }); }
     if (close) shut = own; else if (!INLINE.has(tag) && !VOID.has(tag) && !SKIP.has(tag)) holds.push({ tag: own, from: lt, at: blocks.length + (/\S/.test(buf) ? 1 : 0), ...(tag === 'blockquote' || BOXED.test(html.slice(lt, Math.min(e, lt + 600))) ? { aside: tag === 'blockquote' ? 'quote' : 'callout', no: ++ids } : {}) });
     if (coming.length) { marks.push(...coming); coming = []; }
