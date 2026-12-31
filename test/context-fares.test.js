@@ -1,6 +1,31 @@
 import { test, expect } from 'bun:test';
 import { read } from './context-kit.js';
 
+test('a price column can name an alternative in its own marked note', async () => {
+  const page = '<h2>Fares</h2><table><tr><th>Class<th>Single ticket<th>Annual ticket*</tr>' +
+    '<tr><td>Students**<td>€23***<td>€99 (12 visits)</tr><tr><td>Adults<td>€41***<td>€198 (12 visits)</tr></table>' +
+    '<p>* Annual ticket (membership) belongs to one named account and cannot be shared.</p>' +
+    '<p>** Students need a valid card.</p><p>*** The gate is cash only until June.</p>';
+  const question = 'How much is an annual membership for students?';
+  const answer = read(page, question);
+  expect(answer).toContain('€99 (12 visits)');
+  expect(answer).toContain('cannot be shared');
+  expect(answer).toContain('valid card');
+  expect(answer).not.toContain('cash only');
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { intersection } = await import('../src/intersection.js');
+  const pick = (html, q = question) => intersection(indexOf(fromHtml('<main>' + html + '</main>')), q);
+  expect([...pick(page).prices.keys()]).toEqual([2]);
+  expect(pick(page.replace('ticket*', 'ticket'))).toBeNull();
+  expect(pick(page.replace('Annual ticket (', 'Another ticket ('))).toBeNull();
+  expect(pick(page.replace('(membership)', '(students)'))).toBeNull();
+  expect(pick(page, 'How many students bought an annual membership?')).toBeNull();
+  expect(pick(page, 'How much is membership for students?')).toBeNull();
+  expect(pick(page, 'How much is an annual membership for adults and students?')).toBeNull();
+  expect(pick(page + page)).toBeNull();
+});
+
 test('a ticket channel inside a shared price cell identifies its audience and stays with the proof', async () => {
   const page = '<h2>Vstupné</h2><table><tr><th>Typ<th>Na místě / e-vstupenka<th>Roční</tr>' +
     '<tr><td>Studenti (s průkazem**)<td>190 Kč* / 160 Kč<td>590 Kč</tr>' +

@@ -4,7 +4,7 @@ import { spell } from './cases.js';
 import { surroundings } from './context.js';
 import { figuresOf } from './doubts.js';
 import { RATE } from './price-cards.js';
-import { qualifiers } from './qualifiers.js';
+import { footnotes, qualifiers } from './qualifiers.js';
 import { gives, kindOf, namesKind, termsOf, wordsOf } from './seek.js';
 import { line } from './view.js';
 
@@ -215,6 +215,23 @@ function namedAdmission(ix, q) {
   return answer;
 }
 
+// a footnote can spell out a second name for the product, e.g.
+// "* Annual ticket (membership) ...". require the whole column title
+// in the note, and the audience, a title word and the alias in the question.
+function explainedPrice(ix, question) {
+  const row = namedAdmission(ix, question);
+  if (!row) return null;
+  const { B } = ix, [i] = row.at, [k] = row.prices.keys(), q = ' ' + key(question) + ' ';
+  const head = surroundings(B, i).heads[0], column = key(head.cells[k]);
+  if (!column.includes(' ')) return null;
+  const known = ' ' + column + ' ' + key(B[i].cells[0]) + ' ';
+  for (const j of footnotes(B, B.indexOf(head.sourceHead || head))) {
+    const m = /^([^()]{1,120})\(([\p{L}-]{3,30})\)/u.exec(B[j].text);
+    if (m && key(m[1]) === column && present(q, key(m[2])) && !present(known, key(m[2]))) return row;
+  }
+  return null;
+}
+
 // a follow-up can refer back to the row just asked about. require evidence for
 // both values in that row or its own notes. keep both questions in the JSON reply.
 export function withTableFollowUp(ix, [first, second]) {
@@ -319,5 +336,8 @@ export function intersection(ix, question) {
       return { ...choice(B, options), doubt: 'the table lists several prices. check which one applies' };
     }
   }
-  return at.length ? choice(B, at) : kind === 'money' && ix.table.size ? namedFields(ix, question, false) : null;
+  if (at.length) return choice(B, at);
+  if (!ix.table.size) return null;
+  if (kind !== 'money' && !/(?<!\p{L})(?:costs?|price|pay|stojí|cen[auy]|zaplatím)(?!\p{L})/iu.test(question)) return null;
+  return (kind === 'money' && namedFields(ix, question, false)) || explainedPrice(ix, question);
 }
