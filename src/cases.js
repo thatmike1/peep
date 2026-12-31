@@ -5,6 +5,7 @@ import { wordsOf, termsOf, degree, gives, kindOf } from './seek.js';
 import { sentences, together } from './lex.js';
 import { line } from './view.js';
 import { months } from './agree.js';
+import { surroundings } from './context.js';
 
 const N = String.raw`\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d{1,3}(?:,\d{3})+(?![\d,])|\d+(?:[.,]\d+)?`, SIGN = '[€$£¥]|Kč|CZK|EUR|USD|GBP|CHF|zł';
 export const figure = s => { const t = s.replace(/(?<=\d)[ \u00a0\u202f](?=\d{3})/g, ''); return parseFloat(/^\d{1,3}(?:,\d{3})+$/.test(t) ? t.replace(/,/g, '') : t.replace(',', '.')); };
@@ -164,14 +165,47 @@ export function daysIn(t) {
 const SHUT = /(?<!\p{L})(?:open\p{L}*|clos(?:e|es|ed|ing)|shut|hours|otev[řr]\p{L}*|zav[řr]\p{L}*|geöffnet|geschlossen|ouvert\p{L}*|fermé\p{L}*|abierto|cerrado)(?!\p{L})/iu;
 export function onDay(ix, q) {
   const { B } = ix, asked = [...q.matchAll(DAYS)].filter(m => !m[3]).map(m => dayNo(m[1])), wanted = asked.length === 1 ? asked : !asked.length && WEEKEND.test(q) ? [5, 6] : []; if (!wanted.length) return null; const T = termsOf(ix, q.replace(DAYS, ' ').replace(WEEKEND, ' ')).filter(t => !t.kind && !SMALL_TALK.test(t.word.toLowerCase()) && !/^(?:day|days|time|times|open|opens|opening|opened|close|closes|closed|closing|hours?|otevřen\p{L}*|zavřen\p{L}*|run|runs|last|first|next|back|leave|leaves|depart\p{L}*|arrive\p{L}*|otevřeno|zavřeno|visit|come|get|start|starts|end|ends|january|february|march|april|may|june|july|august|september|october|november|december)$/iu.test(t.word) && !/^\d/.test(t.word));
-  const groups = new Map(); B.forEach((b, i) => { if (!b.text || b.hidden || b.data || b.edge || b.kind === 'h' || b.head || b.text.length > 220 || b.by) return; const d = daysIn(b.kind === 'dd' && b.label ? `${b.label}: ${b.text}` : b.text); const key = b.table !== undefined ? 't' + b.table : b.dl !== undefined ? 'd' + b.dl : 's' + b.up; let g = groups.get(key); if (!g) groups.set(key, g = { key, all: 0, L: [] }); g.all++; if (d && (b.table !== undefined || /\d[:.]?\d*|closed|zavřeno|geschlossen|fermé|cerrado/iu.test(b.text))) g.L.push({ i, d }); });
-  const out = []; for (const g of groups.values()) { if (g.L.length < 2 || g.key[0] === 't' && g.L.length < g.all * .6) continue; const b0 = B[g.L[0].i], cap = B.filter(x => x.kind === 'caption' && x.of !== undefined && x.of === (b0.root || b0.table)).map(x => x.text).join('\n'), about = [cap, ...b0.path].join('\n'), bag = new Set([...wordsOf(about), ...ix.title]), text = new Set(g.L.flatMap(x => wordsOf(B[x.i].text)));
+  const groups = new Map();
+  B.forEach((b, i) => {
+    if (!b.text || b.hidden || b.data || b.edge || b.kind === 'h' || b.head || b.text.length > 220 || b.by) return;
+    const d = daysIn(b.kind === 'dd' && b.label ? `${b.label}: ${b.text}` : b.text);
+    // two labelled timetables under one heading have separate opening hours
+    const intro = b.list && !b.dl && surroundings(B, i).intro;
+    const key = b.table !== undefined ? 't' + b.table : b.dl !== undefined ? 'd' + b.dl : intro ? 'l' + b.list : 's' + b.up;
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { key, intro, all: 0, L: [] });
+    g.all++;
+    if (d && (b.table !== undefined || /\d[:.]?\d*|closed|zavřeno|geschlossen|fermé|cerrado/iu.test(b.text))) g.L.push({ i, d });
+  });
+  const out = [], opening = SHUT.test(q) && !/\d/.test(q) && ['date', 'time'].includes(kindOf(q));
+  for (const g of groups.values()) {
+    if (!g.L.length || g.key[0] === 't' && g.L.length < g.all * .6) continue;
+    const b0 = B[g.L[0].i], intro = g.intro?.text || '';
+    const cap = b0.table === undefined ? intro : B.filter(x => x.kind === 'caption' && x.of === (b0.root || b0.table)).map(x => x.text).join('\n');
+    const about = [cap, ...b0.path].join('\n'), bag = new Set([...wordsOf(about), ...ix.title]), text = new Set(g.L.flatMap(x => wordsOf(B[x.i].text)));
+    // a fully named timetable is useful even when it contains just one day
+    const name = wordsOf(intro);
+    g.named = opening && name.length && T.length && name.every(w => T.some(t => degree(t, x => x === w) >= .7)) &&
+      T.every(t => degree(t, w => bag.has(w)) >= .7) && g.L.every(r => gives('time', B[r.i].text) || SHUT.test(B[r.i].text));
+    if (g.L.length < 2 && !g.named) continue;
     const hit = T.filter(t => degree(t, w => bag.has(w)) >= .7).length, deep = T.filter(t => degree(t, w => bag.has(w) || text.has(w)) >= .7).length; // "from Aldmouth" and "to Aldmouth" are two tables
     let way = 0; for (const m of q.matchAll(/(?<!\p{L})(from|to|z|do|von|nach|de|à)\s+(\p{Lu}[\p{L}'’-]+)/gu)) { const at = about.indexOf(m[2]), to = about.search(/\s(?:to|do|nach|à|→|–|-)\s/); if (at < 0 || to < 0) continue; way += /^(?:from|z|von|de)$/i.test(m[1]) === at < to ? 1 : -1; } out.push({ g, hit, deep, way, cap, over: t => degree(t, w => bag.has(w)) >= .7, knows: t => degree(t, w => bag.has(w) || text.has(w)) >= .7 }); }
-  if (!out.length) return null; const most = Math.max(...out.map(x => x.hit + x.way)), L = out.filter(x => x.hit + x.way === most); if (L.some(x => T.some(t => (t.name || t.id) && !x.knows(t))) || T.length && most <= 0 && !L.some(x => x.deep)) return null;
+  if (!out.length) return null;
+  const most = Math.max(...out.map(x => x.hit + x.way)), tied = out.filter(x => x.hit + x.way === most);
+  const named = tied.filter(x => x.g.named), L = named.length ? named : tied;
+  if (L.some(x => T.some(t => (t.name || t.id) && !x.knows(t))) || T.length && most <= 0 && !L.some(x => x.deep)) return null;
   // on a long page a day alone is no reason to take the first list that has one
   if (!T.length && out.length > 1 || T.length && Math.max(...L.map(x => x.deep)) < Math.ceil(T.length * .4)) return null; const lines = new Map(), at = [], put = i => { if (!lines.has(i)) lines.set(i, line(B[i])); };
   for (const x of L) { const need = T.filter(t => !x.over(t) && x.knows(t)), rows = x.g.L.filter(r => wanted.some(d => r.d.has(d)) && need.every(t => { const w = new Set(wordsOf(B[r.i].text)); return degree(t, y => w.has(y)) >= .7; })); if (!rows.length) continue; const b0 = B[rows[0].i]; if (b0.table !== undefined) { const c = B.findIndex(y => y.kind === 'caption' && y.of !== undefined && y.of === (b0.root || b0.table)); if (c >= 0) put(c); if (ix.table.has(b0.table)) put(ix.table.get(b0.table)); } for (const r of rows) { if (B[r.i].kind === 'dd') for (let j = r.i - 1; j >= 0 && B[j].dl === B[r.i].dl; j--) if (B[j].kind === 'dt') { put(j); break; } put(r.i); at.push(r.i); } }
+  if (named.length) {
+    // a missing day belongs to this timetable too. never fill it in from the next office.
+    const absent = !at.length;
+    if (absent) for (const { g } of named) for (const { i } of g.L) { at.push(i); put(i); }
+    if (at.length > 14) return null;
+    const complete = !absent && wanted.every(d => named.some(x => x.g.L.some(row => row.d.has(d))));
+    return { at, lines, near: true, sure: complete && named.length === 1,
+      doubt: !complete ? 'the named timetable is missing a requested day' : 'more than one timetable has that name' };
+  }
   if (!at.length || at.length > 14) return null; for (const j of limits(ix, at[0], T)) put(j);
   // another line on that day, "on the last saturday of each month it stays shut", has to be weighed and not only listed
   const mine = new Set(at.map(i => B[i].up)); if (B.some((b, i) => !lines.has(i) && (mine.has(b.up) || SHUT.test(b.text) || T.some(t => degree(t, w => ix.bag(i).has(w)) >= .7)) && b.text && !b.hidden && !b.edge && !b.data && !b.by && b.kind !== 'h' && b.kind !== 'caption' && !out.some(x => x.g.L.some(r => r.i === i)) && b.table === undefined && (d => d && wanted.some(w => d.has(w)))(daysIn(b.text)))) return null;

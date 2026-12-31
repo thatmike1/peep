@@ -10,6 +10,7 @@
 import { sentences, stem, sameFamily, WORD, NEG } from './lex.js';
 import { kindOf, gives, headsOf, termsOf, wordsOf, degree } from './seek.js';
 import { days, months } from './agree.js';
+import { otherHours } from './timetables.js';
 import { subjectOf, isBound, isGeneral, strangers, VERB } from './holds.js';
 
 const r = s => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, 'iu'), words = s => typeof s === 'string' && s.match(WORD) || [];
@@ -171,6 +172,7 @@ export function turns(ix, q, given, { kind = kindOf(q), seen = new Map() } = {})
   const D = days(q), M = months(q), out = [], belongs = ownerOf(ix, kind, own, asked);
   // of a long paragraph only what everybody has to pay is read, and that sentence of it is what is shown
   B.forEach((b, j) => { const was = seen.get(j); if (has.has(j) && was === undefined || !readable(b)) return; const S = sentences(b.text), long = was !== undefined || !plain(b); for (const [n, s] of S.entries()) { const how = changes(kind, s); if (!how || long && how !== 'due' || was?.includes(s.trim()) || own.some(x => x.s === s) || POINTS.test(s) && !WHOEVER.test(s)) continue;
+    if (kind === 'time' && own.every(x => otherHours(B, x.i, j))) continue;
     const d = days(s), m = months(s); if (D.size && d.size && ![...D].some(x => d.has(x)) || M.size && m.size && ![...M].some(x => m.has(x))) continue;
     // for whom: nobody by name, the thing itself, or every one of a sort
     // "rides after midnight" are rides: what stands behind the noun is the condition, and it is shown. "members get books for 15 % less" is told of the books

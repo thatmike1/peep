@@ -3,6 +3,7 @@
 // stands, and what belongs to it: a line that announces it, a correction, a condition, an exception, a footnote.
 import { sentences, together, WORD, stem } from './lex.js';
 import { footnotes } from './qualifiers.js';
+import { otherHours } from './timetables.js';
 
 // a sentence that cannot be read without the one before it
 export const LEANS = /^\W*(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they|you do)|in (?:this|that|such|these) cases?|then|here|for (?:this|that)|(?:default|maximum|minimum)(?:s|ed)?(?= (?:is|are|to|value)\b|:)|the (?:latter|former|same|above|reasons?|causes?|aim|purpose|result|default|maximum|minimum|limit|value|price|cost|fee|exceptions?|rest|others?|remaining|total)(?! (?:limit|size|of the|for the|weight|price|\p{L}+ (?:limit|size)))|also|to (?:this|do (?:this|so|that))|doing (?:so|this|that)|both|neither|either way|however|but|except|excluding|unless|only|although|though|yet|instead|provided|as long as|subject to|not (?:valid|applicable|available|included|for|on|in|during)|excludes?|applies|does not|toto|tato|tento|tyto|tím|tím to|to|ten|ta|v tom|však|ale|avšak|pouze|jen|kromě|s výjimkou|neplatí|jinak|pokud)(?![\p{L}])/iu;
@@ -83,6 +84,7 @@ export function belongings(B, i, prices) {
   const b = B[i], found = new Map(), add = (at, how) => {
     // a restriction from a sibling price box can have exactly the same wording as this one
     if (B[at]?.enclosure && B[at].enclosure !== b.enclosure && !['parent', 'nested', 'caption', 'footnote'].includes(how)) return;
+    if ((how === 'qualified' || how === 'related') && otherHours(B, i, at)) return;
     if (at !== i && B[at] && B[at].by === b.by && !(b.offer && B[at].offer && b.offer !== B[at].offer) && !found.has(at)) found.set(at, how);
   };
   if (!b || b.kind === 'h') return []; const same = j => B[j] && B[j].under === b.under && together(B[j], b) && B[j].kind !== 'h' && B[j].by === b.by, len = () => [...found.keys()].reduce((n, j) => n + B[j].text.length, 0);

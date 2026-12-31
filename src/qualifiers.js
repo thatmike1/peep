@@ -3,6 +3,7 @@ import { introducesRule, reserve, sameScope, surroundings, uniqueTarget } from '
 import { line } from './view.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { stem } from './lex.js';
+import { hoursNotes } from './timetables.js';
 
 const MARK = /(?:(?<=[\p{L}\p{N}).,%€$£”"’'])|^)(\*{1,12}|[†‡§¹²³⁴⁵⁶⁷⁸⁹]+)(?=$|[\s|.,;:)])/gu;
 // a digit or a letter set small behind a figure or a word: "€15 1", "Forever2", "£45 (a)". it is taken for a mark only where a line begins
@@ -378,7 +379,7 @@ export function qualifiers(B, i, what) {
   const prices = what instanceof Map ? what : priceColumns(B, i, what), notes = footnotes(B, i, prices);
   const limits = B[i].offer ? cardRules(B, i) : restrictions(B, i, prices);
   const out = notes.map(at => ({ at, role: 'footnote' })), steps = proofs(B, i);
-  for (const note of [...steps, ...limits, ...tableNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
+  for (const note of [...steps, ...limits, ...tableNotes(B, i), ...hoursNotes(B, i)]) if (!out.some(x => x.at === note.at)) out.push(note);
   // one level only. a mark on an alternative qualifies that alternative,
   // even when the match was the sentence introducing the whole list.
   const marked = new Map();
