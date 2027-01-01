@@ -202,6 +202,39 @@ export function listedValue(ix, q) {
     doubt: at.length > 1 ? 'the same labels identify several entries' : 'check the matching item under the named label' };
 }
 
+// keep a header-only table and a genuinely empty list in this index too.
+// the reader may check the same page several times for one question.
+const inventories = new WeakMap();
+function namedGroups(ix) {
+  if (inventories.has(ix)) return inventories.get(ix);
+  const { B } = ix, groups = new Map(), empty = [], populated = new Set();
+  for (const [i, b] of B.entries()) {
+    if (b.cells && !b.head) populated.add(b.root || b.table);
+    if (b.emptyList || b.of && B[i + 1]?.head && B[i + 1].table === b.of) {
+      if (shown(b) && !b.by && !b.aside && !b.unseen && !b.link) empty.push([b, i]);
+    }
+    if (!shown(b) || b.by || b.aside || b.unseen || b.head || b.group || b.link > .35 ||
+        !(b.cells?.[0] || b.kind === 'li' && b.lists?.length === 1 && b.n == null)) continue;
+    const { intro, part, caption, heads } = surroundings(B, i);
+    const owner = intro || part || caption || B[b.up];
+    if (!owner || !shown(owner) || owner.unseen || owner.text.length > 100) continue;
+    const id = b.cells ? 'table' + b.table + ':' + (part?.id ?? part?.text ?? '') : 'list' + b.list;
+    if (!groups.has(id)) groups.set(id, { owner, heads, rows: [] });
+    groups.get(id).rows.push(i);
+  }
+  for (const [owner, i] of empty) if (!owner.of || !populated.has(owner.of)) {
+    const heads = owner.of ? [B[i + 1]] : [];
+    groups.set(owner, { owner, heads, rows: [] });
+  }
+  const out = [];
+  if (groups.size > 1) for (const group of groups.values()) {
+    const name = wordsOf(group.owner.text);
+    out.push({ ...group, name, phrase: name.some(w => /\p{L}{3}/u.test(w)) && ' ' + name.join(' ') + ' ' });
+  }
+  inventories.set(ix, out);
+  return out;
+}
+
 // if the right item exists only under a different name, keep the gap
 // visible. require a parallel list or table with that very item and a value.
 export function missingEntry(ix, q) {
@@ -210,21 +243,10 @@ export function missingEntry(ix, q) {
   const price = kind === 'money' || /^\s*(?:how much|kolik (?:stojí|zaplatím))\s/iu.test(q);
   const terms = termsOf(ix, q).filter(t => !t.kind && !isLight(t.word) && !(price && namesKind('money', t.key)));
   if (terms.length < 2 || terms.some(t => !t.n)) return;
-  const asked = ' ' + wordsOf(q).join(' ') + ' ', groups = new Map();
-  for (const [i, b] of B.entries()) {
-    if (!shown(b) || b.by || b.aside || b.unseen || b.head || b.group || b.link > .35 ||
-        !(b.cells?.[0] || b.kind === 'li' && b.lists?.length === 1 && b.n == null)) continue;
-    const { intro, part, caption, heads } = surroundings(B, i);
-    const owner = intro || part || caption || B[b.up];
-    if (!owner || !shown(owner) || owner.unseen || owner.text.length > 100) continue;
-    const id = b.cells ? 'table' + b.table + ':' + (part?.id ?? part?.text ?? '') : 'list' + b.list;
-    if (!groups.has(id)) groups.set(id, { owner, name: wordsOf(owner.text), heads, rows: [] });
-    groups.get(id).rows.push(i);
-  }
-  if (groups.size < 2) return;
-  const named = [...groups.values()].filter(g => g.name.some(w => /\p{L}{3}/u.test(w)) && asked.includes(' ' + g.name.join(' ') + ' '));
+  const asked = ' ' + wordsOf(q).join(' ') + ' ', groups = namedGroups(ix);
+  const named = groups.filter(g => g.phrase && asked.includes(g.phrase));
   if (named.length !== 1) return;
-  const group = named[0], row = B[group.rows[0]], grid = !!row.cells;
+  const group = named[0], row = B[group.rows[0]] || group.heads[0], grid = !!row?.cells;
   const rest = terms.filter(t => !group.name.includes(t.key));
   if (!rest.length || rest.length === terms.length) return;
   const header = group.heads?.at(-1)?.cells || [];
@@ -240,13 +262,13 @@ export function missingEntry(ix, q) {
   const value = i => grid ? B[i].cells[col] || '' : B[i].text;
   const valued = i => /\d/.test(value(i));
   const local = group.rows.filter(match);
-  if (local.length > 1 || local.some(valued) || !local.length && !group.rows.some(valued)) return;
-  const peer = [...groups.values()].some(g => g !== group && !!B[g.rows[0]].cells === grid &&
+  if (local.length > 1 || local.some(valued) || !local.length && group.rows.length && !group.rows.some(valued)) return;
+  const peer = groups.some(g => g !== group && g.rows.length && !!B[g.rows[0]].cells === grid &&
     (!grid || g.heads?.at(-1)?.cells[col] === header[col]) && g.rows.some(i => match(i) && valued(i)));
   if (!peer) return;
   const at = local.length ? local : [B.indexOf(group.owner)];
   const free = price && local.length && /^(?:free|zdarma)$/iu.test(wordsOf(value(local[0])).slice(grid ? 0 : item.length).join(' '));
-  return { at, lines: all(B, at), near: true, sure: !!free, doubt: local.length ?
+  return { at, lines: all(B, at), near: true, sure: !!free, doubt: !group.rows.length ? 'no entries under this label in this copy' : local.length ?
     'this entry gives no figure for that field' : 'the matching item is listed under a different name' };
 }
 

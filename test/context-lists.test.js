@@ -167,3 +167,24 @@ test('a blank in one column cannot be filled with a different value from the row
   expect(r.text).not.toContain('14');
   expect(r.text).not.toContain('Market office');
 });
+
+test('an empty list or a header-only table is evidence about this copy, not a price from a sibling', async () => {
+  const cases = [
+    list('Market office', ['Students €18']) + '<p>Green office</p><ul class="rates">  </ul>',
+    '<table><caption>Market office</caption><tr><th>Class<th>Price</tr><tr><td>Students<td>€18</tr></table>' +
+      '<table><caption>Green office</caption><tr><th>Class<th>Price</tr></table>',
+  ];
+  for (const html of cases) {
+    const ask = await saved('<h2>Tariffs</h2>' + html);
+    const r = ask('How much for students at the Green office?');
+    expect(r.exit).toBe(3);
+    expect(r.text).toContain('Green office');
+    expect(r.text).toContain('no entries under this label in this copy');
+    expect(r.text).not.toContain('€18');
+  }
+  const { fromHtml } = await import('../src/page.js');
+  for (const attrs of ['hidden', 'aria-hidden="true"', 'aria-labelledby="other"', 'style="display:none"', 'role="menu"']) {
+    const page = fromHtml('<main><p>Green office</p><ul ' + attrs + '></ul></main>');
+    expect(page.blocks[0]?.emptyList).toBeUndefined();
+  }
+});

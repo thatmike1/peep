@@ -48,6 +48,10 @@ function leadIns(B) {
     if (j >= 0 && j < i && i - j <= 12) return B[j];
   };
   for (const [i, b] of B.entries()) {
+    if (b.emptyList && !b.hidden && !b.edge && !b.unseen && labelLike(b)) {
+      const group = 'l' + b.home;
+      repeated.set(group, (repeated.get(group) || 0) + 1);
+    }
     const key = rootKey(b);
     if (!key) continue;
     if (starts.has(key)) { starts.get(key).end = i; continue; }

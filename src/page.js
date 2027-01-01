@@ -431,7 +431,20 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (/^h[1-6]$/.test(kind) && close && tag !== kind && !BOX.has(tag)) { buf += ' '; continue; }
     flush();
     if (tag === 'main' || tag === 'article') main += close ? -1 : 1;
-    if (tag === 'ul' || tag === 'ol') { if (close) lists.pop(); else { const a = attrs(html.slice(lt, e)), back = 'reversed' in a && tag === 'ol'; lists.push({ id: groupId(a), parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', step: back ? -1 : 1, mark: /^[aAiI]$/.test(a.type || '') ? a.type : '', n: tag === 'ol' && /^-?\d+$/.test(a.start || '') ? +a.start - (back ? -1 : 1) : back ? items(html, i) + 1 : 0 }); } }
+    if (tag === 'ul' || tag === 'ol') {
+      if (close) lists.pop();
+      else {
+        const a = attrs(html.slice(lt, e)), back = 'reversed' in a && tag === 'ol', prev = blocks.at(-1);
+        // an empty list leaves no items behind. retain its boundary when a
+        // short paragraph immediately precedes the visible, unlabelled list.
+        if (!lists.length && !hidden && !a.role && !a['aria-labelledby'] && !a['aria-label'] && !/^true$/i.test(a['aria-hidden']) &&
+            prev?.kind === 'p' && prev.text.length <= 100 && lt - prev.pos <= 100 &&
+            /^<\/p>\s*$/i.test(html.slice(prev.pos, lt)) && /^\s*<\/(ul|ol)\s*>/i.exec(html.slice(i, i + 120))?.[1].toLowerCase() === tag) prev.emptyList = true;
+        lists.push({ id: groupId(a), parent: lists.at(-1)?.last ?? -1, ordered: tag === 'ol', step: back ? -1 : 1,
+          mark: /^[aAiI]$/.test(a.type || '') ? a.type : '',
+          n: tag === 'ol' && /^-?\d+$/.test(a.start || '') ? +a.start - (back ? -1 : 1) : back ? items(html, i) + 1 : 0 });
+      }
+    }
     if (tag === 'dl') { if (close) terms.pop(); else terms.push({ id: ++ids, names: [], in: false, used: false }); }
     if (tag === 'li' && lists.length) { const l = lists.at(-1); l.item = !close; if (!close) l.n = +(/\svalue\s*=\s*["']?(\d+)/i.exec(html.slice(lt, e))?.[1] || l.n + l.step); }
     if (tag === 'dd' && terms.length) { terms.at(-1).in = !close; terms.at(-1).used = true; }
