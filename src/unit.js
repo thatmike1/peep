@@ -4,6 +4,7 @@
 import { sentences, together, WORD, stem } from './lex.js';
 import { footnotes } from './qualifiers.js';
 import { otherHours } from './timetables.js';
+import { sameScope, surroundings } from './context.js';
 
 // a sentence that cannot be read without the one before it
 export const LEANS = /^\W*(?:it|its|this|that|these|those|they|them|their|he|she|we|such|otherwise|if (?:this|so|not|it|they|you do)|in (?:this|that|such|these) cases?|then|here|for (?:this|that)|(?:default|maximum|minimum)(?:s|ed)?(?= (?:is|are|to|value)\b|:)|the (?:latter|former|same|above|reasons?|causes?|aim|purpose|result|default|maximum|minimum|limit|value|price|cost|fee|exceptions?|rest|others?|remaining|total)(?! (?:limit|size|of the|for the|weight|price|\p{L}+ (?:limit|size)))|also|to (?:this|do (?:this|so|that))|doing (?:so|this|that)|both|neither|either way|however|but|except|excluding|unless|only|although|though|yet|instead|provided|as long as|subject to|not (?:valid|applicable|available|included|for|on|in|during)|excludes?|applies|does not|toto|tato|tento|tyto|tím|tím to|to|ten|ta|v tom|však|ale|avšak|pouze|jen|kromě|s výjimkou|neplatí|jinak|pokud)(?![\p{L}])/iu;
@@ -135,6 +136,14 @@ export function belongings(B, i, prices) {
   const flat = sentences(b.text).filter(s => s.length < 240 && BLANKET.test(s)); if (!b.by && !b.table && flat.length && b.text.length < 700) {
     const core = s => new Set((s.match(WORD) || []).filter(w => !SMALL.test(w) && !BLANKET.test(w) && !/^(?:\d.*|is|are|was|were|be|been|can|will|may|has|have|je|jsou)$/i.test(w)).map(stem)), mine = flat.map(core), root = b.under >= 0 ? B[b.under].path?.length ?? 0 : 0; let n = 0;
     for (let j = z + 1; j < B.length && j < z + 60 && n < 3; j++) { const x = B[j]; if (x.kind === 'h') { if ((x.path?.length ?? 0) < root || (b.under >= 0 && (x.path?.length ?? 0) === root && root === 0)) break; continue; } if (x.under === b.under && j <= z + 2 || found.has(j) || x.data || x.edge !== b.edge || !!x.hidden !== !!b.hidden || x.kind === 'pre' || x.text.length > 400) continue;
+      // "students free" is not a blanket claim about every other venue
+      // that lists an amount for the same item under a different name.
+      if (b.list && x.list && x.list !== b.list && AMOUNT.test(x.text)) {
+        const owner = surroundings(B, i).intro || B[b.under], peer = surroundings(B, j).intro || B[x.under];
+        const other = core(x.text);
+        if (sameScope(owner, peer) && owner.text !== peer.text && !APART.test(peer.text) &&
+            mine.some(m => m.size && other.size === m.size && [...m].every(w => other.has(w)))) continue;
+      }
       const s = sentences(x.text).find(s => (AMOUNT.test(s) || DENIED.test(s)) && !BLANKET.test(s.replace(/(?<!\p{L})(?:no|never)(?!\p{L})/giu, ' ')) && mine.some(m => { const o = core(s); return m.size > 0 && [...m].filter(w => o.has(w)).length >= Math.min(2, m.size); })); if (s) { add(j, 'qualified'); n++; } } }
   // "free*": the note under the same mark, or the one the mark links to
   for (const j of footnotes(B, i, prices)) add(j, 'footnote');

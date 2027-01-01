@@ -68,6 +68,9 @@ export function pointing(ix, q, given) {
   for (const i of L.length ? L : H) {
     const b = B[i], names = row(ix, i), best = names.length ? names.reduce((a, t) => shares(ix, q, t) > shares(ix, q, a) ? t : a) : b.text, how = b.kind === 'h' ? (B[i + 1] && B[i + 1].kind !== 'h' && !B[i + 1].edge ? '' : 'label') : pointer(ix, q, i); if (!how || where) return null;
     if (how === 'reference') { at.push(i); continue; }
+    // "students free" gives a value in a price list, even without digits
+    if (b.list && !(b.link > .8) && /\s(?:free|zdarma)\s*$/iu.test(b.text) && (kind === 'money' || /^how much\b/i.test(q)) &&
+        B.some(x => x.list === b.list && seen(x) && /\d/.test(x.text) && gives('money', x.text))) return null;
     if (kind && gives(kind, b.text) || !(b.link > .8) && typed(q, b.text)) return null; const T = termsOf(ix, q).filter(t => !t.kind), own = new Set(wordsOf(best)), over = new Set(wordsOf([...b.path.slice(-1), b.label || ''].join('\n'))), has = (t, bag) => degree(t, x => bag.has(x)) >= .55;
     if (!(b.link > .8) && !TELLS.test(q) && picks(q, own)) return null;
     if (EXISTS.test(q) && T.length && T.every(t => has(t, own) || has(t, over))) return null; if (CAN.test(q) && T.some(t => has(t, over) && !has(t, own)) && T.every(t => has(t, own) || has(t, over))) return null;

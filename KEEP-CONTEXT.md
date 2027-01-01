@@ -142,6 +142,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Match timetables by name and keep notices with the right day | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Match a named list and entry together, including non-price values | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Use the current column headers and three matching labels for text cells | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Keep a missing price or blank field with its own label | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -344,3 +345,5 @@ Reword 40/40, 34,071 bytes. Timetables began at 4/32 clean matches. Grouping by 
 Reword 40/40, 34,071 bytes. Timetables brought the eight-office test to 73/128. Selecting by list and entry got 120/128, then using the same label when checking the final answer made it 128/128. A negative query had incorrectly got a confident answer. It now remains uncertain. 328 tests passed.
 
 Reword 40/40, 34,071 bytes. On 96 questions with no explicit numeric type, only 39 of the original replies excluded other groups. Indexing the active headers alone still gave 39. Requiring all three labels in the same header group made that 96/96. Another 48 explicitly numerical questions stayed clean. 328 tests passed.
+
+Reword 40/40, 34,071 bytes. On 60 variations with missing, pending or explicitly free rates, 12 originally excluded other prices and 9 confidently gave a price from a different group. Keeping the gap gave 56/60. Treating a free rate as local and preserving the explicit price wording got 60/60 and zero confident mistakes. 330 tests passed.

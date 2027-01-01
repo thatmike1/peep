@@ -132,3 +132,38 @@ test('the item has to exist for this label, and duplicate labels stay uncertain'
   expect(conflict.text).toContain('133');
   expect(conflict.text).not.toContain('202');
 });
+
+test('another price list cannot fill in a missing price, a different condition or an explicit free rate', async () => {
+  const q = 'How much for students at the Green office?';
+  for (const mark of ['p', 'h3', 'caption']) {
+    const group = (name, adult, price) => {
+      const owner = '<' + mark + '>' + name + ' office</' + mark + '>';
+      if (mark === 'caption') return '<table>' + owner + '<tr><th>Class<th>Price</tr><tr><td>Adults<td>' + adult + '</tr>' +
+        (price == null ? '' : '<tr><td>Students<td>' + price + '</tr>') + '</table>';
+      return owner + '<ul><li>Adults ' + adult + '</li>' + (price == null ? '' : '<li>Students ' + price + '</li>') + '</ul>';
+    };
+    for (const price of ['', '€', '—', 'price pending', 'not available', 'only with a valid ID', 'free', 'zdarma', null]) {
+      const html = '<h2>Tariffs</h2>' + places.map((g, i) => group(g, '€' + (30 + i), g === 'Green' ? price : '€' + (10 + i))).join('');
+      const r = (await saved(html))(q);
+      expect(r.text).toContain('Green office');
+      expect(r.text).not.toMatch(/€\d|Market office|Mill office|Central office/);
+      if (price != null) expect(r.text).toContain('Students');
+      if (price) expect(r.text).toContain(price);
+      if (price === 'free' || price === 'zdarma') expect(r.text).not.toContain('only repeats');
+      else expect(r.exit).toBe(3);
+    }
+  }
+});
+
+test('a blank in one column cannot be filled with a different value from the row or table next door', async () => {
+  const table = (name, n) => '<table><caption>' + name + ' office</caption><tr><th>Class<th>Lockers<th>Seats</tr>' +
+    '<tr><td>Staff<td>40<td>60</tr><tr><td>Students<td>' + n + '<td>72</tr></table>';
+  const page = '<h2>Resources</h2>' + table('Market', '14') + table('Green', '');
+  const r = (await saved(page))('How many student lockers at the Green office?');
+  expect(r.exit).toBe(3);
+  expect(r.text).toContain('Green office');
+  expect(r.text).toContain('Class | Lockers | Seats');
+  expect(r.text).toMatch(/Students \|\s*\| 72/);
+  expect(r.text).not.toContain('14');
+  expect(r.text).not.toContain('Market office');
+});
