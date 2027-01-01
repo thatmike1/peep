@@ -236,6 +236,52 @@ function namedGroups(ix) {
   return out;
 }
 
+// a name shared by two tariffs cannot settle which price was asked for. keep
+// each match under its own name, including a condition in place of a number.
+function severalPrices(B, groups, terms, named) {
+  const either = named.length ? named : groups.filter(g => g.phrase && terms.some(t => t.key.length >= 3 && g.name.includes(t.key)));
+  if (either.length < 2 || either.length > 3) return;
+  const item = terms.filter(t => !either.some(g => g.name.includes(t.key)));
+  if (!item.length || !named.length && terms.some(t => !item.includes(t) && !either.every(g => g.name.includes(t.key)))) return;
+  const at = [];
+  for (const g of either) {
+    const rows = g.rows.filter(i => {
+      const row = B[i];
+      if (row.cells && row.cells.length !== 2) return false;
+      const label = wordsOf(row.cells ? row.cells[0] : row.text);
+      return item.every((t, k) => label[k] === t.key);
+    });
+    if (rows.length !== 1 || !g.rows.some(i => RATE.test(B[i].text))) return;
+    at.push(rows[0]);
+  }
+  if (!at.some(i => RATE.test(B[i].text))) return;
+  return { at, lines: all(B, at), near: true, sure: false, doubt: 'more than one price list matches this name' };
+}
+
+function chooseGroup(groups, terms, asked, price, names) {
+  let named = groups.filter(g => g.phrase && (asked.includes(g.phrase) || price && g.name.length >= 2 &&
+    terms.some((_, k) => g.name.every((w, j) => names(terms[k + j], w)))));
+  // “winter” may identify one of several “Green office” headings. take it
+  // out of the item name only if it actually distinguishes those groups.
+  const count = named.length;
+  if (price && named.length > 1 && named.every(g => g.phrase === named[0].phrase)) {
+    const paths = named.map(g => new Set(wordsOf((g.owner.path || []).join(' '))));
+    const scope = terms.filter(t => t.key.length >= 3 && !named[0].name.includes(t.key) &&
+      paths.some(p => p.has(t.key)) && !paths.every(p => p.has(t.key)));
+    if (scope.length) {
+      named = named.filter((_, k) => scope.every(t => paths[k].has(t.key)));
+      if (!named.length) return;
+      terms = terms.filter(t => !scope.includes(t));
+    }
+  }
+  // East office is part of North East office. it counts twice only if the
+  // shorter name occurs on its own as well.
+  const longest = named.reduce((a, b) => !a || b.name.length > a.name.length ? b : a, null);
+  const nested = price && named.length > 1 && asked.includes(longest.phrase) && named.every(g => g === longest ||
+    g.phrase !== longest.phrase && longest.phrase.includes(g.phrase) && !asked.replace(longest.phrase, ' ').includes(g.phrase));
+  return { group: named.length === 1 || nested ? longest : null, named, terms, narrowed: count > 1 };
+}
+
 // anchor to the requested list or table, even if the price is missing there.
 // require a parallel group that gives a number for the same item.
 export function parallelEntry(ix, q) {
@@ -243,17 +289,18 @@ export function parallelEntry(ix, q) {
   if (kind && kind !== 'number' && kind !== 'money' || /\d/.test(q) || NEG.test(q)) return;
   const price = kind === 'money' || /^\s*(?:how much|kolik (?:stojí|zaplatím))\s/iu.test(q);
   const words = termsOf(ix, q), implicit = t => price && !t.n && /^(?:admission|vstupné)$/iu.test(t.word);
-  const terms = words.filter(t => !t.kind && !isLight(t.word) && !(price && asksPrice(t)) && !implicit(t));
-  if (terms.length < 2 || terms.some(t => !t.n)) return;
+  const allTerms = words.filter(t => !t.kind && !isLight(t.word) && !(price && asksPrice(t)) && !implicit(t));
+  if (allTerms.length < 2 || allTerms.some(t => !t.n)) return;
   const asked = ' ' + wordsOf(q).join(' ') + ' ', groups = namedGroups(ix);
   // allow a change of ending on a name of at least two words. a synonym
   // (such as ticket and office) is not evidence that two names are the same.
   const names = (t, w, min = .75) => t && (t.key === w ||
     price && w.length >= 3 && t.key.startsWith(w.slice(0, 3)) && t.forms.get(w) >= min);
-  const named = groups.filter(g => g.phrase && (asked.includes(g.phrase) || price && g.name.length >= 2 &&
-    terms.some((_, k) => g.name.every((w, j) => names(terms[k + j], w)))));
-  if (named.length !== 1) return;
-  const group = named[0], row = B[group.rows[0]] || group.heads[0], grid = !!row?.cells;
+  const choice = chooseGroup(groups, allTerms, asked, price, names);
+  if (!choice) return;
+  const { group, terms, named, narrowed } = choice;
+  if (!group) return price ? severalPrices(B, groups, terms, named) : undefined;
+  const row = B[group.rows[0]] || group.heads[0], grid = !!row?.cells;
   const exact = asked.includes(group.phrase);
   const rest = terms.filter(t => exact ? !group.name.includes(t.key) : !group.name.some(w => names(t, w)));
   if (!rest.length || rest.length === terms.length) return;
@@ -277,7 +324,7 @@ export function parallelEntry(ix, q) {
   const direct = exact && local.length && match(local[0], true);
   // exact labels with a normal price already have a dedicated reader
   const explicit = figure && gives('money', value(local[0]));
-  if (figure && (!price || explicit && direct && (!grid || RATE.test(value(local[0]))))) return;
+  if (figure && (!price || explicit && direct && !narrowed && (!grid || RATE.test(value(local[0]))))) return;
   const peer = groups.some(g => g !== group && g.rows.length && !!B[g.rows[0]].cells === grid &&
     (!grid || g.heads?.at(-1)?.cells[col] === header[col]) && g.rows.some(i => match(i) && valued(i) && (!figure || gives('money', value(i)))));
   if (!peer) return;

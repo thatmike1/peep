@@ -147,6 +147,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Index named timetable notices, allowing more than one place per notice | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Keep conditions with digits under the named price list | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Protect hidden fields, short expanded answers and independent departures | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Use a parent heading to choose between repeated prices and preserve alternatives | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -359,3 +360,5 @@ Reword 40/40, 34,071 bytes. On 40 combinations with overlapping names, shared cl
 Reword 40/40, 34,071 bytes. On 66 synthetic prices, ages, dates and room numbers, only 30 kept to the requested office. Now all 66 do. For a second bilingual set of 150, the clean count rose from 34 to 81, 134 and 150. The first 150 downgraded four clear prices. Preserving literal prices restored the original 18 confident replies. A synonym for “ticket” also matched “office” in three probes. Checking the beginning of a name as well as its ending removed all three. No additional confident errors in the 150. Five selected tests passed.
 
 Reword 40/40, 34,071 bytes. A wider run on `8b9c13b` found three regressions in 3,317 active tests. I reproduced all three on this branch and checked they pass at `1433767`. A hidden row with a hidden column grew an empty field. Under `--more --max 200`, scene-setting paragraphs crowded out direct hits. “Daily except Sunday” was copied to the wrong departure. Treating a timed service as its own entry eliminated 44/48 transfers, leaving 0/48. All 26 positive timetable checks and eight selected tests passed.
+
+Reword 40/40, 34,071 bytes. On 144 synthetic questions with overlapping names, the right alternatives were shown with a warning on 34/72 ambiguous cases, and only the requested entry on 58/72 specific ones. A first pass reached 72/72 on both but on 144 additional season variations still got only 28/48 summer and 20/48 winter cases, and all 48 unspecified. Checking the parent heading reached 144/144 on both sets. No new misses in the 744 extended tests. 142 focused tests passed.

@@ -269,3 +269,49 @@ test('a departure with its own exception cannot qualify another departure', () =
     expect(notes(limited)).not.toMatch(/Sunday departures|12:15|18:05/);
   }
 });
+
+test('a fragment shared by price lists leaves the entries as alternatives', async () => {
+  for (const tag of ['p', 'h3', 'caption']) {
+    const office = (name, value) => tag === 'caption' ?
+      '<table><caption>' + name + '</caption><tr><th>Class<th>Fare<tr><td>Adult<td>€24<tr><td>Students<td>' + value + '</table>' :
+      '<' + tag + '>' + name + '</' + tag + '><ul><li>Adults €24<li>Students ' + value + '</ul>';
+    const html = '<h2>Tariffs</h2>' + office('South pier', '€14') + office('South gate', 'free');
+    const ask = await saved(html);
+    for (const label of ['South', 'South pier or South gate']) {
+      const both = ask('How much for students at the ' + label + '?');
+      expect(both.exit).toBe(3);
+      expect(both.text).toMatch(/South pier[^#]*€14/);
+      expect(both.text).toMatch(/South gate[^#]*free/);
+    }
+    const market = await saved('<h2>Tariffs</h2>' + office('East office', '€15') + office('North East office', 'aged 18–26'));
+    const one = market('How much for students at the North East office?');
+    expect(one.exit).toBe(3);
+    expect(one.text).toContain('North East office');
+    expect(one.text).toContain('Students');
+    expect(one.text).toContain('aged 18–26');
+    expect(one.text).not.toContain('€15');
+  }
+});
+
+test('one place can have the same item under two different seasons, including a missing price', async () => {
+  const office = (name, value) => list(name + ' office', ['Adults €24', 'Students ' + value]);
+  const summer = '<h2>Summer</h2><h3>Fares</h3>' + office('Blue', '€11') + office('Green', '€10');
+  const winter = '<h2>Winter</h2><h3>Fares</h3>' + office('Green', 'aged 18–26') + office('Blue', '€13');
+  for (const page of [summer + winter, winter + summer]) {
+    const ask = await saved(page);
+    const cold = ask('How much for students at the Green office in Winter?');
+    expect(cold.exit).toBe(3);
+    expect(cold.text).toContain('Winter > Fares > Green office');
+    expect(cold.text).toContain('aged 18–26');
+    expect(cold.text).not.toMatch(/€\d|Blue office|Summer/);
+    const warm = ask('How much for students at the Blue office in Summer?');
+    expect(warm.text).toContain('Summer > Fares > Blue office');
+    expect(warm.text).toContain('€11');
+    expect(warm.text).not.toMatch(/€1[03]|Green office|Winter/);
+    const both = ask('How much for students at the Green office?');
+    expect(both.exit).toBe(3);
+    expect(both.text).toMatch(/Summer > Fares > Green office[^#]*€10/);
+    expect(both.text).toMatch(/Winter > Fares > Green office[^#]*aged 18–26/);
+    expect(both.text).not.toContain('Blue office');
+  }
+});
