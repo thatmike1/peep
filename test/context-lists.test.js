@@ -188,3 +188,37 @@ test('an empty list or a header-only table is evidence about this copy, not a pr
     expect(page.blocks[0]?.emptyList).toBeUndefined();
   }
 });
+
+test('one notice can apply to two labelled timetables, and all day can refer to one office', async () => {
+  const names = ['East', 'North East', 'South', 'West'];
+  const times = names.map((name, i) => hours(name, (14 + i) + ':30')).join('');
+  const cases = [
+    ['East office and South office close at 11:15 on holiday Saturdays.', [0, 2]],
+    ['North East office and West office close at 11:15 on holiday Saturdays.', [1, 3]],
+    ['East office is closed all day on holiday Saturdays.', [0]],
+    ['East office closes at 11:15 on all Saturdays.', [0]],
+    ['On holiday Saturdays all offices except East office close at 11:15.', [0, 1, 2, 3]],
+  ];
+  for (const [notice, owners] of cases) {
+    const html = '<h2>Opening hours</h2>' + times + '<p>' + notice + '</p>';
+    const ask = await saved(html), rows = hits(html, 'Saturdays');
+    for (const [i, name] of names.entries()) {
+      const expected = owners.includes(i), r = ask(question.replace('Green', name));
+      expect(r.text.includes(notice)).toBe(expected);
+      const hit = rows.find(row => row.text.includes((14 + i) + ':30'));
+      expect(hit?.context?.some(note => note.text === notice) || false).toBe(expected);
+    }
+  }
+});
+
+test('each of many timetables keeps the rule addressed to it, even when notices come first', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  const { qualifiers } = await import('../src/qualifiers.js');
+  const places = Array.from({ length: 240 }, (_, i) => 'Auditorium ' + (1000 + i));
+  const note = name => name + ' closes at 11:30 on holiday Saturdays.';
+  const page = '<h2>Times</h2>' + places.map(name => '<p>' + note(name) + '</p>').join('') +
+    places.map(name => list(name, ['Saturday 09:00 to 18:00', 'Sunday 12:00 to 15:00'])).join('');
+  const B = fromHtml('<title>Hall</title><main>' + page + '</main>').blocks, observed = [];
+  for (const [i, b] of B.entries()) if (b.list) observed.push(qualifiers(B, i).map(x => B[x.at].text));
+  expect(observed).toEqual(places.flatMap(name => [[note(name)], []]));
+});

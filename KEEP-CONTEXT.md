@@ -144,6 +144,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Use the current column headers and three matching labels for text cells | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Keep a missing price or blank field with its own label | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Recognise an empty list or a table with just headers | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Index named timetable notices, allowing more than one place per notice | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -350,3 +351,5 @@ Reword 40/40, 34,071 bytes. On 96 questions with no explicit numeric type, only 
 Reword 40/40, 34,071 bytes. On 60 variations with missing, pending or explicitly free rates, 12 originally excluded other prices and 9 confidently gave a price from a different group. Keeping the gap gave 56/60. Treating a free rate as local and preserving the explicit price wording got 60/60 and zero confident mistakes. 330 tests passed.
 
 Reword 40/40, 34,071 bytes. On 60 harder variations without a second priced row in the requested group, 8 passed at first. Accepting single rows reached 56, then explicit empty structures reached 60. A repeated lookup over 1,600 groups now reuses the groups, dropping warm list lookups from 4–9 ms to about 1 ms. 331 tests passed.
+
+Reword 40/40, 34,071 bytes. On 40 combinations with overlapping names, shared closures and all-day exceptions, both checks improved from 33/40 to 40/40. A 720-office example took 13,262 ms to attach notices to 1,440 rows. Indexing the names took 28 ms for those same attachments, with 1,440/1,440 correct in each run. These are one-off internal timings on a shared laptop. 333 tests passed.
