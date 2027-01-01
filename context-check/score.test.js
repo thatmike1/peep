@@ -1,7 +1,17 @@
 import { expect, test } from 'bun:test';
 import { grade, gradeEvidence } from './score.js';
+import { references } from './references.js';
 
 const key = { fact: ['£24'], owner: ['Harbour', 'Youth'], conditions: ['valid card'], rivals: ['Standard'] };
+
+test('the full-page check visits both ends of a match and both directions of a note', () => {
+  const search = { matches: [{ id: 'm', through: 'n', section: 'h', applies_to: ['a'], context: [{ id: 'a' }] }] };
+  expect(references(search)).toEqual([['match', 'm'], ['section', 'h'], ['end', 'n'], ['link', 'a'], ['note', 'a']]);
+  const lines = [{ id: 'a' }, { id: 'm', applies_to: ['a', 'b'] }, { text: 'page description' }];
+  const answer = { parts: [{ passages: [{ id: 'a', section: 'h', lines }] }] };
+  expect(references(answer)).toEqual([['passage', 'a'], ['section', 'h'], ['line', 'a'], ['line', 'm'],
+    ['link', 'a'], ['link', 'b'], ['line', undefined]]);
+});
 
 test('a condition elsewhere in the text may pass the first check while the passage still lacks it', () => {
   const text = 'Harbour\nYouth | £24\nStandard | £32\nMust have a valid card';
