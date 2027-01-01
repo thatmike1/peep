@@ -2,8 +2,10 @@
 import { expect, test } from 'bun:test';
 import { fromHtml } from '../src/page.js';
 import { answer } from '../src/answer.js';
+import { answer as reply } from '../src/reply.js';
+import { without } from '../src/words.js';
 import { evidence } from '../src/view.js';
-const p = (...a) => a.map(x => `<p>${x}</p>`).join(''), h = t => `<h2>${t}</h2>`, ask = (t, b, q) => { const d = fromHtml(`<!doctype html><title>${t}</title><main><h1>${t}</h1>${b}</main>`); d.blocks.forEach((x, i) => { x.id = i; }); d.page = [...d.blocks]; d.data = []; d.size = 9e3; d.media ||= []; const r = answer(d, q), L = evidence(r.units, d.page, i => i, 'file:///x').flatMap(u => u.passages).flatMap(x => x.lines), of = f => L.filter(f).map(l => l.text).join('\n'); return { exit: r.exit, text: r.text, tells: of(l => l.role === 'answer'), all: of(() => true), beside: of(l => l.role !== 'answer') }; };
+const p = (...a) => a.map(x => `<p>${x}</p>`).join(''), h = t => `<h2>${t}</h2>`, ask = (t, b, q, read = answer) => { const d = fromHtml(`<!doctype html><title>${t}</title><main><h1>${t}</h1>${b}</main>`); d.blocks.forEach((x, i) => { x.id = i; }); d.page = [...d.blocks]; d.data = []; d.size = 9e3; d.media ||= []; const r = read(d, q), L = evidence(r.units, d.page, i => i, 'file:///x').flatMap(u => u.passages).flatMap(x => x.lines), of = f => L.filter(f).map(l => l.text).join('\n'); return { exit: r.exit, text: r.text, tells: of(l => l.role === 'answer'), all: of(() => true), beside: of(l => l.role !== 'answer') }; };
 const kiln = p('An hour at the wheel costs €31.', 'Tea is free.'), wheel = 'How much is an hour at the wheel?';
 test('what everybody has to buy goes with the price, in text and data', () => { for (const [line, sum] of [['All participants must also buy a €4 apron.', '€4'], ['You have to pay €6 for clay.', '€6'], ['Every potter needs to take out insurance for €3.', '€3']]) { const r = ask('Studio', kiln + p(line), wheel); expect([line, r.tells.includes('€31'), r.beside.includes(sum), r.text.includes(sum), r.text.includes('Tea')]).toEqual([line, true, true, true, false]); } });
 test('what is a choice, a fine, for some or for another course does not', () => { for (const line of ['Participants can buy an apron for €4.', 'You do not have to buy an apron for €4.', 'Participants who break a pot must pay €4.', 'Anyone who wants to keep a pot must pay €4.']) { const r = ask('Studio', kiln + p(line), wheel); expect([line, r.exit, r.tells.includes('€4')]).toEqual([line, 0, false]); } expect(ask('Studio', h('Wheel') + p('An hour at the wheel costs €31.') + h('Glazing') + p('An hour of glazing costs €19.', 'Students must buy a €4 brush.'), wheel).all).not.toContain('€4'); });
@@ -16,7 +18,22 @@ test('called off is said beside the date, and what may be cancelled is not', () 
 test('the zone of all the times goes with a time and with nothing else', () => { const b = p('The auction opens at 17:20.', 'A seat costs €9.', 'All times are Eastern European Time.'); expect(ask('Auction', b, 'When does the auction open?').all).toContain('Eastern European Time'); expect(ask('Auction', b, 'How much is a seat?').all).not.toContain('Eastern'); });
 test('a permit that is needed is shown with what is allowed', () => { const b = p('Paragliding is allowed from the ridge.', 'Lunch is sold at the hut.'), q = 'Can I paraglide from the ridge?'; expect(ask('Ridge', b + p('Every flyer must register at the hut.'), q).all).toContain('register'); expect(ask('Ridge', b + p('Cars must show a ticket.'), q).all).not.toContain('ticket'); });
 test('a measure is found in either spelling, and no other measure is', () => { const b = p('The 40ml tube costs £5.', 'The 90ml tube costs £8.'); for (const q of ['90 ml', '90ml', '90 millilitre']) expect([q, ask('Paint', b, `How much is the ${q} tube?`).tells.includes('£8')]).toEqual([q, true]); expect(ask('Paint', b, 'How much is the 60 ml tube?').tells).toBe(''); });
-test('a line in other words is shown at exit 3 and never as the answer', () => { for (const [b, q] of [['Suitcases may be left behind the bar.', 'Can I store my luggage here?'], ['There is a ramp to the front door.', 'Is it wheelchair accessible?']]) { const r = ask('Inn', p(b), q); expect([q, r.exit, r.tells, r.all]).toEqual([q, 3, '', b]); } for (const [b, q] of [['We sell suitcases.', 'Can I leave my luggage here?'], ['The inn has a new roof.', 'Is it wheelchair accessible?']]) { const r = ask('Inn', p(b), q); expect([q, r.exit === 0, r.tells]).toEqual([q, false, '']); } });
+test('a line in other words is shown at exit 3 and never as the answer', () => {
+  // reply calls the passage finder without the optional word table. check both that call and the finished reply.
+  for (const read of [(d, q) => without(() => answer(d, q)), reply]) {
+    const inn = (line, question) => ask('Inn', p(line), question, read);
+    for (const [b, q] of [['Suitcases may be left behind the bar.', 'Can I store my luggage here?'], ['There is a ramp to the front door.', 'Is it wheelchair accessible?']]) {
+      const r = inn(b, q);
+      expect([q, r.exit, r.tells, r.all]).toEqual([q, 3, '', b]);
+    }
+    for (const [b, q] of [['We sell suitcases.', 'Can I leave my luggage here?'], ['The inn has a new roof.', 'Is it wheelchair accessible?']]) {
+      const r = inn(b, q);
+      expect([q, r.exit === 0, r.tells]).toEqual([q, false, '']);
+    }
+    const yes = inn('You can leave your luggage at reception.', 'Can I leave my luggage here?');
+    expect([yes.exit, yes.tells]).toEqual([0, 'You can leave your luggage at reception.']);
+  }
+});
 const jazz = p('The jazz picnic is on 4 June.'), day = 'When is the jazz picnic?', pay = 'How much is the rowing lesson?', row = p('The rowing lesson costs €26.'), glove = 'All participants must also buy €7 gloves.';
 test('moved back to the first day: that is the answer in whatever order the page tells it, and every move is shown', () => { for (const L of [[jazz, p('We have moved it to 11 June.'), p('The jazz picnic has moved back to 4 June.')], [p('The jazz picnic has moved back to 4 June.'), p('The jazz picnic was moved to 11 June.'), jazz]]) { const r = ask('Lake', L.map((b, i) => h(['Plan', 'Update', 'News'][i]) + b).join(''), day); expect([r.exit, r.tells, r.all.split('\n').length]).toEqual([0, 'The jazz picnic has moved back to 4 June.', 3]); } });
 test('a day that is given again after a move, one of several days and another hour are told with a doubt', () => { for (const b of [p('The jazz picnic was moved to 11 June.', 'The jazz picnic is on 4 June after all.'), p('The jazz picnic is on 4 June and 18 June.') + h('Update') + p('We have moved it to 25 June.'), p('The jazz picnic is on 4 June at 15:00.') + h('Update') + p('We have moved it to 16:30.'), jazz + h('Update') + p('The jazz picnic has been moved from 9 June to 25 June.')]) { const r = ask('Lake', b, day); expect([b, r.exit, r.all.split('\n').length > 1]).toEqual([b, 3, true]); } });
