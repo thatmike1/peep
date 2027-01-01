@@ -30,14 +30,20 @@ peep would not be here without [oc](https://github.com/only-cli/oc) by only-cli.
 
 You need Linux with an x86_64 processor and glibc, and Node 22 or newer.
 
-**From this source.** You make the npm package yourself and install that:
+**From npm (beta).** Install this exact version so your agent uses the same reader on every run.
+
+```sh
+npm install -g peep-reader@0.3.0-beta.1
+```
+
+**From source.** You can also build and install the package from a checkout.
 
 ```sh
 git clone https://github.com/thatmike1/peep.git && cd peep &&
-npm pack && npm install -g ./peep-reader-0.3.0.tgz
+npm pack && npm install -g ./peep-reader-0.3.0-beta.1.tgz
 ```
 
-That installs the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
+Both methods install the command `peep`, with `peep-reader` as a second name for it. npm also fetches [Bun](https://bun.sh) 1.5.0, which peep runs in, as its makers published it: 81 MB to download, 159 MB on disk. The install runs no script. `npm uninstall -g peep-reader` takes it away.
 
 **Check the name before you use it.** Another program can be called `peep` too, and your shell starts the first one it finds. If the install ended without an error, this always starts the right one:
 
@@ -47,12 +53,10 @@ at=$(npm prefix -g) && "$at/bin/peep-reader" --version
 
 Write just `peep` only if `command -v peep` prints `bin/peep` in the folder that `npm prefix -g` names. Otherwise write the full path, in quotes, wherever the guides say `peep`. If you installed with `--prefix FOLDER`, the lookup is `npm prefix -g --prefix FOLDER`.
 
-**From npm, once it's out there.** [The project's site](https://peep.thatmike1.dev/) says when it is, and which version. **If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then, even if it names this repository, because everybody can write that into a package.
-
-**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there. For a single try, `npx` can run the package without installing it:
+**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there. For a single try from the source checkout, `npx` can run the archive you made with `npm pack`:
 
 ```sh
-npx -y --package "$PWD/peep-reader-0.3.0.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"
+npx -y --package "$PWD/peep-reader-0.3.0-beta.1.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"
 ```
 
 Give `npx` the full path of the package, as here. Then the commands that peep suggests next don't depend on the folder you're in. The npm package that is called just `peep` is somebody else's.
@@ -85,7 +89,7 @@ These are automatic matches, not reviewed accuracy. We make peep and ran this ou
 
 Of 331 questions that the page answers, everything needed was printed for 254 by peep, 321 by Firecrawl Local and 288 by oc `raw`. The median output was 425, 3,835 and 4,201 estimated tokens. Of 96 replies with exit 0, 15 were wrong. In its agent sessions, Claude Opus 5.6 got 31 of 32 tasks right with peep alone, and 32 of 32 with Firecrawl Local alone.
 
-peep has changed since, and this is 0.3.0. [The earlier study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts and limits, and you can [get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. That study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
+peep has changed since, and this is 0.3.0-beta.1. [The earlier study](https://github.com/thatmike1/peep/blob/main/study/README.md) has all the counts and limits, and you can [get the version that was measured](https://github.com/thatmike1/peep/blob/main/benchmark/README.md#the-version-that-was-measured). [The records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md) are there to read, with every reader command and grade. Parts of the texts are left out, and the sessions can't be run again. That study also measured Crawl4AI, which is not a part of peep: [credit for Crawl4AI](https://github.com/thatmike1/peep/blob/main/study/README.md#credit-for-crawl4ai).
 
 ## The first five minutes
 

@@ -43,7 +43,7 @@ The format still has its old name, `web-reader/1`, so that programs that read it
 
 ## Bun
 
-Install [the package that you made, or the one from npm once it's out there](../README.md#get-it), in your project and without `-g`. Then import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
+Install [the npm beta or your own build](../README.md#get-it), in your project and without `-g`. Then import from `'peep-reader'`. It then runs in your own Bun, and only 1.5.0 was tried. In a checkout there is nothing to install:
 
 ```js
 import { read, readAll, stream, crawl, map, recall, cite } from './api.js';

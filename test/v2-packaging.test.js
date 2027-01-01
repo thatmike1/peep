@@ -33,7 +33,7 @@ describe('what it calls itself', () => {
   test('a guessed command before an address is no address', async () => { for (const w of ['fetch', 'open', 'get']) { const r = await as('peep-reader', [w, 'http://127.0.0.1:1/x', 'Who?', '--json']), d = JSON.parse(r.out); expect([w, r.exit, d.status, d.error.includes(`"${w}"`), d.error.includes('peep-reader <address>')]).toEqual([w, 64, 'usage', true, true]); } for (const w of ['changes', 'history', 'forget']) expect([w, (await as('peep', [w, 'http://127.0.0.1:1/x', '--project', 'none', '--json'])).out.includes('there is no command')]).toEqual([w, false]); });
   test('a name that could not be typed again is not printed', async () => { for (const odd of ['$(id)', 'a b', '-x', 'x'.repeat(60), '\u001b[31mred']) { const r = await as(odd, ['nonsense']); expect([odd, r.out.includes(odd), /^usage: [a-z]+ </.test(r.out)]).toEqual([odd, false, true]); } });
   test('version and check tell the runtime inside from one that is installed', async () => {
-    const v = await as('peep', ['--version', '--json']), d = JSON.parse(v.out); expect([v.exit, d.name, d.version, d.commit, d.built, d.runtime]).toEqual([0, 'peep', (await import('../src/name.js')).VERSION, 'abc1234', '2026-12-25', { bun: Bun.version, inside: true }]); expect((await as('peep', ['version'])).out).toMatch(/^peep \d+\.\d+\.\d+ \(abc1234, 2026-12-25, linux x64\)\n$/);
+    const v = await as('peep', ['--version', '--json']), d = JSON.parse(v.out); expect([v.exit, d.name, d.version, d.commit, d.built, d.runtime]).toEqual([0, 'peep', (await import('../src/name.js')).VERSION, 'abc1234', '2026-12-25', { bun: Bun.version, inside: true }]); expect((await as('peep', ['version'])).out).toBe(`peep ${d.version} (abc1234, 2026-12-25, linux x64)\n`);
     const c = (await as('peep', ['--check'], { path: '/nowhere' })).out; expect(c).toContain('is inside, nothing has to be installed for it'); expect(c).not.toMatch(/bun src|search\.js|\nBun [\d.]+\n?$/); expect(c).toContain('no, no Chrome or Chromium was found');
     const own = await here(['--check']); expect(own.out).toContain('runs in the Bun of this machine'); expect(JSON.parse((await here(['--check', '--json'])).out).program).toMatchObject({ call: 'bun read.js', runtime: { inside: false } }); expect(JSON.parse((await as('peep', ['--check', '--json'])).out).cannot[0]).toContain('peep search does');
   });
@@ -94,6 +94,13 @@ describe('from a checkout, for an MCP client', () => {
 });
 
 describe('putting it in place', () => {
+  test('uninstall removes a beta build and leaves unrelated folders alone', async () => {
+    const h = home(), version = '0.3.0-beta.1';
+    expect((await inst(h, 'install', { from: fake(version), version })).exit).toBe(0);
+    mkdirSync(P(h) + '/0.3.0-beta.notes-abcdef123456');
+    expect((await inst(h, 'uninstall')).exit).toBe(0);
+    expect(readdirSync(P(h))).toEqual(['0.3.0-beta.notes-abcdef123456']);
+  });
   test('in a new home, once more, an update, back again, and away without a trace', async () => {
     const h = home(), one = fake('0.2.0'), two = fake('0.3.0'), three = fake('0.4.0'); writeFileSync(h + '/.bashrc', '# mine\n');
     const dry = await inst(h, 'install', { from: one, version: '0.2.0', dry: true }); expect([dry.exit, dry.data.dry_run, tree(h)]).toEqual([0, true, ['.bashrc']]);

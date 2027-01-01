@@ -91,9 +91,8 @@ describe('what the guides name', () => {
     const { HELP, TOPICS } = await import('../src/help.js'), help = [HELP, ...Object.values(TOPICS), (await run(['search', '--help'])).out, (await run(['mcp', '--help'])).out, 'npm install -g --prefix  npm pack --json --pack-destination  npx --package --no  bun pack.js --to --commit --test  bun build --compile  licenses --suffix-list --version --help', ...text('benchmark/run.js').match(/--(?:only|list)\b/g)].join('\n'), known = new Set([...help.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map(m => m[0])), bad = [];
     for (const f of ['README.md', 'SKILL.md', 'MCP.md', 'design-v2/packaging.md', ...GUIDES.filter(f => f.startsWith('docs/'))]) for (const [, o] of text(f).replace(/^.*(?:claude|codex|curl|Inspector|MCPorter).*$/gm, '').matchAll(/(?<![\w-])(--[a-z][a-z-]*)/g)) if (!known.has(o)) bad.push(`${f}: ${o}`); expect(bad).toEqual([]);
   });
-  // until the first release is out, somebody else can take the name on npm. so no guide has a command, or an entry
-  // for a client, that gets peep from there by its name. what the guides run is the archive that their reader made
-  const SITE = '](https://peep.thatmike1.dev/)';
+  // only the pinned global install may fetch the reader by name
+  const { name, version } = JSON.parse(text('package.json')), install = `npm install -g ${name}@${version}`;
   const RUNS = /\b(?:npx|bunx|pnpx|(?:npm|pnpm|yarn|bun)(?: -\S+| global)* (?:install|i|add|update|exec|x|dlx))(?= )/g;
   const OURS = /^(?:npm:)?peep(?:-reader)?(?:@.*|\W*)$/;
   // the packages that such a command asks for. with --no, npx takes only what is installed
@@ -121,7 +120,7 @@ describe('what the guides name', () => {
       return asksFor(words).filter(name => OURS.test(name)).map(() => `${run[0]} ${words.join(' ')}`);
     });
   };
-  test('before the release, no guide tells anybody to get peep from npm by its name', () => {
+  test('the only install by name pins this exact beta in the README', () => {
     // first the guard itself, so that it can't pass because it finds nothing any more
     const wrong = [
       'npm install -g peep-reader',
@@ -155,7 +154,7 @@ describe('what the guides name', () => {
     ];
     expect(wrong.filter(line => !byName(line).length)).toEqual([]);
     expect(fine.filter(line => byName(line).length)).toEqual([]);
-    for (const f of GUIDES) expect([f, byName(text(f))]).toEqual([f, []]);
+    for (const f of GUIDES) expect([f, byName(text(f))]).toEqual([f, f === 'README.md' ? [install] : []]);
     // who hears of an install and of such a call is told without one that could be copied
     expect(text('docs/privacy.md')).toContain('| Installing the npm package, and each call of it with `npx` |');
     // and none takes what a package says about itself for a proof of whose it is
@@ -169,26 +168,26 @@ describe('what the guides name', () => {
     expect(setups.length).toBeGreaterThan(4); for (const s of setups) expect([s, /(?:^|&& )(?:peep|peep-reader) /m.test(s), /\$\(npm prefix[^)]*\)\//.test(s)]).toEqual([s, false, false]);
     expect(text('README.md')).toContain('## Give it to an agent\n\n`peep` stands for the command that you [checked](#get-it), or for its full path.\n');
   });
-  test('the source comes first, then whose the name on npm is, then the archive beside another peep', () => {
-    const { version } = JSON.parse(text('package.json')), archive = `./peep-reader-${version}.tgz`;
+  test('the pinned beta comes first, then a local build and a check for other programs named peep', () => {
+    const archive = `./peep-reader-${version}.tgz`;
     const get = text('README.md').split(/\n(?=## )/).find(part => part.startsWith('## Get it\n'));
     // everything that can be copied there
     expect([...get.matchAll(/^```\w*\n([^]*?)^```$/gm)].map(m => m[1].trimEnd())).toEqual([
+      install,
       `git clone https://github.com/thatmike1/peep.git && cd peep &&\nnpm pack && npm install -g ${archive}`,
       `${OURS_BY_PATH} --version`,
       // the full path, as peep prints it. with ./ npx would take what it prints next for another package, and keep a second Bun for it
       `npx -y --package "$PWD/peep-reader-${version}.tgz" peep-reader --file examples/fees.html "How much does a tent cost?"`,
     ]);
     const order = [
+      install,
       'npm pack && npm install -g ',
       '**Check the name before you use it.**',
       'If the install ended without an error, this always starts the right one:',
       'Write just `peep` only if `command -v peep` prints `bin/peep` in the folder that `npm prefix -g` names.',
       '`npm prefix -g --prefix FOLDER`',
-      SITE,
-      "**If the site doesn't say so, don't install `peep-reader` from npm.** It isn't ours then",
       "**If npm stops with `EEXIST`,** another program has one of the two names in npm's folder. Nothing was installed, so don't call what is there.",
-      'For a single try, `npx` can run the package without installing it:',
+      'For a single try from the source checkout, `npx` can run the archive you made with `npm pack`:',
       'npx -y --package ',
       "**Don't run `npx` calls in parallel,**",
     ].map(words => get.indexOf(words));
@@ -196,7 +195,7 @@ describe('what the guides name', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(blocks('README.md', 'sh').map(b => b.body)).toContain('git clone https://github.com/thatmike1/peep.git && cd peep');
   });
-  test('an MCP client gets peep from this machine, in three ways, and reads whose the name on npm is', () => {
+  test('an MCP client gets peep from this machine, in three ways, with a permanent setup for the beta', () => {
     const guide = text('MCP.md');
     const entries = blocks('MCP.md', 'json').map(b => b.body).filter(body => body.includes('"mcpServers"'));
     const calls = entries.map(body => JSON.parse(body).mcpServers.peep).map(e => [e.command, ...e.args].join(' '));
@@ -211,9 +210,8 @@ describe('what the guides name', () => {
       for (const call of calls) expect(guide).toContain(`\`${client} mcp add peep -- ${call}\``);
     }
     expect(guide).toContain('**Permanent setup.** This entry needs no `PATH`');
-    expect(guide).toContain(SITE);
+    expect(guide).toContain('[install the pinned beta](README.md#get-it)');
     expect(guide).toContain('](README.md#get-it)');
-    expect(guide).toContain("**If the site doesn't say so, don't put that name into an entry.** It isn't ours then");
   });
   // when several first calls start at once, npm can break its cache, and then the shell can start a namesake with the question. so every guide that shows a call for npx says that
   // it is for one try, and what to do instead. none promises more of npx than that, and none tells anybody to clean up in npm's folders
@@ -227,5 +225,5 @@ describe('what the guides name', () => {
     }
     for (const f of GUIDES) expect([f, /works in any (?:folder|case)|\bnpm cache\b|\b_npx\b|\brm -/.exec(text(f))?.[0]]).toEqual([f, undefined]);
   });
-  test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\d.]+\.tgz)?(?: peep-reader\b)?|--package "\$PWD\/peep-reader-[\d.]+\.tgz" peep-reader\b|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
+  test('no folder of whoever wrote them, no address of a person, and no download that is not there', () => { for (const f of GUIDES) { const t = text(f).replace(/\b(?:npx (?:-y |--no -- )?|npm install (?:-g )?(?:--prefix ~\/\.npm-global )?)(?:(?:--package )?(?:\.\/)?peep-reader\b(?:-[\w.-]+\.tgz)?(?: peep-reader\b)?|--package "\$PWD\/peep-reader-[\w.-]+\.tgz" peep-reader\b|(?:--package )?PACKAGE\b)/g, ''); expect([f, /\/home\/(?!you\b|agent\b)/.exec(t)?.[0], /[\w.+-]+@(?!example\.)[\w-]+\.[a-z]{2,}/i.exec(t.replaceAll(/https?:\S+/g, '')) ?.[0], /\b(?:npx [-\w@]+|bunx|npm i(?:nstall)?|bun add|brew install|curl [^\n]*\| *(?:ba)?sh)\b/.exec(t)?.[0]]).toEqual([f, undefined, undefined, undefined]); } });
 });

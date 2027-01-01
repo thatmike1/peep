@@ -25,6 +25,7 @@ const bins = k => k === 'global' ? join(dir, 'prefix/bin') : join(dir, PLACES[k]
 describe('what it says of itself', () => {
   test('one version everywhere, the Bun that peep was checked with, and no step of its own', async () => {
     const { VERSION } = await import('../src/name.js'), BUN = /const BUN = '([\d.]+)'/.exec(readFileSync(join(ROOT, 'pack.js'), 'utf8'))[1]; expect([META.name, META.version, META.license, META.scripts, META.private]).toEqual(['peep-reader', VERSION, 'Apache-2.0', undefined, undefined]);
+    expect(META.publishConfig.tag).toBe('beta');
     expect([META.dependencies, META.optionalDependencies, META.peerDependencies, META.devDependencies]).toEqual([{ '@oven/bun-linux-x64': BUN }, undefined, undefined, undefined]); expect([META.os, META.cpu, META.libc]).toEqual([['linux'], ['x64'], ['glibc']]);
   });
   test('what it names is there, and nothing of the tests, the site or the measurements goes with it', () => {
@@ -33,7 +34,7 @@ describe('what it says of itself', () => {
   });
   test('no guide in it leads to a file that stayed behind, and the version they name is this one', () => {
     const IN = ['package.json', 'LICENSE', 'README.md', ...META.files], inside = f => !IN.includes('!' + f) && IN.some(i => i === f || i.endsWith('/') && f.startsWith(i)), all = IN.flatMap(f => f.endsWith('.md') ? [f] : /^(?:docs|licenses)\/$/.test(f) ? readdirSync(join(ROOT, f)).map(n => f + n) : []), bad = []; expect(all.length).toBeGreaterThan(15);
-    for (const f of all) { const t = readFileSync(join(ROOT, f), 'utf8'); if (!f.startsWith('licenses/')) for (const m of t.matchAll(/\]\(([^)\s]+)\)|\b(?:src|srcset|href)="([^"]+)"/g)) { const to = m[1] ?? m[2]; if (!/^(?:https?:|#)/.test(to) && !inside(relative('.', join(dirname(f), to.split('#')[0])))) bad.push(`${f}: ${to}`); } for (const [w, v] of t.matchAll(/peep-reader-([\d.]+)\.tgz|this is (\d+\.\d+\.\d+)\b/g)) if (!w.includes(META.version)) bad.push(`${f}: ${w}`); }
+    for (const f of all) { const t = readFileSync(join(ROOT, f), 'utf8'); if (!f.startsWith('licenses/')) for (const m of t.matchAll(/\]\(([^)\s]+)\)|\b(?:src|srcset|href)="([^"]+)"/g)) { const to = m[1] ?? m[2]; if (!/^(?:https?:|#)/.test(to) && !inside(relative('.', join(dirname(f), to.split('#')[0])))) bad.push(`${f}: ${to}`); } for (const [w, ...versions] of t.matchAll(/peep-reader-([\w.-]+)\.tgz|this is (\d+\.\d+\.\d+(?:-[\w.-]*\w)?)\b|peep-reader@(\d[\w.-]*\w)\b/g)) if (!versions.includes(META.version)) bad.push(`${f}: ${w}`); }
     expect(bad).toEqual([]); expect(readFileSync(join(ROOT, 'README.md'), 'utf8')).toContain(`peep-reader-${META.version}.tgz`);
   });
   test('the Bun of a project around it is not taken for its own', async () => {

@@ -20,7 +20,7 @@ The entry names two full paths, the one of Node and the one of the command:
 
 **Permanent setup.** This entry needs no `PATH`, and an update of peep keeps it. Some tools give each shell a folder of its own in the `PATH` that goes away with it, as fnm does. peep names the folder behind it. When you change to another Node, or remove the one that is named, print the entry again.
 
-**Don't write an entry for `npx` yourself.** When `npx` runs peep, `mcp --help` prints one, but it isn't permanent: npm may clear the files it runs from, and the client has to find `npx` in its own `PATH`. By its name, `npx` would get `peep-reader` from npm, and [the project's site](https://peep.thatmike1.dev/) says when that is out there. **If the site doesn't say so, don't put that name into an entry.** It isn't ours then, whatever the package says about itself. [More](README.md#get-it).
+**Don't write an entry for `npx` yourself.** When `npx` runs peep, `mcp --help` prints one, but npm may clear the files it runs from. For a permanent setup, [install the pinned beta](README.md#get-it) and use the full path it prints.
 
 ## From a checkout
 

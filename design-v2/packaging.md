@@ -4,7 +4,7 @@ There are two ways to have `peep` as a command. [The npm package `peep-reader`](
 
 ## The npm package
 
-**`PACKAGE` below is the archive that you [made from the source](../README.md#get-it),** with its path, like `./peep-reader-0.3.0.tgz`. It's `peep-reader` only when [the project's site](https://peep.thatmike1.dev/) says that the package is out on npm. Until then that name isn't ours, whatever the package says about itself. [Compare the two](#pack-it-again) if you want to be sure.
+Use `peep-reader@0.3.0-beta.1` for `PACKAGE` below, or the path to the archive you [built from source](../README.md#get-it), such as `./peep-reader-0.3.0-beta.1.tgz`. You can [compare the two](#pack-it-again).
 
 | | |
 | --- | --- |

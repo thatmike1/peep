@@ -12,7 +12,7 @@ import { BUILT, NAMED, PACKED, onPath, quoted, renamed, same, VERSION } from './
 import { optionIn } from './tell.js';
 
 const dataHome = () => isAbsolute(process.env.XDG_DATA_HOME || '') ? process.env.XDG_DATA_HOME : join(homedir(), '.local/share');
-const SECOND = 'peep-reader', FOLDER = /^\d+\.\d+\.\d+-[\da-f]{12}$/;
+const SECOND = 'peep-reader', FOLDER = /^\d+\.\d+\.\d+(?:-beta\.\d+)?-[\da-f]{12}$/;
 class No extends Error { constructor(exit, message, more = {}) { super(message); this.exit = exit; this.more = more; } }
 const lies = p => { try { return lstatSync(p); } catch { return null; } }, folder = d => { try { return statSync(d).isDirectory(); } catch { return false; } };
 export async function digest(path) { const h = new Bun.CryptoHasher('sha256'); for await (const c of Bun.file(path).stream()) h.update(c); return h.digest('hex'); }

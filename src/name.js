@@ -4,7 +4,7 @@
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'fs';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'path';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.0-beta.1';
 // written in by pack.js: { commit, day }. there is none in a checkout, and that is how the two are told apart
 export const BUILT = typeof PEEP_BUILD === 'undefined' ? null : PEEP_BUILD;
 // the npm package is known by its place: npm, pnpm and Bun put it into node_modules under its own name. ONE is said of both, where it is one command
@@ -28,8 +28,8 @@ export const quoted = s => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replaceAll("'"
 
 // ---- the npm package
 // its commands are links to this file. npx keeps what it fetches in a folder of its own, which may be gone tomorrow, and writes down there where the
-// package is from. an archive or an address, which has a : or a / in it, is told again as it is, so that nobody who has one is sent to a name that may not
-// be ours yet. all else is this name on npm. npm notes a range for it, also when one version was asked for, and by a range or the name alone the next
+// package is from. an archive or an address, which has a : or a / in it, is told again as it is, so that a local build stays local.
+// all else is this name on npm. npm notes a range for it, also when one version was asked for, and by a range or the name alone the next
 // command could be another version. so it gets the version that runs here. without a note nobody knows where it is from, and then no name is told
 const START = join(import.meta.dir, '../npm/start.mjs'), CACHE = PACKED && /^(.*[\\/]_npx[\\/][^\\/]+)[\\/]node_modules[\\/]/.exec(START)?.[1];
 const from = () => { try { const is = JSON.parse(readFileSync(join(CACHE, 'package.json'), 'utf8')).dependencies['peep-reader']; return typeof is !== 'string' || !is ? '' : /^file:/.test(is) ? resolve(CACHE, is.slice(5)) : /[:/]/.test(is) ? is : THIS; } catch { return ''; } }, THIS = `peep-reader@${VERSION}`;

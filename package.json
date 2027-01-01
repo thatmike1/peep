@@ -1,7 +1,8 @@
 {
   "name": "peep-reader",
-  "version": "0.3.0",
-  "description": "The web reader for AI agents: one address, one question, and the few lines that fit, word for word",
+  "version": "0.3.0-beta.1",
+  "description": "Experimental web reader for AI agents that quotes passages from a page and keeps their headings",
+  "publishConfig": { "tag": "beta" },
   "keywords": ["web", "reader", "ai-agents", "llm", "mcp", "mcp-server", "cli", "extraction"],
   "homepage": "https://peep.thatmike1.dev/",
   "repository": { "type": "git", "url": "git+https://github.com/thatmike1/peep.git" },
