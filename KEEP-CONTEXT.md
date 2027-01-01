@@ -140,6 +140,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep weak words from attracting unrelated secondary passages | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Stop gap filling at the label of a new list | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Match timetables by name and keep notices with the right day | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Match a named list and entry together, including non-price values | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -338,3 +339,5 @@ Reword 40/40, 34,071 bytes. The display line now stays out in 48/48 variations. 
 Reword 40/40, 34,071 bytes. On 128 variations of eight offices and eight questions, the correct answer with no other office rose from 24 to 45. There were still 76 without the required fact. 300 tests passed.
 
 Reword 40/40, 34,071 bytes. Timetables began at 4/32 clean matches. Grouping by name alone found all 32 but attached another timetable every time. Filtering those additions got 32/32 clean. Trying just the first reader’s slot headers did not settle duplicate names. On 26 extra checks with day and place restrictions, the first version missed four and attached eight in error. One revision missed four, then all 26 passed in both directions. 326 tests passed.
+
+Reword 40/40, 34,071 bytes. Timetables brought the eight-office test to 73/128. Selecting by list and entry got 120/128, then using the same label when checking the final answer made it 128/128. A negative query had incorrectly got a confident answer. It now remains uncertain. 328 tests passed.

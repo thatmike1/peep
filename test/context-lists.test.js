@@ -87,3 +87,48 @@ test('a second schedule names its own exception, even when the time is the same 
   expect(rows).toHaveLength(2);
   expect(rows.map(r => r.context?.some(n => n.text.includes('10:30')) || false)).toEqual([false, true]);
 });
+
+test('a contact, distance, room or counter can be the first or the last item in a labelled list', async () => {
+  const cases = [
+    ['Reception', 'What extension should students call at the % office?', 'Students extension ', 'Staff extension '],
+    ['Email contacts', 'What is the email for deliveries at the % office?', 'Deliveries parcel', 'General info', '@example.org'],
+    ['Room numbers', 'What room number for returns at the % office?', 'Returns room ', 'Applications room '],
+    ['Payment methods', 'How do I pay for parking at the % office?', 'Parking at kiosk ', 'Fees at desk '],
+    ['Distance from offices', 'How far is the station from the % office?', 'Station ', 'Airport ', ' km'],
+    ['Kontakty', 'Na jaké telefonní lince zastihnu správce pro pobočku %?', 'Správce ', 'Recepce '],
+  ];
+  for (const [heading, q, field, other, unit = ''] of cases) for (const first of [true, false]) {
+    const name = p => heading === 'Kontakty' ? 'Pobočka ' + p : p + ' office';
+    const html = '<h2>' + heading + '</h2>' + places.map((g, i) => {
+      const pair = [field + (400 + i) + unit, other + (700 + i) + unit];
+      return list(name(g), first ? pair : pair.reverse());
+    }).join('');
+    const ask = await saved(html);
+    for (const [i, place] of places.entries()) {
+      const r = ask(q.replace('%', place));
+      expect(r.text).toContain(name(place));
+      expect(r.text).toContain(field + (400 + i) + unit);
+      expect(r.text.match(/\d{3}/g)).toEqual([String(400 + i)]);
+    }
+  }
+});
+
+test('the item has to exist for this label, and duplicate labels stay uncertain', async () => {
+  const staff = 'Staff extension 430', student = 'Students extension ';
+  const row = value => list('Green office', [staff, student + value]);
+  const q = 'What extension should students call at the Green office?';
+  const page = '<h2>Reception</h2>' + list('West Green office', [staff, student + '202']);
+  const ask = await saved(page + row('123'));
+  expect(ask(q).text).toContain('123');
+  expect(ask(q).text).not.toContain('202');
+  expect(ask(q.replace('Green', 'West Green')).text).not.toContain('123');
+  expect(ask(q.replace('the Green', 'anywhere except the Green')).exit).not.toBe(0);
+  const none = (await saved(page + row('not assigned')))(q);
+  expect(none.text).toContain('Students extension not assigned');
+  expect(none.text).not.toContain('202');
+  const conflict = (await saved(page + row('123') + row('133')))(q);
+  expect(conflict.exit).toBe(3);
+  expect(conflict.text).toContain('123');
+  expect(conflict.text).toContain('133');
+  expect(conflict.text).not.toContain('202');
+});

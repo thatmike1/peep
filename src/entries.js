@@ -1,8 +1,9 @@
 // places a page keeps under a name of its own, found when the words of the question did not lead there: the full form of a call, the row of an
 // option, and the part whose heading tells the same trouble as the question. they are looked for where the search came back with nothing
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
-import { sentences } from './lex.js';
+import { NEG, sentences } from './lex.js';
 import { isLight } from './doubts.js';
+import { RATE } from './price-cards.js';
 import { line } from './view.js';
 import { sameScope, surroundings } from './context.js';
 import { proofLists } from './qualifiers.js';
@@ -161,6 +162,44 @@ export function listedUnder(ix, texts) {
   const explicit = scope && new RegExp('\\b(?:(?:for|on|in|to) (?:all|every)|pro všech\\p{L}*) (?:[\\p{L}-]+ ){0,2}' +
     name + '(?![\\p{L}\\d])', 'iu').test(B[at].text);
   return { at: [at], lines: all(B, [at]), near: true, explicit, doubt: 'check the heading of the matching list item' };
+}
+
+// read "Branch" followed by "Service: desk 5" like a two-dimensional
+// table. the question has to identify the heading and an item independently.
+export function listedValue(ix, q) {
+  const { B } = ix, kind = kindOf(q);
+  if (kind && !['number', 'length', 'weight', 'duration', 'bytes'].includes(kind) || /\d/.test(q) || NEG.test(q)) return;
+  const terms = termsOf(ix, q).filter(t => !t.kind && !isLight(t.word) &&
+    !(kind === 'length' && /^far$/i.test(t.word) && /^how far\b/i.test(q)));
+  if (terms.length < 2) return;
+  const matches = (t, keys) => degree(t, w => keys.includes(w)) >= .8;
+  const named = keys => keys.some(w => /\p{L}{3}/u.test(w)) && terms.some((_, k) =>
+    keys.every((w, j) => terms[k + j] && matches(terms[k + j], [w])));
+  let sure = true;
+  const at = [];
+  for (const [i, b] of B.entries()) {
+    if (b.kind !== 'li' || b.by || b.aside || b.unseen || !shown(b) || b.depth || b.n != null ||
+        b.lists?.length !== 1 || b.cells || b.text.length > 200 || RATE.test(b.text)) continue;
+    const { intro } = surroundings(B, i);
+    if (!intro || !shown(intro) || intro.unseen || intro.text.length > 100) continue;
+    const label = wordsOf(intro.text);
+    if (!named(label)) continue;
+    const prefix = /^(.{2,60}?)(?::\s+|\s+[–—-]\s+|\s+(?=[+]?\d|\S+@\S+\.))/.exec(b.text)?.[1];
+    // a field can explicitly deny a value, e.g. "student extension not assigned"
+    const negative = b.text.search(NEG);
+    const field = prefix || negative > 0 && b.text.slice(0, negative);
+    if (!field || kind && !gives(kind, b.text)) continue;
+    const item = wordsOf(field), topic = terms.filter(t => !matches(t, label));
+    if (!topic.some(t => matches(t, item)) || !terms.some(t => matches(t, label) && !matches(t, item))) continue;
+    const owner = wordsOf((b.path || []).join(' '));
+    if (topic.some(t => !matches(t, item) && !matches(t, owner) && (t.name || t.id || t.exact))) continue;
+    if (!prefix || topic.some(t => !matches(t, item) && !matches(t, owner)) ||
+        item.some(w => !terms.some(t => matches(t, [w])))) sure = false;
+    at.push(i);
+    if (at.length > 3) return;
+  }
+  if (at.length) return { at, lines: all(B, at), near: true, sure: sure && at.length === 1,
+    doubt: at.length > 1 ? 'the same labels identify several entries' : 'check the matching item under the named label' };
 }
 
 // a method can share its flag and exception names with several others.
