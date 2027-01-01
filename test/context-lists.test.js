@@ -254,3 +254,18 @@ test('declined words can locate a tariff but a related word cannot stand for an 
   const ix = indexOf(fromHtml('<main><h2>Tariffs</h2>' + html + '</main>'));
   expect(parallelEntry(ix, 'How much for students at the Green ticket?')).toBeUndefined();
 });
+
+test('a departure with its own exception cannot qualify another departure', () => {
+  const table = '<table><caption>Bay to Hill</caption><tr><th>Time<th>Runs<tr><td>12:15<td>Daily' +
+    '<tr><td>17:10<td>Daily except Sunday<tr><td>18:05<td>Saturday only</table>';
+  const items = list('Bay to Hill', ['Daily 12:15', 'Daily except Sunday 17:10', 'Saturdays only 18:05']);
+  for (const schedule of [table, items]) {
+    const page = '<h2>Ferries</h2>' + schedule + '<p>Sunday departures require a reservation.</p>';
+    const [regular] = hits(page, '12:15'), [limited] = hits(page, '17:10');
+    const notes = r => (r.context || []).map(x => x.text).join(' ');
+    expect(notes(regular)).toContain('Sunday departures');
+    expect(notes(regular)).not.toMatch(/17:10|18:05/);
+    expect(limited.text).toContain('except Sunday');
+    expect(notes(limited)).not.toMatch(/Sunday departures|12:15|18:05/);
+  }
+});

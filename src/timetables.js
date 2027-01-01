@@ -1,12 +1,15 @@
 // read the name and days of a timetable once. a notice may be printed after
 // all the lists in a section, including one for a different place.
 import { days } from './agree.js';
+import { daysIn } from './cases.js';
 import { sameScope, surroundings } from './context.js';
 import { RATE, RESTRICTS } from './price-cards.js';
 import { gives, wordsOf } from './seek.js';
 
 const CLOSED = /(?<!\p{L})(?:closed|shut|zavřeno|uzavřen\p{L}*|geschlossen|fermé|cerrado)(?!\p{L})/iu;
-const LIMIT = /(?<!\p{L})(?:holidays?|last|latest|before|after|entry|admission|booking|reservations?|appointments?|except|svát\p{L}*|poslední|nejpozději|před|vstup|rezervac\p{L}*|výjim\p{L}*)(?!\p{L})/iu;
+const CUTOFF = /(?<!\p{L})(?:holidays?|last|latest|before|after|entry|admission|svát\p{L}*|poslední|nejpozději|před|vstup)(?!\p{L})/iu;
+const LIMIT = /(?<!\p{L})(?:booking|reservations?|appointments?|except|rezervac\p{L}*|výjim\p{L}*)(?!\p{L})/iu;
+const SLOT = /(?:^|\|\s*)\d{1,2}[:.]\d\d\b|\b\d{1,2}[:.]\d\d\s*$/;
 const ALL = /(?<!\p{L})(?:all|every|both|všechny|všech|obě|každ\p{L}*)(?!\p{L})/iu;
 const EXCEPT = /(?<!\p{L})(?:except|excluding|apart from|kromě|mimo|s výjimkou)(?!\p{L})/iu;
 const CHANGE = /(?<!\p{L})(?:opens?|closes?|opening|closing|otev[řr]\p{L}*|zav[řr]\p{L}*)(?!\p{L})/iu;
@@ -44,21 +47,27 @@ function times(B) {
   for (const [i, b] of B.entries()) {
     if (!b.text || b.text.length > 300 || b.data || b.by || b.edge || b.unseen || b.hidden || b.head || b.group ||
         b.kind === 'h' || b.aside || b.link > .5 || RATE.test(b.text)) continue;
-    const clock = gives('time', b.text) || CLOSED.test(b.text);
+    const timed = gives('time', b.text), clock = timed || CLOSED.test(b.text);
     if (!clock && !RESTRICTS.test(b.text)) continue;
-    const when = days(b.text), limit = LIMIT.test(b.text);
+    const except = EXCEPT.exec(b.text);
+    const when = except && daysIn(b.text) || days(b.text), cutoff = CUTOFF.test(b.text), limit = cutoff || LIMIT.test(b.text);
     if (!(clock && when.size) && !(limit && (clock || when.size))) continue;
     if (!sections.has(b.home)) sections.set(b.home, { names: new Set(), lengths: new Map(), byName: new Map() });
     const section = sections.get(b.home), head = heading(B, i);
-    const change = limit || RESTRICTS.test(b.text) || head && (LIMIT.test(head) || RESTRICTS.test(head));
-    if ((b.list || b.cells) && clock && when.size && !change) {
+    // “16:05 | daily except Sunday” qualifies that departure, not its neighbours.
+    // a separately labelled holiday timetable or a last entry notice still applies.
+    const schedule = timed && SLOT.test(b.text) && !CHANGE.test(b.text) && !CLOSED.test(b.text) &&
+      (!cutoff || except && !CUTOFF.test(b.text.slice(0, except.index)));
+    const special = head && (CUTOFF.test(head) || LIMIT.test(head) || RESTRICTS.test(head));
+    const change = limit || RESTRICTS.test(b.text);
+    if ((b.list || b.cells) && clock && when.size && !special && (!change || schedule)) {
       const tokens = head && wordsOf(head), name = tokens?.join(' ');
       if (name && !section.names.has(name)) {
         section.names.add(name);
         section.lengths.set(tokens[0], Math.max(tokens.length, section.lengths.get(tokens[0]) || 0));
       }
       rows.set(i, { name, when, section });
-    } else if (change || CLOSED.test(b.text) || CHANGE.test(b.text)) {
+    } else if (special || change || CLOSED.test(b.text) || CHANGE.test(b.text)) {
       notices.set(i, { section, when, head });
     }
   }
