@@ -69,6 +69,8 @@ You can also [run it from a clone](#the-first-five-minutes) without installing i
 
 **If your agent can filter long output, start with a reader that prints whole pages.** peep fits when you have one address, one question and little room for the reply. Keep a whole-page reader as a fallback.
 
+We score **reader replies** and **agent answers** separately. An agent can look again if the first reply misses a condition. [Glossary](https://github.com/thatmike1/peep/blob/main/GLOSSARY.md#whose-result-it-is)
+
 We compared readers on 27 December 2026, with one call per question. Saved pages fully answer 187 of 261 questions. For how many of those did each reader return all the evidence the answer key requires?
 
 | Automatic matches | peep `5b92260` | peep `86cc3d1` | Firecrawl Local | oc `raw` |
