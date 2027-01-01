@@ -5,7 +5,10 @@
   </picture>
 </h1>
 
-**The web reader for AI agents.**
+> [!IMPORTANT]
+> **Peep is a work in progress.** We're still testing when it helps agents and when it gets in their way. [See the results so far](#how-well-it-works).
+
+**A web reader for AI agents.**
 
 ```sh
 peep https://www.iana.org/help/example-domains "Are example domains available for registration or transfer?"
