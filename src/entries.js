@@ -274,7 +274,7 @@ function chooseGroup(groups, terms, asked, price, names) {
       terms = terms.filter(t => !scope.includes(t));
     }
   }
-  // East office is part of North East office. it counts twice only if the
+  // the name East office is part of North East office. it counts twice only if the
   // shorter name occurs on its own as well.
   const longest = named.reduce((a, b) => !a || b.name.length > a.name.length ? b : a, null);
   const nested = price && named.length > 1 && asked.includes(longest.phrase) && named.every(g => g === longest ||
