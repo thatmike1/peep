@@ -20,8 +20,8 @@ const topOf = ix => [ix.doc?.title || '', ix.B.find(b => b.kind === 'h' && b.lev
 const sorted = L => [...new Set(L)].sort((a, b) => a - b);
 // what stands over a line, or in front of it, and belongs to every statement in it
 const over = (ix, i) => {
-  const { B } = ix, b = B[i], lead = leadOf(B, i), heads = b.cells ? B.filter((x, j) => j !== i && x.table === b.table && x.head) : [];
-  const intro = b.list && surroundings(B, i).intro;
+  const { B } = ix, b = B[i], lead = leadOf(B, i);
+  const { intro, heads = [] } = surroundings(B, i);
   return [b.label || '', (b.path || []).at(-1) || '', intro?.text || (lead >= 0 ? B[lead].text : ''), ...heads.map(x => x.text)].join('\n');
 };
 

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { read, search, hits } from './context-kit.js';
+import { read, saved, search, hits } from './context-kit.js';
 
 const fares = '<h2>Fares</h2><table><caption>July</caption><thead><tr><th rowspan="2">Pass<th colspan="2">Day<th>Night</tr>' +
   '<tr><th>Adult<th>Junior<th>Adult</tr></thead><tbody><tr><th colspan="4">North</tr><tr><td>Return<td>16<td><td>21</tr>' +
@@ -241,4 +241,26 @@ test('column roles, scoped row-group labels and a row header at the table corner
     '<div role="columnheader">Fare</div></div><div role="row"><div role="rowheader">Bus</div>' +
     '<div role="gridcell">7 EUR</div></div></div>';
   expect(hits(grid, 'Bus')[0].fields[1]).toEqual({ name: 'Fare', value: '7 EUR' });
+});
+
+test('three literal labels can pick a row under a later column header, including text values', async () => {
+  const part = (title, first, second) => '<tr><th>Plan<th>' + title + '<th>Setup</tr>' +
+    '<tr><td>Basic<td>' + first + '<td>None</tr><tr><td>Family<td>' + second + '<td>Manual</tr>';
+  for (const [label, one, two, three, four] of [
+    ['Colour', 'Blue', 'White', 'Green', 'Ivory'], ['Allocation', '19', '38', '77', '95'],
+  ]) {
+    const groups = [part('Monthly', one, two), part('Annual', three, four)];
+    for (const first of [true, false]) {
+      const page = '<h2>Plans</h2><table><caption>' + label + '</caption>' +
+        (first ? groups : groups.reverse()).join('') + '</table>';
+      const ask = await saved(page);
+      for (const [column, value, other] of [['Annual', four, two], ['Monthly', two, four]]) {
+        const r = ask('What is the ' + column.toLowerCase() + ' ' + label.toLowerCase() + ' for Family?');
+        expect(r.text).toContain(label);
+        expect(r.text).toContain('Plan | ' + column);
+        expect(r.text).toContain('Family | ' + value);
+        expect(r.text).not.toContain('Family | ' + other);
+      }
+    }
+  }
 });

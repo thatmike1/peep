@@ -383,7 +383,7 @@ export function intersection(ix, question) {
     const coded = byCode(ix, question);
     if (coded) return coded;
   }
-  if (!['number', 'money'].includes(kind)) return null;
+  if (kind && !['number', 'money'].includes(kind)) return null;
   if (ix.table.size && [...ix.table.values()].some(i => ix.B[i].cells?.some(s => QUANTITY.test(s)))) {
     const quantity = quantityOf(question), row = quantity && namedFields(ix, question, true, quantity);
     if (row) return row;
@@ -408,13 +408,18 @@ export function intersection(ix, question) {
         continue;
       }
     }
-    if (!named || !heads?.length || !/\d/.test(b.text)) continue;
+    if (!named || !heads?.length || kind && !/\d/.test(b.text)) continue;
     const place = key((part || caption).text);
     if (!present(q, place)) continue;
     if (row === place) continue;
-    const columns = b.cells.filter((value, k) => k && /\d/.test(value) && heads.some(h => {
+    const columns = b.cells.filter((value, k) => k && (kind ? /\d/.test(value) : value) && heads.some(h => {
       const field = key(h.cells[k] || '');
-      return field !== row && field !== place && present(q, field);
+      if (field === row || field === place || !present(q, field)) return false;
+      if (kind) return true;
+      // when the question specifies no type of value, require a literal
+      // match for its whole subject within this particular set of headings.
+      const here = new Set([place, row, field, key(caption?.text || ''), ...(b.path || []).map(key)].flatMap(t => t.split(' ')));
+      return (terms ||= termsOf(ix, question)).every(t => here.has(t.key));
     }));
     if (columns.length !== 1) continue;
     at.push(i);
