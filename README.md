@@ -64,7 +64,7 @@ You can also [run it from a clone](#the-first-five-minutes) without installing i
 
 We compared readers on 27 December 2026, with one call per question. Saved pages fully answer 187 of 261 questions. For how many of those did each reader return all the evidence the answer key requires?
 
-| Automatic matches | Current peep `5b92260` | Previous peep `86cc3d1` | Firecrawl Local | oc `raw` |
+| Automatic matches | peep `5b92260` | peep `86cc3d1` | Firecrawl Local | oc `raw` |
 | --- | ---: | ---: | ---: | ---: |
 | In the whole reply | 123 | 126 | 185 | 163 |
 | In its first 6,000 bytes | 123 | 126 | 116 | 72 |
@@ -72,9 +72,9 @@ We compared readers on 27 December 2026, with one call per question. Saved pages
 - **Check peep's answer on the page,** even with exit 0. The answer key disagreed with 20 of 67 such replies.
 - **Agents mostly began with whole pages.** After using all three, they began 80 of 84 free-choice tasks with Firecrawl Local, 4 with peep and none with oc.
 - **peep printed less but took more commands.** With one reader alone, 38 of 40 answers matched the key with peep, and 39 of 40 with Firecrawl Local. peep took 226 commands instead of 48, and the agent's largest context wasn't clearly smaller.
-- **Current peep showed no gain** over the previous one. That doesn't show that the two perform equally.
+- **The study found no gain for `5b92260` over `86cc3d1`.** That doesn't show that the two perform equally.
 
-These are automatic matches, not reviewed accuracy. We make peep and ran this ourselves. **We don't recommend changing any defaults because of these results.** Both versions of peep ran from source, before 0.3.0 was packaged. [The full report](https://github.com/thatmike1/peep/blob/main/study-3/README.md) has the limits, and calls the two new and released. You can run [23 open examples](https://github.com/thatmike1/peep/blob/main/benchmark/README.md) yourself.
+These are automatic matches, not reviewed accuracy. We make peep and ran this ourselves. **We don't recommend changing any defaults because of these results.** Both versions of peep ran from source, before 0.3.0 was packaged. The study predates the changes to search labels described below. [The full report](https://github.com/thatmike1/peep/blob/main/study-3/README.md) has the limits, and calls the two new and released. You can run [23 open examples](https://github.com/thatmike1/peep/blob/main/benchmark/README.md) yourself.
 
 ### The earlier study
 
@@ -117,7 +117,7 @@ bun peep.js --file examples/fees.html --find "tent"
 bun peep.js --file examples/fees.html --section 2twef:4
 ```
 
-`--find` prints every place that says "tent", each with its ID. `--section` opens what stands around one, here with the line about dogs that the answer left out. This is an excerpt, without the first lines, which name the page, the full path of the file and the time:
+`--find` prints every place that says "tent", each with its ID and heading. On other pages, matches can include column names, an author or a page number. Check the [examples and limits](https://github.com/thatmike1/peep/blob/main/KEEP-CONTEXT.md) before relying on a label. `--section` opens what stands around one, here with the line about dogs that the answer left out. This is an excerpt, without the first lines, which name the page, the full path of the file and the time:
 
 ```
 Camping
@@ -237,7 +237,7 @@ bun benchmark/run.js --only peep ferry-bicycle
 bun benchmark/run.js --only peep
 ```
 
-It shows how the two differ, and says nothing about the web as a whole.
+The last command exits 1 when a reply differs from the recording. **Three replies changed since that recording.** The cave answer now includes the student card rule, the rope answer drops unrelated rows, and the cancellation passage has its parent heading again. Run `bun benchmark/run.js --check` to verify the recording itself.
 
 ## What it reads
 
@@ -283,7 +283,7 @@ I found [oc](https://github.com/only-cli/oc) by only-cli on Reddit and used it f
 
 peep is a separate program. If oc does what you need, use oc.
 
-**About the history of this repository.** These are real commits from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The study of 26 December 2026 is published on purpose, with [redacted records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
+**About the history of this repository.** The early commits came from two runs of work in a private workspace, in their real order, and no activity was invented. They were extracted and edited for this repository, so their IDs are new and old versions aren't word for word what was committed then. Early private experiments and their results, local paths and claims that no longer hold were taken out. The study of 26 December 2026 is published on purpose, with [redacted records of its 16 agent sessions](https://github.com/thatmike1/peep/blob/main/study/replays.md), and it says what is still held back. Two test versions that switched safeguards off on purpose are withheld, and so is what the guides of that time said about them. Parts of the guides, comments in the source, and some test passages and headers were reworded, in older commits too.
 
 **Old versions are there to be read, not to be run.** They lack protections that came later, and that goes for [their browser tests](#tests-and-license) too.
 
@@ -293,7 +293,7 @@ peep is a separate program. If oc does what you need, use oc.
 bun test test/v2-packaging.test.js test/v2-packaging-docs.test.js
 ```
 
-That checks the installer, the licenses, and the examples and links in these guides. The folder `test/` has the rest.
+That checks the installer, the licenses, and the examples and links in these guides. For the full suite, including the search checks in `context-check/`, run `bun test --timeout 60000`.
 
 **On a busy laptop, `test/formats.test.js` can fail only because time ran out.** Bun gives each test 5 seconds. Run that file alone with more:
 
