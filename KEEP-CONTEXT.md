@@ -145,6 +145,7 @@ Each search and focused column counts complete answers out of 40. The bytes cove
 | Keep a missing price or blank field with its own label | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Recognise an empty list or a table with just headers | 40 | 40 | 80 / 80 | 61,120 | 597 |
 | Index named timetable notices, allowing more than one place per notice | 40 | 40 | 80 / 80 | 61,120 | 597 |
+| Keep conditions with digits under the named price list | 40 | 40 | 80 / 80 | 61,120 | 597 |
 
 The five original collision flags were two sets of bank holidays shared by several countries, the cake title on two frosting searches, and a nearby reference to another Python method. Those were missing or distant labels. Two focused currency replies also put the correct exchange-rate heading under a stray navigation heading, “Výzkum”.
 
@@ -353,3 +354,5 @@ Reword 40/40, 34,071 bytes. On 60 variations with missing, pending or explicitly
 Reword 40/40, 34,071 bytes. On 60 harder variations without a second priced row in the requested group, 8 passed at first. Accepting single rows reached 56, then explicit empty structures reached 60. A repeated lookup over 1,600 groups now reuses the groups, dropping warm list lookups from 4–9 ms to about 1 ms. 331 tests passed.
 
 Reword 40/40, 34,071 bytes. On 40 combinations with overlapping names, shared closures and all-day exceptions, both checks improved from 33/40 to 40/40. A 720-office example took 13,262 ms to attach notices to 1,440 rows. Indexing the names took 28 ms for those same attachments, with 1,440/1,440 correct in each run. These are one-off internal timings on a shared laptop. 333 tests passed.
+
+Reword 40/40, 34,071 bytes. On 66 synthetic prices, ages, dates and room numbers, only 30 kept to the requested office. Now all 66 do. For a second bilingual set of 150, the clean count rose from 34 to 81, 134 and 150. The first 150 downgraded four clear prices. Preserving literal prices restored the original 18 confident replies. A synonym for “ticket” also matched “office” in three probes. Checking the beginning of a name as well as its ending removed all three. No additional confident errors in the 150. Five selected tests passed.

@@ -3,6 +3,7 @@
 import { termsOf, wordsOf, gives, kindOf, namesKind, degree } from './seek.js';
 import { NEG, sentences } from './lex.js';
 import { isLight } from './doubts.js';
+import { asksPrice } from './offers.js';
 import { RATE } from './price-cards.js';
 import { line } from './view.js';
 import { sameScope, surroundings } from './context.js';
@@ -235,19 +236,26 @@ function namedGroups(ix) {
   return out;
 }
 
-// if the right item exists only under a different name, keep the gap
-// visible. require a parallel list or table with that very item and a value.
-export function missingEntry(ix, q) {
+// anchor to the requested list or table, even if the price is missing there.
+// require a parallel group that gives a number for the same item.
+export function parallelEntry(ix, q) {
   const { B } = ix, kind = kindOf(q);
   if (kind && kind !== 'number' && kind !== 'money' || /\d/.test(q) || NEG.test(q)) return;
   const price = kind === 'money' || /^\s*(?:how much|kolik (?:stojí|zaplatím))\s/iu.test(q);
-  const terms = termsOf(ix, q).filter(t => !t.kind && !isLight(t.word) && !(price && namesKind('money', t.key)));
+  const words = termsOf(ix, q), implicit = t => price && !t.n && /^(?:admission|vstupné)$/iu.test(t.word);
+  const terms = words.filter(t => !t.kind && !isLight(t.word) && !(price && asksPrice(t)) && !implicit(t));
   if (terms.length < 2 || terms.some(t => !t.n)) return;
   const asked = ' ' + wordsOf(q).join(' ') + ' ', groups = namedGroups(ix);
-  const named = groups.filter(g => g.phrase && asked.includes(g.phrase));
+  // allow a change of ending on a name of at least two words. a synonym
+  // (such as ticket and office) is not evidence that two names are the same.
+  const names = (t, w, min = .75) => t && (t.key === w ||
+    price && w.length >= 3 && t.key.startsWith(w.slice(0, 3)) && t.forms.get(w) >= min);
+  const named = groups.filter(g => g.phrase && (asked.includes(g.phrase) || price && g.name.length >= 2 &&
+    terms.some((_, k) => g.name.every((w, j) => names(terms[k + j], w)))));
   if (named.length !== 1) return;
   const group = named[0], row = B[group.rows[0]] || group.heads[0], grid = !!row?.cells;
-  const rest = terms.filter(t => !group.name.includes(t.key));
+  const exact = asked.includes(group.phrase);
+  const rest = terms.filter(t => exact ? !group.name.includes(t.key) : !group.name.some(w => names(t, w)));
   if (!rest.length || rest.length === terms.length) return;
   const header = group.heads?.at(-1)?.cells || [];
   const columns = header.flatMap((s, k) => k && rest.some(t => wordsOf(s).includes(t.key)) ? [k] : []);
@@ -255,21 +263,31 @@ export function missingEntry(ix, q) {
   if (grid && !col) return;
   const item = rest.filter(t => !col || !wordsOf(header[col] || '').includes(t.key));
   if (!item.length) return;
-  const match = i => {
-    const b = B[i], label = wordsOf(grid ? b.cells[0] : b.text).slice(0, item.length);
-    return item.every(t => label.includes(t.key));
+  const match = (i, literal = false) => {
+    const prefix = wordsOf(grid ? B[i].cells[0] : B[i].text).slice(0, item.length);
+    return item.every(t => literal ? prefix.includes(t.key) : prefix.some(w => names(t, w, .8)));
   };
   const value = i => grid ? B[i].cells[col] || '' : B[i].text;
   const valued = i => /\d/.test(value(i));
-  const local = group.rows.filter(match);
-  if (local.length > 1 || local.some(valued) || !local.length && group.rows.length && !group.rows.some(valued)) return;
+  const local = group.rows.filter(i => match(i));
+  // ages, dates and room numbers can sit where the price would be. if another group
+  // gives an explicit price, keep this entry without guessing what its number means.
+  if (local.length > 1 || !local.length && group.rows.length && !group.rows.some(valued)) return;
+  const figure = local.length && valued(local[0]);
+  const direct = exact && local.length && match(local[0], true);
+  // exact labels with a normal price already have a dedicated reader
+  const explicit = figure && gives('money', value(local[0]));
+  if (figure && (!price || explicit && direct && (!grid || RATE.test(value(local[0]))))) return;
   const peer = groups.some(g => g !== group && g.rows.length && !!B[g.rows[0]].cells === grid &&
-    (!grid || g.heads?.at(-1)?.cells[col] === header[col]) && g.rows.some(i => match(i) && valued(i)));
+    (!grid || g.heads?.at(-1)?.cells[col] === header[col]) && g.rows.some(i => match(i) && valued(i) && (!figure || gives('money', value(i)))));
   if (!peer) return;
   const at = local.length ? local : [B.indexOf(group.owner)];
   const free = price && local.length && /^(?:free|zdarma)$/iu.test(wordsOf(value(local[0])).slice(grid ? 0 : item.length).join(' '));
-  return { at, lines: all(B, at), near: true, sure: !!free, doubt: !group.rows.length ? 'no entries under this label in this copy' : local.length ?
-    'this entry gives no figure for that field' : 'the matching item is listed under a different name' };
+  const doubt = !group.rows.length ? 'no entries under this label in this copy' :
+    !local.length ? 'the matching item is listed under a different name' :
+    explicit || free ? 'check the matching price under the named label' :
+    figure ? 'check whether the number in this entry is a price' : 'this entry gives no figure for that field';
+  return { at, lines: all(B, at), near: true, sure: !!free && direct && !words.some(implicit), doubt };
 }
 
 // a method can share its flag and exception names with several others.

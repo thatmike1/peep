@@ -222,3 +222,35 @@ test('each of many timetables keeps the rule addressed to it, even when notices 
   for (const [i, b] of B.entries()) if (b.list) observed.push(qualifiers(B, i).map(x => B[x.at].text));
   expect(observed).toEqual(places.flatMap(name => [[note(name)], []]));
 });
+
+test('a condition containing digits need not be a price, even when the next list has a price', async () => {
+  const office = (name, value) => list(name + ' office', ['Adults €24', 'Students ' + value]);
+  const q = 'How much for students at the Green office?';
+  for (const value of ['aged 18–26', 'booking opens in 2027', 'room 32, price on request', 'free with ID (18–26)', '€0 (18–26)', '14 crowns']) {
+    const ask = await saved('<h2>Tariffs</h2>' + office('West', '€15') + office('Green', value));
+    const r = ask(q);
+    expect(r.text).toContain('Green office');
+    expect(r.text).toContain('Students ' + value);
+    expect(r.text).not.toContain('€15');
+    if (!/€0|crowns/.test(value)) expect(r.exit).toBe(3);
+  }
+});
+
+test('declined words can locate a tariff but a related word cannot stand for an owner', async () => {
+  const table = (name, price) => '<table><caption>' + name + '</caption><tr><th>Typ<th>Cena<tr><td>Dospělí<td>180 Kč<tr><td>Studenti<td>' +
+    price + '</table>';
+  for (const price of ['do 25 let', 'do 25 let, 90 Kč', 'platí od 1. září', '90']) {
+    const ask = await saved('<h2>Ceník</h2>' + table('Malý sál', '85 Kč') + table('Velký sál', price));
+    const r = ask('Kolik stojí vstupné pro studenty do Velkého sálu?');
+    expect(r.text).toContain('Velký sál');
+    expect(r.text).toContain('Studenti | ' + price);
+    expect(r.text).not.toContain('85 Kč');
+    if (!price.includes('Kč')) expect(r.exit).toBe(3);
+  }
+  const { fromHtml } = await import('../src/page.js');
+  const { indexOf } = await import('../src/seek.js');
+  const { parallelEntry } = await import('../src/entries.js');
+  const html = list('Green office', ['Adults €24', 'Students free']) + list('Green park', ['Adults €24', 'Students €15']);
+  const ix = indexOf(fromHtml('<main><h2>Tariffs</h2>' + html + '</main>'));
+  expect(parallelEntry(ix, 'How much for students at the Green ticket?')).toBeUndefined();
+});

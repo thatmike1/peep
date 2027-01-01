@@ -153,9 +153,11 @@ export function rateWithRule(ix, [first, second]) {
 // what a question about prices, or about all plans, gets: { at, lines, sure, doubt, note }, or null where it means one thing the search finds
 // a parallel list of prices has two labels: the name above the list and the
 // name before the amount. neither an adjacent list nor its first item owns it.
+export const asksPrice = t => namesKind('money', t.key) || /^(?:pay|zaplatím|stojí|cena)$/iu.test(t.word);
+
 function namedListPrice(ix, q) {
   const { B } = ix, asked = ' ' + wordsOf(q).join(' ') + ' ';
-  const terms = termsOf(ix, q).filter(t => !namesKind('money', t.key) && !/^(?:pay|zaplatím|stojí|cena)$/iu.test(t.word));
+  const terms = termsOf(ix, q).filter(t => !asksPrice(t));
   if (terms.length < 2) return;
   const named = words => words.some(w => /\p{L}{3}/u.test(w)) && asked.includes(' ' + words.join(' ') + ' ');
   const at = [];
