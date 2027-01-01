@@ -40,7 +40,13 @@ export function further(doc, r, { print, wider = null, max = 0 }) {
     const lead = had && own.has(i) ? had.startsWith(bullet(b)) ? bullet(b) : '' : mark, t = lead + body, cost = t.length - had.length; if (t === had) return true; if (cost >= left) return false; left -= cost + (had ? 0 : 1); add.set(i, { t, body, cut: body.length < whole.length - mark.length, k: add.get(i)?.k ?? partOf.get(i) ?? k, role: add.get(i)?.role ?? role ?? 'context' }); return true; };
   // everything that the wider search prints, as it prints it, a cut line too. the parts of the question are the same ones there
   const extra = [], serves = new Map(), sectionPart = i => { for (const [j, k] of partOf) if (home(j) === home(i)) return k; return Math.max(0, r.units.findIndex(u => u.state !== 'none')); }, same = wider?.units?.length === r.units.length;
-  if (wider?.units && wider.exit !== 1) { const W = wider.units.flatMap((u, k) => u.passages.flatMap(p => p.lines.map(l => ({ l, p, k: same ? k : undefined })))), first = x => x.l.role === 'answer' || x.l.role === 'other'; for (const { l, p, k } of [...W.filter(first), ...W.filter(x => !first(x))]) { const i = placed(l);
+  if (wider?.units && wider.exit !== 1) {
+    // a weak match still heads its own passage. spend the remaining space on
+    // those hits before the nearby paragraphs, even when they came first.
+    const W = wider.units.flatMap((u, k) => u.passages.flatMap(p => p.lines.map(l => ({ l, p, k: same ? k : undefined }))));
+    const rank = ({ l, p }) => l.role === 'answer' || l.role === 'other' ? 0 :
+      l.role === 'context' && l.id != null && l.id === p.id ? 1 : 2;
+    for (const { l, p, k } of W.sort((a, b) => rank(a) - rank(b))) { const i = placed(l);
       if (i === undefined || i < 0) { if (r.units.some(u => linesOf(u).some(x => x.picture === l.picture && x.text === l.text)) || extra.some(x => x.l.text === l.text)) continue; if (l.text.length >= left) missed = true; else { left -= l.text.length; extra.push({ l, p, k: k ?? 0 }); } } else if (!take(i, k ?? sectionPart(i), l.cut ? l.text : undefined, /^(?:answer|other)$/.test(l.role) ? 'context' : l.role)) missed = true; else if (same) serves.set(i, (serves.get(i) || new Set()).add(k)); } }
   // then what was cut is made whole, and both ways from every line, one at a time, until its section ends
   left = Math.min(left, ROOM.near); const seeds = [...own.keys()].filter(i => text(B[i])); for (const i of seeds) take(i, partOf.get(i) ?? 0);
