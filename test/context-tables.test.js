@@ -264,3 +264,18 @@ test('three literal labels can pick a row under a later column header, including
     }
   }
 });
+
+test('a hidden column inside a hidden row cannot shift the next field or hide the rest of the table', async () => {
+  const { fromHtml } = await import('../src/page.js');
+  for (const attr of ['hidden', 'style="display:none"']) {
+    const row = (name, code, fare, hide = '') =>
+      '<tr ' + hide + '><td>' + name + '</td><td ' + attr + '>' + code + '</td><td>' + fare + '</td></tr>';
+    const html = '<table><tr><th>Class</th><th ' + attr + '>Code</th><th>Price</th></tr>' +
+      row('Adults', 'ID1', '€24') + row('Partners', 'Internal', '€12', 'hidden') + row('Students', '', '€8') + '</table>';
+    const { blocks } = fromHtml('<main>' + html + '</main>');
+    expect(blocks.filter(b => b.cells).map(b => b.cells)).toEqual([
+      ['Class', 'Price'], ['Adults', '€24'], ['Partners', '€12'], ['Students', '€8'],
+    ]);
+    expect(blocks.filter(b => b.hidden).map(b => b.text)).toEqual(['Code', 'ID1', 'Partners | €12', 'Internal']);
+  }
+});

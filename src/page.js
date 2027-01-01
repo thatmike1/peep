@@ -117,7 +117,7 @@ export function fromHtml(html, known) {
     // a note that stood in the middle of the sentence comes after it, and the two know of each other
     if (lifted.length && !hidden) { const own = lifted; lifted = []; for (const x of own) blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, ids: [x.id], pos: b.pos }); }
     // what is hidden inside a line stands right after it, on its own
-    if (asides.length && !hidden) { const own = asides; asides = []; for (const x of own) { for (const l of x.loose) l.at = blocks.length; blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, hidden: x.why }); } } return put; };
+    if (asides.length && (!hidden || b.cells && veil?.table)) { const own = asides; asides = []; for (const x of own) { for (const l of x.loose) l.at = blocks.length; blocks.push({ path: path.map(p => p.text), home: path.at(-1)?.at ?? -1, edge: edge > 0, link: 0, main: main > 0, kind: 'p', text: x.text, hidden: x.why }); } } return put; };
   // cards in a row, each a box of the same sort with a heading and some text: what comes after the last one belongs to none of them. a box
   // that only heads the text after it, a title with a line under it, has that text between itself and the next of its sort
   const offers = priceCards(blocks);
@@ -274,7 +274,7 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
     if (line) { const inner = html.slice(lt, end), own = inner.replace(/<math\b[^]*?<\/math\s*>/gi, ''), text = flatText(inner);
       // a formula is hidden behind the picture of itself
       if (own.length < inner.length && !/\S/.test(flatText(own))) return true;
-      const before = loose; loose = []; hidden = why; for (const m of inner.matchAll(/<(a|area|img)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) collect(m[1].toLowerCase(), m[0].slice(0, -1), lt + m.index + m[0].length); hidden = '';
+      const before = loose, was = hidden; loose = []; hidden = why; for (const m of inner.matchAll(/<(a|area|img)\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) collect(m[1].toLowerCase(), m[0].slice(0, -1), lt + m.index + m[0].length); hidden = was;
       if (/[\p{L}\p{N}]/u.test(text)) asides.push({ text, why, loose }); else for (const x of loose) x.at = Math.max(0, blocks.length - 1); loose = before; i = after; return false; }
     if (rows) { if (t.row.length || t.cell) endRow(t); } else flush();
     veil = { end, after, outer: veil, folded, path: [...path], lists: lists.map(l => [l, { ...l }]), terms: terms.map(d => [d, { ...d, names: [...d.names] }]), boxes: boxes.length, tables: tables.length, table: rows ? t : null, edge, main, figure };
@@ -410,6 +410,12 @@ const old = row.some(c => c.raw) ? row.map(c => c.raw || c.text).join(' | ') : '
       if (tag === 'td' || tag === 'th') {
         endCell(t); if (close) continue;
         const a = html.slice(lt, e), field = /\s(?:(?:row|col)span|scope|role|id|headers)\s*=/i.test(a) ? attrs(a) : null;
+        // a workbook can hide both a column and a row. lift a hidden cell
+        // out of that row too, keeping the other fields in column order.
+        if (hidden && veil?.table && tag === own) {
+          const why = concealed(own, a, sheet, lt);
+          if (why && !cover(why, own, lt, e)) continue;
+        }
         const role = field?.role?.toLowerCase(), scope = field?.scope?.trim().toLowerCase() ||
           (role === 'columnheader' ? 'col' : role === 'rowheader' ? 'row' : '');
         const num = s => +(s?.trim().match(/^\+?\d+/)?.[0] ?? 1);
